@@ -5,14 +5,14 @@ name: Edge TTS Benchmark
 # descomentado), usa texto neutro em português de domínio público, sem segredos e com permissão só de leitura.
 #
 # Uso manual:
-#   gh workflow run edge-benchmark.yml -f edge_tts_versao=7.3.1
+#   gh workflow run edge-benchmark.yml -f edge_tts_versao=7.4.2
 on:
   workflow_dispatch:
     inputs:
       edge_tts_versao:
-        description: "Versão do edge-tts a testar (default = 7.3.1 de app/build.gradle.kts; use 'latest' ou ex.: 7.3.2)"
+        description: "Versão do edge-tts a testar (default = 7.4.2 de app/build.gradle.kts; use 'latest' ou ex.: 7.3.2)"
         required: false
-        default: "7.3.1"
+        default: "7.4.2"
         type: string
       chars_alvo:
         description: "Quantidade aproximada de caracteres sintetizados por tamanho de bloco"
@@ -49,10 +49,10 @@ jobs:
 
       - name: Instalar edge-tts e dependências de teste
         env:
-          EDGE_TTS_VERSAO: ${{ inputs.edge_tts_versao || '7.3.1' }}
+          EDGE_TTS_VERSAO: ${{ inputs.edge_tts_versao || '7.4.2' }}
         run: |
           set -euo pipefail
-          VERSAO="${EDGE_TTS_VERSAO:-7.3.1}"
+          VERSAO="${EDGE_TTS_VERSAO:-7.4.2}"
           if ! [[ "$VERSAO" =~ ^[A-Za-z0-9._+-]+$ ]]; then
             echo "::error::Versão inválida de edge-tts: $VERSAO"
             exit 1
