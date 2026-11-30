@@ -219,45 +219,104 @@ def sintetizar_paragrafo_sync(
     tom: str = "+0Hz",
     motor: str = "edge",
     chave_gemini: str = "",
+    request_id: str = "",
 ) -> dict:
     """
     Sintetiza um parágrafo de texto de forma síncrona.
+    No caminho Edge da leitura guiada, roda em event loop persistente (thread daemon) para
+    permitir 2 sínteses em paralelo (prefetch) sem recriar loop/primitivas a cada chamada.
     """
     import asyncio
     import os
     import uuid
     import config_android as _cfg
+    from edge_loop_persistente import executar_no_loop_edge
+    from tts import converter_tts_auto, limpar_parciais_edge, motor_da_voz
+    from velocidade_motores import migrar_voz_kokoro_removida
 
-    # Atualiza configurações dinâmicas
+    saida = os.path.join(_cfg.TEMP_DIR, f"paragrafo_{uuid.uuid4().hex[:8]}.mp3")
+    voz_efetiva = migrar_voz_kokoro_removida(voz)
+    eh_edge_guiada = motor == "edge" and motor_da_voz(voz_efetiva) == "edge"
+
+    if eh_edge_guiada:
+        async def _sintetizar_edge():
+            try:
+                ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom)
+                if not ok_edge:
+                    limpar_parciais_edge(saida)
+                return ok_edge
+            except BaseException:
+                limpar_parciais_edge(saida)
+                if os.path.exists(saida):
+                    try:
+                        os.remove(saida)
+                    except OSError:
+                        pass
+                raise
+
+        try:
+            ok = executar_no_loop_edge(_sintetizar_edge, request_id=request_id)
+            if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
+                return {"ok": True, "caminho": saida}
+            limpar_parciais_edge(saida)
+            if os.path.exists(saida):
+                try:
+                    os.remove(saida)
+                except OSError:
+                    pass
+            return {"ok": False, "erro": "Falha ao gerar áudio do parágrafo"}
+        except BaseException as e:
+            limpar_parciais_edge(saida)
+            if os.path.exists(saida):
+                try:
+                    os.remove(saida)
+                except OSError:
+                    pass
+            return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
+
+    # Demais motores (Gemini, OpenRouter etc.): mantém fluxo sequencial com loop dedicado.
     _cfg.set_motor(motor)
     _cfg.set_gemini_keys(chave_gemini)
 
-    saida = os.path.join(_cfg.TEMP_DIR, f"paragrafo_{uuid.uuid4().hex[:8]}.mp3")
-
-    # Zera as primitivas asyncio para o novo event loop (ver processar_arquivo_sync) — senão
-    # a 2ª chamada falha com "Lock is bound to a different event loop".
     _cfg.SEMAFORO_TTS = None
     _cfg._RATE_LOCK = None
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        from tts import converter_tts_auto, limpar_parciais_edge
         ok = loop.run_until_complete(
             converter_tts_auto(texto, voz, saida, velocidade, tom)
         )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}
         limpar_parciais_edge(saida)
+        if os.path.exists(saida):
+            try:
+                os.remove(saida)
+            except OSError:
+                pass
         return {"ok": False, "erro": "Falha ao gerar áudio do parágrafo"}
     except BaseException as e:
-        try:
-            from tts import limpar_parciais_edge
-            limpar_parciais_edge(saida)
-        except Exception:
-            pass
+        limpar_parciais_edge(saida)
+        if os.path.exists(saida):
+            try:
+                os.remove(saida)
+            except OSError:
+                pass
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
     finally:
         loop.close()
+
+
+def cancelar_paragrafo(request_id: str = "") -> int:
+    """Cancela a síntese Edge em andamento no loop persistente (ou todas se `request_id` vazio)."""
+    from edge_loop_persistente import cancelar_no_loop_edge
+    return cancelar_no_loop_edge(request_id=request_id)
+
+
+def encerrar_loop_edge(timeout: float = 5.0) -> None:
+    """Encerra de forma limpa a thread/event loop persistente do Edge TTS."""
+    from edge_loop_persistente import encerrar_loop_edge as _encerrar
+    _encerrar(timeout=timeout)
 
 
 # ── Processamento síncrono (para rodar via executor no Kotlin) ────────────────

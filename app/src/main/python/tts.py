@@ -869,7 +869,7 @@ async def converter_tts_bloco(
     part_mp3, part_meta, try_mp3 = _caminhos_parciais_edge(arquivo_saida)
     orcamento = orcamento_retry if orcamento_retry is not None else _ORCAMENTO_RETRY_ATUAL.get()
 
-    async with _config.get_semaforo():
+    async with _config.get_semaforo("edge"):
         engine_key = f"edge:{velocidade}:{tom}"
         cached = CACHE.get(texto, voz, engine_key)
         if cached:

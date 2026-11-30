@@ -17,7 +17,10 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
+import com.jonjonesbr.audiobookgen.tts.MotorTts
+import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
+import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import android.content.Context
@@ -30,6 +33,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +44,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1924,30 +1930,8 @@ class GuidedPlayerManager(
                     )
                     val lastIndex = minOf(index + prefetchCount - 1, paragraphs.lastIndex)
 
-                    withContext(Dispatchers.IO) {
-                        for (prefetchIndex in index..lastIndex) {
-                            ensureActive()
-
-                            val paragraphText = paragraphs[prefetchIndex].texto
-                            val textHash = paragraphText.hashCode()
-                            val cached = prefetchedPaths[prefetchIndex]
-                                ?.takeIf { it.voice == voz && it.speedPct == ritmo && it.textHash == textHash }
-                            if (cached != null) continue
-
-                            Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
-                            val path = synthesizer.synthesize(paragraphText, voz, ritmo)
-                            if (path != null) {
-                                prefetchedPaths[prefetchIndex] = PrefetchedAudio(path, voz, ritmo, textHash)
-                                Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
-                            } else {
-                                val motivo = synthesizer.ultimoErro() ?: "motivo desconhecido"
-                                val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=$voz, " +
-                                    "motor=$motorEfetivo, motivo=$motivo"
-                                CrashLogWriter.log(null, "prefetch", msg)
-                            }
-                            if (motorEfetivo == "android") delay(PAUSA_ENTRE_PREFETCH_ANDROID_MS)
-                        }
-                    }
+                    val contextoPrefetch = ContextoPrefetch(voz, ritmo, motorEfetivo, synthesizer)
+                    executarJanelaPrefetch(index..lastIndex, contextoPrefetch)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1955,6 +1939,61 @@ class GuidedPlayerManager(
                     CrashLogWriter.log(e, "prefetch", "index=$index")
                 }
             }
+        }
+    }
+
+    private suspend fun executarJanelaPrefetch(range: IntRange, ctx: ContextoPrefetch) {
+        withContext(Dispatchers.IO) {
+            if (ctx.motorEfetivo == MotorTts.EDGE.id) {
+                val limiteLocal = Semaphore(PythonTtsSynthesizer.CONCORRENCIA_EDGE_GUIADA)
+                coroutineScope {
+                    for (prefetchIndex in range) {
+                        val paragraphText = paragraphs[prefetchIndex].texto
+                        launch {
+                            limiteLocal.withPermit {
+                                ensureActive()
+                                sintetizarItemPrefetch(prefetchIndex, paragraphText, ctx)
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (prefetchIndex in range) {
+                    ensureActive()
+                    sintetizarItemPrefetch(prefetchIndex, paragraphs[prefetchIndex].texto, ctx)
+                    if (ctx.motorEfetivo == "android") delay(PAUSA_ENTRE_PREFETCH_ANDROID_MS)
+                }
+            }
+        }
+    }
+
+    private data class ContextoPrefetch(
+        val voz: String,
+        val ritmo: Int,
+        val motorEfetivo: String,
+        val synthesizer: TtsSynthesizer
+    )
+
+    private suspend fun sintetizarItemPrefetch(
+        prefetchIndex: Int,
+        paragraphText: String,
+        ctx: ContextoPrefetch
+    ) {
+        val textHash = paragraphText.hashCode()
+        val cached = prefetchedPaths[prefetchIndex]
+            ?.takeIf { it.voice == ctx.voz && it.speedPct == ctx.ritmo && it.textHash == textHash }
+        if (cached != null) return
+
+        Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
+        val path = ctx.synthesizer.synthesize(paragraphText, ctx.voz, ctx.ritmo)
+        if (path != null) {
+            prefetchedPaths[prefetchIndex] = PrefetchedAudio(path, ctx.voz, ctx.ritmo, textHash)
+            Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
+        } else {
+            val motivo = ctx.synthesizer.ultimoErro() ?: "motivo desconhecido"
+            val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=${ctx.voz}, " +
+                "motor=${ctx.motorEfetivo}, motivo=$motivo"
+            CrashLogWriter.log(null, "prefetch", msg)
         }
     }
 

@@ -17,7 +17,9 @@ import logging
 import os
 import random
 import tempfile
+import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Optional
 
@@ -45,6 +47,9 @@ def init(files_dir: str, cache_dir: str):
     tempfile.tempdir = str(BASE_DIR / "py_tmp")
     os.makedirs(tempfile.tempdir, exist_ok=True)
     SEMAFORO_TTS = None  # Resetar para o novo event loop
+    with _PRIMITIVAS_LOCK:
+        _SEMAFOROS_POR_LOOP.clear()
+        _RATE_LOCKS_POR_LOOP.clear()
     _reconfigure_cache()
 
 # Valores default (substituídos após init())
@@ -168,6 +173,9 @@ SEMAFORO_TTS: Optional[asyncio.Semaphore] = None
 _SEM_LOOP = None
 _RATE_LOCK: Optional[asyncio.Lock] = None
 _RATE_LOCK_LOOP = None
+_PRIMITIVAS_LOCK = threading.Lock()
+_SEMAFOROS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_RATE_LOCKS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _LAST_TTS_CALL: dict[str, float] = {"edge": 0.0, "gemini": 0.0, "openrouter": 0.0}
 
 def _running_loop():
@@ -176,20 +184,36 @@ def _running_loop():
     except RuntimeError:
         return None
 
-def _workers_do_semaforo() -> int:
+def _workers_do_semaforo(motor: Optional[str] = None) -> int:
     """Tamanho do semáforo interno de tts.py. Para o Edge (que usa TTS_WORKERS por padrão) é o teto
     do ajuste dinâmico, para não barrar o LimiteAdaptativo antes dele; nos demais, get_tts_workers()."""
+    if motor == "edge":
+        return TTS_WORKERS_TETO
     workers = get_tts_workers()
     return TTS_WORKERS_TETO if workers == TTS_WORKERS else workers
 
-def get_semaforo() -> asyncio.Semaphore:
-    """Retorna (ou cria) o semáforo vinculado ao loop atual."""
+def get_semaforo(motor: Optional[str] = None) -> asyncio.Semaphore:
+    """Retorna (ou cria) o semáforo vinculado ao loop atual sem colidir com outros loops ativos."""
     global SEMAFORO_TTS, _SEM_LOOP
     loop = _running_loop()
-    if SEMAFORO_TTS is None or _SEM_LOOP is not loop:
-        SEMAFORO_TTS = asyncio.Semaphore(_workers_do_semaforo())
+    workers = _workers_do_semaforo(motor)
+    if loop is None:
+        if SEMAFORO_TTS is None or _SEM_LOOP is not loop:
+            SEMAFORO_TTS = asyncio.Semaphore(workers)
+            _SEM_LOOP = loop
+        return SEMAFORO_TTS
+    with _PRIMITIVAS_LOCK:
+        por_workers = _SEMAFOROS_POR_LOOP.get(loop)
+        if por_workers is None:
+            por_workers = {}
+            _SEMAFOROS_POR_LOOP[loop] = por_workers
+        sem = por_workers.get(workers)
+        if sem is None:
+            sem = asyncio.Semaphore(workers)
+            por_workers[workers] = sem
+        SEMAFORO_TTS = sem
         _SEM_LOOP = loop
-    return SEMAFORO_TTS
+        return sem
 
 
 class LimiteAdaptativo:
@@ -262,10 +286,19 @@ class LimiteAdaptativo:
 def _get_rate_lock() -> asyncio.Lock:
     global _RATE_LOCK, _RATE_LOCK_LOOP
     loop = _running_loop()
-    if _RATE_LOCK is None or _RATE_LOCK_LOOP is not loop:
-        _RATE_LOCK = asyncio.Lock()
+    if loop is None:
+        if _RATE_LOCK is None or _RATE_LOCK_LOOP is not loop:
+            _RATE_LOCK = asyncio.Lock()
+            _RATE_LOCK_LOOP = loop
+        return _RATE_LOCK
+    with _PRIMITIVAS_LOCK:
+        lock = _RATE_LOCKS_POR_LOOP.get(loop)
+        if lock is None:
+            lock = asyncio.Lock()
+            _RATE_LOCKS_POR_LOOP[loop] = lock
+        _RATE_LOCK = lock
         _RATE_LOCK_LOOP = loop
-    return _RATE_LOCK
+        return lock
 
 async def wait_for_tts_slot(motor: str):
     """Aplica espaçamento conservador entre requisições reais por motor."""
