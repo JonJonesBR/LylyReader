@@ -1,0 +1,104 @@
+name: Edge TTS Benchmark
+
+# Automatiza as etapas E2a (calibrar CHUNK_LIMITE do Edge: 1500/2500/3500) e E3 (testar atualização
+# do edge-tts sem alterar app/build.gradle.kts). Só roda por disparo manual (ou cron semanal se
+# descomentado), usa texto neutro em português de domínio público, sem segredos e com permissão só de leitura.
+#
+# Uso manual:
+#   gh workflow run edge-benchmark.yml -f edge_tts_versao=7.3.1
+on:
+  workflow_dispatch:
+    inputs:
+      edge_tts_versao:
+        description: "Versão do edge-tts a testar (default = 7.3.1 de app/build.gradle.kts; use 'latest' ou ex.: 7.3.2)"
+        required: false
+        default: "7.3.1"
+        type: string
+      chars_alvo:
+        description: "Quantidade aproximada de caracteres sintetizados por tamanho de bloco"
+        required: false
+        default: "21000"
+        type: string
+  # Cron semanal opcional (descomente para rodar toda segunda-feira às 06:00 UTC):
+  # schedule:
+  #   - cron: "0 6 * * 1"
+
+concurrency:
+  group: edge-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python for Chaquopy
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+
+      - name: Instalar edge-tts e dependências de teste
+        env:
+          EDGE_TTS_VERSAO: ${{ inputs.edge_tts_versao || '7.3.1' }}
+        run: |
+          set -euo pipefail
+          VERSAO="${EDGE_TTS_VERSAO:-7.3.1}"
+          if ! [[ "$VERSAO" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "::error::Versão inválida de edge-tts: $VERSAO"
+            exit 1
+          fi
+          if [ "$VERSAO" = "latest" ]; then
+            PKG="edge-tts"
+          else
+            PKG="edge-tts==${VERSAO}"
+          fi
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet pytest "$PKG" aiohttp "mutagen==1.48.1"
+          python -c "import importlib.metadata as m; print('edge-tts instalado:', m.version('edge-tts'))"
+
+      - name: Rodar testes Edge existentes (E3)
+        run: python -m pytest app/src/test/python/test_edge_*.py -v
+
+      - name: "Rodar benchmark Edge TTS (E2a: 1500 / 2500 / 3500)"
+        env:
+          CHARS_ALVO: ${{ inputs.chars_alvo || '21000' }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CHARS_ALVO" =~ ^[0-9]+$ ]] || [ "$CHARS_ALVO" -le 0 ]; then
+            echo "::error::chars_alvo inválido: $CHARS_ALVO"
+            exit 1
+          fi
+          mkdir -p temp/edge-benchmark
+          python scripts/edge_benchmark.py \
+            --tamanhos 1500 2500 3500 \
+            --chars-alvo "$CHARS_ALVO" \
+            --json-out temp/edge-benchmark/edge-benchmark.json \
+            --markdown-out temp/edge-benchmark/edge-benchmark.md
+
+      - name: Publicar resumo no GITHUB_STEP_SUMMARY
+        if: always()
+        run: |
+          if [ -f temp/edge-benchmark/edge-benchmark.md ]; then
+            cat temp/edge-benchmark/edge-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Benchmark não produziu resumo (falha em etapa anterior)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publicar JSON do benchmark como artefato
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: edge-benchmark-${{ github.run_number }}
+          retention-days: 14
+          path: temp/edge-benchmark/edge-benchmark.json
+          if-no-files-found: warn
