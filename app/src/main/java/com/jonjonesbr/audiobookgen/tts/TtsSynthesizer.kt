@@ -10,7 +10,9 @@ import com.jonjonesbr.audiobookgen.domain.SinteseResult
 import com.jonjonesbr.audiobookgen.util.TtsRate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
@@ -322,10 +324,10 @@ class AndroidTtsSynthesizer(private val context: Context) : TtsSynthesizer {
 /**
  * Síntese via Python (Edge TTS / Gemini TTS), delegada ao [PythonEngineUseCase].
  *
- * O caminho Python não é seguro para chamadas paralelas (primitivas asyncio globais, um event loop por chamada).
- * Por isso a chamada passa por [chamadaUnica]: a guiada, o prefetch e o preparo do capítulo (rb-25) dividem a mesma
- * fila, e a prévia de voz Python (AmostraVozUseCase) também. Quem chega depois espera a vez (a espera pode ser
- * cancelada) e encontra o cache pronto.
+ * Para Gemini/OpenRouter e prévia de voz (AmostraVozUseCase), mantém uma chamada por vez via
+ * [chamadaUnica] (event loop dedicado por chamada). Para Edge na leitura guiada (etapa E1c),
+ * o Python mantém um event loop persistente em thread daemon, permitindo até 2 sínteses em
+ * paralelo via [filaEdgeGuiada] (reprodução + prefetch).
  */
 class PythonTtsSynthesizer(
     private val pythonUseCase: PythonEngineUseCase,
@@ -339,7 +341,7 @@ class PythonTtsSynthesizer(
 
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         val velocidade = TtsRate.fromRitmo(ritmo)
-        val resultado = chamadaUnica.withLock {
+        val resultado = executarComPolitica(motor) {
             pythonUseCase.sintetizarParagrafo(texto, voz, velocidade, motor, geminiKey)
         }
         return when (resultado) {
@@ -358,7 +360,25 @@ class PythonTtsSynthesizer(
     }
 
     companion object {
-        /** Uma chamada Python por vez, em todo o app (ver a KDoc da classe). A prévia de voz usa a mesma fila. */
+        internal const val CONCORRENCIA_EDGE_GUIADA = 2
+
+        /** Uma chamada Python por vez para Gemini/OpenRouter e prévia de voz. */
         internal val chamadaUnica = Mutex()
+
+        /** Limite de 2 chamadas simultâneas no loop persistente Edge da guiada (E1c). */
+        internal val filaEdgeGuiada = Semaphore(CONCORRENCIA_EDGE_GUIADA)
+
+        internal fun usaFilaParalelaEdge(motor: String): Boolean = motor == MotorTts.EDGE.id
+
+        internal suspend fun <T> executarComPolitica(
+            motor: String,
+            filaUnica: Mutex = chamadaUnica,
+            filaEdge: Semaphore = filaEdgeGuiada,
+            block: suspend () -> T
+        ): T = if (usaFilaParalelaEdge(motor)) {
+            filaEdge.withPermit { block() }
+        } else {
+            filaUnica.withLock { block() }
+        }
     }
 }

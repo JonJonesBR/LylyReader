@@ -10,9 +10,17 @@ import com.chaquo.python.PyException
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 // ── Tipos de Retorno Seguros ──────────────────────────────────────────────
 
@@ -439,13 +447,26 @@ class PythonEngineUseCase(private val context: Context) {
         chaveGemini: String
     ): SinteseResult = withContext(Dispatchers.IO) {
         SynthesisWakeLock.acquire(context)
+        val requestId = if (motor == "edge") UUID.randomUUID().toString() else ""
         try {
             if (!inicializarMotorSeNecessario()) {
                 return@withContext SinteseResult.Error(context.getString(R.string.python_motor_offline))
             }
             val mod = Python.getInstance().getModule("audiobook_android")
-            val res = mod.callAttr("sintetizar_paragrafo_sync", texto, voz, velocidade, "+0Hz", motor, chaveGemini)
-                ?: return@withContext SinteseResult.Error(context.getString(R.string.python_payload_vazio))
+            val res = if (requestId.isNotEmpty()) {
+                executarBloqueanteComCancelamento(
+                    dispatcher = Dispatchers.IO,
+                    aoCancelar = { cancelarParagrafoEdge(requestId) }
+                ) {
+                    mod.callAttr(
+                        "sintetizar_paragrafo_sync",
+                        texto, voz, velocidade, "+0Hz", motor, chaveGemini, requestId
+                    )
+                }
+            } else {
+                mod.callAttr("sintetizar_paragrafo_sync", texto, voz, velocidade, "+0Hz", motor, chaveGemini)
+            } ?: return@withContext SinteseResult.Error(context.getString(R.string.python_payload_vazio))
+            coroutineContext.ensureActive()
             val ok = res.callAttr("get", "ok")?.toBoolean() ?: false
             if (ok) {
                 val caminho = res.callAttr("get", "caminho")?.toString() ?: ""
@@ -454,6 +475,8 @@ class PythonEngineUseCase(private val context: Context) {
                 val erroRaw = res.callAttr("get", "erro")?.toString() ?: "Erro desconhecido"
                 SinteseResult.Error(context.getString(TtsErrorMapper.toUserMessageRes(erroRaw)))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Exceção ao sintetizar parágrafo", e)
             CrashLogWriter.log(
@@ -464,6 +487,17 @@ class PythonEngineUseCase(private val context: Context) {
             SinteseResult.Error(context.getString(TtsErrorMapper.toUserMessageRes(e.message ?: "Falha crítica na síntese")))
         } finally {
             SynthesisWakeLock.release()
+        }
+    }
+
+    private fun cancelarParagrafoEdge(requestId: String) {
+        try {
+            if (Python.isStarted()) {
+                Python.getInstance().getModule("audiobook_android")
+                    .callAttr("cancelar_paragrafo", requestId)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Erro ao cancelar síntese Edge ($requestId): ${e.message}")
         }
     }
 
@@ -504,6 +538,39 @@ class PythonEngineUseCase(private val context: Context) {
             TrocaNormalizador(item.getString("antes"), item.getString("depois"))
         }
     }
+}
+
+/**
+ * Executa [bloco] bloqueante (ex.: JNI Chaquopy) sob uma corrotina vigia em [dispatcher].
+ * Em cancelamento externo, a vigia retoma em [dispatcher] (nunca na Main thread), dispara
+ * [aoCancelar] para destravar a chamada nativa e garante propagação de [CancellationException].
+ */
+internal suspend fun <T> executarBloqueanteComCancelamento(
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    aoCancelar: () -> Unit,
+    bloco: () -> T
+): T = withContext(dispatcher) {
+    val concluido = AtomicBoolean(false)
+    val resultado = coroutineScope {
+        val vigia = launch(dispatcher, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                if (!concluido.get()) {
+                    aoCancelar()
+                }
+                throw e
+            }
+        }
+        try {
+            bloco()
+        } finally {
+            concluido.set(true)
+            vigia.cancel()
+        }
+    }
+    coroutineContext.ensureActive()
+    resultado
 }
 
 /** Hash do job devolvido pelo Python nos erros; ausente quando o erro veio antes de o job existir. */
