@@ -5,6 +5,10 @@ Removido: gerar_video_de_audio (irrelevante no Android), referências ao Telegra
 """
 
 import asyncio
+import contextlib
+import contextvars
+import hashlib
+import json
 import os
 import random
 import shutil
@@ -51,8 +55,25 @@ _diagnostico_edge = {
     "arquivo_invalido": 0,
     "tentativas_ipv4": 0,
     "sucessos_ipv4": 0,
+    "retomadas_parciais": 0,
     "ultimo_erro": "",
 }
+_FRONTEIRAS_ATUAIS: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
+    "edge_fronteiras_atuais", default=None
+)
+_ORCAMENTO_RETRY_ATUAL: contextvars.ContextVar = contextvars.ContextVar(
+    "edge_orcamento_retry_atual", default=None
+)
+
+
+@contextlib.contextmanager
+def com_orcamento_retry(orcamento):
+    """Propaga `OrcamentoRetry` pela corrotina atual até `converter_tts_bloco` sem mudar assinaturas."""
+    token = _ORCAMENTO_RETRY_ATUAL.set(orcamento)
+    try:
+        yield
+    finally:
+        _ORCAMENTO_RETRY_ATUAL.reset(token)
 
 
 def _edge_usar_ipv4() -> bool:
@@ -91,6 +112,7 @@ def zerar_diagnostico_edge() -> None:
     _diagnostico_edge["arquivo_invalido"] = 0
     _diagnostico_edge["tentativas_ipv4"] = 0
     _diagnostico_edge["sucessos_ipv4"] = 0
+    _diagnostico_edge["retomadas_parciais"] = 0
     _diagnostico_edge["ultimo_erro"] = ""
 
 
@@ -494,10 +516,323 @@ def timeout_para_texto(texto: str) -> float:
     return min(300.0, max(60.0, 60.0 + len(texto or "") / 10.0))
 
 
+def _mp3_audio_offset_bytes(dados: bytes) -> int:
+    """Versão em memória de `_mp3_audio_offset`: byte inicial dos quadros MP3 após eventual ID3v2."""
+    if len(dados) >= 10 and dados[:3] == b"ID3":
+        size = (
+            (dados[6] & 0x7F) << 21
+            | (dados[7] & 0x7F) << 14
+            | (dados[8] & 0x7F) << 7
+            | (dados[9] & 0x7F)
+        )
+        base_offset = 10 + size
+        limite = min(len(dados), base_offset + 4096)
+        for i in range(base_offset, max(base_offset, limite - 1)):
+            if dados[i] == 0xFF and (dados[i + 1] & 0xE0) == 0xE0:
+                return i
+        return min(base_offset, len(dados))
+    return 0
+
+
+def _parsear_cabecalho_mp3(cab: bytes) -> Optional[tuple]:
+    """Para 4 bytes de cabeçalho MPEG Layer III válido, devolve (tamanho_bytes, duracao_ticks)."""
+    if len(cab) < 4 or cab[0] != 0xFF or (cab[1] & 0xE0) != 0xE0:
+        return None
+    versao = (cab[1] >> 3) & 0x03
+    camada = (cab[1] >> 1) & 0x03
+    indice_bitrate = cab[2] >> 4
+    indice_taxa = (cab[2] >> 2) & 0x03
+    padding = (cab[2] >> 1) & 0x01
+    if versao == 1 or camada != 1 or indice_taxa == 3 or indice_bitrate in (0, 15):
+        return None
+    mpeg1 = versao == 3
+    bitrate = (_MP3_BITRATES_V1 if mpeg1 else _MP3_BITRATES_V2)[indice_bitrate] * 1000
+    taxa = _MP3_TAXAS[versao][indice_taxa]
+    tamanho = ((144 if mpeg1 else 72) * bitrate // taxa) + padding
+    amostras = 1152 if mpeg1 else 576
+    duracao_ticks = amostras * 10_000_000 / taxa
+    return tamanho, duracao_ticks
+
+
+def _mapear_quadros_mp3(dados: bytes) -> tuple:
+    """Mapeia quadros MPEG Layer III completos em `dados`.
+    Devolve `(offset_audio, quadros)`, com `quadros` = lista de `(inicio, fim, fim_ticks)`.
+    """
+    offset = _mp3_audio_offset_bytes(dados)
+    n = len(dados)
+    pos = offset
+    quadros = []
+    acumulado_ticks = 0.0
+    while pos + 4 <= n:
+        if dados[pos:pos + 3] == b"TAG":
+            break
+        info = _parsear_cabecalho_mp3(dados[pos:pos + 4])
+        if info is None:
+            if not quadros:
+                pos += 1
+                continue
+            break
+        tamanho, duracao_ticks = info
+        if tamanho < 4 or pos + tamanho > n:
+            break
+        # Antes do 1º quadro, confirma sincronismo do quadro seguinte quando há bytes suficientes
+        if not quadros and pos + tamanho + 4 <= n:
+            if _parsear_cabecalho_mp3(dados[pos + tamanho:pos + tamanho + 4]) is None:
+                pos += 1
+                continue
+        acumulado_ticks += duracao_ticks
+        quadros.append((pos, pos + tamanho, acumulado_ticks))
+        pos += tamanho
+    if quadros:
+        offset = quadros[0][0]
+    return offset, quadros
+
+
+def _eh_espaco_ou_controle(ch: str) -> bool:
+    code = ord(ch)
+    return ch.isspace() or (0 <= code <= 8) or (11 <= code <= 12) or (14 <= code <= 31)
+
+
+def _alinhar_sentenca_no_texto(texto: str, cursor: int, sentenca: str) -> Optional[int]:
+    """Localiza `sentenca` imediatamente a partir de `cursor` em `texto` (ignorando diferenças
+    de espaços e caracteres de controle removidos pelo edge_tts). Devolve o índice final em `texto`
+    ou None se não casar com segurança (evita pular ou duplicar trechos).
+    """
+    alvo = [ch for ch in (sentenca or "") if not _eh_espaco_ou_controle(ch)]
+    if not alvo:
+        return None
+    n = len(texto)
+    j = cursor
+    while j < n and _eh_espaco_ou_controle(texto[j]):
+        j += 1
+    k = 0
+    while k < len(alvo) and j < n:
+        if _eh_espaco_ou_controle(texto[j]):
+            j += 1
+            continue
+        if texto[j] != alvo[k]:
+            return None
+        k += 1
+        j += 1
+    if k != len(alvo):
+        return None
+    return j
+
+
+_TOLERANCIA_TICKS_MP3 = 1000.0  # 0,1 ms: absorve arredondamento de ticks por quadro sem avançar quadro extra
+
+
+def _extrair_progresso_parcial(
+    caminho_try: str, fronteiras: list, texto_restante: str, manter_id3: bool
+) -> tuple:
+    """Extrai o prefixo MP3 alinhado a fronteiras completas de frase e quadro MP3.
+    Devolve `(bytes_mp3_validos, avancou_chars)`.
+    """
+    if not fronteiras or not caminho_try or not os.path.exists(caminho_try):
+        return b"", 0
+    try:
+        dados = Path(caminho_try).read_bytes()
+    except OSError:
+        return b"", 0
+    if not dados:
+        return b"", 0
+
+    offset_audio, quadros = _mapear_quadros_mp3(dados)
+    if not quadros:
+        return b"", 0
+
+    total_ticks = quadros[-1][2]
+    cursor = 0
+    cursor_confirmado = 0
+    corte_ticks = 0.0
+    teto_ticks = None
+
+    for sb in fronteiras:
+        sb_offset = float(sb.get("offset", 0) or 0)
+        sb_dur = float(sb.get("duration", 0) or 0)
+        sb_text = sb.get("text") or ""
+        sb_end = sb_offset + sb_dur
+        if sb_dur <= 0 or sb_end > total_ticks + _TOLERANCIA_TICKS_MP3:
+            if sb_offset >= corte_ticks:
+                teto_ticks = sb_offset
+            break
+        novo_cursor = _alinhar_sentenca_no_texto(texto_restante, cursor, sb_text)
+        if novo_cursor is None:
+            if sb_offset >= corte_ticks:
+                teto_ticks = sb_offset
+            break
+        cursor = novo_cursor
+        cursor_confirmado = novo_cursor
+        corte_ticks = sb_end
+
+    if cursor_confirmado <= 0 or corte_ticks <= 0:
+        return b"", 0
+
+    idx_corte = None
+    for i, (_ini, _fim, fim_ticks) in enumerate(quadros):
+        if fim_ticks + _TOLERANCIA_TICKS_MP3 >= corte_ticks:
+            idx_corte = i
+            break
+    if idx_corte is None:
+        idx_corte = len(quadros) - 1
+    if teto_ticks is not None and quadros[idx_corte][2] > teto_ticks + _TOLERANCIA_TICKS_MP3:
+        if idx_corte > 0 and quadros[idx_corte - 1][2] + _TOLERANCIA_TICKS_MP3 >= corte_ticks:
+            idx_corte -= 1
+
+    byte_inicio = 0 if (manter_id3 and dados[:3] == b"ID3") else offset_audio
+    byte_fim = quadros[idx_corte][1]
+    if byte_fim <= byte_inicio:
+        return b"", 0
+    return dados[byte_inicio:byte_fim], cursor_confirmado
+
+
+def _caminhos_parciais_edge(arquivo_saida: str) -> tuple:
+    return (
+        f"{arquivo_saida}.edge_part.mp3",
+        f"{arquivo_saida}.edge_part.json",
+        f"{arquivo_saida}.edge_try.mp3",
+    )
+
+
+def _chave_parcial_edge(texto: str, voz: str, velocidade: str, tom: str) -> str:
+    bruto = f"{voz}\0{velocidade}\0{tom}\0{texto}".encode("utf-8")
+    return hashlib.sha256(bruto).hexdigest()
+
+
+def _limpar_parciais_edge(*caminhos: str) -> None:
+    for caminho in caminhos:
+        if not caminho:
+            continue
+        for sufixo in ("", ".tmp"):
+            alvo = f"{caminho}{sufixo}"
+            if os.path.exists(alvo):
+                try:
+                    os.remove(alvo)
+                except OSError:
+                    pass
+
+
+def limpar_parciais_edge(arquivo_saida: str) -> None:
+    """Remove arquivos sidecar temporários da retomada parcial Edge associados a `arquivo_saida`."""
+    part_mp3, part_meta, try_mp3 = _caminhos_parciais_edge(arquivo_saida)
+    _limpar_parciais_edge(part_mp3, part_meta, try_mp3, f"{arquivo_saida}.edge_tmp.mp3")
+
+
+def _restante_sem_fala(texto: str) -> bool:
+    """True quando `texto` não contém nenhum caractere alfanumérico (só espaços/pontuação/aspas)."""
+    return not any(ch.isalnum() for ch in (texto or ""))
+
+
+def _carregar_parcial_edge(part_mp3: str, part_meta: str, chave: str, texto_len: int) -> int:
+    if not (os.path.exists(part_mp3) and os.path.exists(part_meta)):
+        return 0
+    try:
+        meta = json.loads(Path(part_meta).read_text(encoding="utf-8"))
+        if meta.get("chave") != chave:
+            return 0
+        bytes_mp3 = int(meta.get("bytes_mp3", 0))
+        if bytes_mp3 <= 0:
+            return 0
+        tam_atual = os.path.getsize(part_mp3)
+        if tam_atual < bytes_mp3:
+            return 0
+        if tam_atual > bytes_mp3:
+            # Se um replace falhou após gravar o MP3 mas antes de atualizar o meta, descarta a sobra
+            with open(part_mp3, "r+b") as f:
+                f.truncate(bytes_mp3)
+        offset_chars = int(meta.get("offset_chars", 0))
+        if 0 < offset_chars <= texto_len:
+            return offset_chars
+    except Exception:
+        pass
+    return 0
+
+
+def _salvar_parcial_edge(
+    part_mp3: str, part_meta: str, chave: str, offset_chars: int, fatia: bytes
+) -> bool:
+    tmp_mp3 = f"{part_mp3}.tmp"
+    tmp_meta = f"{part_meta}.tmp"
+    anterior = b""
+    trocou_mp3 = False
+    try:
+        anterior = Path(part_mp3).read_bytes() if os.path.exists(part_mp3) else b""
+        novo_total = len(anterior) + len(fatia)
+        Path(tmp_mp3).write_bytes(anterior + fatia)
+        os.replace(tmp_mp3, part_mp3)
+        trocou_mp3 = True
+
+        Path(tmp_meta).write_text(
+            json.dumps({
+                "chave": chave,
+                "offset_chars": int(offset_chars),
+                "bytes_mp3": int(novo_total),
+            }),
+            encoding="utf-8",
+        )
+        os.replace(tmp_meta, part_meta)
+        return True
+    except Exception as e:
+        if trocou_mp3 and os.path.exists(part_mp3):
+            try:
+                if not anterior:
+                    os.remove(part_mp3)
+                else:
+                    with open(part_mp3, "r+b") as f:
+                        f.truncate(len(anterior))
+            except OSError:
+                pass
+        logger.warning(f"Não foi possível salvar progresso parcial Edge: {e}")
+        return False
+    finally:
+        for sobra in (tmp_mp3, tmp_meta):
+            if os.path.exists(sobra):
+                try:
+                    os.remove(sobra)
+                except OSError:
+                    pass
+
+
+def _finalizar_audio_edge(
+    arquivo_saida: str, part_mp3: Optional[str], try_mp3: Optional[str]
+) -> bool:
+    tmp_final = f"{arquivo_saida}.edge_tmp.mp3"
+    try:
+        tem_part = bool(part_mp3 and os.path.exists(part_mp3) and os.path.getsize(part_mp3) > 0)
+        tem_try = bool(try_mp3 and os.path.exists(try_mp3) and os.path.getsize(try_mp3) > 0)
+        if tem_part and tem_try:
+            if not _concatenar_mp3_puro([part_mp3, try_mp3], tmp_final):
+                return False
+            os.replace(tmp_final, arquivo_saida)
+        elif tem_part:
+            if os.path.getsize(part_mp3) <= 500:
+                return False
+            os.replace(part_mp3, arquivo_saida)
+        elif tem_try:
+            if os.path.getsize(try_mp3) <= 500:
+                return False
+            os.replace(try_mp3, arquivo_saida)
+        else:
+            return False
+        return os.path.exists(arquivo_saida) and os.path.getsize(arquivo_saida) > 500
+    except Exception as e:
+        logger.warning(f"Erro ao finalizar MP3 Edge {arquivo_saida}: {e}")
+        return False
+    finally:
+        if os.path.exists(tmp_final):
+            try:
+                os.remove(tmp_final)
+            except OSError:
+                pass
+
+
 async def _salvar_edge_com_vigia(communicate, arquivo_saida: str, sem_dados_s: float) -> None:
     """Grava o áudio do Edge TTS consumindo o stream, com vigia: se nenhum pedaço chegar em
-    `sem_dados_s` segundos, levanta asyncio.TimeoutError. Só grava os pedaços de áudio."""
+    `sem_dados_s` segundos, levanta asyncio.TimeoutError. Só grava os pedaços de áudio e registra
+    eventos `SentenceBoundary` quando o coletor parcial estiver ativo.
+    """
     it = communicate.stream().__aiter__()
+    fronteiras = _FRONTEIRAS_ATUAIS.get()
     try:
         with open(arquivo_saida, "wb") as f:
             while True:
@@ -505,8 +840,11 @@ async def _salvar_edge_com_vigia(communicate, arquivo_saida: str, sem_dados_s: f
                     chunk = await asyncio.wait_for(it.__anext__(), timeout=sem_dados_s)
                 except StopAsyncIteration:
                     break
-                if chunk.get("type") == "audio":
+                tipo = chunk.get("type")
+                if tipo == "audio":
                     f.write(chunk["data"])
+                elif tipo == "SentenceBoundary" and fronteiras is not None:
+                    fronteiras.append(chunk)
     finally:
         try:
             await it.aclose()
@@ -516,9 +854,10 @@ async def _salvar_edge_com_vigia(communicate, arquivo_saida: str, sem_dados_s: f
 
 async def converter_tts_bloco(
     texto: str, voz: str, arquivo_saida: str,
-    velocidade: str = "+0%", tom: str = "+0Hz", tentativas: int = _MAX_RETRIES
+    velocidade: str = "+0%", tom: str = "+0Hz", tentativas: int = _MAX_RETRIES,
+    orcamento_retry=None,
 ) -> bool:
-    """Sintetiza um bloco de texto com Edge TTS. Usa cache automático."""
+    """Sintetiza um bloco de texto com Edge TTS, com cache e retomada parcial por frase."""
     # Garante o diretório-pai (o job dir pode ser removido entre rodadas/processos → evita
     # "[Errno 2] No such file or directory" em livros grandes).
     try:
@@ -527,42 +866,112 @@ async def converter_tts_bloco(
             os.makedirs(_d, exist_ok=True)
     except Exception:
         pass
+    part_mp3, part_meta, try_mp3 = _caminhos_parciais_edge(arquivo_saida)
+    orcamento = orcamento_retry if orcamento_retry is not None else _ORCAMENTO_RETRY_ATUAL.get()
+
     async with _config.get_semaforo():
         engine_key = f"edge:{velocidade}:{tom}"
         cached = CACHE.get(texto, voz, engine_key)
         if cached:
             try:
                 Path(arquivo_saida).write_bytes(cached)
+                _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
                 _mark_voice_valid(voz, velocidade, tom)
                 return True
             except Exception:
                 pass
 
+        chave_parcial = _chave_parcial_edge(texto, voz, velocidade, tom)
+        offset_chars = _carregar_parcial_edge(part_mp3, part_meta, chave_parcial, len(texto))
+        if offset_chars == 0:
+            _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
+        texto_restante = texto[offset_chars:].lstrip() if offset_chars > 0 else texto
+
+        def _tentar_finalizar_so_parcial() -> bool:
+            nonlocal offset_chars, texto_restante
+            if _finalizar_audio_edge(arquivo_saida, part_mp3, None):
+                try:
+                    CACHE.put(texto, voz, engine_key, Path(arquivo_saida).read_bytes())
+                except Exception:
+                    pass
+                _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
+                _mark_voice_valid(voz, velocidade, tom)
+                return True
+            _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
+            offset_chars = 0
+            texto_restante = texto
+            return False
+
+        if offset_chars > 0 and _restante_sem_fala(texto_restante):
+            if _tentar_finalizar_so_parcial():
+                return True
+
+        falhas_sem_progresso = 0
+
+        def _registrar_progresso_parcial(fronteiras: list) -> int:
+            nonlocal offset_chars, texto_restante
+            if not fronteiras or not texto_restante:
+                return 0
+            fatia, avancou = _extrair_progresso_parcial(
+                try_mp3, fronteiras, texto_restante, manter_id3=(offset_chars == 0)
+            )
+            if avancou <= 0 or not fatia:
+                return 0
+            inicio_restante = len(texto) - len(texto_restante)
+            novo_offset = inicio_restante + avancou
+            if not _salvar_parcial_edge(part_mp3, part_meta, chave_parcial, novo_offset, fatia):
+                return 0
+            offset_chars = novo_offset
+            texto_restante = texto[offset_chars:].lstrip()
+            _diagnostico_edge["retomadas_parciais"] += 1
+            return avancou
+
         for tentativa in range(tentativas):
+            if orcamento is not None and orcamento.esgotado():
+                break
+            if offset_chars > 0 and _restante_sem_fala(texto_restante):
+                if _tentar_finalizar_so_parcial():
+                    return True
             usar_ipv4 = _edge_usar_ipv4()
+            fronteiras: list = []
+            token_fronteiras = None
+            avancou_parcial = 0
             try:
                 await _config.wait_for_tts_slot("edge")
+                if orcamento is not None and orcamento.esgotado():
+                    break
                 # Recria o diretório-pai imediatamente antes de escrever (fecha a janela de
                 # corrida caso algo tenha removido o job dir após a espera/semáforo).
                 _d = os.path.dirname(arquivo_saida)
                 if _d:
                     os.makedirs(_d, exist_ok=True)
+                _limpar_parciais_edge(try_mp3)
                 connector = _criar_connector_edge(usar_ipv4)
                 if usar_ipv4:
                     _diagnostico_edge["tentativas_ipv4"] += 1
                 kwargs_edge = {"rate": velocidade, "pitch": tom}
                 if connector is not None:
                     kwargs_edge["connector"] = connector
-                communicate = edge_tts.Communicate(texto, voz, **kwargs_edge)
+                communicate = edge_tts.Communicate(texto_restante, voz, **kwargs_edge)
+                t_limite = timeout_para_texto(texto_restante)
+                if orcamento is not None:
+                    rest = orcamento.restante()
+                    if rest <= 0:
+                        break
+                    t_limite = min(t_limite, rest)
+                token_fronteiras = _FRONTEIRAS_ATUAIS.set(fronteiras)
                 await asyncio.wait_for(
-                    _salvar_edge_com_vigia(communicate, arquivo_saida, _EDGE_SEM_DADOS_S),
-                    timeout=timeout_para_texto(texto),
+                    _salvar_edge_com_vigia(communicate, try_mp3, _EDGE_SEM_DADOS_S),
+                    timeout=t_limite,
                 )
-                if os.path.exists(arquivo_saida) and os.path.getsize(arquivo_saida) > 500:
+                if _finalizar_audio_edge(
+                    arquivo_saida, part_mp3 if offset_chars > 0 else None, try_mp3
+                ):
                     try:
                         CACHE.put(texto, voz, engine_key, Path(arquivo_saida).read_bytes())
                     except Exception:
                         pass
+                    _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
                     if usar_ipv4:
                         _diagnostico_edge["sucessos_ipv4"] += 1
                         _ativar_edge_ipv4()
@@ -574,27 +983,62 @@ async def converter_tts_bloco(
                     f"Bloco {arquivo_saida} tentativa {tentativa + 1}/{tentativas}: "
                     f"arquivo ausente ou menor que 500 bytes"
                 )
-                delay = (2 ** tentativa) + random.uniform(0, 1)
+                delay = (2 ** falhas_sem_progresso) + random.uniform(0, 1)
+                falhas_sem_progresso += 1
+            except asyncio.CancelledError:
+                _registrar_progresso_parcial(fronteiras)
+                _limpar_parciais_edge(try_mp3)
+                raise
             except asyncio.TimeoutError:
                 _diagnostico_edge["timeouts"] += 1
                 _diagnostico_edge["ultimo_erro"] = "TimeoutError"
-                if not usar_ipv4:
-                    _ativar_edge_ipv4()
-                    logger.warning("Timeout no Edge TTS; ativando fallback temporário para IPv4.")
+                avancou_parcial = _registrar_progresso_parcial(fronteiras)
+                if avancou_parcial > 0 and _restante_sem_fala(texto_restante):
+                    if _tentar_finalizar_so_parcial():
+                        return True
+                    avancou_parcial = 0
+                if avancou_parcial > 0:
+                    falhas_sem_progresso = 0
+                    delay = 0.25 + random.uniform(0, 0.25)
+                    logger.info(
+                        f"Timeout parcial bloco {arquivo_saida} ({tentativa + 1}/{tentativas}): "
+                        f"mantidos {offset_chars}/{len(texto)} chars; faltam {len(texto_restante)}."
+                    )
                 else:
-                    _limpar_edge_ipv4()
-                logger.warning(f"Timeout bloco {arquivo_saida} ({tentativa + 1}/{tentativas})")
-                delay = (2 ** tentativa) + random.uniform(0, 1)
+                    if not usar_ipv4:
+                        _ativar_edge_ipv4()
+                        logger.warning("Timeout no Edge TTS; ativando fallback temporário para IPv4.")
+                    else:
+                        _limpar_edge_ipv4()
+                    logger.warning(f"Timeout bloco {arquivo_saida} ({tentativa + 1}/{tentativas})")
+                    delay = (2 ** falhas_sem_progresso) + random.uniform(0, 1)
+                    falhas_sem_progresso += 1
             except Exception as e:
                 err = str(e).lower()
                 is_rate_limit = "429" in err or "too many" in err or "rate" in err
+                is_no_audio = type(e).__name__ == "NoAudioReceived"
+                avancou_parcial = _registrar_progresso_parcial(fronteiras)
+                if offset_chars > 0 and _restante_sem_fala(texto_restante) and (avancou_parcial > 0 or is_no_audio):
+                    if _tentar_finalizar_so_parcial():
+                        return True
+                    avancou_parcial = 0
                 if is_rate_limit:
                     _diagnostico_edge["rate_limits_429"] += 1
                     _diagnostico_edge["ultimo_erro"] = f"{type(e).__name__}: rate_limit"
-                    delay = min(5.0 * (2 ** tentativa), 60.0) + random.uniform(0, 3)
+                    delay = min(5.0 * (2 ** falhas_sem_progresso), 60.0) + random.uniform(0, 3)
+                    falhas_sem_progresso += 1
                     logger.warning(
                         f"Rate-limit (429) bloco {arquivo_saida} "
                         f"({tentativa + 1}/{tentativas}), aguardando {delay:.0f}s"
+                    )
+                elif avancou_parcial > 0:
+                    _diagnostico_edge["erros_conexao"] += 1
+                    _diagnostico_edge["ultimo_erro"] = f"{type(e).__name__}: {str(e)[:100]}"
+                    falhas_sem_progresso = 0
+                    delay = 0.25 + random.uniform(0, 0.25)
+                    logger.info(
+                        f"Falha parcial bloco {arquivo_saida} ({tentativa + 1}/{tentativas}): "
+                        f"mantidos {offset_chars}/{len(texto)} chars; faltam {len(texto_restante)}."
                     )
                 else:
                     _diagnostico_edge["erros_conexao"] += 1
@@ -607,10 +1051,20 @@ async def converter_tts_bloco(
                         )
                     else:
                         _limpar_edge_ipv4()
-                    delay = (2 ** tentativa) + random.uniform(0, 1)
+                    delay = (2 ** falhas_sem_progresso) + random.uniform(0, 1)
+                    falhas_sem_progresso += 1
                     logger.warning(f"Bloco {arquivo_saida} tentativa {tentativa + 1}/{tentativas}: {e}")
+            finally:
+                if token_fronteiras is not None:
+                    _FRONTEIRAS_ATUAIS.reset(token_fronteiras)
+                _limpar_parciais_edge(try_mp3)
 
             if tentativa < tentativas - 1:
+                if orcamento is not None:
+                    rest = orcamento.restante()
+                    if rest <= 0:
+                        break
+                    delay = min(delay, rest)
                 await asyncio.sleep(delay)
 
         return False
