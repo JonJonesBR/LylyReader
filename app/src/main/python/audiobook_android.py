@@ -193,14 +193,20 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "") -> dict
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        from tts import converter_tts_auto
+        from tts import converter_tts_auto, limpar_parciais_edge
         ok = loop.run_until_complete(
             converter_tts_auto(texto, voz, saida, velocidade)
         )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}
+        limpar_parciais_edge(saida)
         return {"ok": False, "erro": "Falha ao gerar áudio de amostra"}
     except BaseException as e:
+        try:
+            from tts import limpar_parciais_edge
+            limpar_parciais_edge(saida)
+        except Exception:
+            pass
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
     finally:
         loop.close()
@@ -235,14 +241,20 @@ def sintetizar_paragrafo_sync(
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        from tts import converter_tts_auto
+        from tts import converter_tts_auto, limpar_parciais_edge
         ok = loop.run_until_complete(
             converter_tts_auto(texto, voz, saida, velocidade, tom)
         )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}
+        limpar_parciais_edge(saida)
         return {"ok": False, "erro": "Falha ao gerar áudio do parágrafo"}
     except BaseException as e:
+        try:
+            from tts import limpar_parciais_edge
+            limpar_parciais_edge(saida)
+        except Exception:
+            pass
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
     finally:
         loop.close()

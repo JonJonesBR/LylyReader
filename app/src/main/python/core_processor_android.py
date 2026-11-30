@@ -45,7 +45,7 @@ from tts import (
     agrupar_blocos_por_limite, obter_duracao_ffprobe, validar_voz_tts,
     JuncaoCancelada, _CONCAT_BATCH_SIZE, _concatenar_mp3_puro, _is_wav,
     intercalar_silencios, apagar_silencios, _duracao_wav, duracao_real_silencio_ms,
-    zerar_diagnostico_edge,
+    zerar_diagnostico_edge, com_orcamento_retry,
 )
 from cover_art import obter_capa
 from erros_tts import ErroDeChave
@@ -1215,13 +1215,14 @@ async def _processar_nucleo(
 
         async def _reprocessar(falhos=falhos, sem_retry=sem_retry, ultima_rodada=ultima_rodada):
             await asyncio.sleep(espera)
-            await asyncio.gather(*[
-                _converter_um(
-                    i, chunks[i], sem_retry,
-                    sanitizar_trecho_para_tts(chunks[i]) if ultima_rodada else None,
-                )
-                for i in falhos
-            ])
+            with com_orcamento_retry(orcamento_retry):
+                await asyncio.gather(*[
+                    _converter_um(
+                        i, chunks[i], sem_retry,
+                        sanitizar_trecho_para_tts(chunks[i]) if ultima_rodada else None,
+                    )
+                    for i in falhos
+                ])
 
         inicio_retry = time.perf_counter()
         orcamento_esgotou = False
