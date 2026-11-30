@@ -11,6 +11,7 @@ import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.player.MediaPlayerEngineImpl
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.tts.VocabularioDoLivro
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.SynthesisWakeLock
 import io.mockk.Runs
@@ -26,8 +27,11 @@ import io.mockk.slot
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -47,6 +51,7 @@ class GuidedPlayerManagerInicioRapidoTest {
 
     private lateinit var testDispatcher: TestDispatcher
     private val createdManagers = mutableListOf<GuidedPlayerManager>()
+    private val createdScopes = mutableListOf<CoroutineScope>()
     private val tempFiles = mutableListOf<File>()
     private lateinit var lastCompletionListener: () -> Unit
 
@@ -65,6 +70,7 @@ class GuidedPlayerManagerInicioRapidoTest {
         mockkStatic(Log::class)
         every { Log.d(any(), any()) } returns 0
         every { Log.w(any(), any<String>()) } returns 0
+        every { Log.w(any(), any<String>(), any()) } returns 0
         every { Log.e(any(), any<String>()) } returns 0
         every { Log.e(any(), any(), any()) } returns 0
 
@@ -91,7 +97,10 @@ class GuidedPlayerManagerInicioRapidoTest {
         every { anyConstructed<MediaPlayerEngineImpl>().getDuration() } returns 1_000
         every { anyConstructed<MediaPlayerEngineImpl>().setVolume(any()) } just Runs
 
-        mockkObject(StatsStore, CrashLogWriter, SynthesisWakeLock, GuidedBookPrefsStore, GuidedBookAudioStore)
+        mockkObject(
+            StatsStore, CrashLogWriter, SynthesisWakeLock,
+            GuidedBookPrefsStore, GuidedBookAudioStore, VocabularioDoLivro
+        )
         every { StatsStore.registrarLivroConcluido(any(), any()) } just Runs
         every { StatsStore.registrarMinutosOuvidos(any(), any()) } just Runs
         every { CrashLogWriter.log(any(), any(), any(), any()) } just Runs
@@ -101,6 +110,7 @@ class GuidedPlayerManagerInicioRapidoTest {
         every { GuidedBookPrefsStore.save(any(), any(), any(), any(), any()) } just Runs
         every { GuidedBookAudioStore.load(any(), any()) } returns null
         every { GuidedBookAudioStore.save(any(), any(), any()) } just Runs
+        every { VocabularioDoLivro.registrar(any(), any(), any()) } just Runs
 
         mockkObject(GuidedReadingService.Companion)
         every { GuidedReadingService.ativo } returns true
@@ -109,8 +119,21 @@ class GuidedPlayerManagerInicioRapidoTest {
 
     @After
     fun tearDown() {
-        createdManagers.forEach { runCatching { it.release() } }
+        createdManagers.forEach {
+            runCatching {
+                it.stop()
+                it.release()
+            }
+        }
+        val limiteMs = System.currentTimeMillis() + 2_000L
+        while (createdScopes.any { it.coroutineContext[Job]?.isCompleted == false } &&
+            System.currentTimeMillis() < limiteMs
+        ) {
+            testDispatcher.scheduler.runCurrent()
+            Thread.sleep(10)
+        }
         createdManagers.clear()
+        createdScopes.clear()
         tempFiles.forEach { it.delete() }
         tempFiles.clear()
         GuidedPlaybackBridge.manager?.let { GuidedPlaybackBridge.deactivate(it) }
@@ -129,7 +152,8 @@ class GuidedPlayerManagerInicioRapidoTest {
         val context = mockk<Context>(relaxed = true)
         every { context.getString(R.string.erro_guiada_trecho_nao_tocou) } returns "Falha no player"
         val pythonUseCase = mockk<PythonEngineUseCase>(relaxed = true)
-        return GuidedPlayerManager(context, pythonUseCase).also { createdManagers.add(it) }
+        val scope = CoroutineScope(SupervisorJob() + testDispatcher).also { createdScopes.add(it) }
+        return GuidedPlayerManager(context, pythonUseCase, scope).also { createdManagers.add(it) }
     }
 
     private fun aguardar(timeoutMs: Long = 3_000L, condicao: () -> Boolean) {
