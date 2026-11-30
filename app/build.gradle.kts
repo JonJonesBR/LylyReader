@@ -215,7 +215,7 @@ chaquopy {
         // aiohttp, Pillow e numpy têm partes nativas e vêm do repositório do Chaquopy, que só oferece algumas
         // versões por Python: ficam sem fixar para o Chaquopy escolher a compatível.
         pip {
-            install("edge-tts==7.3.1")
+            install("edge-tts==7.4.2")
             install("aiohttp")
             install("mutagen==1.48.1")
             install("Pillow")
