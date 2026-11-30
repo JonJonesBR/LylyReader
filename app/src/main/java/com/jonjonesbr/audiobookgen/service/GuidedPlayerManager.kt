@@ -10,7 +10,9 @@ import com.jonjonesbr.audiobookgen.domain.PlanoDeAntecipacao
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeAtraso
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
+import com.jonjonesbr.audiobookgen.util.DivisaoInicioRapido
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
+import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.data.AppPrefs
@@ -43,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -891,6 +894,20 @@ class GuidedPlayerManager(
                     ?.takeIf { it.voice == voz && it.speedPct == ritmo && it.textHash == textHash }
                     ?.path
 
+                val divisaoInicioRapido = if (motorEfetivo == MotorTts.EDGE.id && cachedPrefetch == null) {
+                    InicioRapidoEdge.dividir(paragraphText)
+                } else {
+                    null
+                }
+                if (divisaoInicioRapido != null) {
+                    tocarParagrafoEdgeInicioRapido(
+                        PedidoInicioRapido(
+                            index, paragraphText, divisaoInicioRapido, voz, ritmo, speedVal, synthesizer
+                        )
+                    )
+                    return@launch
+                }
+
                 val audioPath = cachedPrefetch ?: withContext(Dispatchers.IO) {
                     synthesizer.synthesize(paragraphText, voz, ritmo)
                 }
@@ -959,6 +976,158 @@ class GuidedPlayerManager(
                     )
                 }
             }
+        }
+    }
+
+    private data class PedidoInicioRapido(
+        val indice: Int,
+        val paragraphText: String,
+        val divisao: DivisaoInicioRapido,
+        val voz: String,
+        val ritmo: Int,
+        val speedVal: Float,
+        val synthesizer: TtsSynthesizer
+    )
+
+    /**
+     * Início rápido Edge (etapa E1a): sintetiza a abertura, inicia o áudio e, aproveitando o pool de
+     * 2 vagas do Edge (E1c), já sintetiza o restante em paralelo. O destaque segue contínuo no mesmo
+     * parágrafo ([modoOracoes]) e `onPlaybackCompleted` só dispara ao final do restante.
+     */
+    private suspend fun tocarParagrafoEdgeInicioRapido(pedido: PedidoInicioRapido) {
+        currentCoroutineContext().ensureActive()
+        val minhaGeracao = geracaoDeReproducao
+        modoOracoes = true
+        paragrafoChars = pedido.paragraphText.length.coerceAtLeast(1)
+        val partesDasFalas = partesParaTomDasFalas(pedido.paragraphText)
+        var concluiuTudo = false
+        try {
+            val arquivo1 = sintetizarParteInicioRapido(pedido, pedido.divisao.primeira.texto, "play.inicio_rapido.1")
+            if (arquivo1 != null) {
+                supervisorScope {
+                    val jobRestante = async(Dispatchers.IO) {
+                        pedido.synthesizer.synthesize(pedido.divisao.restante.texto, pedido.voz, pedido.ritmo)
+                    }
+                    try {
+                        val tocou1 = tocarParteInicioRapido(pedido.divisao.primeira, arquivo1, partesDasFalas, pedido) {
+                            currentBaseSpeed = pedido.speedVal
+                            _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
+                            startProgressPolling()
+                            registrarInicioDeParagrafo("inicio_rapido", "direta")
+                        }
+                        if (tocou1) {
+                            concluiuTudo = concluirRestanteInicioRapido(pedido, jobRestante, partesDasFalas, arquivo1)
+                        }
+                    } finally {
+                        jobRestante.cancel()
+                        runCatching { arquivo1.delete() }
+                    }
+                }
+            }
+        } finally {
+            if (minhaGeracao == geracaoDeReproducao) {
+                modoOracoes = false
+                oracaoCompletada = null
+            }
+        }
+        if (concluiuTudo) {
+            finalizarParagrafoInicioRapido(pedido.paragraphText, minhaGeracao)
+        }
+    }
+
+    private suspend fun sintetizarParteInicioRapido(
+        pedido: PedidoInicioRapido,
+        textoParte: String,
+        origemLog: String
+    ): File? {
+        val path = withContext(Dispatchers.IO) {
+            pedido.synthesizer.synthesize(textoParte, pedido.voz, pedido.ritmo)
+        }
+        val arquivo = path?.let(::File)?.takeIf { it.exists() }
+        if (arquivo == null) {
+            publicarErroInicioRapido(pedido, path == null, origemLog)
+        }
+        return arquivo
+    }
+
+    private suspend fun concluirRestanteInicioRapido(
+        pedido: PedidoInicioRapido,
+        jobRestante: kotlinx.coroutines.Deferred<String?>,
+        partesDasFalas: List<OfflineSpeakerAttributor.ParagraphPart>?,
+        arquivo1: File
+    ): Boolean {
+        val pausaEntreMs = pausaDepoisDe(
+            pedido.divisao.primeira.texto, pedido.paragraphText, false, pedido.speedVal
+        )
+        if (pausaEntreMs > 0) delay(pausaEntreMs.toLong())
+        val path2 = jobRestante.await()
+        val arquivo2 = path2?.let(::File)?.takeIf { it.exists() }
+        var ok = false
+        if (arquivo2 == null) {
+            stopProgressPolling()
+            publicarTrecho(tocando = false)
+            publicarErroInicioRapido(pedido, path2 == null, "play.inicio_rapido.2")
+        } else {
+            ok = tocarParteInicioRapido(pedido.divisao.restante, arquivo2, partesDasFalas, pedido) {
+                runCatching { arquivo1.delete() }
+                prefetch(currentIndex + 1)
+            }
+        }
+        return ok
+    }
+
+    private suspend fun finalizarParagrafoInicioRapido(textoPadrao: String, minhaGeracao: Int) {
+        val textoFinal = paragraphs.getOrNull(currentIndex)?.texto ?: textoPadrao
+        val pausaFimMs = PausasNaturais.aposParagrafo(
+            textoFinal, currentBaseSpeed * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
+        )
+        if (pausaFimMs > 0) delay(pausaFimMs.toLong())
+        aguardarRetomada()
+        if (geracaoDeReproducao == minhaGeracao) onPlaybackCompleted()
+    }
+
+    private suspend fun tocarParteInicioRapido(
+        parte: OracaoGuia,
+        arquivo: File,
+        partesDasFalas: List<OfflineSpeakerAttributor.ParagraphPart>?,
+        pedido: PedidoInicioRapido,
+        aoIniciar: () -> Unit
+    ): Boolean {
+        oracaoCharsInicio = parte.charsAcumulados
+        oracaoChars = parte.texto.length
+        aguardarRetomada()
+        oracaoCompletada = CompletableDeferred()
+        val fatorFala = aplicarTimbreDoTrecho(
+            partesDasFalas, parte.charsAcumulados, parte.texto.length, paragrafoChars
+        )
+        trechoFalhou = false
+        tocarTrecho(arquivo, pedido.speedVal * speedMultiplier * fatorFala, parte.texto)
+        if (!trechoFalhou) {
+            aoIniciar()
+            oracaoCompletada?.await()
+        }
+        return !trechoFalhou
+    }
+
+    private fun publicarErroInicioRapido(pedido: PedidoInicioRapido, falhaSintese: Boolean, origemLog: String) {
+        val motivo = if (falhaSintese) {
+            pedido.synthesizer.ultimoErro() ?: "motivo desconhecido"
+        } else {
+            null
+        }
+        if (motivo != null) {
+            CrashLogWriter.log(
+                null, origemLog,
+                "Falha ao sintetizar: index=${pedido.indice}, voz=${pedido.voz}, motor=edge, motivo=$motivo"
+            )
+        }
+        val msgErro = if (motivo != null) {
+            context.getString(TtsErrorMapper.toUserMessageRes(motivo))
+        } else {
+            context.getString(R.string.erro_arquivo_audio_nao_encontrado)
+        }
+        _state.update {
+            GuidedState(pedido.indice, isPlaying = false, isLoading = false, error = msgErro)
         }
     }
 
@@ -1396,6 +1565,8 @@ class GuidedPlayerManager(
     internal fun indicesEmCacheParaTeste(): Set<Int> = prefetchedPaths.keys.toSet()
 
     internal fun temOracoesEmCacheParaTeste(): Boolean = cacheOracoes.isNotEmpty()
+
+    internal fun modoOracoesParaTeste(): Boolean = modoOracoes
 
     /**
      * Toca o parágrafo corrente como sequência de orações, sintetizando cada oração com a

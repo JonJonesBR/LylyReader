@@ -759,8 +759,8 @@ class PaginasNoAparelhoTest {
                 regras.usarVoz(
                     VozFalsa(
                         contexto,
-                        msPorCaractere = 0.0,
-                        minMs = VOZ_POR_TRECHO_P14_MS,
+                        msPorCaractere = MS_POR_CARACTERE_P14,
+                        minMs = VOZ_MIN_TRECHO_P14_MS,
                         maxMs = VOZ_POR_TRECHO_P14_MS,
                         taxaDeAmostragem = TAXA_DA_VOZ_P14,
                     ),
@@ -1318,9 +1318,12 @@ class PaginasNoAparelhoTest {
         const val VOZ_POR_TRECHO_P5_MS = 6_000
 
         /**
-         * Duração do trecho da voz falsa no P14, em ms: a guiada narra o parágrafo longo num trecho só. 120 s dão tempo
-         * de girar (o setOrientation chega a levar ~25 s), virar a página, pausar e voltar.
+         * Duração proporcional da voz falsa no P14: com início rápido do Edge (E1a), o parágrafo longo é dividido em
+         * 1ª frase (~1,5 s) + restante (~117 s), mantendo ~120 s no total (tempo de girar, virar a página, pausar e
+         * voltar) sem travar 120 s só na 1ª frase.
          */
+        const val MS_POR_CARACTERE_P14 = 45.0
+        const val VOZ_MIN_TRECHO_P14_MS = 1_500
         const val VOZ_POR_TRECHO_P14_MS = 120_000
 
         /** Taxa do WAV da voz do P14: acima de ~89 s a taxa padrão estoura o Int de SilentWav.bytes. */
