@@ -1,0 +1,217 @@
+package com.jonjonesbr.audiobookgen.service
+
+import android.content.Context
+import android.util.Log
+import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
+import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
+import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.util.CrashLogWriter
+import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+
+internal data class PedidoPorFalantes(
+    val segments: List<VoiceAssignedSegment>,
+    val paragraphText: String,
+    val narratorVoice: String,
+    val fallbackEngine: String,
+    val ritmo: Int,
+    val speedVal: Float
+)
+
+internal data class SegmentoParaReproduzir(
+    val inicio: Int,
+    val tamanho: Int,
+    val arquivo: File,
+    val speedVal: Float
+)
+
+/**
+ * Toca as falas de um parágrafo com múltiplas vozes atribuídas, preparando o próximo segmento
+ * enquanto o atual toca. O índice e o destaque continuam no nível do parágrafo.
+ */
+internal class ReproducaoPorFalantes(
+    private val context: Context,
+    private val coroutineScope: CoroutineScope,
+    private val callbacks: Callbacks
+) {
+    private companion object {
+        const val TAG = "ReproducaoPorFalantes"
+    }
+
+    private class EstadoDaReproducao(
+        var nextSynthesis: Deferred<String?>? = null,
+        var textCursor: Int = 0
+    )
+
+    @Suppress("LongParameterList")
+    class Callbacks(
+        val geracaoAtual: () -> Int,
+        val entrarModoOracoes: (paragrafoChars: Int) -> Unit,
+        val sairModoOracoes: (minhaGeracao: Int) -> Unit,
+        val criarSintetizador: (motor: String) -> TtsSynthesizer,
+        val reproduzirSegmento: suspend (SegmentoParaReproduzir, () -> Unit) -> Boolean,
+        val aoIniciarPrimeiroSegmento: (speedVal: Float) -> Unit,
+        val pausaDepoisDoSegmento: (
+            textoSegmento: String,
+            textoParagrafo: String,
+            ultimo: Boolean,
+            speedVal: Float
+        ) -> Int,
+        val publicarErro: (mensagem: String) -> Unit,
+        val aoConcluirParagrafo: () -> Unit
+    )
+
+    @Volatile
+    private var speakerAttribution: SpeakerAttributionResult? = null
+
+    fun definirAtribuicao(result: SpeakerAttributionResult?) {
+        speakerAttribution = result
+    }
+
+    fun planoMultiVoz(indice: Int, vozNarrador: String): List<VoiceAssignedSegment>? {
+        val plano = speakerAttribution?.voicePlan(indice, vozNarrador)
+        return plano?.takeIf {
+            it.isNotEmpty() && it.size > 1 && it.any { segmento -> segmento.voiceId != vozNarrador }
+        }
+    }
+
+    fun temFalasDeOutraVoz(indice: Int, vozNarrador: String): Boolean =
+        planoMultiVoz(indice, vozNarrador) != null
+
+    suspend fun tocar(pedido: PedidoPorFalantes) {
+        currentCoroutineContext().ensureActive()
+        val minhaGeracao = callbacks.geracaoAtual()
+        callbacks.entrarModoOracoes(pedido.paragraphText.length.coerceAtLeast(1))
+        val narrador = callbacks.criarSintetizador(pedido.fallbackEngine)
+        val estado = EstadoDaReproducao()
+        var concluiu = true
+        try {
+            for (position in pedido.segments.indices) {
+                currentCoroutineContext().ensureActive()
+                if (!executarSegmento(position, pedido, narrador, estado)) {
+                    concluiu = false
+                    break
+                }
+            }
+        } finally {
+            estado.nextSynthesis?.cancel()
+            callbacks.sairModoOracoes(minhaGeracao)
+        }
+        if (concluiu) callbacks.aoConcluirParagrafo()
+    }
+
+    private suspend fun executarSegmento(
+        position: Int,
+        pedido: PedidoPorFalantes,
+        narrador: TtsSynthesizer,
+        estado: EstadoDaReproducao
+    ): Boolean {
+        val segment = pedido.segments[position]
+        val synthesizer = sintetizadorPara(segment.voiceId, pedido, narrador)
+        val pending = estado.nextSynthesis
+        estado.nextSynthesis = null
+        val synthesizedPath = pending?.await() ?: withContext(Dispatchers.IO) {
+            synthesizer.synthesize(segment.text, segment.voiceId, pedido.ritmo)
+        }
+        estado.nextSynthesis = agendarProximoSegmento(position, pedido, narrador)
+
+        val audioFile = resolverArquivoComFallback(position, synthesizedPath, pedido, narrador)
+        if (audioFile == null || !audioFile.exists()) {
+            reportarErroSegmento(position, pedido, synthesizer, narrador)
+            return false
+        }
+
+        val inicio = pedido.paragraphText.indexOf(segment.text, estado.textCursor)
+            .let { if (it >= 0) it else estado.textCursor }
+        val tamanho = segment.text.length
+        estado.textCursor = (inicio + tamanho).coerceAtMost(pedido.paragraphText.length)
+
+        val segmento = SegmentoParaReproduzir(inicio, tamanho, audioFile, pedido.speedVal)
+        return reproduzirEPausar(position, segmento, pedido)
+    }
+
+    private fun sintetizadorPara(
+        voiceId: String,
+        pedido: PedidoPorFalantes,
+        narrador: TtsSynthesizer
+    ): TtsSynthesizer {
+        if (voiceId == pedido.narratorVoice) return narrador
+        val engine = VoiceCatalog.effectiveEngine(voiceId, pedido.fallbackEngine)
+        return callbacks.criarSintetizador(engine)
+    }
+
+    private fun agendarProximoSegmento(
+        position: Int,
+        pedido: PedidoPorFalantes,
+        narrador: TtsSynthesizer
+    ): Deferred<String?>? {
+        val next = pedido.segments.getOrNull(position + 1) ?: return null
+        val nextSynthesizer = sintetizadorPara(next.voiceId, pedido, narrador)
+        return coroutineScope.async(Dispatchers.IO) {
+            nextSynthesizer.synthesize(next.text, next.voiceId, pedido.ritmo)
+        }
+    }
+
+    private suspend fun resolverArquivoComFallback(
+        position: Int,
+        caminhoInicial: String?,
+        pedido: PedidoPorFalantes,
+        narrador: TtsSynthesizer
+    ): File? {
+        val segment = pedido.segments[position]
+        val audioPath = if (caminhoInicial == null && segment.voiceId != pedido.narratorVoice) {
+            Log.w(TAG, "Voz do personagem indisponível; usando narrador para o segmento $position")
+            withContext(Dispatchers.IO) {
+                narrador.synthesize(segment.text, pedido.narratorVoice, pedido.ritmo)
+            }
+        } else {
+            caminhoInicial
+        }
+        return audioPath?.let(::File)
+    }
+
+    private fun reportarErroSegmento(
+        position: Int,
+        pedido: PedidoPorFalantes,
+        synthesizer: TtsSynthesizer,
+        narrador: TtsSynthesizer
+    ) {
+        val segment = pedido.segments[position]
+        val motivo = synthesizer.ultimoErro() ?: narrador.ultimoErro() ?: "motivo desconhecido"
+        CrashLogWriter.log(
+            null,
+            "play.speaker_segments",
+            "Falha ao sintetizar segmento $position/${pedido.segments.size}, voz=${segment.voiceId}, motivo=$motivo"
+        )
+        callbacks.publicarErro(context.getString(TtsErrorMapper.toUserMessageRes(motivo)))
+    }
+
+    private suspend fun reproduzirEPausar(
+        position: Int,
+        segmento: SegmentoParaReproduzir,
+        pedido: PedidoPorFalantes
+    ): Boolean {
+        val tocou = callbacks.reproduzirSegmento(segmento) {
+            if (position == 0) callbacks.aoIniciarPrimeiroSegmento(pedido.speedVal)
+        }
+        if (!tocou) return false
+        val segment = pedido.segments[position]
+        val pausaMs = callbacks.pausaDepoisDoSegmento(
+            segment.text,
+            pedido.paragraphText,
+            position == pedido.segments.lastIndex,
+            pedido.speedVal
+        )
+        if (pausaMs > 0) delay(pausaMs.toLong())
+        return true
+    }
+}
