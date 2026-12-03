@@ -13,7 +13,9 @@ import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.util.DivisaoInicioRapido
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
+import com.jonjonesbr.audiobookgen.util.MapeadorPalavraEdge
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
+import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
@@ -65,7 +67,9 @@ data class GuidedState(
     // True só quando index == -1 pelo LIVRO TER ACABADO: fim do último livro da fila, ou de um livro avulso
     // (último parágrafo concluído em next()). Distingue do usuário fechar a guiada manualmente (botão fechar,
     // sair da tela), que também zera pra -1 mas com livroConcluido = false.
-    val livroConcluido: Boolean = false
+    val livroConcluido: Boolean = false,
+    /** Intervalo da palavra falada no parágrafo atual (Edge WordBoundary), ou null nos demais motores. */
+    val palavraAtual: IntRange? = null
 )
 
 private data class PrefetchedAudio(
@@ -160,6 +164,7 @@ class GuidedPlayerManager(
     private var playerEngine: AudioPlayerEngine? = null
     private var paragraphs: List<Paragrafo> = emptyList()
     @Volatile private var speakerAttribution: SpeakerAttributionResult? = null
+    @Volatile private var palavrasDoTrecho: List<PalavraSincronizada> = emptyList()
     
     private var currentIndex = -1
     // Texto do parágrafo que play() começou a ler, na lista daquele momento. Ao reabrir o leitor o texto chega duas
@@ -566,6 +571,8 @@ class GuidedPlayerManager(
         // Motor novo a cada parágrafo: herda o volume do fade da soneca em curso (o motor novo começaria em 1.0).
         if (GuidedPlaybackBridge.manager === this) playerEngine?.setVolume(SleepTimerManager.volumeFactor.value)
         playerEngine?.setCompletionListener {
+            palavrasDoTrecho = emptyList()
+            _state.update { if (it.palavraAtual != null) it.copy(palavraAtual = null) else it }
             // O trecho acabou: a barra fica no fim, inclusive na pausa entre frases e na síntese da próxima.
             publicarTrecho(tocando = false, terminou = true)
             // Modo oração: o fim do áudio da oração acorda o loop para tocar a próxima
@@ -581,12 +588,14 @@ class GuidedPlayerManager(
             Log.e(TAG, "Player error: $erroCru")
             CrashLogWriter.log(null, "GuidedPlayerManager.playerError", message = erroCru)
             trechoFalhou = true
+            palavrasDoTrecho = emptyList()
             stopProgressPolling()
             publicarTrecho(tocando = false)
             // O texto cru do player fica só no log; a barra mostra uma mensagem traduzida.
             _state.update {
                 it.copy(
                     isPlaying = false, isLoading = false, progressPct = 0f,
+                    palavraAtual = null,
                     error = context.getString(R.string.erro_guiada_trecho_nao_tocou)
                 )
             }
@@ -652,7 +661,17 @@ class GuidedPlayerManager(
                         } else {
                             pctBruto
                         }
-                        _state.update { it.copy(progressPct = pct.coerceIn(0f, 1f)) }
+                        val palavras = palavrasDoTrecho
+                        val palavra = if (palavras.isNotEmpty()) {
+                            MapeadorPalavraEdge.palavraNoInstante(palavras, pos.toLong())
+                        } else {
+                            null
+                        }
+                        val pctFinal = pct.coerceIn(0f, 1f)
+                        _state.update {
+                            if (it.progressPct == pctFinal && it.palavraAtual == palavra) it
+                            else it.copy(progressPct = pctFinal, palavraAtual = palavra)
+                        }
                     }
                     registrarTickDeEscuta()
                 }
@@ -673,7 +692,7 @@ class GuidedPlayerManager(
     private fun stopProgressPolling() {
         progressJob?.cancel()
         progressJob = null
-        _state.update { it.copy(progressPct = 0f) }
+        _state.update { it.copy(progressPct = 0f, palavraAtual = null) }
     }
 
     fun setParagraphs(newParagraphs: List<Paragrafo>) {
@@ -763,6 +782,7 @@ class GuidedPlayerManager(
         // Zera já o estado da sequência anterior: a nova assume o controle agora.
         modoOracoes = false
         oracaoCompletada = null
+        palavrasDoTrecho = emptyList()
         _state.update { GuidedState(index, isPlaying = false, isLoading = true) }
 
         // Soneca ativa de outra sessão (outro livro, ou ligada pelo audiobook): re-atrela à sessão nova na
@@ -916,6 +936,7 @@ class GuidedPlayerManager(
                     val audioFile = File(audioPath)
                     if (audioFile.exists()) {
                         Log.d(TAG, "Playing paragraph $index: $audioPath")
+                        palavrasDoTrecho = carregarPalavrasEdge(motorEfetivo, audioFile, paragraphText, 0)
                         currentBaseSpeed = speedVal
                         aguardarRetomada()
                         val fatorFala = aplicarTimbreDoTrecho(
@@ -1020,7 +1041,7 @@ class GuidedPlayerManager(
                         }
                     } finally {
                         jobRestante.cancel()
-                        runCatching { arquivo1.delete() }
+                        apagarArquivoComSidecar(arquivo1)
                     }
                 }
             }
@@ -1069,7 +1090,7 @@ class GuidedPlayerManager(
             publicarErroInicioRapido(pedido, path2 == null, "play.inicio_rapido.2")
         } else {
             ok = tocarParteInicioRapido(pedido.divisao.restante, arquivo2, partesDasFalas, pedido) {
-                runCatching { arquivo1.delete() }
+                apagarArquivoComSidecar(arquivo1)
                 prefetch(currentIndex + 1)
             }
         }
@@ -1093,6 +1114,7 @@ class GuidedPlayerManager(
         pedido: PedidoInicioRapido,
         aoIniciar: () -> Unit
     ): Boolean {
+        palavrasDoTrecho = carregarPalavrasEdge(MotorTts.EDGE.id, arquivo, parte.texto, parte.charsAcumulados)
         oracaoCharsInicio = parte.charsAcumulados
         oracaoChars = parte.texto.length
         aguardarRetomada()
@@ -1107,6 +1129,31 @@ class GuidedPlayerManager(
             oracaoCompletada?.await()
         }
         return !trechoFalhou
+    }
+
+    private suspend fun carregarPalavrasEdge(
+        motorEfetivo: String,
+        audioFile: File,
+        textoTrecho: String,
+        deslocamentoBase: Int
+    ): List<PalavraSincronizada> {
+        val marcas = if (motorEfetivo == MotorTts.EDGE.id) {
+            withContext(Dispatchers.IO) { MapeadorPalavraEdge.carregarSidecar(audioFile) }
+        } else {
+            emptyList()
+        }
+        return if (marcas.isEmpty()) {
+            emptyList()
+        } else {
+            MapeadorPalavraEdge.mapear(textoTrecho, marcas, deslocamentoBase)
+        }
+    }
+
+    private fun apagarArquivoComSidecar(arquivo: File) {
+        runCatching {
+            arquivo.delete()
+            File("${arquivo.absolutePath}.words.json").delete()
+        }
     }
 
     private fun publicarErroInicioRapido(pedido: PedidoInicioRapido, falhaSintese: Boolean, origemLog: String) {
@@ -1980,6 +2027,7 @@ class GuidedPlayerManager(
         limparAntecipacao()
         modoOracoes = false
         oracaoCompletada = null
+        palavrasDoTrecho = emptyList()
         publicarTrecho(tocando = false)
         playerEngine?.stop()
     }

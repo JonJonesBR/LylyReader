@@ -61,9 +61,27 @@ _diagnostico_edge = {
 _FRONTEIRAS_ATUAIS: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
     "edge_fronteiras_atuais", default=None
 )
+_BOUNDARY_EDGE_ATUAL: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "edge_boundary_atual", default=None
+)
+_PALAVRAS_EDGE_ATUAIS: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
+    "edge_palavras_atuais", default=None
+)
 _ORCAMENTO_RETRY_ATUAL: contextvars.ContextVar = contextvars.ContextVar(
     "edge_orcamento_retry_atual", default=None
 )
+
+
+@contextlib.contextmanager
+def com_palavras_edge(coletor: list):
+    """Ativa coleta de eventos `WordBoundary` no Edge TTS durante a corrotina atual (guiada E4)."""
+    token_boundary = _BOUNDARY_EDGE_ATUAL.set("WordBoundary")
+    token_palavras = _PALAVRAS_EDGE_ATUAIS.set(coletor)
+    try:
+        yield
+    finally:
+        _PALAVRAS_EDGE_ATUAIS.reset(token_palavras)
+        _BOUNDARY_EDGE_ATUAL.reset(token_boundary)
 
 
 @contextlib.contextmanager
@@ -828,11 +846,13 @@ def _finalizar_audio_edge(
 
 async def _salvar_edge_com_vigia(communicate, arquivo_saida: str, sem_dados_s: float) -> None:
     """Grava o áudio do Edge TTS consumindo o stream, com vigia: se nenhum pedaço chegar em
-    `sem_dados_s` segundos, levanta asyncio.TimeoutError. Só grava os pedaços de áudio e registra
-    eventos `SentenceBoundary` quando o coletor parcial estiver ativo.
+    `sem_dados_s` segundos, levanta asyncio.TimeoutError. Registra eventos `SentenceBoundary`
+    (retomada parcial E2b) ou `WordBoundary` (destaque por palavra E4) quando o respectivo
+    coletor estiver ativo.
     """
     it = communicate.stream().__aiter__()
     fronteiras = _FRONTEIRAS_ATUAIS.get()
+    palavras = _PALAVRAS_EDGE_ATUAIS.get()
     try:
         with open(arquivo_saida, "wb") as f:
             while True:
@@ -845,6 +865,14 @@ async def _salvar_edge_com_vigia(communicate, arquivo_saida: str, sem_dados_s: f
                     f.write(chunk["data"])
                 elif tipo == "SentenceBoundary" and fronteiras is not None:
                     fronteiras.append(chunk)
+                elif tipo == "WordBoundary" and palavras is not None:
+                    offset_ticks = int(chunk.get("offset", 0) or 0)
+                    duracao_ticks = int(chunk.get("duration", 0) or 0)
+                    palavras.append({
+                        "inicio_ms": max(0, offset_ticks // 10_000),
+                        "fim_ms": max(0, (offset_ticks + duracao_ticks) // 10_000),
+                        "texto": str(chunk.get("text") or ""),
+                    })
     finally:
         try:
             await it.aclose()
@@ -934,7 +962,10 @@ async def converter_tts_bloco(
                     return True
             usar_ipv4 = _edge_usar_ipv4()
             fronteiras: list = []
+            palavras_coletor = _PALAVRAS_EDGE_ATUAIS.get()
+            palavras_tentativa: Optional[list] = [] if palavras_coletor is not None else None
             token_fronteiras = None
+            token_palavras = None
             avancou_parcial = 0
             try:
                 await _config.wait_for_tts_slot("edge")
@@ -950,6 +981,9 @@ async def converter_tts_bloco(
                 if usar_ipv4:
                     _diagnostico_edge["tentativas_ipv4"] += 1
                 kwargs_edge = {"rate": velocidade, "pitch": tom}
+                boundary_atual = _BOUNDARY_EDGE_ATUAL.get()
+                if boundary_atual:
+                    kwargs_edge["boundary"] = boundary_atual
                 if connector is not None:
                     kwargs_edge["connector"] = connector
                 communicate = edge_tts.Communicate(texto_restante, voz, **kwargs_edge)
@@ -960,6 +994,8 @@ async def converter_tts_bloco(
                         break
                     t_limite = min(t_limite, rest)
                 token_fronteiras = _FRONTEIRAS_ATUAIS.set(fronteiras)
+                if palavras_tentativa is not None:
+                    token_palavras = _PALAVRAS_EDGE_ATUAIS.set(palavras_tentativa)
                 await asyncio.wait_for(
                     _salvar_edge_com_vigia(communicate, try_mp3, _EDGE_SEM_DADOS_S),
                     timeout=t_limite,
@@ -971,6 +1007,8 @@ async def converter_tts_bloco(
                         CACHE.put(texto, voz, engine_key, Path(arquivo_saida).read_bytes())
                     except Exception:
                         pass
+                    if palavras_coletor is not None and palavras_tentativa and offset_chars == 0:
+                        palavras_coletor[:] = palavras_tentativa
                     _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
                     if usar_ipv4:
                         _diagnostico_edge["sucessos_ipv4"] += 1
@@ -1055,6 +1093,8 @@ async def converter_tts_bloco(
                     falhas_sem_progresso += 1
                     logger.warning(f"Bloco {arquivo_saida} tentativa {tentativa + 1}/{tentativas}: {e}")
             finally:
+                if token_palavras is not None:
+                    _PALAVRAS_EDGE_ATUAIS.reset(token_palavras)
                 if token_fronteiras is not None:
                     _FRONTEIRAS_ATUAIS.reset(token_fronteiras)
                 _limpar_parciais_edge(try_mp3)

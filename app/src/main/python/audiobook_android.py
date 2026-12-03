@@ -231,47 +231,55 @@ def sintetizar_paragrafo_sync(
     import uuid
     import config_android as _cfg
     from edge_loop_persistente import executar_no_loop_edge
-    from tts import converter_tts_auto, limpar_parciais_edge, motor_da_voz
+    from tts import com_palavras_edge, converter_tts_auto, limpar_parciais_edge, motor_da_voz
     from velocidade_motores import migrar_voz_kokoro_removida
 
     saida = os.path.join(_cfg.TEMP_DIR, f"paragrafo_{uuid.uuid4().hex[:8]}.mp3")
+    saida_palavras = f"{saida}.words.json"
     voz_efetiva = migrar_voz_kokoro_removida(voz)
     eh_edge_guiada = motor == "edge" and motor_da_voz(voz_efetiva) == "edge"
 
+    def _limpar_saida_edge():
+        limpar_parciais_edge(saida)
+        for alvo in (saida, saida_palavras, f"{saida_palavras}.tmp"):
+            if os.path.exists(alvo):
+                try:
+                    os.remove(alvo)
+                except OSError:
+                    pass
+
     if eh_edge_guiada:
+        palavras: list = []
+
         async def _sintetizar_edge():
             try:
-                ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom)
+                with com_palavras_edge(palavras):
+                    ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom)
                 if not ok_edge:
-                    limpar_parciais_edge(saida)
+                    _limpar_saida_edge()
                 return ok_edge
             except BaseException:
-                limpar_parciais_edge(saida)
-                if os.path.exists(saida):
-                    try:
-                        os.remove(saida)
-                    except OSError:
-                        pass
+                _limpar_saida_edge()
                 raise
 
         try:
             ok = executar_no_loop_edge(_sintetizar_edge, request_id=request_id)
             if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
+                if palavras:
+                    try:
+                        import json as _json
+                        tmp_palavras = f"{saida_palavras}.tmp"
+                        with open(tmp_palavras, "w", encoding="utf-8") as _fp:
+                            _json.dump(palavras, _fp, ensure_ascii=False)
+                        os.replace(tmp_palavras, saida_palavras)
+                    except OSError:
+                        pass
+                    return {"ok": True, "caminho": saida, "palavras": palavras}
                 return {"ok": True, "caminho": saida}
-            limpar_parciais_edge(saida)
-            if os.path.exists(saida):
-                try:
-                    os.remove(saida)
-                except OSError:
-                    pass
+            _limpar_saida_edge()
             return {"ok": False, "erro": "Falha ao gerar áudio do parágrafo"}
         except BaseException as e:
-            limpar_parciais_edge(saida)
-            if os.path.exists(saida):
-                try:
-                    os.remove(saida)
-                except OSError:
-                    pass
+            _limpar_saida_edge()
             return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
 
     # Demais motores (Gemini, OpenRouter etc.): mantém fluxo sequencial com loop dedicado.
