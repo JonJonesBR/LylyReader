@@ -673,15 +673,21 @@ class GuidedPlayerManagerTest {
     private fun GuidedPlayerManager.getCurrentIndex(): Int =
         field("currentIndex").get(this) as Int
 
+    private fun GuidedPlayerManager.prefetchParagrafosObj(): Any =
+        field("prefetchParagrafos").get(this)!!
+
     private fun GuidedPlayerManager.setPrefetchJob(job: Job?) {
-        field("prefetchJob").set(this, job)
+        val obj = prefetchParagrafosObj()
+        obj::class.java.getDeclaredField("job").apply { isAccessible = true }.set(obj, job)
     }
 
-    private fun GuidedPlayerManager.getPrefetchJob(): Job? =
-        field("prefetchJob").get(this) as Job?
+    private fun GuidedPlayerManager.getPrefetchJob(): Job? {
+        val obj = prefetchParagrafosObj()
+        return obj::class.java.getDeclaredField("job").apply { isAccessible = true }.get(obj) as Job?
+    }
 
     private fun GuidedPlayerManager.prefetchedPathsSize(): Int =
-        (field("prefetchedPaths").get(this) as Map<*, *>).size
+        indicesEmCacheParaTeste().size
 
     @Suppress("UNCHECKED_CAST")
     private fun GuidedPlayerManager.mutableState(): MutableStateFlow<GuidedState> =
