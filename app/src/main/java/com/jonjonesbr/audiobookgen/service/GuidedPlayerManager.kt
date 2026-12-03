@@ -19,7 +19,6 @@ import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
-import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
@@ -161,7 +160,6 @@ class GuidedPlayerManager(
     
     private var playerEngine: AudioPlayerEngine? = null
     private var paragraphs: List<Paragrafo> = emptyList()
-    @Volatile private var speakerAttribution: SpeakerAttributionResult? = null
     @Volatile private var palavrasDoTrecho: List<PalavraSincronizada> = emptyList()
     
     private var currentIndex = -1
@@ -415,6 +413,55 @@ class GuidedPlayerManager(
                     GuidedState(indice, isPlaying = false, isLoading = false, error = mensagem)
                 }
             }
+        )
+    )
+
+    private val reproducaoPorFalantes: ReproducaoPorFalantes = ReproducaoPorFalantes(
+        context,
+        coroutineScope,
+        ReproducaoPorFalantes.Callbacks(
+            geracaoAtual = { geracaoDeReproducao },
+            entrarModoOracoes = { chars ->
+                modoOracoes = true
+                paragrafoChars = chars
+            },
+            sairModoOracoes = { minhaGeracao ->
+                if (minhaGeracao == geracaoDeReproducao) {
+                    modoOracoes = false
+                    oracaoCompletada = null
+                }
+            },
+            criarSintetizador = { motor ->
+                TtsSynthesizer.para(motor, context, pythonUseCase, caminhoArquivo) { getOnnxEngine() }
+            },
+            reproduzirSegmento = { segmento, aoIniciar ->
+                oracaoCharsInicio = segmento.inicio
+                oracaoChars = segmento.tamanho
+                aguardarRetomada()
+                oracaoCompletada = CompletableDeferred()
+                aplicarTimbreDoTrecho(null, 0, 0, 1) // vozes de personagem: só o timbre do livro
+                trechoFalhou = false
+                tocarTrecho(segmento.arquivo, segmento.speedVal * speedMultiplier)
+                if (!trechoFalhou) {
+                    aoIniciar()
+                    oracaoCompletada?.await()
+                }
+                !trechoFalhou
+            },
+            aoIniciarPrimeiroSegmento = { speedVal ->
+                currentBaseSpeed = speedVal
+                _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
+                startProgressPolling()
+            },
+            pausaDepoisDoSegmento = { textoSegmento, textoParagrafo, ultimo, speedVal ->
+                pausaDepoisDe(textoSegmento, textoParagrafo, ultimo, speedVal)
+            },
+            publicarErro = { mensagem ->
+                _state.update {
+                    GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
+                }
+            },
+            aoConcluirParagrafo = { onPlaybackCompleted() }
         )
     )
 
@@ -823,7 +870,7 @@ class GuidedPlayerManager(
         texto.lowercase().filter { it.isLetterOrDigit() }
 
     fun setSpeakerAttribution(result: SpeakerAttributionResult?) {
-        speakerAttribution = result
+        reproducaoPorFalantes.definirAtribuicao(result)
     }
 
     // Fluxo sequencial coeso (setup -> síntese -> playback -> erro); só cresceu 3 linhas por
@@ -903,17 +950,17 @@ class GuidedPlayerManager(
 
             try {
                 val paragraphText = paragraphs[index].texto
-                val voicePlan = speakerAttribution?.voicePlan(index, voz)
-                if (!voicePlan.isNullOrEmpty() &&
-                    voicePlan.size > 1 && voicePlan.any { it.voiceId != voz }
-                ) {
-                    tocarParagrafoPorFalantes(
-                        segments = voicePlan,
-                        paragraphText = paragraphText,
-                        narratorVoice = voz,
-                        fallbackEngine = motorEfetivo,
-                        ritmo = ritmo,
-                        speedVal = speedVal
+                val voicePlan = reproducaoPorFalantes.planoMultiVoz(index, voz)
+                if (voicePlan != null) {
+                    reproducaoPorFalantes.tocar(
+                        PedidoPorFalantes(
+                            segments = voicePlan,
+                            paragraphText = paragraphText,
+                            narratorVoice = voz,
+                            fallbackEngine = motorEfetivo,
+                            ritmo = ritmo,
+                            speedVal = speedVal
+                        )
                     )
                     return@launch
                 }
@@ -1067,111 +1114,6 @@ class GuidedPlayerManager(
     }
 
     /**
-     * Toca as falas de um parágrafo com as vozes atribuídas, preparando o próximo segmento
-     * enquanto o atual toca. O índice e o destaque continuam no nível do parágrafo.
-     */
-    private suspend fun tocarParagrafoPorFalantes(
-        segments: List<VoiceAssignedSegment>,
-        paragraphText: String,
-        narratorVoice: String,
-        fallbackEngine: String,
-        ritmo: Int,
-        speedVal: Float
-    ) {
-        currentCoroutineContext().ensureActive()
-        val minhaGeracao = geracaoDeReproducao
-        modoOracoes = true
-        paragrafoChars = paragraphText.length.coerceAtLeast(1)
-        val narrador = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
-            fallbackEngine, context, pythonUseCase, caminhoArquivo
-        ) { getOnnxEngine() }
-        var nextSynthesis: kotlinx.coroutines.Deferred<String?>? = null
-        var textCursor = 0
-        try {
-            for ((position, segment) in segments.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                val engine = VoiceCatalog.effectiveEngine(segment.voiceId, fallbackEngine)
-                val synthesizer = if (segment.voiceId == narratorVoice) narrador else
-                    com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
-                        engine, context, pythonUseCase, caminhoArquivo
-                    ) { getOnnxEngine() }
-
-                var audioPath = nextSynthesis?.await()
-                nextSynthesis = null
-                if (audioPath == null) {
-                    audioPath = withContext(Dispatchers.IO) {
-                        synthesizer.synthesize(segment.text, segment.voiceId, ritmo)
-                    }
-                }
-
-                val next = segments.getOrNull(position + 1)
-                if (next != null) {
-                    val nextEngine = VoiceCatalog.effectiveEngine(next.voiceId, fallbackEngine)
-                    val nextSynthesizer = if (next.voiceId == narratorVoice) narrador else
-                        com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
-                            nextEngine, context, pythonUseCase, caminhoArquivo
-                        ) { getOnnxEngine() }
-                    nextSynthesis = coroutineScope.async(Dispatchers.IO) {
-                        nextSynthesizer.synthesize(next.text, next.voiceId, ritmo)
-                    }
-                }
-
-                if (audioPath == null && segment.voiceId != narratorVoice) {
-                    Log.w(TAG, "Voz do personagem indisponível; usando narrador para o segmento $position")
-                    audioPath = withContext(Dispatchers.IO) {
-                        narrador.synthesize(segment.text, narratorVoice, ritmo)
-                    }
-                }
-                val audioFile = audioPath?.let(::File)
-                if (audioFile == null || !audioFile.exists()) {
-                    val motivo = synthesizer.ultimoErro() ?: narrador.ultimoErro() ?: "motivo desconhecido"
-                    CrashLogWriter.log(
-                        null,
-                        "play.speaker_segments",
-                        "Falha ao sintetizar segmento $position/${segments.size}, voz=${segment.voiceId}, motivo=$motivo"
-                    )
-                    _state.update {
-                        GuidedState(
-                            currentIndex,
-                            isPlaying = false,
-                            isLoading = false,
-                            error = context.getString(TtsErrorMapper.toUserMessageRes(motivo))
-                        )
-                    }
-                    return
-                }
-
-                val foundAt = paragraphText.indexOf(segment.text, textCursor)
-                oracaoCharsInicio = if (foundAt >= 0) foundAt else textCursor
-                oracaoChars = segment.text.length
-                textCursor = (oracaoCharsInicio + oracaoChars).coerceAtMost(paragraphText.length)
-                aguardarRetomada()
-                oracaoCompletada = CompletableDeferred()
-                aplicarTimbreDoTrecho(null, 0, 0, 1) // vozes de personagem: só o timbre do livro
-                trechoFalhou = false
-                tocarTrecho(audioFile, speedVal * speedMultiplier)
-                if (trechoFalhou) return
-                if (position == 0) {
-                    currentBaseSpeed = speedVal
-                    _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
-                    startProgressPolling()
-                }
-                oracaoCompletada?.await()
-                if (trechoFalhou) return
-                val pausaMs = pausaDepoisDe(segment.text, paragraphText, position == segments.lastIndex, speedVal)
-                if (pausaMs > 0) delay(pausaMs.toLong())
-            }
-        } finally {
-            nextSynthesis?.cancel()
-            if (minhaGeracao == geracaoDeReproducao) {
-                modoOracoes = false
-                oracaoCompletada = null
-            }
-        }
-        onPlaybackCompleted()
-    }
-
-    /**
      * Gatilho do preparo do parágrafo seguinte (chamado na unidade única logo depois de tocar, e nas últimas
      * orações do parágrafo multi-unidade). Supertonic e Pocket: [garantirAntecipacao] mantém preparados os
      * próximos parágrafos até o orçamento de áudio (ver [PlanoDeAntecipacao]). Kokoro: continua preparando só o
@@ -1232,7 +1174,7 @@ class GuidedPlayerManager(
         velocidade: Float
     ): SituacaoAFrente? {
         return when {
-            paragrafoTemFalasDeOutraVoz(alvo.indice, alvo.voz) -> null
+            reproducaoPorFalantes.temFalasDeOutraVoz(alvo.indice, alvo.voz) -> null
             paragraphs[alvo.indice].texto.none { it.isLetterOrDigit() } -> situacao
             else -> prepararSePreciso(alvo.indice, alvo.voz, alvo.ritmo, synthesizer, situacao)?.let { pronta ->
                 SituacaoAFrente(
@@ -1408,12 +1350,6 @@ class GuidedPlayerManager(
             primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].texto.hashCode() }
         }
         return pronta?.takeIf { it.voice == voz && it.speedPct == ritmo && File(it.path).exists() }
-    }
-
-    /** Falas de outra voz (voicePlan com mais de uma voz): esse parágrafo sai por tocarParagrafoPorFalantes. */
-    private fun paragrafoTemFalasDeOutraVoz(indice: Int, voz: String): Boolean {
-        val plano = speakerAttribution?.voicePlan(indice, voz)
-        return !plano.isNullOrEmpty() && plano.size > 1 && plano.any { it.voiceId != voz }
     }
 
     /**
@@ -1966,7 +1902,7 @@ class GuidedPlayerManager(
     /** Põe o livro preparado para narrar, na mesma sessão. Não suspende: roda inteira na main thread. */
     private fun trocarDeLivro(livro: LivroDaFila) {
         // A análise de falantes do livro anterior não vale para os índices deste.
-        speakerAttribution = null
+        reproducaoPorFalantes.definirAtribuicao(null)
         // Sem índice nem âncora do livro anterior: setParagraphs não remapeia a partir dele.
         currentIndex = -1
         textoAncora = null
@@ -2137,10 +2073,8 @@ class GuidedPlayerManager(
     private fun unidadesDoParagrafo(index: Int, voz: String, motorEfetivo: String): List<Pair<String, String>> {
         val texto = paragraphs[index].texto
         if (texto.none { it.isLetterOrDigit() }) return emptyList()
-        val plano = speakerAttribution?.voicePlan(index, voz)
-        if (!plano.isNullOrEmpty() && plano.size > 1 && plano.any { it.voiceId != voz }) {
-            return plano.map { it.text to it.voiceId }
-        }
+        val plano = reproducaoPorFalantes.planoMultiVoz(index, voz)
+        if (plano != null) return plano.map { it.text to it.voiceId }
         if (usaPipelineDeOracoes(motorEfetivo)) {
             // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
             val oracoes = oracoesDoParagrafo(texto, voz)
