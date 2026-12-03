@@ -20,7 +20,6 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.MotorTts
-import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
@@ -35,7 +34,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -46,9 +44,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,13 +62,6 @@ data class GuidedState(
     val livroConcluido: Boolean = false,
     /** Intervalo da palavra falada no parágrafo atual (Edge WordBoundary), ou null nos demais motores. */
     val palavraAtual: IntRange? = null
-)
-
-private data class PrefetchedAudio(
-    val path: String,
-    val voice: String,
-    val speedPct: Int,
-    val textHash: Int
 )
 
 /** Parágrafo a preparar com antecedência: índice, voz e ritmo em que o áudio é sintetizado. */
@@ -106,18 +94,12 @@ class GuidedPlayerManager(
     private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     companion object {
-        // Motores TTS Android de terceiros costumam ser mais frágeis sob rajada de chamadas
-        // consecutivas — janela de prefetch mais rasa e uma pausa entre elas dá folga a eles.
-        private const val PREFETCH_COUNT_ANDROID = 3
-        private const val PAUSA_ENTRE_PREFETCH_ANDROID_MS = 300L
         private const val PROGRESS_POLL_INTERVAL_MS = 50L
         private const val MS_POR_MINUTO = 60_000L
 
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
         private const val MS_POR_SEGUNDO_DIAGNOSTICO = 1_000L
         private const val BITS_POR_BYTE_DIAGNOSTICO = 8
-        private const val PREFETCH_COUNT_ONNX = 5
-        private const val PREFETCH_COUNT_ONLINE = 6
         // Profundidade da janela de prefetch de orações (kokoro e onnx/Supertonic) — casada
         // com o limite de concorrência do SherpaProcessClient (Semaphore(2)) no kokoro; no
         // onnx, o SupertonicProcessClient serializa por mutex (backend nativo nunca validado
@@ -377,7 +359,7 @@ class GuidedPlayerManager(
                 stopProgressPolling()
                 publicarTrecho(tocando = false)
             },
-            prefetchProximo = { prefetch(currentIndex + 1) },
+            prefetchProximo = { prefetchParagrafos.agendar(currentIndex + 1) },
             textoFinalDoParagrafo = { padrao -> paragraphs.getOrNull(currentIndex)?.texto ?: padrao },
             velocidadeEfetiva = { currentBaseSpeed * speedMultiplier },
             aguardarRetomada = { aguardarRetomada() },
@@ -482,9 +464,7 @@ class GuidedPlayerManager(
 
     private var progressJob: Job? = null
 
-    private val prefetchMutex = kotlinx.coroutines.sync.Mutex()
     private var playJob: Job? = null
-    private var prefetchJob: Job? = null
 
     // Cache para o engine ONNX — evita recriar sessões a cada parágrafo
     private var onnxEngine: com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine? = null
@@ -499,11 +479,18 @@ class GuidedPlayerManager(
     private fun usaPipelineDeOracoes(engine: String): Boolean =
         engine == "kokoro" || engine == "onnx" || engine == "pocket"
 
-    // Cache to hold pre-fetched paths for fast access.
-    // ConcurrentHashMap: play() lê e setParagraphs() limpa fora do prefetchMutex,
-    // enquanto prefetch() escreve em thread de IO dentro do mutex — um HashMap comum
-    // sob leitura/escrita concorrente por threads diferentes tem comportamento indefinido.
-    private val prefetchedPaths = java.util.concurrent.ConcurrentHashMap<Int, PrefetchedAudio>()
+    private val prefetchParagrafos: PrefetchDeParagrafos = PrefetchDeParagrafos(
+        coroutineScope,
+        PrefetchDeParagrafos.Callbacks(
+            paragrafos = { paragraphs },
+            vozEMotorAtuais = { vozEMotorAtuais() },
+            ritmoAtual = { appPrefs.ritmo },
+            usaPipelineDeOracoes = { motor -> usaPipelineDeOracoes(motor) },
+            criarSintetizador = { motor ->
+                TtsSynthesizer.para(motor, context, pythonUseCase, caminhoArquivo) { getOnnxEngine() }
+            }
+        )
+    )
 
     // ── Modo oração (motores locais: kokoro, onnx/Supertonic e Pocket) ──────────
     // O parágrafo toca como sequência de orações (DivisorDeOracoes): cada oração é
@@ -815,12 +802,10 @@ class GuidedPlayerManager(
             newParagraphs.indices.all { newParagraphs[it].texto == paragraphs[it].texto }
         if (!mesmoConteudo) {
             // Um prefetch em andamento lê `paragraphs`/índices da lista antiga (dentro do
-            // prefetchMutex) — sem cancelar aqui, ele segue rodando sobre a lista nova assim
+            // mutex) — sem cancelar aqui, ele segue rodando sobre a lista nova assim
             // que ela for atribuída abaixo, podendo estourar bounds ou gravar cache com
             // texto/índice que não correspondem mais ao conteúdo vigente.
-            prefetchJob?.cancel()
-            prefetchJob = null
-            prefetchedPaths.clear()
+            prefetchParagrafos.cancelarELimpar()
             // Os índices mudam no remapeamento: a antecipação em voo apontaria para parágrafos errados.
             limparAntecipacao()
             // Reabrir o leitor (notificação, mini-player) recarrega o texto, primeiro bruto e depois
@@ -930,7 +915,7 @@ class GuidedPlayerManager(
         initializeEngine()
 
         // Cancela o prefetch anterior para não competir por CPU/lock ONNX durante a síntese atual.
-        prefetchJob?.cancel()
+        prefetchParagrafos.cancelar()
         pendingOracaoJobs.values.forEach { it.cancel() }
         pendingOracaoJobs.clear()
 
@@ -1023,9 +1008,7 @@ class GuidedPlayerManager(
                 }
 
                 val textHash = paragraphText.hashCode()
-                val cachedPrefetch = prefetchedPaths[index]
-                    ?.takeIf { it.voice == voz && it.speedPct == ritmo && it.textHash == textHash }
-                    ?.path
+                val cachedPrefetch = prefetchParagrafos.buscar(index, voz, ritmo, textHash)?.path
 
                 val divisaoInicioRapido = if (motorEfetivo == MotorTts.EDGE.id && cachedPrefetch == null) {
                     InicioRapidoEdge.dividir(paragraphText)
@@ -1070,7 +1053,7 @@ class GuidedPlayerManager(
                         if (usaPipelineDeOracoes(motorEfetivo)) {
                             prefetchProximaOracaoDoParagrafoSeguinte(voz, ritmo, synthesizer)
                         } else {
-                            prefetch(currentIndex + 1)
+                            prefetchParagrafos.agendar(currentIndex + 1)
                         }
                     } else {
                         _state.update {
@@ -1230,7 +1213,7 @@ class GuidedPlayerManager(
         return preparo
     }
 
-    /** Parágrafo de unidade única vai inteiro para [prefetchedPaths]; multi-unidade, a 1ª (e a 2ª) oração. */
+    /** Parágrafo de unidade única vai inteiro para [prefetchParagrafos]; multi-unidade, a 1ª (e a 2ª) oração. */
     private suspend fun CoroutineScope.sintetizarAbertura(
         alvo: AlvoDePreparo,
         synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
@@ -1251,7 +1234,7 @@ class GuidedPlayerManager(
     ): String? {
         val path = withContext(Dispatchers.IO) { synthesizer.synthesize(texto, alvo.voz, alvo.ritmo) }
         if (path != null) {
-            prefetchedPaths[alvo.indice] = PrefetchedAudio(path, alvo.voz, alvo.ritmo, texto.hashCode())
+            prefetchParagrafos.registrar(alvo.indice, PrefetchedAudio(path, alvo.voz, alvo.ritmo, texto.hashCode()))
             Log.d(TAG, "Parágrafo ${alvo.indice} (unidade única) pré-sintetizado: $path")
         }
         return path
@@ -1345,7 +1328,7 @@ class GuidedPlayerManager(
         val unidades = oracoesDoParagrafo(texto, voz)
         if (unidades.isEmpty()) return null
         val pronta = if (unidades.size == 1) {
-            prefetchedPaths[indice]?.takeIf { it.textHash == texto.hashCode() }
+            prefetchParagrafos.obter(indice)?.takeIf { it.textHash == texto.hashCode() }
         } else {
             primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].texto.hashCode() }
         }
@@ -1368,7 +1351,7 @@ class GuidedPlayerManager(
         val descartarAudio: (Int, PrefetchedAudio) -> Boolean = { chave, audio ->
             foraDaJanela(chave) || audio.voice != voz || audio.speedPct != ritmo
         }
-        removerAudios(prefetchedPaths, descartarAudio)
+        prefetchParagrafos.removerOnde(descartarAudio)
         removerAudios(primeiraOracaoPorParagrafo, descartarAudio)
         removerAudios(segundaOracaoPorParagrafo, descartarAudio)
     }
@@ -1397,7 +1380,7 @@ class GuidedPlayerManager(
         val ativo = (st.isPlaying || st.isLoading) && st.index >= 0
         if (!ativo) {
             limparAntecipacao()
-            prefetchedPaths.clear()
+            prefetchParagrafos.limpar()
             cacheOracoes.clear()
             return
         }
@@ -1410,7 +1393,7 @@ class GuidedPlayerManager(
                 preparoPorParagrafo.remove(chave)
             }
         val descartar: (Int, PrefetchedAudio) -> Boolean = { chave, _ -> foraDaJanelaCurta(chave) }
-        removerAudios(prefetchedPaths, descartar)
+        prefetchParagrafos.removerOnde(descartar)
         removerAudios(primeiraOracaoPorParagrafo, descartar)
         removerAudios(segundaOracaoPorParagrafo, descartar)
     }
@@ -1420,20 +1403,20 @@ class GuidedPlayerManager(
         indiceAtivo: Int = -1,
         tocando: Boolean = false
     ) {
-        prefetchedPaths.clear()
+        prefetchParagrafos.limpar()
         primeiraOracaoPorParagrafo.clear()
         segundaOracaoPorParagrafo.clear()
         cacheOracoes.clear()
         val ritmoTeste = RITMO_BASE.toInt()
         indicesPrefetch.forEach { idx ->
-            prefetchedPaths[idx] = PrefetchedAudio("/tmp/p$idx.wav", "voz", ritmoTeste, idx)
+            prefetchParagrafos.registrar(idx, PrefetchedAudio("/tmp/p$idx.wav", "voz", ritmoTeste, idx))
             primeiraOracaoPorParagrafo[idx] = PrefetchedAudio("/tmp/o1_$idx.wav", "voz", ritmoTeste, idx)
         }
         cacheOracoes[0] = PrefetchedAudio("/tmp/oracao0.wav", "voz", ritmoTeste, 0)
         _state.value = GuidedState(index = indiceAtivo, isPlaying = tocando, isLoading = false)
     }
 
-    internal fun indicesEmCacheParaTeste(): Set<Int> = prefetchedPaths.keys.toSet()
+    internal fun indicesEmCacheParaTeste(): Set<Int> = prefetchParagrafos.indices()
 
     internal fun temOracoesEmCacheParaTeste(): Boolean = cacheOracoes.isNotEmpty()
 
@@ -1845,7 +1828,7 @@ class GuidedPlayerManager(
         pausadoSemAudio = false
         stopProgressPolling()
         playJob?.cancel()
-        prefetchJob?.cancel()
+        prefetchParagrafos.cancelar()
         pendingOracaoJobs.values.forEach { it.cancel() }
         pendingOracaoJobs.clear()
         limparAntecipacao()
@@ -1923,123 +1906,6 @@ class GuidedPlayerManager(
         }
     }
 
-    private fun prefetch(index: Int) {
-        if (paragraphs.isEmpty()) return
-        if (index < 0 || index >= paragraphs.size) return
-
-        val (vozPrefetch, motorPrefetch) = vozEMotorAtuais()
-        val motorEfetivoPrefetch = VoiceCatalog.effectiveEngine(vozPrefetch, motorPrefetch)
-        // Kokoro, onnx (Supertonic) e Pocket tocam por ORAÇÕES (pipeline dentro do parágrafo):
-        // prefetch de parágrafo inteiro é contraproducente — a síntese longa do parágrafo
-        // N+1 ocuparia o processo isolado (:sherpa/:supertonic) por segundos/dezenas de
-        // segundos; cancelá-la no meio NÃO interrompe a síntese remota, que segue
-        // bloqueando o engine (as orações do N+1 ficariam esperando um parágrafo órfão
-        // terminar, ou — no onnx — disputando o mutex do SupertonicProcessClient).
-        if (usaPipelineDeOracoes(motorEfetivoPrefetch)) return
-
-        // Cancela o prefetch anterior (se ainda em andamento) para não empilhar sínteses
-        // de índices já obsoletos quando o usuário troca de parágrafo rapidamente.
-        prefetchJob?.cancel()
-        prefetchJob = coroutineScope.launch {
-            prefetchMutex.withLock {
-                try {
-                    val ritmo = appPrefs.ritmo
-                    val (voz, motor) = vozEMotorAtuais()
-
-                    val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
-                    val synthesizer = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
-                        motorEfetivo, context, pythonUseCase, caminhoArquivo
-                    ) { getOnnxEngine() }
-
-                    // Janela de buffer adaptativa por tipo de motor:
-                    //  • ONNX (Supertonic) é CPU-bound — sintetizar muito à frente
-                    //    compete com o playback pela CPU (esquenta/gasta bateria) → janela modesta.
-                    //  • Motores online (Edge/Gemini) são I/O-bound — janela mais funda absorve
-                    //    latência de rede e mantém a leitura fluida.
-                    //  • Android (motores TTS de terceiros instalados) — vários apps de TTS de
-                    //    terceiros não aguentam uma rajada de chamadas consecutivas na mesma
-                    //    conexão (passam a falhar depois de 2-3 sínteses seguidas) — janela mais
-                    //    rasa e uma pequena pausa entre chamadas evita sobrecarregar o serviço.
-                    // A síntese é sequencial (o caminho Python não é seguro p/ chamadas paralelas),
-                    // mas como cada parágrafo toca por dezenas de segundos, dá tempo de encher o buffer.
-                    // Em regime permanente repõe só 1 parágrafo por avanço, então a janela maior
-                    // afeta só a rajada inicial e a resiliência — não a taxa média de CPU/bateria.
-                    val prefetchCount = profundidadePrefetchEfetiva(
-                        when (motorEfetivo) {
-                            "onnx" -> PREFETCH_COUNT_ONNX
-                            "android" -> PREFETCH_COUNT_ANDROID
-                            else -> PREFETCH_COUNT_ONLINE
-                        }
-                    )
-                    val lastIndex = minOf(index + prefetchCount - 1, paragraphs.lastIndex)
-
-                    val contextoPrefetch = ContextoPrefetch(voz, ritmo, motorEfetivo, synthesizer)
-                    executarJanelaPrefetch(index..lastIndex, contextoPrefetch)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Prefetch failed for paragraph $index", e)
-                    CrashLogWriter.log(e, "prefetch", "index=$index")
-                }
-            }
-        }
-    }
-
-    private suspend fun executarJanelaPrefetch(range: IntRange, ctx: ContextoPrefetch) {
-        withContext(Dispatchers.IO) {
-            if (ctx.motorEfetivo == MotorTts.EDGE.id) {
-                val limiteLocal = Semaphore(PythonTtsSynthesizer.CONCORRENCIA_EDGE_GUIADA)
-                coroutineScope {
-                    for (prefetchIndex in range) {
-                        val paragraphText = paragraphs[prefetchIndex].texto
-                        launch {
-                            limiteLocal.withPermit {
-                                ensureActive()
-                                sintetizarItemPrefetch(prefetchIndex, paragraphText, ctx)
-                            }
-                        }
-                    }
-                }
-            } else {
-                for (prefetchIndex in range) {
-                    ensureActive()
-                    sintetizarItemPrefetch(prefetchIndex, paragraphs[prefetchIndex].texto, ctx)
-                    if (ctx.motorEfetivo == "android") delay(PAUSA_ENTRE_PREFETCH_ANDROID_MS)
-                }
-            }
-        }
-    }
-
-    private data class ContextoPrefetch(
-        val voz: String,
-        val ritmo: Int,
-        val motorEfetivo: String,
-        val synthesizer: TtsSynthesizer
-    )
-
-    private suspend fun sintetizarItemPrefetch(
-        prefetchIndex: Int,
-        paragraphText: String,
-        ctx: ContextoPrefetch
-    ) {
-        val textHash = paragraphText.hashCode()
-        val cached = prefetchedPaths[prefetchIndex]
-            ?.takeIf { it.voice == ctx.voz && it.speedPct == ctx.ritmo && it.textHash == textHash }
-        if (cached != null) return
-
-        Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
-        val path = ctx.synthesizer.synthesize(paragraphText, ctx.voz, ctx.ritmo)
-        if (path != null) {
-            prefetchedPaths[prefetchIndex] = PrefetchedAudio(path, ctx.voz, ctx.ritmo, textHash)
-            Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
-        } else {
-            val motivo = ctx.synthesizer.ultimoErro() ?: "motivo desconhecido"
-            val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=${ctx.voz}, " +
-                "motor=${ctx.motorEfetivo}, motivo=$motivo"
-            CrashLogWriter.log(null, "prefetch", msg)
-        }
-    }
-
     // ── Preparar capítulo (pré-renderização) ────────────────────────────────
     // Sintetiza com antecedência as unidades que a leitura guiada vai pedir (as MESMAS de play():
     // segmentos por personagem, orações ou parágrafo inteiro) e as deixa no cache de áudio em disco.
@@ -2104,7 +1970,7 @@ class GuidedPlayerManager(
         return estado.index >= 0 && (
             estado.isLoading || pendingOracaoJobs.isNotEmpty() ||
                 antecipacaoJob?.isActive == true || preparoPorParagrafo.values.any { it.job.isActive } ||
-                prefetchJob?.isActive == true
+                prefetchParagrafos.ativo()
             )
     }
 
