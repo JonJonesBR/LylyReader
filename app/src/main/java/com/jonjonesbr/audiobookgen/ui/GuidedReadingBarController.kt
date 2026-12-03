@@ -341,13 +341,21 @@ class GuidedReadingBarController(
         // O progresso do parágrafo chega a cada ~50 ms: nesses ticks só move o destaque e a rolagem. Rótulos,
         // botões e preferências só se refazem quando parágrafo, play/pausa, carregamento ou erro mudam.
         val soProgresso = guidedState.index >= 0 && guidedState.error == null &&
-            ultimoEstadoUi?.copy(progressPct = guidedState.progressPct) == guidedState
+            ultimoEstadoUi?.copy(
+                progressPct = guidedState.progressPct,
+                palavraAtual = guidedState.palavraAtual
+            ) == guidedState
         ultimoEstadoUi = guidedState
         if (soProgresso) {
             // Com a seleção de texto em uso (dedo na lista ou menu aberto), o destaque não rola o texto (rb-38).
             if (!scrollManual && !recyclerView.textoEmUso) {
                 manterDestaqueVisivel(guidedState.index, guidedPlayerManager.progressoDoNarrado)
             }
+            val mesmoProgress = estadoAnterior?.progressPct == guidedState.progressPct
+            (recyclerView.adapter as? ParagrafoAdapter)?.atualizarPalavraSync(
+                guidedState.palavraAtual,
+                repintarAgora = mesmoProgress
+            )
             viewModel.setProgressPct(guidedState.progressPct)
             return
         }
@@ -360,6 +368,7 @@ class GuidedReadingBarController(
             if (ultimoIndiceGuided >= 0) callbacks.aoEncerrarGuiada(ultimoIndiceGuided)
             views.layoutGuidedPlayer.visibility = View.GONE
             callbacks.mostrarMiniPlayer()
+            (recyclerView.adapter as? ParagrafoAdapter)?.atualizarPalavraSync(null, repintarAgora = false)
             viewModel.setParagrafoSyncAtual(-1)
             viewModel.retomarSync()
             ultimoIndiceGuided = -1
@@ -445,6 +454,11 @@ class GuidedReadingBarController(
 
         views.progressGuidedLoading.visibility = if (guidedState.isLoading) View.VISIBLE else View.GONE
 
+        val vaiRepintar = mudouIndice || estadoAnterior?.progressPct != guidedState.progressPct
+        (recyclerView.adapter as? ParagrafoAdapter)?.atualizarPalavraSync(
+            guidedState.palavraAtual,
+            repintarAgora = !vaiRepintar
+        )
         viewModel.setParagrafoSyncAtual(guidedState.index)
         viewModel.setProgressPct(guidedState.progressPct)
 

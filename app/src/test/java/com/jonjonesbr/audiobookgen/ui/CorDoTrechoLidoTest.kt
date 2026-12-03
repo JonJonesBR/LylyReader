@@ -36,4 +36,14 @@ class CorDoTrechoLidoTest {
         assertEquals(0xB3D8B880.toInt(), corDoTrechoLido(TemaLeitura.SEPIA))
         assertEquals(0xB36A4CA0.toInt(), corDoTrechoLido(TemaLeitura.OLED))
     }
+
+    @Test
+    fun palavraAtualTemAlfaVisivelEDistintoDoTrechoLidoNosQuatroTemas() {
+        TemaLeitura.values().forEach { tema ->
+            val corPalavra = corDaPalavraAtual(tema)
+            val alfa = corPalavra ushr 24
+            assertTrue("alfa da palavra de $tema deve ser >= 0xCC", alfa >= 0xCC)
+            assertTrue("palavra de $tema deve ser distinta do trecho lido", corPalavra != corDoTrechoLido(tema))
+        }
+    }
 }

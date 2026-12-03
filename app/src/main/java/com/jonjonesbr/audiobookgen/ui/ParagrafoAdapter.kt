@@ -77,6 +77,7 @@ class ParagrafoAdapter(
     private var selecaoFim: Int? = null
     private var syncAtual: Int = -1
     private var progressPct: Float = 0f
+    private var palavraSyncAtual: IntRange? = null
     private var tamanhoFonte: Float = FONTE_PADRAO_SP
     private var espacamento: Float = ESPACAMENTO_PADRAO
     private var tema: TemaLeitura = TemaLeitura.CLARO
@@ -208,6 +209,15 @@ class ParagrafoAdapter(
     fun consumirEdicoes(): Map<Int, String> =
         edicoesAtuais.toMap().also { edicoesAtuais.clear() }
 
+    fun atualizarPalavraSync(intervalo: IntRange?, repintarAgora: Boolean = true) {
+        if (this.palavraSyncAtual == intervalo) return
+        this.palavraSyncAtual = intervalo
+        if (repintarAgora && modo == AdapterModo.LEITURA && syncAtual in paragrafos.indices) {
+            repinturas.pedir(listOf(syncAtual), segurar = recyclerView.textoEmUso)
+                .forEach { notifyItemChanged(it) }
+        }
+    }
+
     // Lista de parâmetros já era longa antes (10, baselined). A fonte e os espaços entram agrupados em
     // TipografiaLeitor, então a contagem não cresce; o @Suppress segue valendo para o detekt.
     @Suppress("LongParameterList")
@@ -241,6 +251,7 @@ class ParagrafoAdapter(
         this.selecaoInicio = selecaoInicio
         this.selecaoFim = selecaoFim
         this.syncAtual = syncAtual
+        if (syncAtual < 0) this.palavraSyncAtual = null
         this.progressPct = progressPct
         this.tamanhoFonte = tamanhoFonte
         this.espacamento = espacamento
@@ -414,11 +425,15 @@ class ParagrafoAdapter(
         val destaquesDoParagrafo = destaques[position].orEmpty()
         val trechosBusca = buscaTrechos[position].orEmpty()
         val corTrechoBusca = if (estaBuscaAtual) COR_TRECHO_BUSCA_ATUAL else COR_TRECHO_BUSCA
+        val palavraAtualNeste = if (estaNoSync) palavraSyncAtual else null
 
         if (selecaoAtiva) {
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)   // preserva a seleção do usuário
-        } else if (estaNoSync && progressPct > 0f) {
+        } else if (estaNoSync && (progressPct > 0f || palavraAtualNeste != null)) {
             tv.aplicarTextoComSyncEDestaques(par.texto, corFundo, tema, progressPct, destaquesDoParagrafo)
+            if (palavraAtualNeste != null) {
+                (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema)
+            }
         } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty()) {
             val spannable = android.text.SpannableString(par.texto)
             spannable.aplicarDestaques(destaquesDoParagrafo, par.texto.length)
@@ -678,6 +693,23 @@ private fun TextView.pintarFundoParagrafo(corFundo: Int, narrado: Boolean, tema:
 /** Se a view é [pai] ou está dentro dele. Para ver se o foco foi para a barra da seleção (rb-57). */
 internal fun View.estaDentroDe(pai: View?): Boolean =
     pai != null && generateSequence(this) { it.parent as? View }.any { it === pai }
+
+/** Marcador da palavra falada na leitura guiada (Edge WordBoundary, E4). */
+internal class SpanDaPalavraAtual(cor: Int) : BackgroundColorSpan(cor)
+
+/** Aplica destaque discreto da palavra ativa no parágrafo em narração (função de topo pelo limite do detekt). */
+internal fun SpannableString.aplicarPalavraAtual(intervalo: IntRange, tema: TemaLeitura) {
+    val start = intervalo.first.coerceIn(0, length)
+    val end = (intervalo.last + 1).coerceIn(start, length)
+    if (end > start) {
+        setSpan(
+            SpanDaPalavraAtual(corDaPalavraAtual(tema)),
+            start,
+            end,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+    }
+}
 
 /** Marcador do trecho guardado (rb-58): um BackgroundColorSpan à parte, para tirar só ele sem mexer no resto. */
 internal class SpanDoTrechoGuardado(cor: Int) : BackgroundColorSpan(cor)
