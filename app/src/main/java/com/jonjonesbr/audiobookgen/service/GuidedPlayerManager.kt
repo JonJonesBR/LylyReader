@@ -6,7 +6,6 @@ import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
-import com.jonjonesbr.audiobookgen.domain.PlanoDeAntecipacao
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeAtraso
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
@@ -32,8 +31,6 @@ import com.jonjonesbr.audiobookgen.player.FabricaDePlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -64,15 +61,6 @@ data class GuidedState(
     val palavraAtual: IntRange? = null
 )
 
-/** Parágrafo a preparar com antecedência: índice, voz e ritmo em que o áudio é sintetizado. */
-private data class AlvoDePreparo(val indice: Int, val voz: String, val ritmo: Int)
-
-/** Quanto já está pronto à frente do parágrafo que toca: parágrafos preparados e segundos de áudio. */
-private data class SituacaoAFrente(val paragrafosProntos: Int, val segundosProntos: Float)
-
-/** Síntese de um parágrafo em voo, com a voz e o ritmo dela (para não reaproveitar um preparo de outra voz). */
-private class PreparoDeParagrafo(val voz: String, val ritmo: Int, val job: Job)
-
 /** Medidas de uma oração tocada, para o diagnóstico do APK de teste. */
 private data class AmostraDeOracao(
     val posicao: String,
@@ -98,8 +86,6 @@ class GuidedPlayerManager(
         private const val MS_POR_MINUTO = 60_000L
 
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
-        private const val MS_POR_SEGUNDO_DIAGNOSTICO = 1_000L
-        private const val BITS_POR_BYTE_DIAGNOSTICO = 8
         // Profundidade da janela de prefetch de orações (kokoro e onnx/Supertonic) — casada
         // com o limite de concorrência do SherpaProcessClient (Semaphore(2)) no kokoro; no
         // onnx, o SupertonicProcessClient serializa por mutex (backend nativo nunca validado
@@ -118,8 +104,6 @@ class GuidedPlayerManager(
         // kokoro/onnx/Pocket sintetizarem a virada antes do parágrafo atual acabar, sem disputar
         // demais pelo Semaphore(2) do :sherpa com o prefetch dentro do próprio parágrafo.
         private const val LEAD_ORACOES_PROXIMO_PARAGRAFO = 2
-        // Piso da velocidade ao converter a duração do áudio em segundos de leitura (antecipação).
-        private const val VELOCIDADE_MINIMA_ANTECIPACAO = 0.5f
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
         private const val RITMO_BASE = 100f
         // Texto mínimo e descartável só para forçar o carregamento da sessão ORT do kokoro
@@ -529,30 +513,28 @@ class GuidedPlayerManager(
     // sem corrupção — ver PLANO_MELHORIAS_V6_PROGRESSO). Só é lido/escrito dentro do
     // coroutineScope (Dispatchers.Main) — não precisa ser concurrent-safe.
     private val pendingOracaoJobs = mutableMapOf<Int, Job>()
-    // Antecipação de parágrafos (Supertonic e Pocket): o laço `antecipacaoJob` anda à frente do parágrafo que
-    // toca e prepara um parágrafo por vez (ver PlanoDeAntecipacao). Cada síntese é um Job por índice, em
-    // `preparoPorParagrafo`, e o play() espera só o do índice que vai tocar. Só é lido/escrito na Main.
-    private var antecipacaoJob: Job? = null
-    private val preparoPorParagrafo = mutableMapOf<Int, PreparoDeParagrafo>()
     // Progresso de TEXTO dentro do parágrafo (oração atual → mapeamento para chars).
     private var oracaoCharsInicio = 0
     private var oracaoChars = 0
     private var paragrafoChars = 1
     // Cache descartável das orações do parágrafo corrente (pré-síntese 1 à frente).
     private val cacheOracoes = java.util.concurrent.ConcurrentHashMap<Int, PrefetchedAudio>()
-    // 1ª e 2ª orações do PRÓXIMO parágrafo pré-sintetizadas durante a última oração do atual
-    // (remove a espera de síntese na virada de parágrafo). Validade conferida por texto+voz+ritmo.
-    // A 2ª existe pra fechar o déficit inicial do kokoro: sem ela, a 2ª oração do parágrafo só
-    // começa a sintetizar quando a 1ª começa a TOCAR (cabeça de vantagem = duração da 1ª, uns
-    // poucos segundos) — insuficiente com RTF > 1, gerando uma pausa perceptível logo na 2ª
-    // oração antes do pipeline "pegar o ritmo" (relato real: 1ª frase rápida, pausa longa,
-    // resto do bloco lido em sequência). Pré-sintetizar as duas em paralelo durante a última
-    // oração do parágrafo ANTERIOR (janela ociosa — nada mais compete pelas 2 vagas concorrentes
-    // do :sherpa nesse momento) dá à 2ª a mesma cabeça de vantagem que a 1ª já tinha.
-    // Guardadas por índice do parágrafo (a antecipação pode ter mais de um à frente). Validade conferida por
-    // voz, ritmo e texto na hora de usar.
-    private val primeiraOracaoPorParagrafo = java.util.concurrent.ConcurrentHashMap<Int, PrefetchedAudio>()
-    private val segundaOracaoPorParagrafo = java.util.concurrent.ConcurrentHashMap<Int, PrefetchedAudio>()
+    private val antecipacao: AntecipacaoDeOracoes = AntecipacaoDeOracoes(
+        context,
+        coroutineScope,
+        AntecipacaoDeOracoes.Callbacks(
+            paragrafos = { paragraphs },
+            indiceAtual = { currentIndex },
+            progressoAtual = { _state.value.progressPct },
+            multiplicadorVelocidade = { speedMultiplier },
+            oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz) },
+            temFalasDeOutraVoz = { indice, voz -> reproducaoPorFalantes.temFalasDeOutraVoz(indice, voz) },
+            temOracoesPendentesAtivas = { pendingOracaoJobs.values.any { it.isActive } },
+            obterParagrafoPrefetch = { indice -> prefetchParagrafos.obter(indice) },
+            registrarParagrafoPrefetch = { indice, audio -> prefetchParagrafos.registrar(indice, audio) },
+            removerParagrafosPrefetchOnde = { descartar -> prefetchParagrafos.removerOnde(descartar) }
+        )
+    )
 
     init {
         initializeEngine()
@@ -807,7 +789,7 @@ class GuidedPlayerManager(
             // texto/índice que não correspondem mais ao conteúdo vigente.
             prefetchParagrafos.cancelarELimpar()
             // Os índices mudam no remapeamento: a antecipação em voo apontaria para parágrafos errados.
-            limparAntecipacao()
+            antecipacao.limpar()
             // Reabrir o leitor (notificação, mini-player) recarrega o texto, primeiro bruto e depois
             // limpo: os índices mudam. Antes o índice era zerado (-1) e, ao fim do parágrafo, next()
             // recomeçava o livro do início. Agora reencontra o mesmo parágrafo na lista nova.
@@ -953,10 +935,7 @@ class GuidedPlayerManager(
                 // Consome esse lote antes de consultar os caches, sem duplicar a síntese
                 // nem cancelar a segunda oração ao disparar o handoff seguinte.
                 if (usaPipelineDeOracoes(motorEfetivo)) {
-                    antecipacaoJob?.cancel()
-                    descartarPreparosForaDaJanela(index, voz, ritmo)
-                    // Espera só a síntese DESTE parágrafo, se estiver em voo: nunca a dos seguintes.
-                    preparoPorParagrafo[index]?.takeIf { it.voz == voz && it.ritmo == ritmo }?.job?.join()
+                    antecipacao.prepararParaTocar(index, voz, ritmo)
                 }
 
                 // Toca o parágrafo como sequência de orações sintetizadas em pipeline (a
@@ -977,23 +956,13 @@ class GuidedPlayerManager(
                     // Consome a 1ª oração pré-sintetizada durante o parágrafo ANTERIOR (se a
                     // voz/ritmo/texto ainda conferem) — a virada de parágrafo não espera síntese.
                     val primeiro = oracoes.first()
-                    val prefetchAnterior = primeiraOracaoPorParagrafo.remove(index)
-                    if (prefetchAnterior != null &&
-                        prefetchAnterior.voice == voz &&
-                        prefetchAnterior.speedPct == ritmo &&
-                        prefetchAnterior.textHash == primeiro.texto.hashCode()
-                    ) {
-                        cacheOracoes[0] = prefetchAnterior
+                    antecipacao.consumirPrimeiraOracao(index, voz, ritmo, primeiro.texto)?.let {
+                        cacheOracoes[0] = it
                         Log.d(TAG, "Usando 1ª oração pré-sintetizada do parágrafo $index")
                     }
                     val segundo = oracoes.getOrNull(1)
-                    val prefetchSegundoAnterior = segundaOracaoPorParagrafo.remove(index)
-                    if (segundo != null && prefetchSegundoAnterior != null &&
-                        prefetchSegundoAnterior.voice == voz &&
-                        prefetchSegundoAnterior.speedPct == ritmo &&
-                        prefetchSegundoAnterior.textHash == segundo.texto.hashCode()
-                    ) {
-                        cacheOracoes[1] = prefetchSegundoAnterior
+                    antecipacao.consumirSegundaOracao(index, voz, ritmo, segundo?.texto)?.let {
+                        cacheOracoes[1] = it
                         Log.d(TAG, "Usando 2ª oração pré-sintetizada do parágrafo $index")
                     }
                     tocarParagrafoPorOracoes(
@@ -1051,7 +1020,7 @@ class GuidedPlayerManager(
                         // Unidade única local não passa pelo loop de orações: inicia aqui
                         // o mesmo handoff, aproveitando o áudio atual para preparar o próximo.
                         if (usaPipelineDeOracoes(motorEfetivo)) {
-                            prefetchProximaOracaoDoParagrafoSeguinte(voz, ritmo, synthesizer)
+                            antecipacao.agendarProximo(voz, ritmo, synthesizer)
                         } else {
                             prefetchParagrafos.agendar(currentIndex + 1)
                         }
@@ -1097,280 +1066,6 @@ class GuidedPlayerManager(
     }
 
     /**
-     * Gatilho do preparo do parágrafo seguinte (chamado na unidade única logo depois de tocar, e nas últimas
-     * orações do parágrafo multi-unidade). Supertonic e Pocket: [garantirAntecipacao] mantém preparados os
-     * próximos parágrafos até o orçamento de áudio (ver [PlanoDeAntecipacao]). Kokoro: continua preparando só o
-     * próximo, com a janela de sempre.
-     */
-    private fun prefetchProximaOracaoDoParagrafoSeguinte(
-        voz: String,
-        ritmo: Int,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-    ) {
-        if (voz.startsWith("supertonic-") || voz.startsWith("pocket-")) {
-            garantirAntecipacao(voz, ritmo, synthesizer)
-            return
-        }
-        val proximo = currentIndex + 1
-        if (proximo >= paragraphs.size) return
-        preparoPorParagrafo.values.forEach { it.job.cancel() }
-        preparoPorParagrafo.clear()
-        lancarPreparoDeParagrafo(AlvoDePreparo(proximo, voz, ritmo), synthesizer, SituacaoAFrente(0, 0f))
-    }
-
-    /**
-     * Laço de antecipação (Supertonic e Pocket): prepara os parágrafos que vêm depois do atual, um por vez,
-     * enquanto [PlanoDeAntecipacao.devePreparar] disser que cabe mais. Roda em [antecipacaoJob]; cancelá-lo (o
-     * play() faz isso) não derruba as sínteses em voo, que são Jobs independentes em [preparoPorParagrafo].
-     */
-    private fun garantirAntecipacao(
-        voz: String,
-        ritmo: Int,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-    ) {
-        antecipacaoJob?.cancel()
-        antecipacaoJob = coroutineScope.launch {
-            val velocidade = (ritmo / RITMO_BASE * speedMultiplier).coerceAtLeast(VELOCIDADE_MINIMA_ANTECIPACAO)
-            var situacao = SituacaoAFrente(0, segundosRestantesDoAtual(velocidade))
-            var i = currentIndex + 1
-            while (i <= paragraphs.lastIndex &&
-                PlanoDeAntecipacao.devePreparar(situacao.segundosProntos, situacao.paragrafosProntos)
-            ) {
-                ensureActive()
-                // Null = para aqui: a síntese falhou (não repete em rajada; o próximo gatilho tenta de novo) ou o
-                // parágrafo tem falas de outra voz.
-                situacao = situacaoDepoisDe(AlvoDePreparo(i, voz, ritmo), synthesizer, situacao, velocidade) ?: break
-                i++
-            }
-        }
-    }
-
-    /**
-     * Prepara o parágrafo [alvo] e devolve o que passa a estar pronto à frente; [situacao] intacta se ele não tem o
-     * que falar (sem letra nem dígito). Null encerra a antecipação: síntese que falhou ou parágrafo de falas de
-     * outra voz, que sai por tocarParagrafoPorFalantes e disputaria o motor com a antecipação.
-     */
-    private suspend fun situacaoDepoisDe(
-        alvo: AlvoDePreparo,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer,
-        situacao: SituacaoAFrente,
-        velocidade: Float
-    ): SituacaoAFrente? {
-        return when {
-            reproducaoPorFalantes.temFalasDeOutraVoz(alvo.indice, alvo.voz) -> null
-            paragraphs[alvo.indice].texto.none { it.isLetterOrDigit() } -> situacao
-            else -> prepararSePreciso(alvo.indice, alvo.voz, alvo.ritmo, synthesizer, situacao)?.let { pronta ->
-                SituacaoAFrente(
-                    paragrafosProntos = situacao.paragrafosProntos + 1,
-                    segundosProntos = situacao.segundosProntos + duracaoDaAberturaS(alvo.indice, pronta, velocidade)
-                )
-            }
-        }
-    }
-
-    /**
-     * Devolve a abertura do parágrafo [i] (já pronta ou sintetizada agora). Só espera o preparo DESTE parágrafo; a
-     * síntese fica em fila no motor, então não se lança outra enquanto houver orações do atual em voo.
-     */
-    private suspend fun prepararSePreciso(
-        i: Int,
-        voz: String,
-        ritmo: Int,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer,
-        situacao: SituacaoAFrente
-    ): PrefetchedAudio? {
-        aberturaPronta(i, voz, ritmo)?.let { return it }
-        val preparo = preparoPorParagrafo[i]?.takeIf { it.voz == voz && it.ritmo == ritmo } ?: run {
-            // Preparo antigo deste índice, de outra voz ou ritmo: não pode haver dois em voo para ele.
-            preparoPorParagrafo[i]?.job?.cancel()
-            while (pendingOracaoJobs.values.any { it.isActive }) delay(ESPERA_PAUSA_MS)
-            lancarPreparoDeParagrafo(AlvoDePreparo(i, voz, ritmo), synthesizer, situacao)
-        }
-        preparo.job.join()
-        return aberturaPronta(i, voz, ritmo)
-    }
-
-    /** Sintetiza, em um Job independente, a abertura do parágrafo [alvo] e a registra por índice. */
-    private fun lancarPreparoDeParagrafo(
-        alvo: AlvoDePreparo,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer,
-        situacao: SituacaoAFrente
-    ): PreparoDeParagrafo {
-        // LAZY: o Job entra no mapa antes de começar, para que nenhum join veja um preparo ainda não registrado.
-        val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
-            val meuJob = currentCoroutineContext()[Job]
-            val inicioNs = System.nanoTime()
-            try {
-                val path = sintetizarAbertura(alvo, synthesizer)
-                registrarLookahead(alvo, path, inicioNs, situacao)
-            } finally {
-                if (preparoPorParagrafo[alvo.indice]?.job === meuJob) preparoPorParagrafo.remove(alvo.indice)
-            }
-        }
-        val preparo = PreparoDeParagrafo(alvo.voz, alvo.ritmo, job)
-        preparoPorParagrafo[alvo.indice] = preparo
-        job.start()
-        return preparo
-    }
-
-    /** Parágrafo de unidade única vai inteiro para [prefetchParagrafos]; multi-unidade, a 1ª (e a 2ª) oração. */
-    private suspend fun CoroutineScope.sintetizarAbertura(
-        alvo: AlvoDePreparo,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-    ): String? {
-        val texto = paragraphs[alvo.indice].texto
-        val unidades = oracoesDoParagrafo(texto, alvo.voz)
-        return when {
-            unidades.isEmpty() -> null
-            unidades.size == 1 -> sintetizarParagrafoInteiro(alvo, texto, synthesizer)
-            else -> sintetizarPrimeirasOracoes(alvo, unidades, synthesizer)
-        }
-    }
-
-    private suspend fun sintetizarParagrafoInteiro(
-        alvo: AlvoDePreparo,
-        texto: String,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-    ): String? {
-        val path = withContext(Dispatchers.IO) { synthesizer.synthesize(texto, alvo.voz, alvo.ritmo) }
-        if (path != null) {
-            prefetchParagrafos.registrar(alvo.indice, PrefetchedAudio(path, alvo.voz, alvo.ritmo, texto.hashCode()))
-            Log.d(TAG, "Parágrafo ${alvo.indice} (unidade única) pré-sintetizado: $path")
-        }
-        return path
-    }
-
-    private suspend fun CoroutineScope.sintetizarPrimeirasOracoes(
-        alvo: AlvoDePreparo,
-        unidades: List<OracaoGuia>,
-        synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-    ): String? {
-        val primeiro = unidades[0]
-        // A 2ª só entra em paralelo com o kokoro, que sintetiza em duas vagas. Supertonic e Pocket sintetizam em
-        // uma vaga só: a 2ª atrasava a 1ª, e o play do parágrafo esperava as duas (medido: 13 s de silêncio depois
-        // de um parágrafo curto). Sem ela, a 2ª sai do prefetch normal assim que a 1ª começa a tocar.
-        val segundo = unidades.getOrNull(1)
-            ?.takeUnless {
-                alvo.voz.startsWith("supertonic-") || alvo.voz.startsWith("pocket-")
-            }
-        val jobPrimeiro = async(Dispatchers.IO) { synthesizer.synthesize(primeiro.texto, alvo.voz, alvo.ritmo) }
-        val jobSegundo = segundo?.let {
-            async(Dispatchers.IO) { synthesizer.synthesize(it.texto, alvo.voz, alvo.ritmo) }
-        }
-        val pathPrimeiro = jobPrimeiro.await()
-        if (pathPrimeiro != null) {
-            primeiraOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathPrimeiro, alvo.voz, alvo.ritmo, primeiro.texto.hashCode())
-            Log.d(TAG, "1ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathPrimeiro")
-        }
-        val pathSegundo = jobSegundo?.await()
-        if (segundo != null && pathSegundo != null) {
-            segundaOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathSegundo, alvo.voz, alvo.ritmo, segundo.texto.hashCode())
-            Log.d(TAG, "2ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathSegundo")
-        }
-        return pathPrimeiro
-    }
-
-    /** Diagnóstico (só no APK de teste): um parágrafo antecipado ficou pronto, com quanto já estava à frente. */
-    private fun registrarLookahead(alvo: AlvoDePreparo, path: String?, inicioNs: Long, situacao: SituacaoAFrente) {
-        if (!com.jonjonesbr.audiobookgen.util.DiagnosticoSintese.ativo(context)) return
-        val duracaoMs = path?.let { duracaoDoWavMs(File(it)) }
-        com.jonjonesbr.audiobookgen.util.DiagnosticoSintese.registrar(
-            context, "guiada.lookahead",
-            "indice" to alvo.indice,
-            "audio_s" to duracaoMs?.let { it / MS_POR_SEGUNDO_DIAGNOSTICO.toFloat() },
-            "sintese_ms" to (System.nanoTime() - inicioNs) / NS_POR_MS_DIAGNOSTICO,
-            "prontos_a_frente" to situacao.paragrafosProntos,
-            "segundos_a_frente" to situacao.segundosProntos
-        )
-    }
-
-    /** Duração do WAV em milissegundos pelo cabeçalho; null se o arquivo não for um WAV legível. */
-    private fun duracaoDoWavMs(arquivo: File): Long? = runCatching {
-        java.io.RandomAccessFile(arquivo, "r").use { raf ->
-            com.jonjonesbr.audiobookgen.domain.lerCabecalhoWav(raf)?.takeIf { it.taxa > 0 && it.canais > 0 }?.let {
-                it.tamanhoDados * MS_POR_SEGUNDO_DIAGNOSTICO /
-                    (it.taxa.toLong() * it.canais * (it.bitsPorAmostra / BITS_POR_BYTE_DIAGNOSTICO))
-            }
-        }
-    }.getOrNull()
-
-    /**
-     * Segundos de leitura do parágrafo [indice] já pronto, divididos pela velocidade. Multi-unidade: o WAV é só a
-     * 1ª oração, então escala pela proporção de letras do parágrafo inteiro (ou estima tudo por letras, se o WAV
-     * não puder ser lido). Assim o orçamento de áudio não fica subestimado.
-     */
-    private fun duracaoDaAberturaS(indice: Int, pronta: PrefetchedAudio, velocidade: Float): Float {
-        val texto = paragraphs[indice].texto
-        val unidades = oracoesDoParagrafo(texto, pronta.voice)
-        val ms = duracaoDoWavMs(File(pronta.path))
-        val segundos = if (ms != null) {
-            val letrasDaPrimeira = unidades.firstOrNull()?.texto?.length?.coerceAtLeast(1) ?: texto.length
-            val fracao = if (unidades.size > 1) texto.length.toFloat() / letrasDaPrimeira else 1f
-            ms / MS_POR_SEGUNDO_DIAGNOSTICO.toFloat() * fracao
-        } else {
-            PlanoDeAntecipacao.estimarSegundosPorLetras(texto.length)
-        }
-        return segundos / velocidade
-    }
-
-    /** Quanto falta do parágrafo atual, em segundos de leitura (pelo tamanho do texto e pelo progresso). */
-    private fun segundosRestantesDoAtual(velocidade: Float): Float {
-        val restante = (1f - _state.value.progressPct).coerceIn(0f, 1f)
-        val letras = paragraphs[currentIndex].texto.length
-        return PlanoDeAntecipacao.estimarSegundosPorLetras(letras) * restante / velocidade
-    }
-
-    /** A abertura do parágrafo [indice] já sintetizada para esta voz, ritmo e texto (e com o arquivo no disco). */
-    private fun aberturaPronta(indice: Int, voz: String, ritmo: Int): PrefetchedAudio? {
-        val texto = paragraphs[indice].texto
-        val unidades = oracoesDoParagrafo(texto, voz)
-        if (unidades.isEmpty()) return null
-        val pronta = if (unidades.size == 1) {
-            prefetchParagrafos.obter(indice)?.takeIf { it.textHash == texto.hashCode() }
-        } else {
-            primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].texto.hashCode() }
-        }
-        return pronta?.takeIf { it.voice == voz && it.speedPct == ritmo && File(it.path).exists() }
-    }
-
-    /**
-     * Tira o que ficou para trás, fora da janela ou de outra voz/ritmo, dos mapas de síntese e dos de áudio.
-     * Só tira as referências: os arquivos continuam no TtsChunkCache (LRU), e um pedido de volta reaproveita.
-     */
-    private fun descartarPreparosForaDaJanela(indice: Int, voz: String, ritmo: Int) {
-        val ultimo = indice + PlanoDeAntecipacao.LIMITE_PARAGRAFOS_A_FRENTE
-        fun foraDaJanela(chave: Int) = chave < indice || chave > ultimo
-        preparoPorParagrafo
-            .filter { (chave, preparo) -> foraDaJanela(chave) || preparo.voz != voz || preparo.ritmo != ritmo }
-            .forEach { (chave, preparo) ->
-                preparo.job.cancel()
-                preparoPorParagrafo.remove(chave)
-            }
-        val descartarAudio: (Int, PrefetchedAudio) -> Boolean = { chave, audio ->
-            foraDaJanela(chave) || audio.voice != voz || audio.speedPct != ritmo
-        }
-        prefetchParagrafos.removerOnde(descartarAudio)
-        removerAudios(primeiraOracaoPorParagrafo, descartarAudio)
-        removerAudios(segundaOracaoPorParagrafo, descartarAudio)
-    }
-
-    private fun <V> removerAudios(mapa: MutableMap<Int, V>, descartar: (Int, V) -> Boolean) {
-        mapa.filter { (chave, valor) -> descartar(chave, valor) }.keys.forEach { mapa.remove(it) }
-    }
-
-    /** Zera toda a antecipação: laço, sínteses em voo e aberturas guardadas. */
-    private fun limparAntecipacao() {
-        antecipacaoJob?.cancel()
-        antecipacaoJob = null
-        preparoPorParagrafo.values.forEach { it.job.cancel() }
-        preparoPorParagrafo.clear()
-        primeiraOracaoPorParagrafo.clear()
-        segundaOracaoPorParagrafo.clear()
-    }
-
-    /**
      * Libera áudios pré-sintetizados em memória sob pressão do sistema, preservando o parágrafo
      * em reprodução ou carregamento e o imediatamente seguinte para não causar corte audível nem
      * mudança de estado.
@@ -1379,23 +1074,14 @@ class GuidedPlayerManager(
         val st = _state.value
         val ativo = (st.isPlaying || st.isLoading) && st.index >= 0
         if (!ativo) {
-            limparAntecipacao()
+            antecipacao.limpar()
             prefetchParagrafos.limpar()
             cacheOracoes.clear()
             return
         }
         val manterAte = st.index + 1
-        fun foraDaJanelaCurta(chave: Int) = chave < st.index || chave > manterAte
-        preparoPorParagrafo
-            .filter { (chave, _) -> foraDaJanelaCurta(chave) }
-            .forEach { (chave, preparo) ->
-                preparo.job.cancel()
-                preparoPorParagrafo.remove(chave)
-            }
-        val descartar: (Int, PrefetchedAudio) -> Boolean = { chave, _ -> foraDaJanelaCurta(chave) }
-        prefetchParagrafos.removerOnde(descartar)
-        removerAudios(primeiraOracaoPorParagrafo, descartar)
-        removerAudios(segundaOracaoPorParagrafo, descartar)
+        prefetchParagrafos.removerOnde { chave, _ -> chave < st.index || chave > manterAte }
+        antecipacao.soltarForaDaJanela(st.index)
     }
 
     internal fun popularCacheParaTeste(
@@ -1404,13 +1090,15 @@ class GuidedPlayerManager(
         tocando: Boolean = false
     ) {
         prefetchParagrafos.limpar()
-        primeiraOracaoPorParagrafo.clear()
-        segundaOracaoPorParagrafo.clear()
+        antecipacao.limparParaTeste()
         cacheOracoes.clear()
         val ritmoTeste = RITMO_BASE.toInt()
         indicesPrefetch.forEach { idx ->
             prefetchParagrafos.registrar(idx, PrefetchedAudio("/tmp/p$idx.wav", "voz", ritmoTeste, idx))
-            primeiraOracaoPorParagrafo[idx] = PrefetchedAudio("/tmp/o1_$idx.wav", "voz", ritmoTeste, idx)
+            antecipacao.registrarPrimeiraOracaoParaTeste(
+                idx,
+                PrefetchedAudio("/tmp/o1_$idx.wav", "voz", ritmoTeste, idx)
+            )
         }
         cacheOracoes[0] = PrefetchedAudio("/tmp/oracao0.wav", "voz", ritmoTeste, 0)
         _state.value = GuidedState(index = indiceAtivo, isPlaying = tocando, isLoading = false)
@@ -1522,7 +1210,7 @@ class GuidedPlayerManager(
                 val gatilhoProximoParagrafo = (oracoes.lastIndex - LEAD_ORACOES_PROXIMO_PARAGRAFO)
                     .coerceAtLeast(0)
                 if (posicao == gatilhoProximoParagrafo) {
-                    prefetchProximaOracaoDoParagrafoSeguinte(voz, ritmo, synthesizer)
+                    antecipacao.agendarProximo(voz, ritmo, synthesizer)
                 }
 
                 Log.d(TAG, "Playing oração $posicao/${oracoes.size} (parágrafo $currentIndex): $audioPath")
@@ -1831,7 +1519,7 @@ class GuidedPlayerManager(
         prefetchParagrafos.cancelar()
         pendingOracaoJobs.values.forEach { it.cancel() }
         pendingOracaoJobs.clear()
-        limparAntecipacao()
+        antecipacao.limpar()
         modoOracoes = false
         oracaoCompletada = null
         palavrasDoTrecho = emptyList()
@@ -1969,8 +1657,7 @@ class GuidedPlayerManager(
         val estado = _state.value
         return estado.index >= 0 && (
             estado.isLoading || pendingOracaoJobs.isNotEmpty() ||
-                antecipacaoJob?.isActive == true || preparoPorParagrafo.values.any { it.job.isActive } ||
-                prefetchParagrafos.ativo()
+                antecipacao.ativo() || prefetchParagrafos.ativo()
             )
     }
 
