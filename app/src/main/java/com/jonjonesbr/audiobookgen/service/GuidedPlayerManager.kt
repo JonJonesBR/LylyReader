@@ -1,8 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.R
-import com.jonjonesbr.audiobookgen.domain.FalaNoTrecho
-import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
@@ -70,10 +68,6 @@ class GuidedPlayerManager(
 
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
         private const val ESPERA_PAUSA_MS = 100L
-        private const val LIMITE_TOM_TOTAL_MEIOS_TONS = 12
-        /** "Diálogos com mais vida": fala um semitom acima (2 meios-tons) e 6% mais rápida que a narração. */
-        private const val TOM_EXTRA_DIALOGOS_VIVOS = 2
-        private const val FATOR_VELOCIDADE_DIALOGOS_VIVOS = 1.06f
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
         private const val RITMO_BASE = 100f
         // Texto mínimo e descartável só para forçar o carregamento da sessão ORT do kokoro
@@ -93,6 +87,21 @@ class GuidedPlayerManager(
     private val TAG = "GuidedPlayerManager"
 
     private val appPrefs = AppPrefs(context)
+
+    private val perfil: PerfilDaLeituraGuiada = PerfilDaLeituraGuiada(
+        context,
+        appPrefs,
+        PerfilDaLeituraGuiada.Callbacks(
+            cancelarPreparo = { cancelarPreparo() },
+            aplicarVelocidadeAoVivo = { mult ->
+                try { playerEngine?.setPlaybackSpeed(currentBaseSpeed * mult) } catch (e: Exception) {
+                    Log.w(TAG, "Falha ao aplicar velocidade guiada", e)
+                }
+                velocidadeDoTrechoMudou()
+            },
+            aplicarTimbreNoPlayer = { timbre -> playerEngine?.setTimbre(timbre) }
+        )
+    )
     
     private var playerEngine: AudioPlayerEngine? = null
     private var paragraphs: List<Paragrafo> = emptyList()
@@ -103,28 +112,15 @@ class GuidedPlayerManager(
     // vezes (bruto, depois limpo) e cada troca remapeia o índice: sem esta âncora o segundo remapeamento partia do
     // primeiro, que podia ter caído no parágrafo vizinho, e o marcador ficava um à frente do áudio.
     private var textoAncora: String? = null
-    // Multiplicador de velocidade ao vivo (controlado na leitura guiada), persistido.
-    private var speedMultiplier: Float = appPrefs.guidedSpeedMult
+    private val speedMultiplier: Float get() = perfil.speedMultiplier
     private var currentBaseSpeed: Float = 1.0f
     private var msOuvidoAcumulado = 0L
-
-    // Voz/motor específicos do livro em leitura (perfil por documento, ver
-    // GuidedBookPrefsStore) — têm prioridade sobre AppPrefs.vozSelecionada/motorTts (globais)
-    // quando presentes; null cai no fallback global de sempre.
-    private var vozOverride: String? = null
-    private var motorOverride: String? = null
 
     val playbackSpeedMultiplier: Float get() = speedMultiplier
 
     /** Ajusta a velocidade de reprodução ao vivo (aplica já no parágrafo atual). */
     fun setSpeedMultiplier(mult: Float) {
-        speedMultiplier = mult
-        appPrefs.guidedSpeedMult = mult
-        try { playerEngine?.setPlaybackSpeed(currentBaseSpeed * mult) } catch (e: Exception) {
-            Log.w(TAG, "Falha ao aplicar velocidade guiada", e)
-        }
-        velocidadeDoTrechoMudou()
-        salvarPrefsDoLivro()
+        perfil.definirVelocidade(mult, caminhoArquivo)
     }
 
     /** A velocidade mudou ao vivo: a barra da sessão só anda na velocidade nova a partir de agora (rb-41). */
@@ -136,53 +132,22 @@ class GuidedPlayerManager(
 
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String) {
-        cancelarPreparo()
-        vozOverride = vozId
-        motorOverride = motor
-        salvarPrefsDoLivro()
+        perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
     }
 
     /**
      * Relê o perfil do livro depois que "Voz e velocidade deste livro" (menu ⋮) o gravou direto no store:
-     * aplica já a velocidade e, com voz nova, a próxima unidade sai nela. Sem isso, a escolha só valia ao
-     * reabrir o livro e era desfeita pelo próximo [salvarPrefsDoLivro] com os valores da memória.
+     * aplica já a velocidade e, com voz nova, a próxima unidade sai nela.
      */
     fun recarregarPerfilDoLivro() {
-        if (caminhoArquivo.isBlank()) return
-        val prefsLivro = GuidedBookPrefsStore.load(context, caminhoArquivo) ?: return
-        if (prefsLivro.voz != vozOverride || prefsLivro.motor != motorOverride) {
-            cancelarPreparo()
-            vozOverride = prefsLivro.voz
-            motorOverride = prefsLivro.motor
-        }
-        if (prefsLivro.speedMult != speedMultiplier) {
-            speedMultiplier = prefsLivro.speedMult
-            try { playerEngine?.setPlaybackSpeed(currentBaseSpeed * speedMultiplier) } catch (e: Exception) {
-                Log.w(TAG, "Falha ao aplicar velocidade guiada", e)
-            }
-            velocidadeDoTrechoMudou()
-        }
-    }
-
-    // Salva sempre a voz/motor EFETIVOS (override do livro, se houver, senão o global vigente
-    // no momento) — assim um ajuste só de velocidade (sem nunca trocar de voz) ainda grava um
-    // perfil completo e coerente para o livro, em vez de exigir as duas escolhas antes de salvar.
-    private fun salvarPrefsDoLivro() {
-        if (caminhoArquivo.isBlank()) return
-        val (voz, motor) = vozEMotorAtuais()
-        GuidedBookPrefsStore.save(context, caminhoArquivo, voz, motor, speedMultiplier)
+        perfil.recarregarPerfilDoLivro(caminhoArquivo)
     }
 
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
-    private fun vozEMotorAtuais(): Pair<String, String> {
-        val motor = motorOverride ?: appPrefs.motorTts
-        val vozBruta = vozOverride ?: appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
-        val voz = com.jonjonesbr.audiobookgen.tts.ParadeeVozes.migrarVozKokoroRemovida(vozBruta)
-        return voz to motor
-    }
+    private fun vozEMotorAtuais(): Pair<String, String> = perfil.vozEMotorAtuais()
 
     /** Voz/motor do narrador para este livro (perfil "Voz e velocidade deste livro" ou global). */
-    fun vozEMotorDoLivro(): Pair<String, String> = vozEMotorAtuais()
+    fun vozEMotorDoLivro(): Pair<String, String> = perfil.vozEMotorAtuais()
 
     /** Profundidade de prefetch efetiva: sempre o padrão interno de [padraoDoMotor]. O controle manual
      *  (Ajustes › Buffering) saiu da tela; o campo bufferAdiante de perfis antigos é ignorado. */
@@ -196,33 +161,17 @@ class GuidedPlayerManager(
     var caminhoArquivo: String = ""
         set(value) {
             field = value
-            val prefsLivro = GuidedBookPrefsStore.load(context, value)
-            vozOverride = prefsLivro?.voz
-            motorOverride = prefsLivro?.motor
-            speedMultiplier = prefsLivro?.speedMult ?: appPrefs.guidedSpeedMult
-            perfilAudio = GuidedBookAudioStore.load(context, value)
-            fixarTimbre(timbreAtual())
+            perfil.carregarPara(value)
         }
 
-    // Ajustes de áudio só deste livro ("Só neste livro" em Voz e motor); null usa os globais.
-    private var perfilAudio: PerfilAudioLivro? = null
-
     /** Ajustes de áudio em vigor para este livro: o perfil dele, ou os globais de Configurações › Áudio. */
-    fun ajustesDeAudio(): PerfilAudioLivro = perfilAudio ?: PerfilAudioLivro(
-        tomMeiosTons = appPrefs.tomVozMeiosTons,
-        agudosDb = appPrefs.suavizarAgudosDb,
-        tomNasFalasMeiosTons = appPrefs.tomNasFalasMeiosTons,
-        pausaFinalFraseMs = appPrefs.pausaFinalFraseMs,
-        bufferAdiante = appPrefs.bufferParagrafosAdiante
-    )
+    fun ajustesDeAudio(): PerfilAudioLivro = perfil.ajustesDeAudio()
 
-    fun temPerfilDeAudio(): Boolean = perfilAudio != null
+    fun temPerfilDeAudio(): Boolean = perfil.temPerfilDeAudio()
 
     /** `null` apaga o perfil do livro (volta aos ajustes globais). Aplica o timbre na hora. */
     fun definirPerfilDeAudio(perfil: PerfilAudioLivro?) {
-        perfilAudio = perfil
-        GuidedBookAudioStore.save(context, caminhoArquivo, perfil)
-        aplicarTimbre()
+        this.perfil.definirPerfilDeAudio(perfil, caminhoArquivo)
     }
 
     private val _state = MutableStateFlow(GuidedState(-1, isPlaying = false, isLoading = false))
@@ -299,7 +248,7 @@ class GuidedPlayerManager(
                     oracaoCompletada = null
                 }
             },
-            partesParaTomDasFalas = { partesParaTomDasFalas(it) },
+            partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
             aoIniciarPrimeiraParte = { speedVal ->
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
@@ -326,7 +275,7 @@ class GuidedPlayerManager(
                 oracaoChars = trecho.parte.texto.length
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                val fatorFala = aplicarTimbreDoTrecho(
+                val fatorFala = perfil.aplicarTimbreDoTrecho(
                     trecho.partesDasFalas,
                     trecho.parte.charsAcumulados,
                     trecho.parte.texto.length,
@@ -375,7 +324,7 @@ class GuidedPlayerManager(
                 oracaoChars = segmento.tamanho
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                aplicarTimbreDoTrecho(null, 0, 0, 1) // vozes de personagem: só o timbre do livro
+                perfil.aplicarTimbreDoTrecho(null, 0, 0, 1) // vozes de personagem: só o timbre do livro
                 trechoFalhou = false
                 tocarTrecho(segmento.arquivo, segmento.speedVal * speedMultiplier)
                 if (!trechoFalhou) {
@@ -419,7 +368,7 @@ class GuidedPlayerManager(
                     oracaoCompletada = null
                 }
             },
-            partesParaTomDasFalas = { partesParaTomDasFalas(it) },
+            partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
             agendarProximoParagrafo = { voz, ritmo, synthesizer ->
                 antecipacao.agendarProximo(voz, ritmo, synthesizer)
             },
@@ -428,7 +377,7 @@ class GuidedPlayerManager(
                 oracaoChars = unidade.oracao.texto.length
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                val fatorFala = aplicarTimbreDoTrecho(
+                val fatorFala = perfil.aplicarTimbreDoTrecho(
                     unidade.partesDasFalas,
                     unidade.oracao.charsAcumulados,
                     unidade.oracao.texto.length,
@@ -596,53 +545,9 @@ class GuidedPlayerManager(
         }
     }
 
-    private fun timbreAtual() = ajustesDeAudio().let {
-        com.jonjonesbr.audiobookgen.player.TimbreVoz(it.tomMeiosTons, it.agudosDb)
-    }
-
-    private var timbreAplicado: com.jonjonesbr.audiobookgen.player.TimbreVoz? = null
-
-    /**
-     * Timbre da oração/parágrafo prestes a tocar: o do livro, mais o "tom nas falas" quando o trecho é fala
-     * ou citação (o narrador "faz a voz" do personagem). [partes] vem da análise do parágrafo, null = sem fala.
-     * Com "Diálogos com mais vida", a fala sobe mais um pouco. Devolve o fator de velocidade do trecho:
-     * a fala, nesse modo, também fica um pouco mais rápida que a narração.
-     */
-    private fun aplicarTimbreDoTrecho(
-        partes: List<OfflineSpeakerAttributor.ParagraphPart>?,
-        ini: Int,
-        tamanho: Int,
-        total: Int
-    ): Float {
-        val vivos = appPrefs.dialogosVivos
-        val tomFalas = ajustesDeAudio().tomNasFalasMeiosTons + if (vivos) TOM_EXTRA_DIALOGOS_VIVOS else 0
-        var timbre = timbreAtual()
-        val ehFala = tomFalas != 0 && partes != null && FalaNoTrecho.ehFala(partes, ini, tamanho, total)
-        if (ehFala) {
-            timbre = timbre.copy(
-                meiosTons = (timbre.meiosTons + tomFalas)
-                    .coerceIn(-LIMITE_TOM_TOTAL_MEIOS_TONS, LIMITE_TOM_TOTAL_MEIOS_TONS)
-            )
-        }
-        if (timbre != timbreAplicado) fixarTimbre(timbre)
-        return if (ehFala && vivos) FATOR_VELOCIDADE_DIALOGOS_VIVOS else 1f
-    }
-
-    private fun fixarTimbre(timbre: com.jonjonesbr.audiobookgen.player.TimbreVoz) {
-        timbreAplicado = timbre
-        playerEngine?.setTimbre(timbre)
-    }
-
-    private fun partesParaTomDasFalas(paragrafo: String): List<OfflineSpeakerAttributor.ParagraphPart>? =
-        if (ajustesDeAudio().tomNasFalasMeiosTons == 0 && !appPrefs.dialogosVivos) {
-            null
-        } else {
-            OfflineSpeakerAttributor.partsOf(paragrafo)
-        }
-
     /** Aplica já o timbre salvo nas preferências ao áudio em reprodução (diálogo de timbre). */
     fun aplicarTimbre() {
-        fixarTimbre(timbreAtual())
+        perfil.aplicarTimbre()
     }
 
     private fun initializeEngine() {
@@ -651,7 +556,7 @@ class GuidedPlayerManager(
         playerEngine?.release()
         // A preferência é lida aqui, a cada motor novo: a troca não acontece no meio de um trecho.
         playerEngine = FabricaDePlayer.criar(context, appPrefs.playerAudioTrack)
-        fixarTimbre(timbreAtual())
+        perfil.aplicarTimbre()
         // Motor novo a cada parágrafo: herda o volume do fade da soneca em curso (o motor novo começaria em 1.0).
         if (GuidedPlaybackBridge.manager === this) playerEngine?.setVolume(SleepTimerManager.volumeFactor.value)
         playerEngine?.setCompletionListener {
@@ -1007,8 +912,11 @@ class GuidedPlayerManager(
                         palavrasDoTrecho = carregarPalavrasEdge(motorEfetivo, audioFile, paragraphText, 0)
                         currentBaseSpeed = speedVal
                         aguardarRetomada()
-                        val fatorFala = aplicarTimbreDoTrecho(
-                            partesParaTomDasFalas(paragraphText), 0, paragraphText.length, paragraphText.length
+                        val fatorFala = perfil.aplicarTimbreDoTrecho(
+                            perfil.partesParaTomDasFalas(paragraphText),
+                            0,
+                            paragraphText.length,
+                            paragraphText.length
                         )
                         trechoFalhou = false
                         tocarTrecho(audioFile, speedVal * speedMultiplier * fatorFala, paragraphText)
