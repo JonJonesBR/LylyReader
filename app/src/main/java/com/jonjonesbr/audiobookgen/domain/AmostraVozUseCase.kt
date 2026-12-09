@@ -182,6 +182,20 @@ class AmostraVozUseCase(
             }
         }
 
+        if (motorEfetivo == "phonon") {
+            val sampleText = texto.ifBlank {
+                VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)
+                    ?: "Olá, esta é uma amostra da voz Phonon."
+            }
+            val synthesizer = com.jonjonesbr.audiobookgen.tts.PhononTtsSynthesizer(app)
+            val caminho = withContext(Dispatchers.IO) { synthesizer.synthesize(sampleText, voz, ritmo) }
+            return if (caminho != null) {
+                ResultadoAmostra.Pronta(caminho)
+            } else {
+                ResultadoAmostra.Falha(synthesizer.ultimoErro() ?: app.getString(R.string.preview_kokoro_falha))
+            }
+        }
+
         // Mesma fila da síntese Python da leitura (rb-25): o caminho Python não aguenta duas chamadas em paralelo.
         val resultadoPython = PythonTtsSynthesizer.chamadaUnica.withLock {
             pythonEngine.gerarPreviewVoz(voz, velStr, motorEfetivo, chaveGemini, texto)

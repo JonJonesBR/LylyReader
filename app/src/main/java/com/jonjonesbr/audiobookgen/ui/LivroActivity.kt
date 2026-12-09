@@ -450,6 +450,7 @@ class LivroActivity : BasePlayerActivity() {
 
     private fun rotuloDoMotor(motor: String): String? = when (motor) {
         "pocket" -> "Pocket TTS"
+        "phonon" -> "Phonon"
         "onnx" -> "Supertonic"
         "kokoro" -> "Kokoro / Piper"
         "edge" -> "Edge"

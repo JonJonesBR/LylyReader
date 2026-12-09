@@ -315,6 +315,7 @@ object GuidedVoiceOptionsDialog {
     private fun rotuloMotor(activity: AppCompatActivity, motor: String): String = when (motor) {
         "onnx" -> "Supertonic"
         "pocket" -> "Pocket TTS"
+        "phonon" -> "Phonon"
         "kokoro" -> "Kokoro"
         "piper" -> "Piper"
         "gemini" -> "Gemini"

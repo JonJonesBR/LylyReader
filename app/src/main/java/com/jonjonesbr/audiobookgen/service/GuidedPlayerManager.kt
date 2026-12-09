@@ -456,7 +456,7 @@ class GuidedPlayerManager(
     }
 
     private fun usaPipelineDeOracoes(engine: String): Boolean =
-        engine == "kokoro" || engine == "onnx" || engine == "pocket"
+        engine == "kokoro" || engine == "onnx" || engine == "pocket" || engine == "phonon"
 
     private val prefetchParagrafos: PrefetchDeParagrafos = PrefetchDeParagrafos(
         coroutineScope,

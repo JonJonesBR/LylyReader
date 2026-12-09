@@ -312,6 +312,21 @@ object VoiceCatalog {
         )
     )
 
+    // Phonon 40M multilingual (Gradium; vozes preset fixas, offline, processo :phonon). Um único
+    // pacote cobre os três idiomas. O modelo é CC BY-NC 4.0: só uso não comercial.
+    private val phononVoices: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.PhononVozes.todas.map { v ->
+            val (locale, rotulo) = when (v.idioma) {
+                "pt" -> "pt-BR" to "Português do Brasil"
+                "es" -> "es-ES" to "Español"
+                else -> "en-US" to "English"
+            }
+            VoiceOption(
+                v.voiceId, v.nome, locale, !v.feminina, "phonon",
+                description = "Phonon 40M · $rotulo · offline · uso não comercial"
+            )
+        }
+
     private fun pacoteParadee(
         id: String,
         nomeExibicao: String,
@@ -479,6 +494,24 @@ object VoiceCatalog {
                 com.jonjonesbr.audiobookgen.tts.PocketTtsModelManager.delete(ctx, "pocket-es-int8")
             }
         )
+    ) + listOf(
+        PacoteVozes(
+            id = com.jonjonesbr.audiobookgen.tts.PhononVozes.PACOTE_ID,
+            engine = "phonon",
+            nomeExibicao = "Phonon 40M · Português, English e Español",
+            tamanhoDownloadMb = 84,
+            vozes = phononVoices,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.isReady(ctx) },
+            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.tamanhoOcupado(ctx) },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.PhononVozes.bytesDoPacote
+                com.jonjonesbr.audiobookgen.tts.PhononModelManager.download(ctx) { fracao ->
+                    progresso("Baixando Phonon 40M", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
+            idiomas = listOf("pt", "en", "es"),
+        )
     ) + com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.pacotes()
 
     /** Latch da reidratação em segundo plano; null = nada a esperar. */
@@ -572,7 +605,7 @@ object VoiceCatalog {
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("edge", "onnx", "kokoro", "pocket", "gemini", "elevenlabs")
+        listOf("edge", "onnx", "kokoro", "pocket", "phonon", "gemini", "elevenlabs")
             .flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
@@ -645,6 +678,7 @@ object VoiceCatalog {
             voiceId.startsWith("supertonic-") -> "onnx"
             voiceId.startsWith("kokoro-") -> "kokoro"
             voiceId.startsWith("pocket-") -> "pocket"
+            voiceId.startsWith("phonon-") -> "phonon"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"
             else -> fallbackMotor
         }

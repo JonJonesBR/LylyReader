@@ -59,7 +59,7 @@ internal data class ResultadoDaUnidade(
  */
 internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
-    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-")
+    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")
     val agrupadas = if (continua) {
         DivisorDeOracoes.agruparOracoesCurta(oracoes, TETO_ENTONACAO_CONTINUA, TETO_ENTONACAO_CONTINUA)
     } else {
@@ -289,7 +289,7 @@ private fun lancarPrefetchOracao(
 ): Job = ambiente.scope.launch {
     // Supertonic e Pocket sintetizam uma por vez: sem esperar a anterior, a disputa pelo motor deixava a
     // oração seguinte à frente da atual.
-    if (pedido.voz.startsWith("supertonic-") || pedido.voz.startsWith("pocket-")) {
+    if (pedido.voz.startsWith("supertonic-") || pedido.voz.startsWith("pocket-") || pedido.voz.startsWith("phonon-")) {
         ambiente.estado.pendingJobs[alvo - 1]?.join()
     }
     val inicioNs = System.nanoTime()

@@ -522,6 +522,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             "elevenlabs" -> "ElevenLabs"
             "onnx" -> "Supertonic"
             "pocket" -> "Pocket"
+            "phonon" -> "Phonon"
             "kokoro" -> {
                 val pacote = voice.id.substringBefore("::")
                 when {
@@ -590,6 +591,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             )
         }
 
+        @Suppress("LongMethod", "CyclomaticComplexMethod")
         private fun bindVoice(holder: VH, row: VoiceRow.Voice) {
             val voice = row.option
             val isSelected = voice.id == selectedVoiceId
@@ -632,7 +634,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 }
                 // Voz com clipe embarcado (assets/previas/) toca sem o pacote baixado.
                 val temClipeEmbarcado = com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
-                val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket") &&
+                val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket" ||
+                    voice.engine == "phonon") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
                 if (precisaBaixarAntes) {

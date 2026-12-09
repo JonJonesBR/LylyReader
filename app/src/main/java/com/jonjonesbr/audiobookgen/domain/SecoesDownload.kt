@@ -8,7 +8,7 @@ package com.jonjonesbr.audiobookgen.domain
 enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIVROS }
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
-enum class TipoPacote { SUPERTONIC, KOKORO, PARADEE, PIPER, POCKET, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO }
+enum class TipoPacote { SUPERTONIC, KOKORO, PARADEE, PIPER, POCKET, PHONON, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO }
 
 /** Linha 1 (nome) e linha 2 (motor, descrição, idiomas e tamanho) de uma voz na aba Downloads. */
 data class LinhasVoz(val nome: String, val descricao: String)
@@ -43,6 +43,7 @@ object SecoesDownload {
         id.startsWith("paradee-") -> TipoPacote.PARADEE
         id.startsWith("piper-") -> TipoPacote.PIPER
         id.startsWith("pocket-") -> TipoPacote.POCKET
+        id.startsWith("phonon-") -> TipoPacote.PHONON
         id.startsWith("mms-") -> TipoPacote.MMS
         else -> TipoPacote.OUTRO
     }
@@ -64,6 +65,7 @@ object SecoesDownload {
         TipoPacote.PARADEE -> "Paradee"
         TipoPacote.PIPER -> "Piper"
         TipoPacote.POCKET -> "Pocket TTS"
+        TipoPacote.PHONON -> "Phonon"
         TipoPacote.MMS -> "MMS-TTS"
         TipoPacote.CLONADA, TipoPacote.IMPORTADA, TipoPacote.LIVRO, TipoPacote.OUTRO -> null
     }
