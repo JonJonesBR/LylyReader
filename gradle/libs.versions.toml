@@ -1,9 +1,9 @@
 [versions]
 agp = "8.11.0"
-kotlin = "1.9.25"
-ksp = "1.9.25-1.0.20"
+kotlin = "2.0.21"
+ksp = "2.0.21-1.0.28"
 chaquopy = "17.0.0"
-detekt = "1.23.6"
+detekt = "1.23.8"
 
 androidxActivity = "1.8.0"
 androidxCore = "1.12.0"
