@@ -785,7 +785,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Faster, more stable Edge voice conversions on unstable Wi-Fi networks, keeping the connection active even with the screen off.\n• More natural default voice in guided reading (slightly calmer pace and softer highs).\n• Automatic record when a conversion slows down, making troubleshooting easier.</string>
+    <string name="release_notes_corpo">• New voice engine: Phonon, with 37 natural voices in Portuguese, English and Spanish, running offline on your phone. Download it in Settings › Voice engine. Free for non-commercial use only.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
