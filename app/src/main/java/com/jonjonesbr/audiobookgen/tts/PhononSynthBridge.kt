@@ -17,6 +17,7 @@ object PhononSynthBridge {
     }
 
     @JvmStatic
+    @Suppress("ReturnCount")
     fun synthesize(text: String, voiceId: String, outPath: String): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             // A síntese usa runBlocking: chamar na main thread trava o app.
@@ -33,7 +34,7 @@ object PhononSynthBridge {
             kotlinx.coroutines.runBlocking {
                 PhononTtsEngine(context).synthesize(text, voiceId, File(outPath)).isSuccess
             }.also { if (!it) Log.w(TAG, "Phonon synthesis failed for voice=$voiceId") }
-        } catch (error: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
             Log.e(TAG, "Phonon synthesis error ($voiceId): ${error.message}", error)
             false
         }

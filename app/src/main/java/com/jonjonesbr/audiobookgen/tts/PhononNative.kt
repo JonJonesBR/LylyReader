@@ -29,7 +29,7 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
     private val onFrame = Lib.FrameFn { pcm, n, _ ->
         try {
             onAudio(pcm.getFloatArray(0, n.toInt()))
-        } catch (t: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
             thrown = t
             false
         }
@@ -92,7 +92,7 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
         handle = null
     }
 
-    private fun open() = handle ?: throw IllegalStateException("PhononNative está fechado")
+    private fun open() = handle ?: error("PhononNative está fechado")
 
     private fun check(ok: Byte) {
         if (ok.toInt() == 0) throw IllegalStateException(lib.ptts_last_error(handle))

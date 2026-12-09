@@ -73,6 +73,7 @@ class PhononSynthService : Service() {
     }
 
     /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSintesePhonon]. */
+    @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = null

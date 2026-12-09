@@ -591,6 +591,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             )
         }
 
+        @Suppress("LongMethod")
         private fun bindVoice(holder: VH, row: VoiceRow.Voice) {
             val voice = row.option
             val isSelected = voice.id == selectedVoiceId

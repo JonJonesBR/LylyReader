@@ -15,6 +15,7 @@ import com.jonjonesbr.audiobookgen.ui.CapasDaBiblioteca
 import kotlin.concurrent.thread
 
 class LylyApplication : Application() {
+    @Suppress("LongMethod")
     override fun onCreate() {
         super.onCreate()
         setupGlobalExceptionHandler()
