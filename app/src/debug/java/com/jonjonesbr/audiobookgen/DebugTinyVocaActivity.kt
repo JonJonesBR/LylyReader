@@ -11,7 +11,6 @@ import com.jonjonesbr.audiobookgen.tts.EspeakDados
 import com.jonjonesbr.audiobookgen.tts.NativeTinyVoca
 import com.jonjonesbr.audiobookgen.tts.TinyVocaHapleTokens
 import java.io.File
-import java.io.RandomAccessFile
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -86,7 +85,9 @@ class DebugTinyVocaActivity : Activity() {
             val dur = audio.size.toDouble() / TinyVocaHapleTokens.SAMPLE_RATE
             if (i > 0) { somaT += t; somaA += dur }
             reg("[$i] tokens=${seq.ids.size} desconhecidos=${seq.unknown} fonemização=${"%.3f".format(tFon)}s total=${"%.3f".format(t)}s áudio=${"%.2f".format(dur)}s RTF=${"%.3f".format(t / dur)} RAM: ${ram()}")
-            escreverWav(File(pasta, "frase$i.wav"), audio)
+            salvarWav("tinyvoca_frase${i}_voz$voz.wav", audio)
+            // A outra voz só para ouvir (fora da medição).
+            NativeTinyVoca.sintetizar(h, seq.ids, seq.stress, 1 - voz, 1f)?.let { salvarWav("tinyvoca_frase${i}_voz${1 - voz}.wav", it) }
         }
         if (somaA > 0) reg("RTF MÉDIO (sem aquecimento): ${"%.3f".format(somaT / somaA)} | pico de RAM (VmHWM): ${pico()}")
         NativeTinyVoca.fecharSessao(h)
@@ -111,14 +112,27 @@ class DebugTinyVocaActivity : Activity() {
     private fun campo(nome: String): String =
         File("/proc/self/status").readLines().firstOrNull { it.startsWith("$nome:") }?.substringAfter(':')?.trim() ?: "?"
 
-    private fun escreverWav(f: File, pcm: FloatArray) {
+    /** Salva em Downloads (MediaStore, sem permissão) para ouvir e para a sessão de desenvolvimento ler. */
+    private fun salvarWav(nome: String, pcm: FloatArray) {
+        runCatching {
+            val valores = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, nome)
+                put(MediaStore.Downloads.MIME_TYPE, "audio/wav")
+            }
+            contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores)?.let { uri ->
+                contentResolver.openOutputStream(uri)?.use { it.write(wavBytes(pcm)) }
+            }
+        }
+    }
+
+    private fun wavBytes(pcm: FloatArray): ByteArray {
         val bytes = ByteBuffer.allocate(44 + pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
         val n = pcm.size * 2
         bytes.put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
             .putInt(TinyVocaHapleTokens.SAMPLE_RATE).putInt(TinyVocaHapleTokens.SAMPLE_RATE * 2).putShort(2).putShort(16)
             .put("data".toByteArray()).putInt(n)
         pcm.forEach { bytes.putShort((it.coerceIn(-1f, 1f) * 32767).toInt().toShort()) }
-        RandomAccessFile(f, "rw").use { it.setLength(0); it.write(bytes.array()) }
+        return bytes.array()
     }
 
     private companion object {
