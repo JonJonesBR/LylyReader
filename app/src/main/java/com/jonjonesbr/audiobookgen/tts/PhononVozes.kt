@@ -83,15 +83,15 @@ internal object PhononVozes {
     )
 
     private val modelo: List<Arquivo> = listOf(
-        Arquivo("config.json", "$URL_MODELO/config.json", bytes = 4674L, null),
-        Arquivo("tokenizer.json", "$URL_MODELO/tokenizer.json", bytes = 277749L, null),
+        Arquivo("config.json", "$URL_MODELO/config.json", bytes = 4674L, "e312ab694d5ec1f79ccea520a2eeec989969ce07e9b4189ae7e9ad8e035ef82e"),
+        Arquivo("tokenizer.json", "$URL_MODELO/tokenizer.json", bytes = 277749L, "a5e8c6060bf927ed367314f21355148fdf4acff6fadb94e49c86bc7182449433"),
         Arquivo(
             "model.q8.gguf", "$URL_MODELO/model.q8.gguf", bytes = 74553568L,
-            null,
+            "96fa067813244e0c6c5997b98ec2596b65ec8574b14916b48e97db056ff97e27",
         ),
         Arquivo(
             "default-voice.safetensors", "$URL_MODELO/default-voice.safetensors", BYTES_VOZ,
-            null,
+            "dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a",
         ),
     )
 
