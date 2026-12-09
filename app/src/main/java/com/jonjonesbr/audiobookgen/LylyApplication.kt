@@ -19,7 +19,7 @@ class LylyApplication : Application() {
         super.onCreate()
         setupGlobalExceptionHandler()
 
-        // Os processos isolados (:supertonic, :sherpa, :pocket e :paradee) também instanciam a
+        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee e :phonon) também instanciam a
         // Application. Eles precisam do handler global de exceções e do CrashLogWriter (com o
         // nome do processo no arquivo) — pular o startup pesado (cópia de modelos, detector de
         // crash, limpeza) evita trabalho duplicado e relatórios duplos.
@@ -55,6 +55,9 @@ class LylyApplication : Application() {
                 }
             } else if (nomeDoProcesso == "$packageName:paradee") {
                 carregarLibsParadee()
+            } else if (nomeDoProcesso == "$packageName:phonon") {
+                // O JNA carrega a libptts_ffi.so sozinho ao criar o PhononNative: nada a pré-carregar aqui.
+                Log.i("LylyApplication", "Phonon process started without preloading native libraries")
             } else {
                 try {
                     System.loadLibrary("onnxruntime_supertonic")
@@ -88,6 +91,8 @@ class LylyApplication : Application() {
         com.jonjonesbr.audiobookgen.tts.KokoroSynthBridge.init(this)
         // Disponibiliza o Pocket TTS isolado à conversão de audiobook via Chaquopy.
         com.jonjonesbr.audiobookgen.tts.PocketSynthBridge.init(this)
+        // Disponibiliza o Phonon isolado (processo :phonon) à conversão de audiobook via Chaquopy.
+        com.jonjonesbr.audiobookgen.tts.PhononSynthBridge.init(this)
         // Reidrata fora da thread principal (cold start mais rápido): pacotes de voz importados
         // (BYOM, V6 Parte B) e vozes clonadas do usuário (Pocket TTS). VoiceCatalog só mantém
         // pacotes locais em memória; o manifesto validado no import é a persistência real em

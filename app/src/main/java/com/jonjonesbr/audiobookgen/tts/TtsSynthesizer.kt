@@ -51,6 +51,7 @@ interface TtsSynthesizer {
                 MotorTts.ONNX -> OnnxTtsSynthesizer(context, onnxEngine)
                 MotorTts.KOKORO -> KokoroTtsSynthesizer(context)
                 MotorTts.POCKET -> PocketTtsSynthesizer(context)
+                MotorTts.PHONON -> PhononTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(pythonUseCase, motorEfetivo, SecurePreferences.getGeminiKeys(context))
@@ -149,6 +150,43 @@ class PocketTtsSynthesizer(private val context: Context) : TtsSynthesizer {
 
     private companion object {
         const val TAG = "PocketTtsSynthesizer"
+    }
+}
+
+/** Síntese Phonon 40M local (processo :phonon); leitura guiada e audiobook compartilham o mesmo cache. */
+class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    private val engine = PhononTtsEngine(context)
+    @Volatile private var lastError: String? = null
+
+    override fun ultimoErro(): String? = lastError
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var synthesisError: String? = null
+        // Mesma limpeza do audiobook (travessão no início do parágrafo abre o áudio com um som avulso).
+        val textoNormalizado = withContext(Dispatchers.IO) {
+            val idioma = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = false, semTravessoes = true)
+            if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
+        }
+        val acabamento = AcabamentoAudio.modoNaLeitura()
+        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoNormalizado, acabamento) { temporary ->
+            engine.synthesize(textoNormalizado, voz, temporary).fold(
+                onSuccess = { true },
+                onFailure = { error -> synthesisError = error.message; false }
+            )
+        }
+        return if (cached != null) {
+            lastError = null
+            cached.absolutePath
+        } else {
+            lastError = synthesisError ?: "falha ao sintetizar áudio válido"
+            Log.e(TAG, "Phonon synthesis error: $lastError")
+            null
+        }
+    }
+
+    private companion object {
+        const val TAG = "PhononTtsSynthesizer"
     }
 }
 

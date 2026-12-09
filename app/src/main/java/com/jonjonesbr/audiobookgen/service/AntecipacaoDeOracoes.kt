@@ -99,7 +99,7 @@ internal class AntecipacaoDeOracoes(
         ritmo: Int,
         synthesizer: TtsSynthesizer
     ) {
-        if (voz.startsWith("supertonic-") || voz.startsWith("pocket-")) {
+        if (voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")) {
             garantirAntecipacao(voz, ritmo, synthesizer)
             return
         }
@@ -307,7 +307,8 @@ internal class AntecipacaoDeOracoes(
         // de um parágrafo curto). Sem ela, a 2ª sai do prefetch normal assim que a 1ª começa a tocar.
         val segundo = unidades.getOrNull(1)
             ?.takeUnless {
-                alvo.voz.startsWith("supertonic-") || alvo.voz.startsWith("pocket-")
+                alvo.voz.startsWith("supertonic-") || alvo.voz.startsWith("pocket-") ||
+                    alvo.voz.startsWith("phonon-")
             }
         val jobPrimeiro = async(Dispatchers.IO) { synthesizer.synthesize(primeiro.texto, alvo.voz, alvo.ritmo) }
         val jobSegundo = segundo?.let {

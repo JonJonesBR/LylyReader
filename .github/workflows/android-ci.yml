@@ -17,6 +17,8 @@ env:
   # Versão e SHA-256 do AAR do sherpa-onnx (release oficial k2-fsa). Trocar junto com app/build.gradle.kts.
   SHERPA_ONNX_VERSION: "1.13.7"
   SHERPA_ONNX_SHA256: "220d7cb25ac6e57ec34082bc2551ebd7ec7d4d96cbfea520839e208f92347837"
+  # Commit da tag v0.8.2 do xn-ptts (motor Phonon). Trocar junto com scripts/ci/build-phonon-ffi.sh.
+  PHONON_XN_PTTS_COMMIT: "523370051ad9e199ea59f18f94172dde1200f080"
 
 jobs:
   build:
@@ -83,6 +85,45 @@ jobs:
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar"
           echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
             || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
+
+      - name: Cache libptts_ffi.so (motor Phonon)
+        # A .so só muda quando muda o commit do xn-ptts ou o script; sem cache, o build leva vários minutos.
+        id: phonon-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libptts_ffi.so
+            app/src/main/jniLibs/x86_64/libptts_ffi.so
+          key: phonon-ffi-${{ runner.os }}-${{ env.PHONON_XN_PTTS_COMMIT }}-${{ hashFiles('scripts/ci/build-phonon-ffi.sh') }}
+
+      - name: Cache cargo-ndk e registry do Cargo (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+          key: cargo-ndk-${{ runner.os }}-v1
+
+      - name: Instalar cargo-ndk (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
+
+      - name: Definir ANDROID_NDK_HOME (motor Phonon)
+        # O runner ubuntu traz o NDK com o SDK; ANDROID_NDK_LATEST_HOME aponta para a versão mais recente.
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
+            echo "::error::NDK do runner não encontrado (ANDROID_NDK_HOME/ANDROID_NDK_LATEST_HOME)."
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Compilar libptts_ffi.so (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/build-phonon-ffi.sh
 
       - name: Cache Gradle
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -232,6 +273,45 @@ jobs:
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar"
           echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
             || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
+
+      - name: Cache libptts_ffi.so (motor Phonon)
+        # A .so só muda quando muda o commit do xn-ptts ou o script; sem cache, o build leva vários minutos.
+        id: phonon-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libptts_ffi.so
+            app/src/main/jniLibs/x86_64/libptts_ffi.so
+          key: phonon-ffi-${{ runner.os }}-${{ env.PHONON_XN_PTTS_COMMIT }}-${{ hashFiles('scripts/ci/build-phonon-ffi.sh') }}
+
+      - name: Cache cargo-ndk e registry do Cargo (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+          key: cargo-ndk-${{ runner.os }}-v1
+
+      - name: Instalar cargo-ndk (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
+
+      - name: Definir ANDROID_NDK_HOME (motor Phonon)
+        # O runner ubuntu traz o NDK com o SDK; ANDROID_NDK_LATEST_HOME aponta para a versão mais recente.
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
+            echo "::error::NDK do runner não encontrado (ANDROID_NDK_HOME/ANDROID_NDK_LATEST_HOME)."
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Compilar libptts_ffi.so (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/build-phonon-ffi.sh
 
       - name: Cache Gradle
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

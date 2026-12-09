@@ -288,6 +288,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- Phonon (vozes pt, en e es) em processo próprio: a libptts_ffi.so roda fora da UI e do player. -->
+        <service
+            android:name=".tts.PhononSynthService"
+            android:process=":phonon"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- Serviço do WorkManager que executa setForeground() da conversão (ConversionWorker).
              Mescla com o declarado pela biblioteca, trocando só o tipo de serviço. -->
         <service

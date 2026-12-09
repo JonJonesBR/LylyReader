@@ -1158,6 +1158,9 @@ def _idioma_para_voz(voz: str) -> str:
         return "es"
     if voz == "pocket-en-alba":
         return "en"
+    if voz.startswith("phonon-"):
+        # phonon-ptbr-*, phonon-en-*, phonon-es-*: o idioma vem do id da voz.
+        return {"ptbr": "pt", "en": "en", "es": "es"}.get(voz.split("-")[1], "pt")
     return "pt" if _qualquer_voz_pt(voz) else "en"
 
 
@@ -1181,6 +1184,8 @@ def motor_da_voz(voz: str) -> str:
         return "elevenlabs"
     if voz.startswith("pocket-"):
         return "pocket"
+    if voz.startswith("phonon-"):
+        return "phonon"
     if voz.startswith("kokoro-"):
         return "kokoro"
     if "::" in voz:
@@ -1217,7 +1222,7 @@ async def converter_tts_auto(
         # Só o Pocket precisa de números soltos por extenso (o tokenizador dele não lê dígitos).
         numeros_soltos=voz.startswith("pocket-"),
         # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.
-        sem_travessoes=voz.startswith(("pocket-", "piper-")) or voz in VOZES_PARADEE,
+        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-")) or voz in VOZES_PARADEE,
     )
     motor = motor_da_voz(voz)
 
@@ -1286,6 +1291,22 @@ async def converter_tts_auto(
             return ok
         except Exception as e:
             logger.error(f"Erro na síntese Pocket via ponte Kotlin: {e}")
+            return False
+
+    if motor == "phonon":
+        # Mesmo caminho do Pocket: sessão Phonon isolada (:phonon) e cache Kotlin compartilhado
+        # com a leitura guiada; nada de pesos carregados pelo Chaquopy.
+        try:
+            from com.jonjonesbr.audiobookgen.tts import PhononSynthBridge
+            ok = bool(await asyncio.to_thread(PhononSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                logger.warning(
+                    f"[TTS] Phonon falhou para '{voz}'. "
+                    "Verifique se o pacote Phonon foi baixado em Vozes Offline."
+                )
+            return ok
+        except Exception as e:
+            logger.error(f"Erro na síntese Phonon via ponte Kotlin: {e}")
             return False
 
     if motor == "elevenlabs":

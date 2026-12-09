@@ -72,7 +72,7 @@ _ESPERAS_RETRY_IMEDIATO = (0.5, 1.5)  # segundos antes da 1ª e da 2ª repetiç�
 # não há retry imediato extra, para não multiplicar as tentativas (pior caso 3 x 5 x timeout).
 _MOTORES_COM_RETRY_INTERNO = frozenset({"edge", "gemini", "openrouter"})
 # Motores que rodam no aparelho, pelo roteamento de tts.motor_da_voz (Piper entra como "kokoro").
-_MOTORES_LOCAIS = frozenset({"onnx", "android", "kokoro", "pocket"})
+_MOTORES_LOCAIS = frozenset({"onnx", "android", "kokoro", "pocket", "phonon"})
 # Motores que dependem da internet: só para eles a conexão pode ser lenta (aviso no cartão).
 _MOTORES_DE_REDE = frozenset({"edge", "gemini", "openrouter", "elevenlabs"})
 # Tempo total somado das rodadas globais de retry (depois da rodada inicial). Esgotado, a conversão
@@ -605,7 +605,7 @@ def orcamento_retry_aplicavel(vozes) -> bool:
 
 def _voz_local(voz: str) -> bool:
     """Vozes que rodam no aparelho (sem internet). O motor carrega o modelo antes do 1º bloco."""
-    return voz.startswith(("android::", "supertonic-", "kokoro-", "pocket-")) or "::" in voz
+    return voz.startswith(("android::", "supertonic-", "kokoro-", "pocket-", "phonon-")) or "::" in voz
 
 
 def _iniciar_batimento(_cb, pct, mensagem, intervalo: float = 5.0) -> asyncio.Task:

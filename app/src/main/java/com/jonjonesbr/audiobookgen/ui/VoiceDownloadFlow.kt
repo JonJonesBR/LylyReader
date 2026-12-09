@@ -49,6 +49,11 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             ParadeeVozes.ehParadee(voice.id) -> onComplete()
+            // Phonon: um pacote único (modelo + vozes); a licença CC BY-NC aparece no diálogo.
+            voice.engine == "phonon" &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            voice.engine == "phonon" -> onComplete()
             voice.engine == "kokoro" && voice.id.contains("::") &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
@@ -82,7 +87,8 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         val license = com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.models
             .firstOrNull { it.id == pacote.id }
             ?.let { com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.licenseNotice(it, activity) }
-            ?: if (ParadeeVozes.ehParadee(voice.id)) ParadeeVozes.LICENCA else ""
+            ?: if (ParadeeVozes.ehParadee(voice.id)) ParadeeVozes.LICENCA
+            else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)
         AlertDialog.Builder(activity)
@@ -231,7 +237,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Result.failure(e)
             }
         }
-        if (voice.engine == "kokoro" || voice.engine == "pocket") {
+        if (voice.engine == "kokoro" || voice.engine == "pocket" || voice.engine == "phonon") {
             return Result.failure(IllegalStateException(activity.getString(R.string.download_voz_indisponivel)))
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)

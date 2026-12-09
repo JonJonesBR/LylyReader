@@ -115,6 +115,8 @@ lint_output.txt
 # ONNX Runtime do Supertonic: baixado por scripts/fetch-onnxruntime.* (não versionado)
 .ortdl/
 /app/src/main/jniLibs/*/libonnxruntime_supertonic.so
+# libptts_ffi.so do Phonon TTS: compilada no CI por scripts/ci/build-phonon-ffi.sh (não versionada)
+/app/src/main/jniLibs/*/libptts_ffi.so
 
 # ─── Itens locais/sensíveis e material interno de desenvolvimento ────────────
 # (clone fixo deste repositório público usado como workspace principal —

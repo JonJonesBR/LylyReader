@@ -24,6 +24,13 @@
     public static *;
 }
 
+# PhononSynthBridge (Python/Chaquopy) e AIDL do processo :phonon.
+-keep class com.jonjonesbr.audiobookgen.tts.PhononSynthBridge {
+    public static *;
+}
+-keep class com.jonjonesbr.audiobookgen.tts.IPhononSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IPhononSynthService$* { *; }
+
 # AndroidSynthBridge/ElevenLabsSynthBridge: mesmo padrao de import Python via
 # Chaquopy que quebrou o KokoroSynthBridge acima (mesma causa raiz, faltavam
 # aqui desde antes do ciclo do Kokoro) — sem -keep, o mesmo "No module named
@@ -66,6 +73,15 @@
 # ... OfflineTts.newFromFile"), reproduzido em release (v1.8.3) e ausente em debug.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
+
+# ── Phonon TTS (JNA, chamada à libptts_ffi.so) ──────────────────────────────
+# JNA carrega as classes e os métodos por reflexão; sem estas regras o R8 quebra a ligação com a biblioteca nativa.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-dontwarn java.awt.**
+# PhononNative (interface JNA e suas classes internas Lib, Result, FrameFn) é lida por reflexão do JNA.
+-keep class com.jonjonesbr.audiobookgen.tts.PhononNative { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.PhononNative$* { *; }
 
 # ── Room Database ────────────────────────────────────────────────────────────
 # Room entities and DAOs — annotation processor generates code that uses reflection.
