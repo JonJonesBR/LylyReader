@@ -1,3 +1,7 @@
+// Porte fiel do dizione-ptbr (tabelas de regras do Python): estruturar diferente arriscaria divergir do original.
+// A fidelidade é garantida pelo DizionePtbrTest contra as saídas de referência.
+@file:Suppress("ComplexCondition", "CyclomaticComplexMethod", "MagicNumber", "NestedBlockDepth", "ReturnCount", "UseRequire")
+
 package com.jonjonesbr.audiobookgen.tts
 
 import java.io.InputStream

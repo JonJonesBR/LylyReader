@@ -1,3 +1,5 @@
+@file:Suppress("MaxLineLength")
+
 package com.jonjonesbr.audiobookgen.tts
 
 import org.junit.Assert.assertEquals
