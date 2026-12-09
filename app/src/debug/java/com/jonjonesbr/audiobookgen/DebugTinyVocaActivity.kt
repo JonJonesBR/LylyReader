@@ -1,7 +1,11 @@
 package com.jonjonesbr.audiobookgen
 
 import android.app.Activity
+import android.content.ContentValues
 import android.os.Bundle
+import android.provider.MediaStore
+import android.widget.ScrollView
+import android.widget.TextView
 import android.util.Log
 import com.jonjonesbr.audiobookgen.tts.EspeakDados
 import com.jonjonesbr.audiobookgen.tts.NativeTinyVoca
@@ -21,20 +25,35 @@ import java.nio.ByteOrder
 class DebugTinyVocaActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val tela = TextView(this).apply { setPadding(32, 64, 32, 32); text = "Medindo o Tiny-Voca... aguarde (na 1ª vez baixa o modelo)." }
+        setContentView(ScrollView(this).apply { addView(tela) })
         val threads = intent.getIntExtra("threads", 4)
         val voz = intent.getIntExtra("voz", 0)
         Thread {
             val linhas = mutableListOf<String>()
-            fun reg(s: String) { Log.i(TAG, s); linhas += s }
+            fun reg(s: String) {
+                Log.i(TAG, s); linhas += s
+                runOnUiThread { tela.text = linhas.joinToString("\n\n") }
+            }
             try {
                 medir(threads, voz, ::reg)
             } catch (e: Throwable) {
                 reg("ERRO: ${e.message}")
                 Log.e(TAG, "falha", e)
             }
-            File(getExternalFilesDir(null), "tinyvoca/resultado.txt").apply { parentFile?.mkdirs() }
-                .writeText(linhas.joinToString("\n"))
-            runOnUiThread { finish() }
+            val texto = linhas.joinToString("\n")
+            File(getExternalFilesDir(null), "tinyvoca/resultado.txt").apply { parentFile?.mkdirs() }.writeText(texto)
+            // Também em Downloads (MediaStore, sem permissão), para a sessão de desenvolvimento ler.
+            runCatching {
+                val valores = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "tinyvoca_resultado_${System.currentTimeMillis()}.txt")
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                }
+                contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores)?.let { uri ->
+                    contentResolver.openOutputStream(uri)?.use { it.write(texto.toByteArray()) }
+                }
+            }
+            reg("FIM. Resultado salvo em Downloads (tinyvoca_resultado_*.txt).")
         }.start()
     }
 

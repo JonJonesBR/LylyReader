@@ -8,7 +8,13 @@
             android:exported="true"/>
         <activity
             android:name=".DebugTinyVocaActivity"
-            android:exported="true"/>
+            android:label="Medir Tiny-Voca"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name=".DebugMeusLivros"
             android:targetActivity=".ui.MeusLivrosActivity"
