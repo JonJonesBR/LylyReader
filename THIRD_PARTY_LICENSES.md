@@ -109,6 +109,16 @@ comercial. As fontes e atribuições de cada voz estão em `PiperVitsModelManage
   `ParadeeTokens.kt`.
 - O processo Paradee reutiliza a biblioteca ONNX Runtime já incluída para o Supertonic (MIT).
 
+## dizione-ptbr (SemFence, Gustavo Toledo) — Apache-2.0
+
+- Fonemizador pt-BR (regras e normalização de números, moedas, horas e datas), portado para Kotlin em
+  `DizioneG2p.kt`, `DizioneNormalizacao.kt` e `DizionePtbr.kt`. Copyright 2026 SemFence (Gustavo Toledo),
+  Apache-2.0 — https://github.com/SemFence/dizione-ptbr.
+- Léxico `app/src/main/assets/dizione-ptbr/lexicon.tsv` e tabela `open_table.json`, derivados do dicionário MFA
+  pt-BR v2.0.0a (Michael McAuliffe e Morgan Sonderegger, Montreal Forced Aligner), **CC BY 4.0**, com alterações.
+  A licença do dicionário está em `app/src/main/assets/dizione-ptbr/LICENSE.mfa-dictionary.md`.
+- O desenho segue o dizione de Muhammed Nazeem — https://github.com/n4ze3m/dizione.
+
 ## Modelos de voz baixados em tempo de execução (não incluídos no repositório)
 
 Cada pacote mantém sua própria licença; confira antes de redistribuir:
