@@ -788,7 +788,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Conversões com a voz Edge mais rápidas e estáveis em redes Wi-Fi com instabilidade, mantendo a conexão ativa mesmo com a tela apagada.\n• Leitura guiada com voz mais natural por padrão (ritmo um pouco mais calmo e agudos mais suaves).\n• Registro automático quando uma conversão fica lenta, facilitando o suporte.</string>
+    <string name="release_notes_corpo">• Novo motor de voz: Phonon, com 37 vozes naturais em português, inglês e espanhol, funcionando sem internet no aparelho. Baixe em Ajustes › Motor de voz. Uso gratuito só não comercial.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
