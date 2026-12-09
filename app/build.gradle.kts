@@ -233,10 +233,12 @@ tasks.withType<JavaCompile> {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    kotlinOptions.jvmTarget = "17"
-    // Algumas dependências .aar trazem classes.jar compilado com Kotlin 2.1+. Permite ler
-    // metadata mais nova que a versão do compilador Kotlin do projeto (1.9.25).
-    kotlinOptions.freeCompilerArgs += listOf("-Xskip-metadata-version-check")
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Algumas dependências .aar trazem classes.jar compilado com Kotlin 2.1+. Permite ler
+        // metadata mais nova que a versão do compilador Kotlin do projeto (2.0.21).
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
 }
 
 dependencies {
