@@ -1,6 +1,7 @@
 [versions]
 agp = "8.11.0"
 kotlin = "1.9.25"
+ksp = "1.9.25-1.0.20"
 chaquopy = "17.0.0"
 detekt = "1.23.6"
 
@@ -78,6 +79,6 @@ androidx-test-services = { module = "androidx.test.services:test-services", vers
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
-kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 chaquopy = { id = "com.chaquo.python", version.ref = "chaquopy" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

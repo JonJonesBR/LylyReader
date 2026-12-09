@@ -4,7 +4,7 @@ import java.io.FileInputStream
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.chaquopy)
     alias(libs.plugins.detekt)
 }
@@ -199,11 +199,8 @@ gradle.taskGraph.whenReady {
     }
 }
 
-kapt {
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas")
-        arg("room.incremental", "true")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 chaquopy {
@@ -263,7 +260,7 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
-    kapt(libs.androidx.room.compiler)
+    ksp(libs.androidx.room.compiler)
 
     // Motor TTS neural local Kokoro-82M via Sherpa-ONNX (aprovação explícita do usuário,
     // 2026-09-02 — ver PLANO_MELHORIAS_V6). Variante static-link-onnxruntime: onnxruntime
