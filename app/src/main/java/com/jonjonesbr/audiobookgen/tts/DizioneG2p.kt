@@ -1,6 +1,14 @@
 // Porte fiel do dizione-ptbr (tabelas de regras do Python): estruturar diferente arriscaria divergir do original.
 // A fidelidade é garantida pelo DizionePtbrTest contra as saídas de referência.
-@file:Suppress("ComplexCondition", "CyclomaticComplexMethod", "LongMethod", "LoopWithTooManyJumpStatements", "MagicNumber", "NestedBlockDepth", "ReturnCount")
+@file:Suppress(
+    "ComplexCondition",
+    "CyclomaticComplexMethod",
+    "LongMethod",
+    "LoopWithTooManyJumpStatements",
+    "MagicNumber",
+    "NestedBlockDepth",
+    "ReturnCount",
+)
 
 package com.jonjonesbr.audiobookgen.tts
 
