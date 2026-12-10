@@ -612,6 +612,9 @@ class GuidedPlayerManager(
             // Vozes Paradee usam seu próprio pacote (`paradee-ptbr` ou `paradee-v13`), não o bundle Kokoro.
             val prontoParaSintese = if (com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voz)) {
                 com.jonjonesbr.audiobookgen.tts.ParadeeModelManager.isProntoParaVoz(context, voz)
+            } else if (com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voz)) {
+                // Tiny-Voca tem pacote próprio e sessão no processo :tinyvoca; não há o que pré-aquecer aqui.
+                return@launch
             } else {
                 com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(context)
             }

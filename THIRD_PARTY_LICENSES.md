@@ -129,6 +129,13 @@ Cada pacote mantém sua própria licença; confira antes de redistribuir:
   Kokoro-82M) — Apache-2.0, Copyright (c) Sahil Mahendrakar,
   https://huggingface.co/sahilmahendrakar/Paradee-8M-v1.3 (arquivo `onnx/paradee_int8.onnx` baixado no
   commit `b569f5efb789af5ba643a44af348427242ceb784`).
+- Tiny-Voca PT-BR, voz **Haple** (feminina e masculina; modelo leve e rápido) — Apache-2.0, fonemas pelo
+  espeak-ng; origem https://huggingface.co/Haple/tiny-voca-ptbr-kokoro (LICENSE e NOTICE copiados junto);
+  ONNX espelhado sem modificação em https://huggingface.co/JonJonesBR/lylyreader-tts-models
+  (pasta `tiny-voca/haple`).
+- Tiny-Voca PT-BR, voz **SemFence** (feminina e masculina; modelo leve e rápido) — **CC BY 4.0**, crédito:
+  SemFence, Gustavo Toledo; fonemas pelo dizione-ptbr (seção acima); ONNX espelhado em
+  https://huggingface.co/JonJonesBR/lylyreader-tts-models (pasta `tiny-voca/semfence`).
 - Piper (vozes de rhasspy/piper e comunidade) — a licença varia **por voz**; veja o cartão de cada voz. A Razo
   (MIT) foi convertida para o formato sherpa-onnx pelo projeto e é baixada de
   https://huggingface.co/JonJonesBR/lylyreader-tts-models.

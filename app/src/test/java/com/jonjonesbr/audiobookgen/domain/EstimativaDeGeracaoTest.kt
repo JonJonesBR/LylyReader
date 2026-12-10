@@ -38,6 +38,23 @@ class EstimativaDeGeracaoTest {
     }
 
     @Test
+    fun motorDaVozTinyVocaSeparaHapleDeSemFence() {
+        assertEquals("tinyvoca-haple", EstimativaDeGeracao.motorDaVoz("tinyvoca-haple-f"))
+        assertEquals("tinyvoca-haple", EstimativaDeGeracao.motorDaVoz("tinyvoca-haple-m"))
+        assertEquals("tinyvoca-semfence", EstimativaDeGeracao.motorDaVoz("tinyvoca-semfence-f"))
+        assertEquals("tinyvoca-semfence", EstimativaDeGeracao.motorDaVoz("tinyvoca-semfence-m"))
+    }
+
+    @Test
+    fun tinyVocaTemReferenciaLocalEHapleEhMaisRapidoQueSemFence() {
+        val haple = EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("tinyvoca-haple")
+        val semfence = EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("tinyvoca-semfence")
+        assertTrue(haple < semfence)
+        assertTrue(semfence < EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("pocket"))
+        assertTrue(EstimativaDeGeracao.deveAvisarLento("tinyvoca-semfence", 2.hours))
+    }
+
+    @Test
     fun chaveDeMedicaoBateComAGravadaPeloPython() {
         // Mesma tabela de test_velocidade_motores.py (CHAVES_DE_MEDICAO_ESPERADAS): o Python grava
         // velocidade_motores.json com estas chaves e este lado as lê.

@@ -516,6 +516,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
 
         /** Rótulo do motor na linha de detalhe; null para vozes do Android, que não mostram motor. */
+        @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
         private fun rotuloDoMotor(voice: VoiceOption): String? = when (voice.engine) {
             "edge" -> "Edge"
             "gemini" -> "Gemini"
@@ -529,6 +530,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     pacote == "mms-por" -> "MMS"
                     com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.models.any { it.id == pacote } -> "Piper"
                     com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voice.id) -> "Paradee"
+                    com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voice.id) -> "Tiny-Voca"
                     voice.id.startsWith("kokoro-") -> "Kokoro"
                     // Pacote importado pelo usuário (BYOM) que roda pelo mesmo motor
                     else -> getString(R.string.voice_motor_importada)

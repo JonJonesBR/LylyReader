@@ -10,6 +10,7 @@ internal object TinyVocaVozes {
     const val PACOTE_SEMFENCE = "tinyvoca-semfence"
     const val SAMPLE_RATE = 24_000
     const val BYTES_POR_PACOTE = 21_000_000L
+    const val TAMANHO_DOWNLOAD_MB = 21
 
     val PACOTES: List<String> = listOf(PACOTE_HAPLE, PACOTE_SEMFENCE)
 

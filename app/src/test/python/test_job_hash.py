@@ -68,6 +68,10 @@ class JobHashTest(unittest.TestCase):
         novo = core._job_hash(list(CHUNKS_BASE), "kokoro-pf-dora", "padrao", None, "+0%", "+0Hz")
         self.assertNotEqual(self._hash_antigo("kokoro-pf-dora"), novo)
 
+    def test_voz_tinyvoca_usa_formula_nova(self):
+        novo = core._job_hash(list(CHUNKS_BASE), "tinyvoca-haple-f", "padrao", None, "+0%", "+0Hz")
+        self.assertNotEqual(self._hash_antigo("tinyvoca-haple-f"), novo)
+
     def test_voz_kokoro_comum_mantem_o_hash_antigo(self):
         novo = core._job_hash(list(CHUNKS_BASE), "kokoro-en-am-santa", "padrao", None, "+0%", "+0Hz")
         self.assertEqual(self._hash_antigo("kokoro-en-am-santa"), novo)

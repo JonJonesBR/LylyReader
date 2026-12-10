@@ -1324,7 +1324,7 @@ def relatorio_normalizacao_json(texto: str, voz: str) -> str:
                 # Mesmas flags de tts.converter_tts_auto: o Pocket lê números soltos por extenso e
                 # Pocket/Piper não podem receber travessão no início do trecho.
                 numeros_soltos=voz.startswith("pocket-"),
-                sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-")) or voz in VOZES_PARADEE,
+                sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-")) or voz in VOZES_PARADEE,
             ))
         return json.dumps({"ok": True, "trocas": trocas}, ensure_ascii=False)
     except Exception as e:

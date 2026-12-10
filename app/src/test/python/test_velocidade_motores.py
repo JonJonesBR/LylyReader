@@ -41,6 +41,10 @@ class MotorMedidoTest(unittest.TestCase):
             with self.subTest(voz=voz):
                 self.assertEqual("paradee", vm.motor_medido(voz, "kokoro"))
 
+    def test_vozes_tinyvoca_sao_medidas_por_pacote(self):
+        self.assertEqual("tinyvoca-haple", vm.motor_medido("tinyvoca-haple-f", "kokoro"))
+        self.assertEqual("tinyvoca-semfence", vm.motor_medido("tinyvoca-semfence-m", "kokoro"))
+
     def test_pacote_local_comum_e_piper(self):
         self.assertEqual("piper", vm.motor_medido("pacote42::pt_BR-faber", "kokoro"))
 

@@ -120,6 +120,8 @@ class TtsChunkCacheTest {
         assertEquals(ParadeeVozes.REVISAO_CACHE_V13, TtsChunkCache.revisaoModelo("kokoro-en-af-heart"))
         assertEquals(ParadeeVozes.REVISAO_CACHE_V13, TtsChunkCache.revisaoModelo("kokoro-em-alex"))
         assertEquals(ParadeeVozes.REVISAO_CACHE, TtsChunkCache.revisaoModelo("kokoro-pm-santa"))
+        assertEquals("tinyvoca-haple-1-espeak1.52.0", TtsChunkCache.revisaoModelo("tinyvoca-haple-f"))
+        assertEquals("tinyvoca-semfence-1-dizione", TtsChunkCache.revisaoModelo("tinyvoca-semfence-m"))
         assertEquals(ParadeeVozes.REVISAO_CACHE_V13, TtsChunkCache.revisaoModelo("kokoro-en-af-alloy"))
         assertEquals(
             "pocket-tts-3.3.0-per-language-tokenizers-v4-decoder-frame-by-frame-rafael-nofilter-pause500-nodash-v2-retry1-retic1-eosolha1-ini1",

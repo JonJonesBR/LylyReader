@@ -266,6 +266,7 @@ class DownloadCentralAdapter(
         TipoPacote.SUPERTONIC -> R.string.dl_tipo_supertonic
         TipoPacote.KOKORO -> R.string.dl_tipo_kokoro
         TipoPacote.PARADEE -> R.string.dl_tipo_paradee
+        TipoPacote.TINYVOCA -> R.string.dl_tipo_tinyvoca
         TipoPacote.PIPER -> R.string.dl_tipo_piper
         TipoPacote.POCKET -> R.string.dl_tipo_pocket
         TipoPacote.PHONON -> R.string.dl_tipo_phonon
