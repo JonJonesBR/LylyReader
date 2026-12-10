@@ -785,7 +785,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Four new light, fast voices in Brazilian Portuguese (Haple and SemFence), working offline. Download them in Settings › Voice engine.</string>
+    <string name="release_notes_corpo">• New offline KittenTTS 2 voices (Pico, Nano, and Mini) in Portuguese, English, and Spanish — choose between lighter, faster voices or higher quality for audiobooks.\n• Listen to previews of the light Tiny-Voca voices before downloading.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
