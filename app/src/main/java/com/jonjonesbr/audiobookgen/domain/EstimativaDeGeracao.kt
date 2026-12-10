@@ -48,13 +48,19 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             // Tiny-Voca (RTF ~0,07 Haple e ~0,12 SemFence; ms por caractere equivalentes).
             "tinyvoca-haple" to 5.0,
             "tinyvoca-semfence" to 8.0,
+            // KittenTTS 2 (medido no Redmi: Pico 0,255; Nano 0,476; Mini INT4 1,738).
+            "kitten-pico" to 16.0,
+            "kitten-nano" to 30.0,
+            "kitten-mini" to 105.0,
             // Sem medição no aparelho ainda: valor provisório até o motor ser medido (velocidade_motores).
             "phonon" to 50.0
         )
 
         /** Motores que rodam no aparelho (sem rede). Para estes, uma geração longa merece aviso. */
-        private val MOTORES_LOCAIS = setOf("android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon",
-            "tinyvoca-haple", "tinyvoca-semfence")
+        private val MOTORES_LOCAIS = setOf(
+            "android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon",
+            "tinyvoca-haple", "tinyvoca-semfence", "kitten-pico", "kitten-nano", "kitten-mini"
+        )
 
         /**
          * Motor que sintetiza [voz], na mesma ordem de despacho de tts.py::converter_tts_auto.
@@ -62,6 +68,7 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
          * Null para motores de nuvem sem estimativa local (ElevenLabs, OpenRouter e Gemini).
          * Gemini não tem prefixo (as vozes são nomes como "Aoede"): quem chama informa com [ehGemini].
          */
+        @Suppress("CyclomaticComplexMethod") // um `when` plano por prefixo de voz
         fun motorDaVoz(voz: String, ehGemini: Boolean = false): String? = when {
             ehGemini -> null
             voz.startsWith("android::") -> "android"
@@ -71,6 +78,9 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             voz.startsWith("phonon-") -> "phonon"
             voz.startsWith("tinyvoca-haple") -> "tinyvoca-haple"
             voz.startsWith("tinyvoca-semfence") -> "tinyvoca-semfence"
+            voz.startsWith("kitten-pico-") -> "kitten-pico"
+            voz.startsWith("kitten-nano-") -> "kitten-nano"
+            voz.startsWith("kitten-mini-") -> "kitten-mini"
             ParadeeVozes.ehParadee(ParadeeVozes.migrarVozKokoroRemovida(voz)) -> "paradee"
             "::" in voz -> "kokoro"
             voz.startsWith("elevenlabs-") || voz.startsWith("openrouter-") -> null

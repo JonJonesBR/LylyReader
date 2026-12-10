@@ -258,6 +258,9 @@ class KokoroTtsEngine(
             if (allowIsolatedProcessDelegation && TinyVocaVozes.ehTinyVoca(voiceId)) {
                 return@withContext TinyVocaTtsEngine(context).synthesize(texto, voiceId, outputFile)
             }
+            if (allowIsolatedProcessDelegation && KittenVozes.ehKitten(voiceId)) {
+                return@withContext KittenTtsEngine(context).synthesize(texto, voiceId, outputFile)
+            }
             // Vozes Paradee (ids kokoro-*) são sintetizadas pelo Paradee (processo :paradee). Só o engine
             // da app delega: no processo :sherpa (allowIsolatedProcessDelegation=false) nunca entra aqui.
             if (allowIsolatedProcessDelegation && ParadeeVozes.ehParadee(vozEfetiva)) {

@@ -1127,7 +1127,9 @@ _POCKET_VOZES_ES = frozenset({"pocket-es-lola"})
 
 def _qualquer_voz_pt(voz: str) -> bool:
     """Detecta se a voz é PT-BR pelo identificador."""
-    if voz in _KOKORO_VOZES_PT or voz.startswith("tinyvoca-"):
+    if voz in _KOKORO_VOZES_PT or voz.startswith("tinyvoca-") or voz.startswith(
+        ("kitten-pico-pt-", "kitten-nano-pt-", "kitten-mini-pt-")
+    ):
         return True
     if voz in _POCKET_VOZES_PT:
         return True
@@ -1186,8 +1188,8 @@ def motor_da_voz(voz: str) -> str:
         return "pocket"
     if voz.startswith("phonon-"):
         return "phonon"
-    if voz.startswith(("kokoro-", "tinyvoca-")):
-        # Tiny-Voca (Haple/SemFence): mesma ponte Kotlin do kokoro, que delega ao processo :tinyvoca.
+    if voz.startswith(("kokoro-", "tinyvoca-", "kitten-")):
+        # Tiny-Voca e KittenTTS 2: mesma ponte Kotlin do kokoro, que delega ao processo isolado.
         return "kokoro"
     if "::" in voz:
         # Voz de pacote local (BYOM da V6 Parte B, "byom-*", OU um pacote de 1ª classe que
@@ -1223,7 +1225,7 @@ async def converter_tts_auto(
         # Só o Pocket precisa de números soltos por extenso (o tokenizador dele não lê dígitos).
         numeros_soltos=voz.startswith("pocket-"),
         # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.
-        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-")) or voz in VOZES_PARADEE,
+        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
     )
     motor = motor_da_voz(voz)
 

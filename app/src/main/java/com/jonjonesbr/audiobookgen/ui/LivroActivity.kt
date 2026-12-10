@@ -446,6 +446,7 @@ class LivroActivity : BasePlayerActivity() {
         val rotuloMotor = when {
             ParadeeVozes.ehParadee(vozId) -> "Paradee"
             com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId) -> "Tiny-Voca"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(vozId) -> "KittenTTS 2"
             else -> rotuloDoMotor(motor)
         }
         val partes = listOfNotNull(rotuloMotor, opcao?.language, rede)

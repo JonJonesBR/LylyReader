@@ -233,11 +233,11 @@ class VoiceCatalogTest {
 
     @Test fun forEngineKokoro() {
         val voices = VoiceCatalog.forEngine("kokoro")
-        // Paradee (Dora/Alex pt-BR + 5 v1.3 EN/ES), 4 Tiny-Voca, MMS e dez pacotes Piper.
-        assertEquals(22, voices.size)
-        assertEquals(22, voices.count { it.engine == "kokoro" })
-        // Vozes pt-BR do Paradee (Dora e Alex), as 4 Tiny-Voca, MMS e os sete pacotes Piper brasileiros.
-        assertEquals(14, voices.count { it.language == "pt-BR" })
+        // Paradee (7), 4 Tiny-Voca, 67 KittenTTS 2, MMS e dez pacotes Piper.
+        assertEquals(89, voices.size)
+        assertEquals(89, voices.count { it.engine == "kokoro" })
+        // Vozes pt-BR: Paradee (2), Tiny-Voca (4), KittenTTS 2 (21), MMS (1) e Piper (7).
+        assertEquals(35, voices.count { it.language == "pt-BR" })
         assertTrue(voices.any { it.id == "kokoro-em-alex" && it.language == "es-ES" })
         // O catálogo bruto ainda traz a voz MMS; quem a esconde sem instalação é a regra abaixo.
         assertTrue(voices.any { it.id == "mms-por::main-pt" })
@@ -481,6 +481,17 @@ class VoiceCatalogTest {
         assertFalse(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-semfence-m", pacotePronto = true))
     }
 
+    @Test fun pacotesKittenTts2HabilitamSessentaESeteVozesNoMotorKokoro() {
+        assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-pico-pt-juliana", "edge"))
+        assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-nano-en-eleanor", "edge"))
+        assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-mini-es-lucia", "edge"))
+        assertEquals("kitten-pico-pt", VoiceCatalog.modelRootId("kitten-pico-pt-juliana"))
+        assertEquals("kitten-mini", VoiceCatalog.modelRootId("kitten-mini-pt-beatriz"))
+        val mini = VoiceCatalog.pacoteDaVoz("kitten-mini-pt-beatriz")!!
+        assertEquals(37, mini.vozes.size)
+        assertTrue(mini.idiomas.containsAll(listOf("pt-BR", "en-US", "es-ES")))
+    }
+
     @Test fun pacoteParadeeFicaAntesDoKokoroEDefaultSegueDora() {
         assertEquals("kokoro-pf-dora", VoiceCatalog.defaultFor("kokoro").id)
         assertEquals("paradee-ptbr", VoiceCatalog.pacotesDoEngine("kokoro").first().id)
@@ -523,6 +534,13 @@ class VoiceCatalogTest {
                 "paradee-v13",
                 "tinyvoca-haple",
                 "tinyvoca-semfence",
+                "kitten-pico-pt",
+                "kitten-pico-en",
+                "kitten-pico-es",
+                "kitten-nano-pt",
+                "kitten-nano-en",
+                "kitten-nano-es",
+                "kitten-mini",
                 "mms-por",
                 "piper-ptbr-cadu",
                 "piper-ptbr-dii",
@@ -632,8 +650,8 @@ class VoiceCatalogTest {
         val vozes = VoiceCatalog.forEngine("onnx") + VoiceCatalog.forEngine("kokoro")
         assertTrue("catálogo offline vazio", vozes.isNotEmpty())
         val problemas = mutableListOf<String>()
-        // Tiny-Voca não traz prévia embarcada (a amostra é sintetizada depois de baixar o pacote).
-        for (voz in vozes.filterNot { it.id.startsWith("tinyvoca-") }) {
+        // Tiny-Voca (sem prévia no momento do teste) e KittenTTS 2 (sintetiza após download).
+        for (voz in vozes.filterNot { it.id.startsWith("tinyvoca-") || it.id.startsWith("kitten-") }) {
             for (idioma in listOf("pt", "es", "en")) {
                 val nome = VoiceCatalog.previewAssetName(voz.id, idioma)
                 if (nome == null) {

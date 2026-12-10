@@ -1,3 +1,5 @@
+@file:Suppress("LargeClass")
+
 package com.jonjonesbr.audiobookgen.util
 
 import android.content.Context
@@ -293,6 +295,28 @@ object VoiceCatalog {
             )
         }
 
+    private fun vozesKitten(pacoteId: String): List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.KittenVozes.todas.filter { it.pacoteId == pacoteId }.map { spec ->
+            val idiomaNome = when (spec.idiomaTag) {
+                "pt-BR" -> "Português do Brasil"
+                "en-US" -> "Inglês (EUA)"
+                else -> "Espanhol"
+            }
+            val perfil = when (spec.familia) {
+                "Pico" -> "ultraleve e rápida, offline"
+                "Nano" -> "equilibrada, offline"
+                else -> "alta qualidade · ideal para audiobook, mais lenta na guiada"
+            }
+            VoiceOption(
+                spec.voiceId,
+                "${spec.nomeExibicao} · Kitten ${spec.familia}",
+                spec.idiomaTag,
+                spec.masculina,
+                "kokoro",
+                description = "Voz KittenTTS 2 ${spec.familia} ($perfil) · $idiomaNome"
+            )
+        }
+
     // MMS-TTS Português (offline, Sherpa-ONNX local, VITS — V6 Parte A, ~100MB).
     // Voz única (modelo single-speaker do Meta) — id "main-pt" é o vozIdInterno que o
     // BYOMManager reconstrói a partir do manifesto.json do bundle (id "main" + sufixo "-pt"
@@ -392,6 +416,42 @@ object VoiceCatalog {
         )
     }
 
+    private fun pacoteKitten(pacote: com.jonjonesbr.audiobookgen.tts.KittenVozes.Pacote): PacoteVozes {
+        val rotulo = when (pacote.id) {
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_PICO_PT -> "KittenTTS 2 Pico · Português do Brasil"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_PICO_EN -> "KittenTTS 2 Pico · Inglês (EUA)"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_PICO_ES -> "KittenTTS 2 Pico · Espanhol"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_PT -> "KittenTTS 2 Nano · Português do Brasil"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_EN -> "KittenTTS 2 Nano · Inglês (EUA)"
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_ES -> "KittenTTS 2 Nano · Espanhol"
+            else -> "KittenTTS 2 Mini · Multilíngue (PT, EN, ES)"
+        }
+        val idiomasPacote = when {
+            pacote.id.endsWith("-pt") -> listOf("pt-BR")
+            pacote.id.endsWith("-en") -> listOf("en-US")
+            pacote.id.endsWith("-es") -> listOf("es-ES")
+            else -> listOf("pt-BR", "en-US", "es-ES")
+        }
+        val gerente = com.jonjonesbr.audiobookgen.tts.KittenModelManager
+        return PacoteVozes(
+            id = pacote.id,
+            engine = "kokoro",
+            nomeExibicao = rotulo,
+            tamanhoDownloadMb = pacote.tamanhoDownloadMb,
+            vozes = vozesKitten(pacote.id),
+            isPronto = { ctx -> gerente.isReady(ctx, pacote.id) },
+            tamanhoOcupadoBytes = { ctx -> gerente.tamanhoOcupado(ctx, pacote.id) },
+            download = { ctx, progresso ->
+                val total = pacote.bytesEstimados
+                gerente.download(ctx, pacote.id) { fracao ->
+                    progresso("Baixando $rotulo", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> gerente.delete(ctx, pacote.id) },
+            idiomas = idiomasPacote,
+        )
+    }
+
     @Volatile
     private var pacotesLocais: List<PacoteVozes> = listOf(
         PacoteVozes(
@@ -456,6 +516,7 @@ object VoiceCatalog {
         ),
         pacoteTinyVoca(com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.PACOTE_HAPLE, "Haple"),
         pacoteTinyVoca(com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.PACOTE_SEMFENCE, "SemFence"),
+    ) + com.jonjonesbr.audiobookgen.tts.KittenVozes.pacotes.map(::pacoteKitten) + listOf(
         PacoteVozes(
             id = "mms-por",
             engine = "kokoro",
@@ -714,6 +775,7 @@ object VoiceCatalog {
             voiceId.startsWith("supertonic-") -> "onnx"
             voiceId.startsWith("kokoro-") -> "kokoro"
             voiceId.startsWith("tinyvoca-") -> "kokoro"
+            voiceId.startsWith("kitten-") -> "kokoro"
             voiceId.startsWith("pocket-") -> "pocket"
             voiceId.startsWith("phonon-") -> "phonon"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"

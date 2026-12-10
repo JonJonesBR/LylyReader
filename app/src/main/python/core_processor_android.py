@@ -260,6 +260,9 @@ def _job_hash(
     # Tiny-Voca: job de outro motor não é retomado (cada pacote tem seu fonemizador e revisão).
     if voz.startswith("tinyvoca-") or any(str(v).startswith("tinyvoca-") for _, v in (voice_plan or [])):
         material += ":tinyvoca-1"
+    # KittenTTS 2: job de outro motor não é retomado.
+    if voz.startswith("kitten-") or any(str(v).startswith("kitten-") for _, v in (voice_plan or [])):
+        material += ":kitten-2"
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 # Motores cujos ajustes (passos, folga, expressividade) mudam o áudio sem entrar no _job_hash.

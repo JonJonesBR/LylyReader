@@ -20,7 +20,8 @@ class LylyApplication : Application() {
         super.onCreate()
         setupGlobalExceptionHandler()
 
-        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca e :phonon) também instanciam a
+        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca, :kitten e :phonon)
+        // também instanciam a Application. Eles precisam do handler global de exceções e do CrashLogWriter
         // Application. Eles precisam do handler global de exceções e do CrashLogWriter (com o
         // nome do processo no arquivo) — pular o startup pesado (cópia de modelos, detector de
         // crash, limpeza) evita trabalho duplicado e relatórios duplos.
@@ -58,6 +59,8 @@ class LylyApplication : Application() {
                 carregarLibsParadee()
             } else if (nomeDoProcesso == "$packageName:tinyvoca") {
                 carregarLibsTinyVoca()
+            } else if (nomeDoProcesso == "$packageName:kitten") {
+                carregarLibsKitten()
             } else if (nomeDoProcesso == "$packageName:phonon") {
                 // O JNA carrega a libptts_ffi.so sozinho ao criar o PhononNative: nada a pré-carregar aqui.
                 Log.i("LylyApplication", "Phonon process started without preloading native libraries")
@@ -135,6 +138,17 @@ class LylyApplication : Application() {
             Log.i("LylyApplication", "Tiny-Voca native libraries preloaded in isolated process")
         } catch (e: Throwable) {
             Log.w("LylyApplication", "Falha ao pré-carregar libs Tiny-Voca no processo isolado: ${e.message}")
+        }
+    }
+
+    /** Processo :kitten: mesmo runtime ORT do Supertonic e a ponte JNI própria do KittenTTS 2. */
+    private fun carregarLibsKitten() {
+        try {
+            System.loadLibrary("onnxruntime_supertonic")
+            System.loadLibrary("kitten_jni")
+            Log.i("LylyApplication", "KittenTTS 2 native libraries preloaded in isolated process")
+        } catch (e: Throwable) {
+            Log.w("LylyApplication", "Falha ao pré-carregar libs KittenTTS 2 no processo isolado: ${e.message}")
         }
     }
 

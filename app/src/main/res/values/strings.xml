@@ -1538,6 +1538,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="dl_tipo_kokoro">many voices</string>
     <string name="dl_tipo_paradee">fast neural voices</string>
     <string name="dl_tipo_tinyvoca">light and fast voices</string>
+    <string name="dl_tipo_kitten">compact neural voices</string>
     <string name="dl_tipo_phonon">natural voices</string>
     <string name="dl_tipo_piper">light and fast</string>
     <string name="dl_tipo_pocket">expressive, allows cloning</string>

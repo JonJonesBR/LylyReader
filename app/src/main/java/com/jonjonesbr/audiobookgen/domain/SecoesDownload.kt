@@ -9,7 +9,7 @@ enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIV
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
 enum class TipoPacote {
-    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, PIPER, POCKET, PHONON, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO,
+    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO,
 }
 
 /** Linha 1 (nome) e linha 2 (motor, descrição, idiomas e tamanho) de uma voz na aba Downloads. */
@@ -44,6 +44,7 @@ object SecoesDownload {
         id == "kokoro" -> TipoPacote.KOKORO
         id.startsWith("paradee-") -> TipoPacote.PARADEE
         id.startsWith("tinyvoca-") -> TipoPacote.TINYVOCA
+        id.startsWith("kitten-") -> TipoPacote.KITTEN
         id.startsWith("piper-") -> TipoPacote.PIPER
         id.startsWith("pocket-") -> TipoPacote.POCKET
         id.startsWith("phonon-") -> TipoPacote.PHONON
@@ -67,6 +68,7 @@ object SecoesDownload {
         TipoPacote.KOKORO -> "Kokoro"
         TipoPacote.PARADEE -> "Paradee"
         TipoPacote.TINYVOCA -> "Tiny-Voca"
+        TipoPacote.KITTEN -> "KittenTTS 2"
         TipoPacote.PIPER -> "Piper"
         TipoPacote.POCKET -> "Pocket TTS"
         TipoPacote.PHONON -> "Phonon"
