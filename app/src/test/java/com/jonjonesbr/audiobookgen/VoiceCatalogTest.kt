@@ -513,6 +513,8 @@ class VoiceCatalogTest {
             listOf(
                 "paradee-ptbr",
                 "paradee-v13",
+                "tinyvoca-haple",
+                "tinyvoca-semfence",
                 "mms-por",
                 "piper-ptbr-cadu",
                 "piper-ptbr-dii",
@@ -622,7 +624,8 @@ class VoiceCatalogTest {
         val vozes = VoiceCatalog.forEngine("onnx") + VoiceCatalog.forEngine("kokoro")
         assertTrue("catálogo offline vazio", vozes.isNotEmpty())
         val problemas = mutableListOf<String>()
-        for (voz in vozes) {
+        // Tiny-Voca não traz prévia embarcada (a amostra é sintetizada depois de baixar o pacote).
+        for (voz in vozes.filterNot { it.id.startsWith("tinyvoca-") }) {
             for (idioma in listOf("pt", "es", "en")) {
                 val nome = VoiceCatalog.previewAssetName(voz.id, idioma)
                 if (nome == null) {
