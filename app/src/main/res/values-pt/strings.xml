@@ -788,7 +788,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Quatro novas vozes leves e rápidas em português do Brasil (Haple e SemFence), que funcionam sem internet. Baixe em Ajustes › Motor de voz.</string>
+    <string name="release_notes_corpo">• Novas vozes offline KittenTTS 2 (Pico, Nano e Mini) em português, inglês e espanhol — escolha entre vozes mais leves e rápidas ou de maior qualidade para audiobooks.\n• Agora você pode ouvir prévias das vozes leves Tiny-Voca antes de baixar.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
