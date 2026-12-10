@@ -68,6 +68,8 @@
 -keep class com.jonjonesbr.audiobookgen.tts.ITinyVocaSynthService$* { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.NativeTinyVoca { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.NativeKitten { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IKittenSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IKittenSynthService$* { *; }
 
 # ── Sherpa-ONNX (JNI / motor Kokoro local) ───────────────────────────────────
 # As classes de config (OfflineTtsConfig, OfflineTtsKokoroModelConfig, GenerationConfig

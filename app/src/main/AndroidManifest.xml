@@ -295,6 +295,11 @@
             android:process=":tinyvoca"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
+        <service
+            android:name=".tts.KittenSynthService"
+            android:process=":kitten"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
 
         <!-- Phonon (vozes pt, en e es) em processo próprio: a libptts_ffi.so roda fora da UI e do player. -->
         <service
