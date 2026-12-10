@@ -38,4 +38,22 @@ class KittenTokensTest {
         assertEquals(509, KittenTokens.indiceEstilo(900, 510))
         assertEquals(0, KittenTokens.indiceEstilo(10, 0))
     }
+
+    @Test fun fonemizarPreservandoPontuacaoMantemVirgulasEPontuacaoFinal() {
+        val trechos = mutableListOf<String>()
+        val resultado = KittenTokens.fonemizarPreservandoPontuacao("No meio do caminho, a chuva caiu.") { trecho ->
+            trechos += trecho
+            when (trecho) {
+                "No meio do caminho" -> "nu mˈeju du kɐmˈiɲu"
+                "a chuva caiu" -> "ɐ ʃˈuvɐ kɐˈiw"
+                else -> ""
+            }
+        }
+        assertEquals(listOf("No meio do caminho", "a chuva caiu"), trechos)
+        assertEquals("nu mˈeju du kɐmˈiɲu, ɐ ʃˈuvɐ kɐˈiw.", resultado)
+
+        val vocab = mapOf('n' to 1L, 'u' to 2L, ' ' to 16L, ',' to 3L, '.' to 4L)
+        val ids = KittenTokens.tokenizar(resultado, vocab)!!
+        assertEquals(listOf(0L, 1L, 2L, 16L, 2L, 16L, 2L, 16L, 2L, 3L, 16L, 16L, 2L, 16L, 4L, 10L, 0L), ids.toList())
+    }
 }

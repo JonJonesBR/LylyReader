@@ -89,9 +89,10 @@ class DebugKittenActivity : Activity() {
         var somaA = 0.0
         FRASES.forEachIndexed { i, frase ->
             val ini = System.nanoTime()
-            val bruto = NativeKitten.espeakFonemas(frase.toByteArray(Charsets.UTF_8))
-                ?.toString(Charsets.UTF_8) ?: ""
-            val norm = KittenTokens.normalizarFonemasEspeak(bruto, frase)
+            val norm = KittenTokens.fonemizarPreservandoPontuacao(frase) { trecho ->
+                NativeKitten.espeakFonemas(trecho.toByteArray(Charsets.UTF_8))
+                    ?.toString(Charsets.UTF_8).orEmpty()
+            }
             val ids = KittenTokens.tokenizar(norm, vocab)
             if (ids == null) {
                 reg("[$i] sem fala: $frase")

@@ -14,6 +14,8 @@ internal object KittenTokens {
     const val MAX_TOKENS_POR_TRECHO = 500
 
     private val PONTUACAO_FINAL = setOf('.', '!', '?', ',', ';', ':')
+    private val PONTUACAO_VOCAB = setOf(',', '.', '!', '?', ';', ':', '—', '…', '(', ')', '"', '“', '”')
+    private val ABERTURA = setOf('(', '“', '"')
     private val ESPACOS = Regex("\\s+")
 
     // Ordenado do mais longo para o mais curto para evitar substituições parciais.
@@ -110,6 +112,39 @@ internal object KittenTokens {
         } else {
             'u' to 2
         }
+    }
+
+    /**
+     * Fatiamento por pontuação do vocabulário para preservar vírgulas e sinais internos
+     * (que o espeak-ng costuma omitir no modo `--ipa`).
+     */
+    fun fonemizarPreservandoPontuacao(texto: String, fonemizarTrecho: (String) -> String): String {
+        val saida = StringBuilder()
+        val bloco = StringBuilder()
+        fun descarregarBloco() {
+            val trecho = bloco.toString().trim()
+            bloco.clear()
+            if (trecho.isEmpty()) return
+            val fonemas = normalizarFonemasEspeak(fonemizarTrecho(trecho))
+            if (fonemas.isEmpty()) return
+            if (saida.isNotEmpty() && saida.last() !in ABERTURA) {
+                saida.append(' ')
+            }
+            saida.append(fonemas)
+        }
+        for (ch in texto) {
+            if (ch in PONTUACAO_VOCAB) {
+                descarregarBloco()
+                if (ch in ABERTURA && saida.isNotEmpty() && saida.last() != ' ') {
+                    saida.append(' ')
+                }
+                saida.append(ch)
+            } else {
+                bloco.append(ch)
+            }
+        }
+        descarregarBloco()
+        return ESPACOS.replace(saida.toString(), " ").trim()
     }
 
     /** Normaliza a saída IPA do espeak-ng (`--tie=^`) para o alfabeto do KittenTTS 2. */
