@@ -1,3 +1,8 @@
+// Porte fiel do tokenizador do Haple (Python): a estrutura original é mantida de propósito.
+@file:Suppress(
+    "CyclomaticComplexMethod", "NestedBlockDepth", "ReturnCount", "LoopWithTooManyJumpStatements",
+)
+
 package com.jonjonesbr.audiobookgen.tts
 
 import java.text.Normalizer

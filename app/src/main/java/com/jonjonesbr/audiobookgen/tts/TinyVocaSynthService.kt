@@ -14,6 +14,7 @@ import kotlin.math.abs
  * Motor Tiny-Voca (ONNX Runtime; espeak-ng no Haple, dizione-ptbr no SemFence) hospedado no processo
  * `:tinyvoca`, fora da UI e do player.
  */
+@Suppress("TooManyFunctions") // espelha o ParadeeSynthService (ciclo de vida + síntese em um só serviço)
 class TinyVocaSynthService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = Any()

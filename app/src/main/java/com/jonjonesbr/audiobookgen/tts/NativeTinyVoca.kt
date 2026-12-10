@@ -1,3 +1,6 @@
+// A assinatura espelha as 6 entradas do modelo ONNX (a ponte JNI fica 1:1 com ele).
+@file:Suppress("LongParameterList")
+
 package com.jonjonesbr.audiobookgen.tts
 
 /**
