@@ -56,6 +56,10 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             TinyVocaVozes.ehTinyVoca(voice.id) -> onComplete()
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id) &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id) -> onComplete()
             // Phonon: um pacote único (modelo + vozes); a licença CC BY-NC aparece no diálogo.
             voice.engine == "phonon" &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
@@ -96,6 +100,9 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             ?.let { com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.licenseNotice(it, activity) }
             ?: if (ParadeeVozes.ehParadee(voice.id)) ParadeeVozes.LICENCA
             else if (TinyVocaVozes.ehTinyVoca(voice.id)) licencaTinyVoca(voice.id)
+            else if (com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id)) {
+                com.jonjonesbr.audiobookgen.tts.KittenVozes.LICENCA
+            }
             else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)

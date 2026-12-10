@@ -1544,6 +1544,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="dl_tipo_kokoro">muitas vozes</string>
     <string name="dl_tipo_paradee">voz neural rápida</string>
     <string name="dl_tipo_tinyvoca">vozes leves e rápidas</string>
+    <string name="dl_tipo_kitten">vozes neurais compactas</string>
     <string name="dl_tipo_phonon">vozes naturais</string>
     <string name="dl_tipo_piper">leve e rápida</string>
     <string name="dl_tipo_pocket">expressiva, permite clonar</string>

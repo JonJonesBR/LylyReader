@@ -136,6 +136,9 @@ Cada pacote mantém sua própria licença; confira antes de redistribuir:
 - Tiny-Voca PT-BR, voz **SemFence** (feminina e masculina; modelo leve e rápido) — **CC BY 4.0**, crédito:
   SemFence, Gustavo Toledo; fonemas pelo dizione-ptbr (seção acima); ONNX espelhado em
   https://huggingface.co/JonJonesBR/lylyreader-tts-models (pasta `tiny-voca/semfence`).
+- **KittenTTS 2 (Pico, Nano e Mini)** — Apache-2.0, KittenML, fonemas pelo `espeak-ng`; modelos e pacotes
+  de vozes (`pt-BR`, `en-US`, `es-ES`) baixados diretamente de https://huggingface.co/KittenML/kitten-tts-2-pico,
+  https://huggingface.co/KittenML/kitten-tts-2-nano e https://huggingface.co/KittenML/kitten-tts-2-mini.
 - Piper (vozes de rhasspy/piper e comunidade) — a licença varia **por voz**; veja o cartão de cada voz. A Razo
   (MIT) foi convertida para o formato sherpa-onnx pelo projeto e é baixada de
   https://huggingface.co/JonJonesBR/lylyreader-tts-models.

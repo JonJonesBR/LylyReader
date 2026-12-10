@@ -531,6 +531,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.models.any { it.id == pacote } -> "Piper"
                     com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voice.id) -> "Paradee"
                     com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voice.id) -> "Tiny-Voca"
+                    com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id) -> "KittenTTS 2"
                     voice.id.startsWith("kokoro-") -> "Kokoro"
                     // Pacote importado pelo usuário (BYOM) que roda pelo mesmo motor
                     else -> getString(R.string.voice_motor_importada)
