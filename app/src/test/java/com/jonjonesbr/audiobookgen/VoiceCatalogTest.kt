@@ -466,11 +466,19 @@ class VoiceCatalogTest {
         assertEquals(listOf(false, true), haple.vozes.map { it.isMale })
     }
 
-    @Test fun vozesTinyVocaResolvemParaOMotorKokoroSemPrevia() {
+    @Test fun vozesTinyVocaResolvemParaOMotorKokoroEPreviaEmbarcada() {
         assertEquals("kokoro", VoiceCatalog.effectiveEngine("tinyvoca-haple-m", "edge"))
         assertEquals("tinyvoca-semfence", VoiceCatalog.modelRootId("tinyvoca-semfence-f"))
-        assertNull(VoiceCatalog.previewAssetName("tinyvoca-haple-f"))
+        assertEquals("tinyvoca-preview-haple-f.mp3", VoiceCatalog.previewAssetName("tinyvoca-haple-f"))
+        assertEquals("tinyvoca-preview-haple-m.mp3", VoiceCatalog.previewAssetName("tinyvoca-haple-m"))
+        assertEquals("tinyvoca-preview-semfence-f.mp3", VoiceCatalog.previewAssetName("tinyvoca-semfence-f"))
+        assertEquals("tinyvoca-preview-semfence-m.mp3", VoiceCatalog.previewAssetName("tinyvoca-semfence-m"))
         assertNull(VoiceCatalog.previewClipUrl("tinyvoca-haple-f"))
+        assertNull(VoiceCatalog.previewClipUrl("tinyvoca-semfence-m"))
+        assertTrue(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-haple-f", pacotePronto = false))
+        assertFalse(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-haple-f", pacotePronto = true))
+        assertTrue(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-semfence-m", pacotePronto = false))
+        assertFalse(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-semfence-m", pacotePronto = true))
     }
 
     @Test fun pacoteParadeeFicaAntesDoKokoroEDefaultSegueDora() {
