@@ -9,8 +9,10 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "KittenJni", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "KittenJni", __VA_ARGS__)
 
 namespace {
@@ -107,15 +109,34 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_espeakFonemas(
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessao(
-    JNIEnv* env, jclass, jstring caminhoModelo, jint threads) {
+Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessaoOpcoes(
+    JNIEnv* env,
+    jclass,
+    jstring caminhoModelo,
+    jint threads,
+    jboolean usarXnnpack,
+    jboolean usarArena) {
     const std::string caminho = paraString(env, caminhoModelo);
     try {
+        const int nThreads = threads > 0 ? threads : 1;
         Ort::SessionOptions opcoes;
-        opcoes.SetIntraOpNumThreads(threads > 0 ? threads : 1);
+        opcoes.SetIntraOpNumThreads(nThreads);
         opcoes.SetInterOpNumThreads(1);
         opcoes.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-        opcoes.DisableCpuMemArena();
+        if (usarArena) {
+            opcoes.EnableCpuMemArena();
+        } else {
+            opcoes.DisableCpuMemArena();
+        }
+        if (usarXnnpack) {
+            try {
+                opcoes.AppendExecutionProvider(
+                    "XNNPACK", {{"intra_op_num_threads", std::to_string(nThreads)}});
+                LOGI("XNNPACK ativado com %d threads", nThreads);
+            } catch (const Ort::Exception& e) {
+                LOGE("XNNPACK indisponível (%s); seguindo em CPU", e.what());
+            }
+        }
 
         auto handle = std::make_unique<Sessao>();
         handle->sessao = std::make_unique<Ort::Session>(ambienteOrt(), caminho.c_str(), opcoes);
@@ -130,6 +151,13 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessao(
         LOGE("exceção desconhecida ao criar a sessão de %s", caminho.c_str());
         return 0;
     }
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessao(
+    JNIEnv* env, jclass cls, jstring caminhoModelo, jint threads) {
+    return Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessaoOpcoes(
+        env, cls, caminhoModelo, threads, JNI_FALSE, JNI_FALSE);
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL

@@ -29,9 +29,12 @@ class DebugKittenActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(tela) })
         val modeloNome = intent.getStringExtra("modelo")?.lowercase() ?: "nano"
+        val ehMini = modeloNome == "mini" || modeloNome == "mini-int4"
         val voz = intent.getStringExtra("voz")?.lowercase()
-            ?: if (modeloNome == "mini") "beatriz" else "juliana"
+            ?: if (ehMini) "beatriz" else "juliana"
         val threads = intent.getIntExtra("threads", 4)
+        val xnnpack = intent.getBooleanExtra("xnnpack", false)
+        val arena = intent.getBooleanExtra("arena", false)
         Thread {
             val linhas = mutableListOf<String>()
             fun reg(s: String) {
@@ -40,7 +43,7 @@ class DebugKittenActivity : Activity() {
                 runOnUiThread { tela.text = linhas.joinToString("\n\n") }
             }
             try {
-                medir(modeloNome, voz, threads, ::reg)
+                medir(modeloNome, voz, threads, xnnpack, arena, ::reg)
             } catch (e: Throwable) {
                 reg("ERRO: ${e.message}")
                 Log.e(TAG, "falha", e)
@@ -62,9 +65,20 @@ class DebugKittenActivity : Activity() {
         }.start()
     }
 
-    private fun medir(modeloNome: String, voz: String, threads: Int, reg: (String) -> Unit) {
-        val repo = if (modeloNome == "mini") "KittenML/kitten-tts-2-mini" else "KittenML/kitten-tts-2-nano"
-        val arqOnnx = if (modeloNome == "mini") "kitten_tts_2_mini.onnx" else "kitten_tts_2_nano_pt.onnx"
+    private fun medir(
+        modeloNome: String,
+        voz: String,
+        threads: Int,
+        xnnpack: Boolean,
+        arena: Boolean,
+        reg: (String) -> Unit,
+    ) {
+        val (repo, arqOnnx) = when (modeloNome) {
+            "pico" -> "KittenML/kitten-tts-2-pico" to "kitten_tts_2_pico_pt.onnx"
+            "mini" -> "KittenML/kitten-tts-2-mini" to "kitten_tts_2_mini.onnx"
+            "mini-int4" -> "KittenML/kitten-tts-2-mini" to "kitten_tts_2_mini_int4.onnx"
+            else -> "KittenML/kitten-tts-2-nano" to "kitten_tts_2_nano_pt.onnx"
+        }
         val baseUrl = "https://huggingface.co/$repo/resolve/main"
         val pasta = File(getExternalFilesDir(null), "kittentts2/$modeloNome").apply { mkdirs() }
 
@@ -72,7 +86,10 @@ class DebugKittenActivity : Activity() {
         val voicesFile = baixarSeFaltar(File(pasta, "voices_pt.npz"), "$baseUrl/voices_pt.npz", 100_000, reg)
         val onnxFile = baixarSeFaltar(File(pasta, arqOnnx), "$baseUrl/$arqOnnx", 1_000_000, reg)
 
-        reg("modelo=$modeloNome (${onnxFile.length()} bytes) voz=$voz threads=$threads; RAM inicial: ${ram()}")
+        reg(
+            "modelo=$modeloNome (${onnxFile.length()} bytes) voz=$voz threads=$threads " +
+                "xnnpack=$xnnpack arena=$arena; RAM inicial: ${ram()}"
+        )
         val vocab = KittenTokens.lerVocab(vocabFile.readText(Charsets.UTF_8))
         val (estilos, nLinhas) = KittenVozesNpz.carregarEstilo(voicesFile, voz)
 
@@ -81,7 +98,7 @@ class DebugKittenActivity : Activity() {
         check(erro.isEmpty()) { erro }
 
         val t0 = System.nanoTime()
-        val h = NativeKitten.criarSessao(onnxFile.absolutePath, threads)
+        val h = NativeKitten.criarSessaoOpcoes(onnxFile.absolutePath, threads, xnnpack, arena)
         check(h != 0L) { "criarSessao falhou (ver logcat KittenJni)" }
         reg("sessão criada em ${(System.nanoTime() - t0) / 1_000_000} ms; RAM: ${ram()}")
 

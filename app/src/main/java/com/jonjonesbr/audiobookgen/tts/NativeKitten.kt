@@ -16,6 +16,13 @@ internal object NativeKitten {
 
     external fun criarSessao(caminhoModelo: String, threads: Int): Long
 
+    external fun criarSessaoOpcoes(
+        caminhoModelo: String,
+        threads: Int,
+        usarXnnpack: Boolean,
+        usarArena: Boolean,
+    ): Long
+
     external fun sintetizar(
         handle: Long,
         ids: LongArray,
