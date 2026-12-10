@@ -282,8 +282,8 @@ object VoiceCatalog {
     )
 
     // Tiny-Voca PT-BR (offline, processo :tinyvoca, ~21 MB por pacote): vozes leves e rápidas, de timbre
-    // um pouco metalizado; Paradee e Kokoro seguem como as vozes de qualidade. Sem prévia embarcada
-    // (previewAssetName é nulo): o ▶ sintetiza a amostra no aparelho depois do download.
+    // um pouco metalizado; Paradee e Kokoro seguem como as vozes de qualidade. As prévias vêm embarcadas
+    // em `assets/previas/` (antes do download); com o pacote instalado, o ▶ sintetiza localmente.
     private fun vozesTinyVoca(pacoteId: String, rotulo: String): List<VoiceOption> =
         com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.todas.filter { it.pacoteId == pacoteId }.map { spec ->
             VoiceOption(
@@ -799,6 +799,8 @@ object VoiceCatalog {
      * - Paradee (`kokoro-*` em [ParadeeVozes]): `kokoro-preview-<id sem "kokoro-">.mp3`
      *   (ex.: kokoro-en-af-heart → kokoro-preview-en-af-heart.mp3; kokoro-pf-dora →
      *   kokoro-preview-pf-dora.mp3).
+     * - Tiny-Voca (`tinyvoca-*` em [TinyVocaVozes]): `tinyvoca-preview-<id sem "tinyvoca-">.mp3`
+     *   (ex.: tinyvoca-haple-f → tinyvoca-preview-haple-f.mp3).
      * - MMS-por (`mms-por::main-pt`): `mms-preview-main-pt.mp3`.
      * - Piper (`<idDoPacote>::main` ou `::main-pt`, pacotes de [PiperVitsModelManager.models]):
      *   `piper-preview-<idDoPacote>.mp3`.
@@ -812,6 +814,9 @@ object VoiceCatalog {
         }
         if (com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(vozId)) {
             return "kokoro-preview-${vozId.removePrefix("kokoro-")}.mp3"
+        }
+        if (com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId)) {
+            return "tinyvoca-preview-${vozId.removePrefix("tinyvoca-")}.mp3"
         }
         if (vozId == ID_VOZ_MMS_PT) return "mms-preview-main-pt.mp3"
         val pacote = vozId.substringBefore("::", missingDelimiterValue = "")
@@ -828,8 +833,8 @@ object VoiceCatalog {
     /**
      * Decide se o ▶ toca primeiro o clipe embarcado (`assets/previas/`) em vez de sintetizar.
      * Sem asset para a voz (Pocket, desconhecidos) = false. Kokoro e MMS-por sempre tocam o clipe
-     * primeiro (já era o comportamento). Supertonic e Piper só tocam o clipe quando o pacote ainda
-     * não está baixado: com pacote pronto, a síntese local preserva ritmo e texto do usuário.
+     * primeiro (já era o comportamento). Supertonic, Piper e Tiny-Voca só tocam o clipe quando o
+     * pacote ainda não está baixado: com pacote pronto, a síntese local preserva ritmo e texto do usuário.
      */
     fun usarClipeEmbarcadoPrimeiro(vozId: String, pacotePronto: Boolean): Boolean {
         if (previewAssetName(vozId) == null) return false
