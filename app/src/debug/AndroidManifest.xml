@@ -80,5 +80,12 @@
             android:name=".DebugLivro"
             android:targetActivity=".ui.LivroActivity"
             android:exported="true"/>
+        <activity
+            android:name=".DebugKittenActivity"
+            android:exported="true"/>
+        <activity-alias
+            android:name=".DebugKitten"
+            android:targetActivity=".DebugKittenActivity"
+            android:exported="true"/>
     </application>
 </manifest>
