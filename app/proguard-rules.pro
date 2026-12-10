@@ -64,6 +64,8 @@
 -keep class com.jonjonesbr.audiobookgen.tts.IParadeeSynthService { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.IParadeeSynthService$* { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.NativeParadee { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.ITinyVocaSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.ITinyVocaSynthService$* { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.NativeTinyVoca { *; }
 
 # ── Sherpa-ONNX (JNI / motor Kokoro local) ───────────────────────────────────

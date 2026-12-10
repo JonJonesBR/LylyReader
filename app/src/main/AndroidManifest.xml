@@ -288,6 +288,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- Tiny-Voca (pacotes Haple e SemFence) em processo próprio: uma falha nativa do ORT ou do espeak
+             fica isolada e as sessões ociosas são liberadas para devolver memória ao Android. -->
+        <service
+            android:name=".tts.TinyVocaSynthService"
+            android:process=":tinyvoca"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- Phonon (vozes pt, en e es) em processo próprio: a libptts_ffi.so roda fora da UI e do player. -->
         <service
             android:name=".tts.PhononSynthService"
