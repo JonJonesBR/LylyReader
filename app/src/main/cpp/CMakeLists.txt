@@ -190,3 +190,18 @@ target_link_libraries(tinyvoca_jni PRIVATE
 )
 target_compile_options(tinyvoca_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
 target_link_options(tinyvoca_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+
+add_library(kitten_jni SHARED
+    "kitten_jni.cpp"
+)
+target_include_directories(kitten_jni PRIVATE
+    "${ORT_ROOT}"
+    "${ORT_ROOT}/onnxruntime/core/session"
+)
+target_link_libraries(kitten_jni PRIVATE
+    "${ORT_LIBRARY}"
+    espeak_ng_paradee
+    log
+)
+target_compile_options(kitten_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+target_link_options(kitten_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
