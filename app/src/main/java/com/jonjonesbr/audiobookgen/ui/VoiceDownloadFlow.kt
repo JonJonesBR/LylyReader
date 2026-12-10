@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
  *
  * Uma instância por Activity (guarda o Job do download em andamento).
  */
+@Suppress("TooManyFunctions") // um diálogo/download por tipo de pacote
 class VoiceDownloadFlow(private val activity: AppCompatActivity) {
 
     private val dialogos = DialogosAbertos(activity)

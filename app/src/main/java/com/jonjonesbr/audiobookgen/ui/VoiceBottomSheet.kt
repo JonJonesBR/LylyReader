@@ -516,6 +516,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
 
         /** Rótulo do motor na linha de detalhe; null para vozes do Android, que não mostram motor. */
+        @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
         private fun rotuloDoMotor(voice: VoiceOption): String? = when (voice.engine) {
             "edge" -> "Edge"
             "gemini" -> "Gemini"
