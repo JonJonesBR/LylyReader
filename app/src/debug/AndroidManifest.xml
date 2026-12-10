@@ -6,6 +6,24 @@
         <activity
             android:name=".DebugVideoExportActivity"
             android:exported="true"/>
+        <activity
+            android:name=".DebugSemFenceActivity"
+            android:label="Medir SemFence"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".DebugTinyVocaActivity"
+            android:label="Medir Tiny-Voca"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name=".DebugMeusLivros"
             android:targetActivity=".ui.MeusLivrosActivity"
