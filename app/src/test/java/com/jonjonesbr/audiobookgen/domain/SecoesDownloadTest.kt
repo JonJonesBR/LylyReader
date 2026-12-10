@@ -41,6 +41,8 @@ class SecoesDownloadTest {
         assertEquals(TipoPacote.PIPER, SecoesDownload.tipo("piper-ptbr-jeff", false, false))
         assertEquals(TipoPacote.PARADEE, SecoesDownload.tipo("paradee-ptbr", false, false))
         assertEquals(TipoPacote.PARADEE, SecoesDownload.tipo("paradee-v13", false, false))
+        assertEquals(TipoPacote.TINYVOCA, SecoesDownload.tipo("tinyvoca-haple", false, false))
+        assertEquals(TipoPacote.TINYVOCA, SecoesDownload.tipo("tinyvoca-semfence", false, false))
     }
 
     @Test
@@ -55,6 +57,7 @@ class SecoesDownloadTest {
     fun `motor do pacote e nulo para voz do usuario e livro`() {
         assertEquals("Piper", SecoesDownload.motor(TipoPacote.PIPER))
         assertEquals("Paradee", SecoesDownload.motor(TipoPacote.PARADEE))
+        assertEquals("Tiny-Voca", SecoesDownload.motor(TipoPacote.TINYVOCA))
         assertEquals("Pocket TTS", SecoesDownload.motor(TipoPacote.POCKET))
         assertNull(SecoesDownload.motor(TipoPacote.CLONADA))
         assertNull(SecoesDownload.motor(TipoPacote.LIVRO))

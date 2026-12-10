@@ -302,8 +302,10 @@ object GuidedVoiceOptionsDialog {
             isChecked = prefs.playerAudioTrack
             setOnCheckedChangeListener { _, marcado -> prefs.playerAudioTrack = marcado; aoMudar() }
         })
-        // O paralelismo reduzido só age no Kokoro (processo :sherpa); as vozes Paradee não usam esse caminho.
-        if (motor == "kokoro" && !ParadeeVozes.ehParadee(voz)) {
+        // O paralelismo reduzido só age no Kokoro (:sherpa); Paradee e Tiny-Voca não usam esse caminho.
+        if (motor == "kokoro" && !ParadeeVozes.ehParadee(voz) &&
+            !com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voz)
+        ) {
             pai.addView(CheckBox(activity).apply {
                 setText(R.string.btn_paralelismo_reduzido)
                 isChecked = prefs.paralelismoKokoroReduzido

@@ -233,11 +233,11 @@ class VoiceCatalogTest {
 
     @Test fun forEngineKokoro() {
         val voices = VoiceCatalog.forEngine("kokoro")
-        // Paradee (Dora/Alex pt-BR + 5 v1.3 EN/ES), MMS e dez pacotes Piper.
-        assertEquals(18, voices.size)
-        assertEquals(18, voices.count { it.engine == "kokoro" })
-        // Vozes pt-BR do Paradee (Dora e Alex), MMS e os sete pacotes Piper brasileiros.
-        assertEquals(10, voices.count { it.language == "pt-BR" })
+        // Paradee (Dora/Alex pt-BR + 5 v1.3 EN/ES), 4 Tiny-Voca, MMS e dez pacotes Piper.
+        assertEquals(22, voices.size)
+        assertEquals(22, voices.count { it.engine == "kokoro" })
+        // Vozes pt-BR do Paradee (Dora e Alex), as 4 Tiny-Voca, MMS e os sete pacotes Piper brasileiros.
+        assertEquals(14, voices.count { it.language == "pt-BR" })
         assertTrue(voices.any { it.id == "kokoro-em-alex" && it.language == "es-ES" })
         // O catálogo bruto ainda traz a voz MMS; quem a esconde sem instalação é a regra abaixo.
         assertTrue(voices.any { it.id == "mms-por::main-pt" })
@@ -452,6 +452,25 @@ class VoiceCatalogTest {
         assertEquals(9, heart?.tamanhoDownloadMb)
         assertNull(santa)
         assertTrue(VoiceCatalog.pacotesRegistrados().none { it.id == "kokoro" })
+    }
+
+    @Test fun pacotesTinyVocaHabilitamQuatroVozesLevesEmDoisPacotes() {
+        val haple = VoiceCatalog.pacoteDaVoz("tinyvoca-haple-f")
+        val semfence = VoiceCatalog.pacoteDaVoz("tinyvoca-semfence-m")
+        assertEquals("tinyvoca-haple", haple?.id)
+        assertEquals(listOf("tinyvoca-haple-f", "tinyvoca-haple-m"), haple?.vozes?.map { it.id })
+        assertEquals("tinyvoca-semfence", semfence?.id)
+        assertEquals(listOf("tinyvoca-semfence-f", "tinyvoca-semfence-m"), semfence?.vozes?.map { it.id })
+        assertEquals(21, haple?.tamanhoDownloadMb)
+        assertTrue(haple!!.vozes.all { it.description.contains("leve e rápida") && it.language == "pt-BR" })
+        assertEquals(listOf(false, true), haple.vozes.map { it.isMale })
+    }
+
+    @Test fun vozesTinyVocaResolvemParaOMotorKokoroSemPrevia() {
+        assertEquals("kokoro", VoiceCatalog.effectiveEngine("tinyvoca-haple-m", "edge"))
+        assertEquals("tinyvoca-semfence", VoiceCatalog.modelRootId("tinyvoca-semfence-f"))
+        assertNull(VoiceCatalog.previewAssetName("tinyvoca-haple-f"))
+        assertNull(VoiceCatalog.previewClipUrl("tinyvoca-haple-f"))
     }
 
     @Test fun pacoteParadeeFicaAntesDoKokoroEDefaultSegueDora() {

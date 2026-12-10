@@ -255,6 +255,9 @@ class KokoroTtsEngine(
     suspend fun synthesize(texto: String, voiceId: String, outputFile: File): Result<File> =
         withContext(Dispatchers.IO) {
             val vozEfetiva = ParadeeVozes.migrarVozKokoroRemovida(voiceId)
+            if (allowIsolatedProcessDelegation && TinyVocaVozes.ehTinyVoca(voiceId)) {
+                return@withContext TinyVocaTtsEngine(context).synthesize(texto, voiceId, outputFile)
+            }
             // Vozes Paradee (ids kokoro-*) são sintetizadas pelo Paradee (processo :paradee). Só o engine
             // da app delega: no processo :sherpa (allowIsolatedProcessDelegation=false) nunca entra aqui.
             if (allowIsolatedProcessDelegation && ParadeeVozes.ehParadee(vozEfetiva)) {

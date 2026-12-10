@@ -15,6 +15,7 @@ import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
 import com.jonjonesbr.audiobookgen.tts.KokoroModelManager
 import com.jonjonesbr.audiobookgen.tts.OnnxModelManager
 import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
+import com.jonjonesbr.audiobookgen.tts.TinyVocaVozes
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.dpToPx
@@ -49,6 +50,11 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             ParadeeVozes.ehParadee(voice.id) -> onComplete()
+            // Tiny-Voca: pacote próprio de ~21 MB por voz-base (Haple ou SemFence), não o bundle Kokoro.
+            TinyVocaVozes.ehTinyVoca(voice.id) &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            TinyVocaVozes.ehTinyVoca(voice.id) -> onComplete()
             // Phonon: um pacote único (modelo + vozes); a licença CC BY-NC aparece no diálogo.
             voice.engine == "phonon" &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
@@ -88,6 +94,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             .firstOrNull { it.id == pacote.id }
             ?.let { com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.licenseNotice(it, activity) }
             ?: if (ParadeeVozes.ehParadee(voice.id)) ParadeeVozes.LICENCA
+            else if (TinyVocaVozes.ehTinyVoca(voice.id)) licencaTinyVoca(voice.id)
             else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)
@@ -98,6 +105,14 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             .setNegativeButton(android.R.string.cancel, null)
             .exibir()
     }
+
+    /** Licença mostrada no diálogo: Haple é Apache-2.0; SemFence é CC BY 4.0 e exige o crédito do autor. */
+    private fun licencaTinyVoca(vozId: String): String {
+        val pacote = TinyVocaVozes.pacoteDaVoz(vozId)?.let { TinyVocaVozes.pacote(it) } ?: return ""
+        return if (pacote.id == TinyVocaVozes.PACOTE_SEMFENCE) "${pacote.licenca} · SemFence, Gustavo Toledo"
+        else pacote.licenca
+    }
+
     private fun mostrarDialogoConfirmarDownloadKokoro(voice: VoiceOption, onComplete: () -> Unit) {
         val mensagem = if (NetworkStatus.isOnWifi(activity)) {
             activity.getString(R.string.dialog_download_kokoro_message)

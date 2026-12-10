@@ -22,6 +22,10 @@ class MotorPhononTest(unittest.TestCase):
     def test_phonon_e_motor_local(self):
         self.assertIn("phonon", core_processor_android._MOTORES_LOCAIS)
 
+    def test_voz_tinyvoca_usa_a_ponte_kokoro_em_pt(self):
+        self.assertEqual(tts.motor_da_voz("tinyvoca-semfence-f"), "kokoro")
+        self.assertEqual(tts._idioma_para_voz("tinyvoca-haple-m"), "pt")
+
     def test_outras_vozes_nao_mudam(self):
         self.assertEqual(tts.motor_da_voz("pocket-en-alba"), "pocket")
 

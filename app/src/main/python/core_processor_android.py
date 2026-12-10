@@ -257,6 +257,9 @@ def _job_hash(
     # Job com Paradee (vozes kokoro-pf-dora/kokoro-pm-alex) não retoma blocos de outro motor, mesmo com o mesmo id.
     if voz in VOZES_PARADEE or any(voz_do_bloco in VOZES_PARADEE for _, voz_do_bloco in (voice_plan or [])):
         material += ":paradee-ptbr-1.2"
+    # Tiny-Voca: job de outro motor não é retomado (cada pacote tem seu fonemizador e revisão).
+    if voz.startswith("tinyvoca-") or any(str(v).startswith("tinyvoca-") for _, v in (voice_plan or [])):
+        material += ":tinyvoca-1"
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 # Motores cujos ajustes (passos, folga, expressividade) mudam o áudio sem entrar no _job_hash.

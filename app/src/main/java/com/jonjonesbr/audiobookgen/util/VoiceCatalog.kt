@@ -281,6 +281,18 @@ object VoiceCatalog {
         )
     )
 
+    // Tiny-Voca PT-BR (offline, processo :tinyvoca, ~21 MB por pacote): vozes leves e rápidas, de timbre
+    // um pouco metalizado; Paradee e Kokoro seguem como as vozes de qualidade. Sem prévia embarcada
+    // (previewAssetName é nulo): o ▶ sintetiza a amostra no aparelho depois do download.
+    private fun vozesTinyVoca(pacoteId: String, rotulo: String): List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.todas.filter { it.pacoteId == pacoteId }.map { spec ->
+            VoiceOption(
+                spec.voiceId, "$rotulo · ${if (spec.indiceVoz == 0) "feminina" else "masculina"}",
+                "pt-BR", spec.indiceVoz != 0, "kokoro",
+                description = "Voz Tiny-Voca $rotulo (leve e rápida, offline) · Português do Brasil"
+            )
+        }
+
     // MMS-TTS Português (offline, Sherpa-ONNX local, VITS — V6 Parte A, ~100MB).
     // Voz única (modelo single-speaker do Meta) — id "main-pt" é o vozIdInterno que o
     // BYOMManager reconstrói a partir do manifesto.json do bundle (id "main" + sufixo "-pt"
@@ -358,6 +370,28 @@ object VoiceCatalog {
         )
     }
 
+    private fun pacoteTinyVoca(pacoteId: String, rotulo: String): PacoteVozes {
+        val rotuloDownload = "Baixando Tiny-Voca $rotulo"
+        val gerente = com.jonjonesbr.audiobookgen.tts.TinyVocaModelManager
+        return PacoteVozes(
+            id = pacoteId,
+            engine = "kokoro",
+            nomeExibicao = "Tiny-Voca $rotulo · Português do Brasil",
+            tamanhoDownloadMb = com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.TAMANHO_DOWNLOAD_MB,
+            vozes = vozesTinyVoca(pacoteId, rotulo),
+            isPronto = { ctx -> gerente.isReady(ctx, pacoteId) },
+            tamanhoOcupadoBytes = { ctx -> gerente.tamanhoOcupado(ctx, pacoteId) },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.bytesDoPacote(pacoteId)
+                gerente.download(ctx, pacoteId) { fracao ->
+                    progresso(rotuloDownload, fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> gerente.delete(ctx, pacoteId) },
+            idiomas = listOf("pt-BR"),
+        )
+    }
+
     @Volatile
     private var pacotesLocais: List<PacoteVozes> = listOf(
         PacoteVozes(
@@ -420,6 +454,8 @@ object VoiceCatalog {
             vozes = paradeeV13Voices,
             idiomas = listOf("en-US", "en-GB", "es-ES")
         ),
+        pacoteTinyVoca(com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.PACOTE_HAPLE, "Haple"),
+        pacoteTinyVoca(com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.PACOTE_SEMFENCE, "SemFence"),
         PacoteVozes(
             id = "mms-por",
             engine = "kokoro",
@@ -677,6 +713,7 @@ object VoiceCatalog {
             com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId) -> "android"
             voiceId.startsWith("supertonic-") -> "onnx"
             voiceId.startsWith("kokoro-") -> "kokoro"
+            voiceId.startsWith("tinyvoca-") -> "kokoro"
             voiceId.startsWith("pocket-") -> "pocket"
             voiceId.startsWith("phonon-") -> "phonon"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"

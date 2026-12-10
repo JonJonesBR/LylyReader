@@ -443,7 +443,11 @@ class LivroActivity : BasePlayerActivity() {
         val opcao = VoiceCatalog.findAny(vozId)
         findViewById<TextView>(R.id.tvLivroVozNome).text = opcao?.name ?: vozId
         val rede = if (NetworkStatus.engineRequiresNetwork(motor)) getString(R.string.livro_voz_online) else getString(R.string.livro_voz_offline)
-        val rotuloMotor = if (ParadeeVozes.ehParadee(vozId)) "Paradee" else rotuloDoMotor(motor)
+        val rotuloMotor = when {
+            ParadeeVozes.ehParadee(vozId) -> "Paradee"
+            com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId) -> "Tiny-Voca"
+            else -> rotuloDoMotor(motor)
+        }
         val partes = listOfNotNull(rotuloMotor, opcao?.language, rede)
         findViewById<TextView>(R.id.tvLivroVozDetalhe).text = partes.joinToString(" · ")
     }

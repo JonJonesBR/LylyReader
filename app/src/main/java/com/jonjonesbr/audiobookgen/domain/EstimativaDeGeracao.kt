@@ -45,12 +45,16 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             "kokoro" to 110.0,
             "pocket" to 60.0,
             "paradee" to 8.0,
+            // Tiny-Voca (RTF ~0,07 Haple e ~0,12 SemFence; ms por caractere equivalentes).
+            "tinyvoca-haple" to 5.0,
+            "tinyvoca-semfence" to 8.0,
             // Sem medição no aparelho ainda: valor provisório até o motor ser medido (velocidade_motores).
             "phonon" to 50.0
         )
 
         /** Motores que rodam no aparelho (sem rede). Para estes, uma geração longa merece aviso. */
-        private val MOTORES_LOCAIS = setOf("android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon")
+        private val MOTORES_LOCAIS = setOf("android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon",
+            "tinyvoca-haple", "tinyvoca-semfence")
 
         /**
          * Motor que sintetiza [voz], na mesma ordem de despacho de tts.py::converter_tts_auto.
@@ -65,6 +69,8 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             voz.startsWith("piper-") -> "piper"
             voz.startsWith("pocket-") -> "pocket"
             voz.startsWith("phonon-") -> "phonon"
+            voz.startsWith("tinyvoca-haple") -> "tinyvoca-haple"
+            voz.startsWith("tinyvoca-semfence") -> "tinyvoca-semfence"
             ParadeeVozes.ehParadee(ParadeeVozes.migrarVozKokoroRemovida(voz)) -> "paradee"
             "::" in voz -> "kokoro"
             voz.startsWith("elevenlabs-") || voz.startsWith("openrouter-") -> null
