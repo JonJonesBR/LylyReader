@@ -1,0 +1,119 @@
+package com.jonjonesbr.audiobookgen.data
+
+import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.InfoAtualizacao
+import com.jonjonesbr.audiobookgen.domain.VerificadorDeAtualizacao
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Consulta o GitHub Releases de `JonJonesBR/LylyReader` e baixa o APK para `cacheDir/atualizacoes/`.
+ */
+object AtualizacaoAppRepository {
+    private const val URL_LATEST = "https://api.github.com/repos/JonJonesBR/LylyReader/releases/latest"
+    private const val TIMEOUT_CONEXAO_MS = 10_000
+    private const val TIMEOUT_LEITURA_MS = 15_000
+    private const val MAX_JSON_BYTES = 1024 * 1024
+    private const val BUFFER_BYTES = 16 * 1024
+    private const val HTTP_OK_MIN = 200
+    private const val HTTP_OK_MAX = 299
+    private const val CEM_POR_CENTO = 100L
+    private const val PASTA_ATUALIZACOES = "atualizacoes"
+
+    suspend fun buscarUltimaRelease(): Result<InfoAtualizacao?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(URL_LATEST).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = TIMEOUT_CONEXAO_MS
+                readTimeout = TIMEOUT_LEITURA_MS
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "LylyReader-Android")
+            }
+            try {
+                val code = conn.responseCode
+                if (code !in HTTP_OK_MIN..HTTP_OK_MAX) {
+                    throw IOException("HTTP $code")
+                }
+                val texto = conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val buf = CharArray(MAX_JSON_BYTES)
+                    val lidos = reader.read(buf)
+                    if (lidos > 0) String(buf, 0, lidos) else ""
+                }
+                VerificadorDeAtualizacao.parseReleaseJson(texto)
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    suspend fun baixarApk(
+        context: Context,
+        info: InfoAtualizacao,
+        onProgresso: (Int) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val pasta = File(context.cacheDir, PASTA_ATUALIZACOES).apply {
+            if (exists()) listFiles()?.forEach { it.delete() } else mkdirs()
+        }
+        val destino = File(pasta, "LylyReader-${info.versao}.apk")
+        val parcial = File(pasta, "LylyReader-${info.versao}.apk.part")
+        val conn = (URL(info.urlApk).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = TIMEOUT_CONEXAO_MS
+            readTimeout = TIMEOUT_LEITURA_MS
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "LylyReader-Android")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in HTTP_OK_MIN..HTTP_OK_MAX) throw IOException("HTTP $code")
+            val total = conn.contentLengthLong.takeIf { it > 0L } ?: info.tamanhoBytes
+            copiarComProgresso(conn.inputStream, parcial, total, onProgresso)
+            if (destino.exists()) destino.delete()
+            if (!parcial.renameTo(destino)) throw IOException("Falha ao salvar APK")
+            Result.success(destino)
+        } catch (e: CancellationException) {
+            parcial.delete()
+            throw e
+        } catch (e: IOException) {
+            parcial.delete()
+            Result.failure(e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun copiarComProgresso(
+        entrada: java.io.InputStream,
+        parcial: File,
+        total: Long,
+        onProgresso: (Int) -> Unit,
+    ) {
+        var baixado = 0L
+        val buf = ByteArray(BUFFER_BYTES)
+        entrada.use { stream ->
+            parcial.outputStream().use { saida ->
+                var n = stream.read(buf)
+                while (n >= 0) {
+                    currentCoroutineContext().ensureActive()
+                    saida.write(buf, 0, n)
+                    baixado += n
+                    notificarProgresso(baixado, total, onProgresso)
+                    n = stream.read(buf)
+                }
+            }
+        }
+    }
+
+    private fun notificarProgresso(baixado: Long, total: Long, onProgresso: (Int) -> Unit) {
+        if (total <= 0L) return
+        val pct = ((baixado * CEM_POR_CENTO) / total).toInt().coerceIn(0, CEM_POR_CENTO.toInt())
+        onProgresso(pct)
+    }
+}

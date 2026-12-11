@@ -1763,4 +1763,18 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="help_narration_step2">Voice quality: Fast, Balanced or High. High sounds best and may pause on slow devices.</string>
     <string name="help_narration_step3">Settings › Sound › Advanced has pitch, treble softening (already at -16 dB), expressiveness and more. The defaults work well.</string>
     <string name="help_narration_step4">In the reader, tap the microphone button to change rhythm and quality without leaving the book.</string>
+
+    <string name="atualizacao_procurar">Check for updates</string>
+    <string name="atualizacao_verificando">Checking for updates…</string>
+    <string name="atualizacao_erro_verificar">Could not check for updates. Try again later.</string>
+    <string name="atualizacao_ja_atualizado">You are already on the latest version (v%1$s).</string>
+    <string name="atualizacao_disponivel_titulo">Update available</string>
+    <string name="atualizacao_disponivel_msg">Version %1$s is available (installed: v%2$s).</string>
+    <string name="atualizacao_baixar_instalar">Download and install</string>
+    <string name="atualizacao_depois">Later</string>
+    <string name="atualizacao_ignorar_versao">Ignore this version</string>
+    <string name="atualizacao_baixando_titulo">Downloading v%1$s</string>
+    <string name="atualizacao_baixando_pct">Downloading update: %1$d%%</string>
+    <string name="atualizacao_erro_baixar">Could not download the update. Check your connection and try again.</string>
+    <string name="atualizacao_permissao_negada">Permission to install apps was not granted.</string>
 </resources>

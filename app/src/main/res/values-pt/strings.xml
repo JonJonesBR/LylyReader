@@ -1770,4 +1770,18 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="help_narration_step2">A Qualidade da voz pode ser Rápida, Equilibrada ou Alta. A Alta soa melhor e pode pausar em aparelhos lentos.</string>
     <string name="help_narration_step3">Em Ajustes › Som › Avançado ficam o tom, a suavização de agudos (já em −16 dB), a expressividade e mais. Os padrões servem bem.</string>
     <string name="help_narration_step4">No leitor, toque no botão do microfone para mudar o ritmo e a qualidade sem sair do livro.</string>
+
+    <string name="atualizacao_procurar">Procurar atualizações</string>
+    <string name="atualizacao_verificando">Procurando atualizações…</string>
+    <string name="atualizacao_erro_verificar">Não foi possível verificar atualizações. Tente mais tarde.</string>
+    <string name="atualizacao_ja_atualizado">Você já está na versão mais recente (v%1$s).</string>
+    <string name="atualizacao_disponivel_titulo">Nova versão disponível</string>
+    <string name="atualizacao_disponivel_msg">A versão %1$s já está disponível (instalada: v%2$s).</string>
+    <string name="atualizacao_baixar_instalar">Baixar e instalar</string>
+    <string name="atualizacao_depois">Depois</string>
+    <string name="atualizacao_ignorar_versao">Ignorar esta versão</string>
+    <string name="atualizacao_baixando_titulo">Baixando v%1$s</string>
+    <string name="atualizacao_baixando_pct">Baixando atualização: %1$d%%</string>
+    <string name="atualizacao_erro_baixar">Não foi possível baixar a atualização. Verifique sua conexão e tente novamente.</string>
+    <string name="atualizacao_permissao_negada">A permissão para instalar aplicativos não foi concedida.</string>
 </resources>
