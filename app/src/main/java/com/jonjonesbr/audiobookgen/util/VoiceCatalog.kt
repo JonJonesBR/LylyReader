@@ -937,6 +937,9 @@ object VoiceCatalog {
         if (com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId)) {
             return "tinyvoca-preview-${vozId.removePrefix("tinyvoca-")}.mp3"
         }
+        if (com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(vozId)) {
+            return "kitten-preview-${vozId.removePrefix("kitten-")}.mp3"
+        }
         if (vozId == ID_VOZ_MMS_PT) return "mms-preview-main-pt.mp3"
         val pacote = vozId.substringBefore("::", missingDelimiterValue = "")
         if (pacote.isNotEmpty() &&
