@@ -25,7 +25,14 @@ class PiperVitsModelManagerTest {
                 "vits-piper-pt_BR-razo-medium.tar.bz2",
             PiperVitsModelManager.urlDoPacote(razo)
         )
-        PiperVitsModelManager.models.filter { it.id != "piper-ptbr-razo" }.forEach { model ->
+        val helena = PiperVitsModelManager.models.first { it.id == "piper-ptbr-helena" }
+        assertEquals(
+            "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/piper/" +
+                "vits-piper-pt_BR-helena-medium.tar.bz2",
+            PiperVitsModelManager.urlDoPacote(helena)
+        )
+        val proprias = setOf("piper-ptbr-razo", "piper-ptbr-helena")
+        PiperVitsModelManager.models.filter { it.id !in proprias }.forEach { model ->
             assertEquals(model.id, "$k2Fsa${model.archive}.tar.bz2", PiperVitsModelManager.urlDoPacote(model))
         }
     }

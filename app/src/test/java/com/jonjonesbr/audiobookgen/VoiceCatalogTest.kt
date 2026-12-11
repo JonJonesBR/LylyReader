@@ -72,11 +72,11 @@ class VoiceCatalogTest {
         assertEquals(
             listOf(
                 "piper-ptbr-cadu", "piper-ptbr-dii", "piper-ptbr-edresson", "piper-ptbr-faber",
-                "piper-ptbr-jeff", "piper-ptbr-miro", "piper-ptbr-razo"
+                "piper-ptbr-jeff", "piper-ptbr-miro", "piper-ptbr-razo", "piper-ptbr-helena"
             ),
             packages.map { it.id }
         )
-        assertEquals(7, packages.flatMap { it.vozes }.count { it.language == "pt-BR" })
+        assertEquals(8, packages.flatMap { it.vozes }.count { it.language == "pt-BR" })
         assertTrue(packages.all { it.engine == "kokoro" && it.download != null })
         assertTrue(packages.all { it.vozes.single().id == "${it.id}::main-pt" })
         assertEquals("kokoro", VoiceCatalog.effectiveEngine("piper-ptbr-cadu::main-pt", "edge"))
@@ -109,7 +109,7 @@ class VoiceCatalogTest {
             .flatMap { it.vozes }
         val groups = VoiceCatalog.agruparPorIdiomaPreferido(voices, "pt-BR")
 
-        assertEquals(7, groups.recomendadas.size)
+        assertEquals(8, groups.recomendadas.size)
         assertEquals(listOf("en-US", "en-US", "es-MX"), groups.outras.map { it.language })
     }
 
@@ -234,10 +234,10 @@ class VoiceCatalogTest {
     @Test fun forEngineKokoro() {
         val voices = VoiceCatalog.forEngine("kokoro")
         // Paradee (7), 4 Tiny-Voca, 30 KittenTTS 2 (Pico e Nano), MMS e dez pacotes Piper.
-        assertEquals(52, voices.size)
-        assertEquals(52, voices.count { it.engine == "kokoro" })
+        assertEquals(53, voices.size)
+        assertEquals(53, voices.count { it.engine == "kokoro" })
         // Vozes pt-BR: Paradee (2), Tiny-Voca (4), KittenTTS 2 (8), MMS (1) e Piper (7).
-        assertEquals(22, voices.count { it.language == "pt-BR" })
+        assertEquals(23, voices.count { it.language == "pt-BR" })
         assertTrue(voices.any { it.id == "kokoro-em-alex" && it.language == "es-ES" })
         // O catálogo bruto ainda traz a voz MMS; quem a esconde sem instalação é a regra abaixo.
         assertTrue(voices.any { it.id == "mms-por::main-pt" })
@@ -371,7 +371,7 @@ class VoiceCatalogTest {
         // A amostra do motor "kokoro" só baixa clipe hospedado; sem clipe (Piper), o preview
         // precisa sintetizar localmente (AudiobookViewModel.gerarAmostra).
         val vozes = VoiceCatalog.pacotesRegistrados().filter { it.id.startsWith("piper-") }.flatMap { it.vozes }
-        assertEquals(10, vozes.size)
+        assertEquals(11, vozes.size)
         for (voz in vozes) {
             assertEquals("kokoro", VoiceCatalog.effectiveEngine(voz.id, "edge"))
             assertEquals(null, VoiceCatalog.previewClipUrl(voz.id))
@@ -575,6 +575,7 @@ class VoiceCatalogTest {
                 "piper-ptbr-jeff",
                 "piper-ptbr-miro",
                 "piper-ptbr-razo",
+                "piper-ptbr-helena",
                 "piper-enus-ljspeech-medium",
                 "piper-enus-norman-medium",
                 "piper-esmx-claude-high"
