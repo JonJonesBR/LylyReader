@@ -220,20 +220,20 @@ object VoiceCatalog {
         add(
             VoiceOption(
                 "supertonic-f1", supertonicNomesFem[0], "multilingual", false, "onnx",
-                description = "Voz feminina multilíngue · Supertonic 3"
+                description = "Voz feminina multilíngue · Supertonic 2"
             )
         )
         add(
             VoiceOption(
                 "supertonic-m1", supertonicNomesMasc[0], "multilingual", true, "onnx",
-                description = "Voz masculina multilíngue · Supertonic 3"
+                description = "Voz masculina multilíngue · Supertonic 2"
             )
         )
         for (n in 1..SUPERTONIC_STYLES_PER_GENDER) {
             add(
                 VoiceOption(
                     "supertonic-f$n-pt", supertonicNomesFem[n - 1], "pt-BR", false, "onnx",
-                    description = "Voz feminina em Português · Supertonic 3 · estilo embutido no app"
+                    description = "Voz feminina em Português · Supertonic 2 · estilo embutido no app"
                 )
             )
         }
@@ -241,7 +241,7 @@ object VoiceCatalog {
             add(
                 VoiceOption(
                     "supertonic-m$n-pt", supertonicNomesMasc[n - 1], "pt-BR", true, "onnx",
-                    description = "Voz masculina em Português · Supertonic 3 · estilo embutido no app"
+                    description = "Voz masculina em Português · Supertonic 2 · estilo embutido no app"
                 )
             )
         }
