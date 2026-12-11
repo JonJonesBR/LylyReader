@@ -42,15 +42,25 @@ object AtualizacaoAppRepository {
                     throw IOException("HTTP $code")
                 }
                 val texto = conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val buf = CharArray(MAX_JSON_BYTES)
-                    val lidos = reader.read(buf)
-                    if (lidos > 0) String(buf, 0, lidos) else ""
+                    lerTextoLimitado(reader, MAX_JSON_BYTES)
                 }
                 VerificadorDeAtualizacao.parseReleaseJson(texto)
             } finally {
                 conn.disconnect()
             }
         }
+    }
+
+    private fun lerTextoLimitado(reader: java.io.Reader, maxChars: Int): String {
+        val sb = StringBuilder()
+        val buf = CharArray(BUFFER_BYTES)
+        var lidos = reader.read(buf)
+        while (lidos >= 0 && sb.length < maxChars) {
+            val usar = minOf(lidos, maxChars - sb.length)
+            sb.append(buf, 0, usar)
+            lidos = if (sb.length < maxChars) reader.read(buf) else -1
+        }
+        return sb.toString()
     }
 
     suspend fun baixarApk(
