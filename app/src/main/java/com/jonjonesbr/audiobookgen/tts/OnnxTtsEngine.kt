@@ -20,7 +20,7 @@ import java.nio.ByteOrder
  * OnnxTtsEngine — Síntese TTS local via motores neurais ONNX.
  *
  * Suporta:
- *   - Supertonic 3 (4 ONNX: text_encoder, duration_predictor, vector_estimator, vocoder)
+ *   - Supertonic 2 (4 ONNX: text_encoder, duration_predictor, vector_estimator, vocoder)
  */
 class OnnxTtsEngine(
     private val context: Context,
@@ -221,7 +221,7 @@ class OnnxTtsEngine(
         }
 
     // ──────────────────────────────────────────────────────────────────────────
-    //  Supertonic 3
+    //  Supertonic 2
     // ──────────────────────────────────────────────────────────────────────────
 
     /**
