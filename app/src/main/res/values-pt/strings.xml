@@ -801,7 +801,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Seletor de vozes renovado: todas as vozes agora têm nomes de pessoas, a voz em uso fica no topo e você pode filtrar por nome, motor ou tipo (prontas, offline e online).\n• Agora dá para excluir vozes clonadas direto pelo seletor.\n• Removido o pacote Kitten Mini, mantendo apenas Pico e Nano.</string>
+    <string name="release_notes_corpo">• Adicionadas as vozes offline do Supertonic 3 (12 vozes com novos nomes) em paralelo ao Supertonic 2, para escolher entre as duas versões.\n• Corrigido o rótulo de versão do Supertonic 2 no catálogo de vozes.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>

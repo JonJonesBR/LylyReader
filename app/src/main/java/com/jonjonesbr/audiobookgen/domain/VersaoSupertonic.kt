@@ -36,16 +36,25 @@ fun versaoEfetivaSupertonic(voiceId: String, texto: String, v1Pronto: Boolean): 
 }
 
 /**
- * Código de idioma passado ao nativo ("en", "pt", "es") para a [versao] escolhida. O V1 é só
- * inglês: recebe sempre "en" (lang pt/es no V1 faria o modelo soletrar o texto). No V2, vozes
- * "-pt" forçam "pt"; as multilíngues seguem a detecção do texto.
+ * Código de idioma passado ao nativo ("en", "pt", "es", ou "na" no V3) para a [versao] escolhida.
+ * O V1 é só inglês: recebe sempre "en" (lang pt/es no V1 faria o modelo soletrar o texto).
+ * No V2/V3, vozes "-pt" forçam "pt"; as multilíngues seguem a detecção do texto, e no V3 idiomas
+ * fora de pt/es/en usam o modo agnóstico ("na") suportado pelo modelo de 31 idiomas.
  */
-fun idiomaNativoSupertonic(voiceId: String, texto: String, versao: String): String {
-    if (versao == "v1") return "en"
-    if (voiceId.endsWith("-pt", ignoreCase = true)) return "pt"
-    return when (LanguageDetector.detectLanguage(texto)) {
+fun idiomaNativoSupertonic(voiceId: String, texto: String, versao: String): String = when {
+    versao == "v1" -> "en"
+    voiceId.endsWith("-pt", ignoreCase = true) -> "pt"
+    versao == "v3" -> idiomaNativoV3(texto)
+    else -> when (LanguageDetector.detectLanguage(texto)) {
         "pt-BR" -> "pt"
         "es-ES" -> "es"
         else -> "en"
     }
+}
+
+private fun idiomaNativoV3(texto: String): String = when (LanguageDetector.detectLanguageOrNull(texto)) {
+    "pt-BR" -> "pt"
+    "es-ES" -> "es"
+    "en-US" -> "en"
+    else -> "na"
 }

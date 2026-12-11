@@ -95,5 +95,6 @@ class VersaoSupertonicTest {
         assertEquals("pt", idiomaNativoSupertonic("supertonic-v3-f4-pt", ingles, "v3"))
         assertEquals("en", idiomaNativoSupertonic("supertonic-v3-f1", ingles, "v3"))
         assertEquals("es", idiomaNativoSupertonic("supertonic-v3-f1", espanhol, "v3"))
+        assertEquals("na", idiomaNativoSupertonic("supertonic-v3-f1", "Bonjour tout le monde, comment allez-vous ?", "v3"))
     }
 }
