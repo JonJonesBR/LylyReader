@@ -1,7 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 /**
- * Catálogo dos pacotes e vozes KittenTTS 2 (`Pico` 7,2M, `Nano` 17M e `Mini` 82M INT4, Apache-2.0)
+ * Catálogo dos pacotes e vozes KittenTTS 2 (`Pico` 7,2M e `Nano` 17M, Apache-2.0)
  * nos idiomas `pt-BR`, `en-US` e `es-ES`.
  */
 @Suppress("MagicNumber") // tamanhos em bytes/MB e número de threads por pacote
@@ -12,14 +12,12 @@ internal object KittenVozes {
     const val PACOTE_NANO_PT = "kitten-nano-pt"
     const val PACOTE_NANO_EN = "kitten-nano-en"
     const val PACOTE_NANO_ES = "kitten-nano-es"
-    const val PACOTE_MINI = "kitten-mini"
 
     const val SAMPLE_RATE = KittenTokens.SAMPLE_RATE
     const val LICENCA = "Apache-2.0"
 
     private const val BASE_PICO = "https://huggingface.co/KittenML/kitten-tts-2-pico/resolve/main"
     private const val BASE_NANO = "https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/main"
-    private const val BASE_MINI = "https://huggingface.co/KittenML/kitten-tts-2-mini/resolve/main"
 
     data class Pacote(
         val id: String,
@@ -144,26 +142,6 @@ internal object KittenVozes {
             usarArena = false,
             revisaoCache = "kitten-nano-es-1",
         ),
-        Pacote(
-            id = PACOTE_MINI,
-            subdir = "kitten/mini",
-            urlBase = BASE_MINI,
-            modelo = "kitten_tts_2_mini_int4.onnx",
-            sha256Arquivos = mapOf(
-                "kitten_tts_2_mini_int4.onnx" to "1b81e037d2381934d1c3d13dd63b5cbf7243cf78273d4135b5aa7288ff93d2a8",
-                "voices_pt.npz" to "83dc34bca3e2c454548d8d63cda7830aa22748cc1a0643fa5bdac445fe8f4f57",
-                "voices_en.npz" to "5c18573d075f53f6f218c2056dfc84ad10e976e81e23d55e5a7a6adc6e9135a4",
-                "voices_es.npz" to "3de943ddab5eeced04a42c732d39152802df01fd94f194181a7bc5bd60d52c3b",
-            ),
-            arquivos = listOf(
-                "kitten_tts_2_mini_int4.onnx", "voices_pt.npz", "voices_en.npz", "voices_es.npz", "vocab.json",
-            ),
-            bytesEstimados = 66_802_100L,
-            tamanhoDownloadMb = 67,
-            threads = 2,
-            usarArena = true,
-            revisaoCache = "kitten-mini-int4-1",
-        ),
     )
 
     @Suppress("LongParameterList")
@@ -251,46 +229,8 @@ internal object KittenVozes {
         ),
     )
 
-    private val MINI_PERSONAGENS_COMUNS = listOf(
-        Triple("eleanor", "Eleanor", false),
-        Triple("martha", "Martha", false),
-        Triple("serena", "Serena", false),
-        Triple("iris", "Iris", false),
-        Triple("grace", "Grace", false),
-        Triple("edith", "Edith", false),
-        Triple("diana", "Diana", false),
-        Triple("otis", "Otis", true),
-        Triple("vincent", "Vincent", true),
-    )
-    private val MINI_PT = vozes(
-        PACOTE_MINI, "kitten-mini-pt", "Mini", "pt-BR", "pt-br", "voices_pt.npz",
-        listOf(
-            Triple("beatriz", "Beatriz", false),
-            Triple("camila", "Camila", false),
-            Triple("rafael", "Rafael", true),
-            Triple("thiago", "Thiago", true),
-        ) + MINI_PERSONAGENS_COMUNS,
-    )
-    private val MINI_EN = vozes(
-        PACOTE_MINI, "kitten-mini-en", "Mini", "en-US", "en-us", "voices_en.npz",
-        MINI_PERSONAGENS_COMUNS + listOf(
-            Triple("max", "Max", true),
-            Triple("danny", "Danny", true),
-        ),
-    )
-    private val MINI_ES = vozes(
-        PACOTE_MINI, "kitten-mini-es", "Mini", "es-ES", "es", "voices_es.npz",
-        listOf(
-            Triple("lucia", "Lucia", false),
-            Triple("carmen", "Carmen", false),
-            Triple("javier", "Javier", true),
-            Triple("diego", "Diego", true),
-        ) + MINI_PERSONAGENS_COMUNS,
-    )
-
     val todas: List<Spec> = PICO_PT + PICO_EN + PICO_ES +
-        NANO_PT + NANO_EN + NANO_ES +
-        MINI_PT + MINI_EN + MINI_ES
+        NANO_PT + NANO_EN + NANO_ES
 
     private val porId: Map<String, Spec> = todas.associateBy { it.voiceId }
     private val pacotesPorId: Map<String, Pacote> = pacotes.associateBy { it.id }

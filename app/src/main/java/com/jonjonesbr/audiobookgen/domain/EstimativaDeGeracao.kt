@@ -48,10 +48,9 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             // Tiny-Voca (RTF ~0,07 Haple e ~0,12 SemFence; ms por caractere equivalentes).
             "tinyvoca-haple" to 5.0,
             "tinyvoca-semfence" to 8.0,
-            // KittenTTS 2 (medido no Redmi: Pico 0,255; Nano 0,476; Mini INT4 1,738).
+            // KittenTTS 2 (medido no Redmi: Pico 0,255; Nano 0,476).
             "kitten-pico" to 16.0,
             "kitten-nano" to 30.0,
-            "kitten-mini" to 105.0,
             // Sem medição no aparelho ainda: valor provisório até o motor ser medido (velocidade_motores).
             "phonon" to 50.0
         )
@@ -59,7 +58,7 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
         /** Motores que rodam no aparelho (sem rede). Para estes, uma geração longa merece aviso. */
         private val MOTORES_LOCAIS = setOf(
             "android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon",
-            "tinyvoca-haple", "tinyvoca-semfence", "kitten-pico", "kitten-nano", "kitten-mini"
+            "tinyvoca-haple", "tinyvoca-semfence", "kitten-pico", "kitten-nano"
         )
 
         /**
@@ -80,7 +79,6 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             voz.startsWith("tinyvoca-semfence") -> "tinyvoca-semfence"
             voz.startsWith("kitten-pico-") -> "kitten-pico"
             voz.startsWith("kitten-nano-") -> "kitten-nano"
-            voz.startsWith("kitten-mini-") -> "kitten-mini"
             ParadeeVozes.ehParadee(ParadeeVozes.migrarVozKokoroRemovida(voz)) -> "paradee"
             "::" in voz -> "kokoro"
             voz.startsWith("elevenlabs-") || voz.startsWith("openrouter-") -> null

@@ -233,11 +233,11 @@ class VoiceCatalogTest {
 
     @Test fun forEngineKokoro() {
         val voices = VoiceCatalog.forEngine("kokoro")
-        // Paradee (7), 4 Tiny-Voca, 67 KittenTTS 2, MMS e dez pacotes Piper.
-        assertEquals(89, voices.size)
-        assertEquals(89, voices.count { it.engine == "kokoro" })
-        // Vozes pt-BR: Paradee (2), Tiny-Voca (4), KittenTTS 2 (21), MMS (1) e Piper (7).
-        assertEquals(35, voices.count { it.language == "pt-BR" })
+        // Paradee (7), 4 Tiny-Voca, 30 KittenTTS 2 (Pico e Nano), MMS e dez pacotes Piper.
+        assertEquals(52, voices.size)
+        assertEquals(52, voices.count { it.engine == "kokoro" })
+        // Vozes pt-BR: Paradee (2), Tiny-Voca (4), KittenTTS 2 (8), MMS (1) e Piper (7).
+        assertEquals(22, voices.count { it.language == "pt-BR" })
         assertTrue(voices.any { it.id == "kokoro-em-alex" && it.language == "es-ES" })
         // O catálogo bruto ainda traz a voz MMS; quem a esconde sem instalação é a regra abaixo.
         assertTrue(voices.any { it.id == "mms-por::main-pt" })
@@ -481,15 +481,16 @@ class VoiceCatalogTest {
         assertFalse(VoiceCatalog.usarClipeEmbarcadoPrimeiro("tinyvoca-semfence-m", pacotePronto = true))
     }
 
-    @Test fun pacotesKittenTts2HabilitamSessentaESeteVozesNoMotorKokoro() {
+    @Test fun pacotesKittenTts2HabilitamTrintaVozesNoMotorKokoro() {
         assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-pico-pt-juliana", "edge"))
         assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-nano-en-eleanor", "edge"))
-        assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-mini-es-lucia", "edge"))
+        assertEquals("kokoro", VoiceCatalog.effectiveEngine("kitten-nano-es-sofia", "edge"))
         assertEquals("kitten-pico-pt", VoiceCatalog.modelRootId("kitten-pico-pt-juliana"))
-        assertEquals("kitten-mini", VoiceCatalog.modelRootId("kitten-mini-pt-beatriz"))
-        val mini = VoiceCatalog.pacoteDaVoz("kitten-mini-pt-beatriz")!!
-        assertEquals(37, mini.vozes.size)
-        assertTrue(mini.idiomas.containsAll(listOf("pt-BR", "en-US", "es-ES")))
+        assertEquals("kitten-nano-en", VoiceCatalog.modelRootId("kitten-nano-en-eleanor"))
+        val nanoEn = VoiceCatalog.pacoteDaVoz("kitten-nano-en-eleanor")!!
+        assertEquals(10, nanoEn.vozes.size)
+        assertEquals(listOf("en-US"), nanoEn.idiomas)
+        assertNull(VoiceCatalog.pacoteDaVoz("kitten-mini-pt-beatriz"))
     }
 
     @Test fun pacoteParadeeFicaAntesDoKokoroEDefaultSegueDora() {
@@ -540,7 +541,6 @@ class VoiceCatalogTest {
                 "kitten-nano-pt",
                 "kitten-nano-en",
                 "kitten-nano-es",
-                "kitten-mini",
                 "mms-por",
                 "piper-ptbr-cadu",
                 "piper-ptbr-dii",
