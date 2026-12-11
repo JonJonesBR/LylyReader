@@ -17,7 +17,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * SÓ build debug: mede RTF e RAM do KittenTTS 2 PT-BR (Nano 17M / Mini 82M) no aparelho.
+ * SÓ build debug: mede RTF e RAM do KittenTTS 2 PT-BR (Pico 7,2M / Nano 17M) no aparelho.
  * Uso: am start -n com.jonjonesbr.audiobookgen.dev/com.jonjonesbr.audiobookgen.DebugKitten [--es modelo nano] [--es voz juliana] [--ei threads 4]
  */
 class DebugKittenActivity : Activity() {
@@ -29,9 +29,7 @@ class DebugKittenActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(tela) })
         val modeloNome = intent.getStringExtra("modelo")?.lowercase() ?: "nano"
-        val ehMini = modeloNome == "mini" || modeloNome == "mini-int4"
-        val voz = intent.getStringExtra("voz")?.lowercase()
-            ?: if (ehMini) "beatriz" else "juliana"
+        val voz = intent.getStringExtra("voz")?.lowercase() ?: "juliana"
         val threads = intent.getIntExtra("threads", 4)
         val xnnpack = intent.getBooleanExtra("xnnpack", false)
         val arena = intent.getBooleanExtra("arena", false)
@@ -75,8 +73,6 @@ class DebugKittenActivity : Activity() {
     ) {
         val (repo, arqOnnx) = when (modeloNome) {
             "pico" -> "KittenML/kitten-tts-2-pico" to "kitten_tts_2_pico_pt.onnx"
-            "mini" -> "KittenML/kitten-tts-2-mini" to "kitten_tts_2_mini.onnx"
-            "mini-int4" -> "KittenML/kitten-tts-2-mini" to "kitten_tts_2_mini_int4.onnx"
             else -> "KittenML/kitten-tts-2-nano" to "kitten_tts_2_nano_pt.onnx"
         }
         val baseUrl = "https://huggingface.co/$repo/resolve/main"

@@ -1128,7 +1128,7 @@ _POCKET_VOZES_ES = frozenset({"pocket-es-lola"})
 def _qualquer_voz_pt(voz: str) -> bool:
     """Detecta se a voz é PT-BR pelo identificador."""
     if voz in _KOKORO_VOZES_PT or voz.startswith("tinyvoca-") or voz.startswith(
-        ("kitten-pico-pt-", "kitten-nano-pt-", "kitten-mini-pt-")
+        ("kitten-pico-pt-", "kitten-nano-pt-")
     ):
         return True
     if voz in _POCKET_VOZES_PT:

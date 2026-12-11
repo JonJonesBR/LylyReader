@@ -424,7 +424,7 @@ object VoiceCatalog {
             com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_PT -> "KittenTTS 2 Nano · Português do Brasil"
             com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_EN -> "KittenTTS 2 Nano · Inglês (EUA)"
             com.jonjonesbr.audiobookgen.tts.KittenVozes.PACOTE_NANO_ES -> "KittenTTS 2 Nano · Espanhol"
-            else -> "KittenTTS 2 Mini · Multilíngue (PT, EN, ES)"
+            else -> "KittenTTS 2 · ${pacote.id}"
         }
         val idiomasPacote = when {
             pacote.id.endsWith("-pt") -> listOf("pt-BR")

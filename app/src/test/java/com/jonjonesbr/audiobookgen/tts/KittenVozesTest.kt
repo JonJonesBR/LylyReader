@@ -9,13 +9,14 @@ import org.junit.Test
 
 class KittenVozesTest {
 
-    @Test fun catalogoTemSetePacotesESessentaESeteVozesUnicas() {
-        assertEquals(7, KittenVozes.pacotes.size)
-        assertEquals(67, KittenVozes.todas.size)
-        assertEquals(67, KittenVozes.todas.map { it.voiceId }.toSet().size)
-        assertEquals(21, KittenVozes.todas.count { it.idiomaTag == "pt-BR" })
-        assertEquals(25, KittenVozes.todas.count { it.idiomaTag == "en-US" })
-        assertEquals(21, KittenVozes.todas.count { it.idiomaTag == "es-ES" })
+    @Test fun catalogoTemSeisPacotesETrintaVozesUnicas() {
+        assertEquals(6, KittenVozes.pacotes.size)
+        assertEquals(30, KittenVozes.todas.size)
+        assertEquals(30, KittenVozes.todas.map { it.voiceId }.toSet().size)
+        assertEquals(8, KittenVozes.todas.count { it.idiomaTag == "pt-BR" })
+        assertEquals(14, KittenVozes.todas.count { it.idiomaTag == "en-US" })
+        assertEquals(8, KittenVozes.todas.count { it.idiomaTag == "es-ES" })
+        assertFalse(KittenVozes.ehKitten("kitten-mini-pt-beatriz"))
     }
 
     @Test fun todaVozResolvePacoteERevisaoEHashesSaoValidos() {

@@ -1,7 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 /**
- * Normalização de fonemas do espeak-ng e tokenização para os modelos KittenTTS 2 (`Nano` / `Mini`).
+ * Normalização de fonemas do espeak-ng e tokenização para os modelos KittenTTS 2 (`Pico` / `Nano`).
  *
  * Espelha `kittenml/kittentts2_tiny/frontend/espeak.py` e `phonemize_v1.py`/`phonemize_v2.py`
  * (Apache-2.0) sem dependências Android para rodar direto na JVM.
