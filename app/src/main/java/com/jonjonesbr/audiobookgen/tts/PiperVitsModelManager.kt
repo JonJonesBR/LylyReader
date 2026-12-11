@@ -84,6 +84,19 @@ object PiperVitsModelManager {
             url = "$HF_PIPER_URL/vits-piper-pt_BR-razo-medium.tar.bz2",
         ),
         Model(
+            id = "piper-ptbr-helena",
+            name = "Helena",
+            quality = "média",
+            archive = "vits-piper-pt_BR-helena-medium",
+            onnx = "pt_BR-helena-medium.onnx",
+            licenseInfo = "MIT",
+            attribution = "Helena PT-BR · MIT. " +
+                "https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium",
+            expectedArchiveBytes = 67_097_513L,
+            sha256 = "0bd50f1c78b0e32152e7aafed52bdff074fe1f29db593c06775f8186bc386aa7",
+            url = "$HF_PIPER_URL/vits-piper-pt_BR-helena-medium.tar.bz2",
+        ),
+        Model(
             id = "piper-enus-ljspeech-medium",
             name = "Laura",
             quality = "medium",
