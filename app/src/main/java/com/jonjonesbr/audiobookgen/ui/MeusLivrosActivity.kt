@@ -63,6 +63,8 @@ const val EXTRA_ABRIR_ADICIONAR = "extra_abrir_adicionar"
  */
 class MeusLivrosActivity : BasePlayerActivity() {
 
+    private val atualizacaoController = AtualizacaoAppController(this)
+
     private val dialogos = DialogosAbertos(this)
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
 
@@ -132,7 +134,12 @@ class MeusLivrosActivity : BasePlayerActivity() {
         // Fase N: leva uma única vez os livros do cache para a biblioteca; onboarding e novidades da versão (antes na tela inicial antiga).
         com.jonjonesbr.audiobookgen.data.MigracaoBiblioteca.iniciarSeNecessario(applicationContext)
         if (!appPrefs.onboardingDone) startActivity(Intent(this, OnboardingActivity::class.java))
-        else ReleaseNotesDialog.mostrarSeNecessario(this)
+        else {
+            ReleaseNotesDialog.mostrarSeNecessario(this)
+            if (!ReleaseNotesDialog.pendente(this)) {
+                atualizacaoController.verificarAutomaticamente()
+            }
+        }
 
         recycler = findViewById(R.id.recyclerBib)
         layoutVazio = findViewById(R.id.layoutVazioBib)

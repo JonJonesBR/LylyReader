@@ -789,7 +789,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Se agregaron las voces sin conexión de Supertonic 3 (12 voces con nuevos nombres) junto a Supertonic 2, para elegir entre ambas versiones.\n• Se corrigió la etiqueta de versión de Supertonic 2 en el catálogo de voces.</string>
+    <string name="release_notes_corpo">• Nueva voz Piper pt-BR Helena (MIT) disponible para descarga sin conexión.\n• Vistas previas integradas para escuchar las voces Supertonic 3 y KittenTTS 2 antes de descargar.\n• Actualización de la app directamente desde GitHub (Ajustes › Acerca de › Buscar actualizaciones).\n• Corregido el selector de voz por libro en la lectura guiada y mejorados los mensajes de error y duración estimada.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
@@ -1757,4 +1757,18 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="help_narration_step2">La Calidad de la voz puede ser Rápida, Equilibrada o Alta. La Alta suena mejor y puede pausar en equipos lentos.</string>
     <string name="help_narration_step3">En Ajustes › Sonido › Avanzado están el tono, la suavización de agudos (ya en −16 dB), la expresividad y más. Los valores predeterminados sirven bien.</string>
     <string name="help_narration_step4">En el lector, toca el botón del micrófono para cambiar el ritmo y la calidad sin salir del libro.</string>
+
+    <string name="atualizacao_procurar">Buscar actualizaciones</string>
+    <string name="atualizacao_verificando">Buscando actualizaciones…</string>
+    <string name="atualizacao_erro_verificar">No se pudieron buscar actualizaciones. Inténtalo más tarde.</string>
+    <string name="atualizacao_ja_atualizado">Ya tienes la versión más reciente (v%1$s).</string>
+    <string name="atualizacao_disponivel_titulo">Nueva versión disponible</string>
+    <string name="atualizacao_disponivel_msg">La versión %1$s ya está disponible (instalada: v%2$s).</string>
+    <string name="atualizacao_baixar_instalar">Descargar e instalar</string>
+    <string name="atualizacao_depois">Más tarde</string>
+    <string name="atualizacao_ignorar_versao">Ignorar esta versión</string>
+    <string name="atualizacao_baixando_titulo">Descargando v%1$s</string>
+    <string name="atualizacao_baixando_pct">Descargando actualización: %1$d%%</string>
+    <string name="atualizacao_erro_baixar">No se pudo descargar la actualización. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="atualizacao_permissao_negada">No se concedió el permiso para instalar aplicaciones.</string>
 </resources>

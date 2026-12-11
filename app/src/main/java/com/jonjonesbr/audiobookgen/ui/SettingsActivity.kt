@@ -267,6 +267,12 @@ class SettingsActivity : BasePlayerActivity() {
         val tvLicenca = findViewById<TextView>(R.id.tvSobreLicenca)
         tvLicenca.marcarComoLink()
         tvLicenca.setOnClickListener { mostrarAvisoDeLicenca(this, dialogos) }
+
+        val atualizacaoController = AtualizacaoAppController(this, appPrefs)
+        findViewById<TextView>(R.id.rowProcurarAtualizacao).apply {
+            marcarComoBotao()
+            setOnClickListener { atualizacaoController.verificarManualmente() }
+        }
     }
 
     private fun carregarInfoLogsErro() {
