@@ -259,24 +259,36 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             if (hasCloneAction || hasAndroidAction) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.spAcoesVozes).visibility =
             if (hasCloneAction && hasAndroidAction) View.VISIBLE else View.GONE
-        view.findViewById<Button>(R.id.btnClonarVoz).apply {
-            visibility = if (hasCloneAction) View.VISIBLE else View.GONE
-            setOnClickListener {
-                dismiss()
-                if (onCloneVoiceRequested != null) onCloneVoiceRequested?.invoke()
-                else parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle().apply {
-                    putString(RESULT_ACTION, ACTION_CLONE)
-                })
-            }
-        }
-        view.findViewById<Button>(R.id.btnVozesDispositivo).apply {
-            visibility = if (hasAndroidAction) View.VISIBLE else View.GONE
-            setOnClickListener {
-                dismiss()
-                if (onAndroidVoiceRequested != null) onAndroidVoiceRequested?.invoke()
-                else parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle().apply {
-                    putString(RESULT_ACTION, ACTION_ANDROID)
-                })
+        configurarBotaoAcao(
+            view.findViewById(R.id.btnClonarVoz),
+            hasCloneAction,
+            onCloneVoiceRequested,
+            ACTION_CLONE
+        )
+        configurarBotaoAcao(
+            view.findViewById(R.id.btnVozesDispositivo),
+            hasAndroidAction,
+            onAndroidVoiceRequested,
+            ACTION_ANDROID
+        )
+    }
+
+    private fun configurarBotaoAcao(
+        button: Button,
+        visivel: Boolean,
+        callback: (() -> Unit)?,
+        action: String
+    ) {
+        button.visibility = if (visivel) View.VISIBLE else View.GONE
+        button.setOnClickListener {
+            dismiss()
+            if (callback != null) {
+                callback.invoke()
+            } else {
+                parentFragmentManager.setFragmentResult(
+                    RESULT_KEY,
+                    Bundle().apply { putString(RESULT_ACTION, action) }
+                )
             }
         }
     }
