@@ -788,7 +788,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Nuevas voces sin conexión KittenTTS 2 (Pico y Nano) en portugués, inglés y español — elige entre voces más ligeras y rápidas o de mayor calidad para audiolibros.\n• Ahora puedes escuchar vistas previas de las voces ligeras Tiny-Voca antes de descargar.</string>
+    <string name="release_notes_corpo">• Selector de voces renovado: todas las voces ahora tienen nombres de personas, la voz en uso queda fija arriba y puedes filtrar por nombre, motor o tipo (listas, sin conexión y en línea).\n• Ahora puedes eliminar voces clonadas directamente desde el selector.\n• Se eliminó el paquete Kitten Mini, manteniendo solo Pico y Nano.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
