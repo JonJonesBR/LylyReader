@@ -65,8 +65,9 @@ Pocket TTS 3.3, CC BY 4.0.
 O diretório `rust/` deriva do código de exemplo do projeto Supertonic
 (https://github.com/supertone-inc/supertonic), distribuído sob licença MIT. Os **pesos dos modelos**
 (baixados em tempo de execução, não versionados aqui) e os **estilos de voz** em
-`app/src/main/assets/supertonic/` vêm do repositório do modelo, https://huggingface.co/Supertone/supertonic,
-e seguem a licença própria dele (OpenRAIL-M), não a MIT do código.
+`app/src/main/assets/supertonic/` vêm dos repositórios do modelo (`https://huggingface.co/Supertone/supertonic`,
+`https://huggingface.co/Supertone/supertonic-2` e `https://huggingface.co/Supertone/supertonic-3`),
+e seguem a licença própria deles (OpenRAIL-M), não a MIT do código.
 
 ## Prévias de voz (`app/src/main/assets/previas/`)
 

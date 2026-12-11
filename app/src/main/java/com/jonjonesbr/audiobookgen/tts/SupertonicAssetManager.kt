@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 object SupertonicAssetManager {
-    /** Pacote por idioma: inglês usa o V1; os demais, o V2 (o V3 não é usado). */
+    /** Pacote por idioma: inglês pode usar o V1; vozes V2 usam o V2 e vozes V3 (`supertonic-v3-*`) usam o V3. */
     fun getModelVersionForLanguage(lang: String): String {
         val cleanLang = lang.lowercase().substringBefore("-").substringBefore("_")
         return when (cleanLang) {

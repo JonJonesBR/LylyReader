@@ -80,10 +80,13 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         }
     }
     private fun mostrarDialogoConfirmarDownloadOnnx(voice: VoiceOption, onComplete: () -> Unit) {
-        val (titulo, mensagem) = if (voice.id.startsWith("supertonic-")) {
-            R.string.dialog_download_supertonic_title to R.string.dialog_download_supertonic_message
-        } else {
-            R.string.dialog_download_voice_title to R.string.dialog_download_voice_message
+        val (titulo, mensagem) = when {
+            voice.id.startsWith("supertonic-v3-") ->
+                R.string.dialog_download_supertonic_title to R.string.dialog_download_supertonic_v3_message
+            voice.id.startsWith("supertonic-") ->
+                R.string.dialog_download_supertonic_title to R.string.dialog_download_supertonic_message
+            else ->
+                R.string.dialog_download_voice_title to R.string.dialog_download_voice_message
         }
         AlertDialog.Builder(activity)
             .setTitle(titulo)

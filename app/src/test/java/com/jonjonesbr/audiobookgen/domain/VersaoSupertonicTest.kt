@@ -84,4 +84,16 @@ class VersaoSupertonicTest {
     @Test fun eDeterministicaParaOMesmoPar() {
         assertEquals(versaoSupertonic("supertonic-f1", ingles), versaoSupertonic("supertonic-f1", ingles))
     }
+
+    @Test fun vozesSupertonicV3UsamSempreV3() {
+        assertEquals(true, ehVozSupertonicV3("supertonic-v3-f1"))
+        assertEquals(true, ehVozSupertonicV3("supertonic-v3-m5-pt"))
+        assertEquals(false, ehVozSupertonicV3("supertonic-f1"))
+        assertEquals("v3", versaoSupertonic("supertonic-v3-f1", ingles))
+        assertEquals("v3", versaoSupertonic("supertonic-v3-f4-pt", portugues))
+        assertEquals("v3", versaoEfetivaSupertonic("supertonic-v3-f1", ingles, v1Pronto = true))
+        assertEquals("pt", idiomaNativoSupertonic("supertonic-v3-f4-pt", ingles, "v3"))
+        assertEquals("en", idiomaNativoSupertonic("supertonic-v3-f1", ingles, "v3"))
+        assertEquals("es", idiomaNativoSupertonic("supertonic-v3-f1", espanhol, "v3"))
+    }
 }

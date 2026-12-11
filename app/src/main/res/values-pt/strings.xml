@@ -68,6 +68,7 @@
     <string name="dialog_download_voice_confirm">Baixar</string>
     <string name="dialog_download_supertonic_title">Baixar Vozes Premium</string>
     <string name="dialog_download_supertonic_message">As vozes Supertonic de alta qualidade (aprox. 270MB) não estão instaladas. Deseja baixar agora?</string>
+    <string name="dialog_download_supertonic_v3_message">As vozes Supertonic 3 (aprox. 400MB) não estão instaladas. Deseja baixar agora?</string>
     <string name="dialog_download_piper_mobile_notice">Você não está no Wi-Fi. Este download usará dados móveis.</string>
     <string name="dialog_download_piper_message">Baixa esta voz offline (aproximadamente %1$d MB). Licença: %2$s. Continuar?</string>
     <string name="piper_license_notice_public_domain">O repositório dos modelos Piper identifica os arquivos de voz sob MIT; o model card informa que os dados de treinamento %1$s estão em domínio público.</string>
