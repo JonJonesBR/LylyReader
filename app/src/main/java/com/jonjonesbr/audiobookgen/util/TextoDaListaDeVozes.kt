@@ -1,13 +1,18 @@
 package com.jonjonesbr.audiobookgen.util
 
+import java.text.Normalizer
+import java.util.Locale
+
 /**
- * Textos da lista de vozes (folha "Selecionar voz"), em funções puras para testar sem o Android.
+ * Textos, busca e ordenação da lista de vozes (folha "Selecionar voz"), em funções puras para testar sem o Android.
  * Cada voz ocupa duas linhas: o nome na primeira; motor, gênero e conexão na segunda.
  */
 object TextoDaListaDeVozes {
 
     /** Nome que termina em "(…)": grupo 1 é o nome, grupo 2 o que está entre parênteses. */
     private val PARENTESES_FINAIS = Regex("^(.*\\S)\\s+\\(([^()]*)\\)$")
+    private val MARCAS_DIACRITICAS = Regex("\\p{InCombiningDiacriticalMarks}+")
+    private val ESPACOS = Regex("\\s+")
 
     /**
      * Tira o motor entre parênteses do nome, quando ele já aparece na linha de detalhe:
@@ -35,4 +40,60 @@ object TextoDaListaDeVozes {
     /** Junta as partes que existem (nulas ou em branco saem) com " · ". */
     fun linhaDeDetalhe(vararg partes: String?): String =
         partes.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+
+    /** Remove acentos e normaliza para minúsculas para busca tolerante. */
+    fun normalizarBusca(texto: String): String =
+        MARCAS_DIACRITICAS.replace(Normalizer.normalize(texto, Normalizer.Form.NFD), "")
+            .lowercase(Locale.ROOT)
+            .trim()
+
+    /**
+     * Verifica se todos os termos de [consulta] (separados por espaço, sem acento) aparecem
+     * em pelo menos um dos [campos] informados (ex.: "juliana pico", "antonio edge").
+     */
+    fun correspondeBusca(consulta: String, vararg campos: String?): Boolean {
+        val normalizada = normalizarBusca(consulta)
+        if (normalizada.isEmpty()) return true
+        val termos = normalizada.split(ESPACOS).filter { it.isNotEmpty() }
+        val camposNormalizados = campos.mapNotNull { it?.takeIf(String::isNotBlank)?.let(::normalizarBusca) }
+        return termos.all { termo -> camposNormalizados.any { campo -> campo.contains(termo) } }
+    }
+
+    /** Mantém a ordem relativa, mas traz para o início as vozes prontas para uso imediato. */
+    fun <T> ordenarProntasPrimeiro(itens: List<T>, estaPronta: (T) -> Boolean): List<T> {
+        val (prontas, pendentes) = itens.partition(estaPronta)
+        return prontas + pendentes
+    }
+
+    /** Rótulo do motor mostrado na linha de detalhe e usado na busca; null para vozes do Android. */
+    @Suppress("CyclomaticComplexMethod")
+    fun rotuloDoMotor(voice: VoiceOption, rotuloImportada: String): String? = when (voice.engine) {
+        "edge" -> "Edge"
+        "gemini" -> "Gemini"
+        "elevenlabs" -> "ElevenLabs"
+        "onnx" -> "Supertonic"
+        "pocket" -> "Pocket"
+        "phonon" -> "Phonon"
+        "kokoro" -> rotuloMotorKokoro(voice.id, rotuloImportada)
+        else -> null
+    }
+
+    private fun rotuloMotorKokoro(voiceId: String, rotuloImportada: String): String {
+        val pacote = voiceId.substringBefore("::")
+        val kitten = com.jonjonesbr.audiobookgen.tts.KittenVozes.spec(voiceId)
+        val tinyVoca = com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.spec(voiceId)
+        return when {
+            pacote == "mms-por" -> "MMS"
+            com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.models.any { it.id == pacote } -> "Piper"
+            com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voiceId) -> "Paradee"
+            tinyVoca != null -> if (tinyVoca.pacoteId == com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.PACOTE_HAPLE) {
+                "Tiny-Voca Haple"
+            } else {
+                "Tiny-Voca SemFence"
+            }
+            kitten != null -> "Kitten ${kitten.familia}"
+            voiceId.startsWith("kokoro-") -> "Kokoro"
+            else -> rotuloImportada
+        }
+    }
 }

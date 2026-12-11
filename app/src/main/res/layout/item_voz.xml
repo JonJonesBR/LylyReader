@@ -42,6 +42,17 @@
 
     </LinearLayout>
 
+    <ImageButton
+        android:id="@+id/btnVoiceDelete"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="4dp"
+        android:src="@android:drawable/ic_menu_delete"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/voice_excluir_clonada_desc"
+        app:tint="@color/color_on_surface_dim"
+        android:visibility="gone"/>
+
     <FrameLayout
         android:id="@+id/flVoicePreview"
         android:layout_width="48dp"
