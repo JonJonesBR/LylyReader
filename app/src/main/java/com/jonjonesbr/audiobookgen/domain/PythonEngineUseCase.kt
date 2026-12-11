@@ -273,7 +273,8 @@ class PythonEngineUseCase(private val context: Context) {
                 )
             } else {
                 val erroRaw = resultado.callAttr("get", "erro")?.toString() ?: ""
-                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw), jobDo(resultado))
+                val motorLocal = !com.jonjonesbr.audiobookgen.util.NetworkStatus.engineRequiresNetwork(motor)
+                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw, motorLocal), jobDo(resultado))
             }
 
         } catch (e: CancellationException) {
@@ -288,8 +289,8 @@ class PythonEngineUseCase(private val context: Context) {
     }
 
     /** Mensagem amigável; quando o erro não é reconhecido, anexa o texto bruto do motor para o diagnóstico. */
-    private fun mensagemComDetalhe(erroRaw: String): String {
-        val res = TtsErrorMapper.toUserMessageRes(erroRaw)
+    private fun mensagemComDetalhe(erroRaw: String, motorLocal: Boolean = false): String {
+        val res = TtsErrorMapper.toUserMessageRes(erroRaw, motorLocal)
         val base = context.getString(res)
         return if (res == R.string.erro_tts_generico && erroRaw.isNotBlank()) "$base (${erroRaw.take(200)})" else base
     }
@@ -346,7 +347,8 @@ class PythonEngineUseCase(private val context: Context) {
                 )
             } else {
                 val erroRaw = resultado.callAttr("get", "erro")?.toString() ?: ""
-                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw), jobDo(resultado))
+                val motorLocal = !com.jonjonesbr.audiobookgen.util.NetworkStatus.engineRequiresNetwork(motor)
+                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw, motorLocal), jobDo(resultado))
             }
         } catch (e: CancellationException) {
             throw e

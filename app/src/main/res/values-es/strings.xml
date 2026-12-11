@@ -1280,6 +1280,8 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="gerar_tempo_calculando">Calculando el tiempo…</string>
     <string name="gerar_livro_inteiro_com_capitulos">Se convertirá el libro completo: %1$s, aproximadamente %2$s de audio.</string>
     <string name="gerar_livro_inteiro_sem_capitulos">Se convertirá el libro completo: aproximadamente %1$s de audio.</string>
+    <string name="gerar_livro_inteiro_menos_de_1_min_com_capitulos">Se convertirá el libro completo: %1$s, menos de 1 min de audio.</string>
+    <string name="gerar_livro_inteiro_menos_de_1_min_sem_capitulos">Se convertirá el libro completo: menos de 1 min de audio.</string>
     <plurals name="gerar_livro_capitulos">
         <item quantity="one">%d capítulo</item>
         <item quantity="other">%d capítulos</item>
@@ -1427,6 +1429,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="erro_tts_texto_nao_separavel">El texto no se pudo dividir para la narración.</string>
     <string name="erro_tts_generico">No se pudo terminar. Inténtalo de nuevo o usa otro archivo.</string>
     <string name="erro_tts_blocos_falharam">Algunos fragmentos no se pudieron generar, así que el audiolibro no se armó con partes faltantes. Lo que ya se generó está guardado: revisa la conexión e inténtalo de nuevo para continuar donde se detuvo.</string>
+    <string name="erro_tts_blocos_falharam_local">Algunos fragmentos no se pudieron generar, así que el audiolibro no se armó con partes faltantes. Lo que ya se generó está guardado: inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="erro_tts_juncao_falhou">No se pudo unir el audio. Revisa el espacio libre e inténtalo de nuevo.</string>
     <string name="python_motor_offline">El motor de lectura no se inició.</string>
     <string name="python_payload_incompleto">El motor de lectura devolvió una respuesta incompleta.</string>
