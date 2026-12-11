@@ -493,6 +493,16 @@ class VoiceCatalogTest {
         assertNull(VoiceCatalog.pacoteDaVoz("kitten-mini-pt-beatriz"))
     }
 
+    @Test fun todasAsVozesDoCatalogoTemNomeDePessoaSemSufixoTecnico() {
+        assertEquals("Clara", VoiceCatalog.findAny("supertonic-f1")?.name)
+        assertEquals("Lucas", VoiceCatalog.findAny("supertonic-m1-pt")?.name)
+        assertEquals("Lívia", VoiceCatalog.findAny("tinyvoca-haple-f")?.name)
+        assertEquals("Bruno", VoiceCatalog.findAny("tinyvoca-semfence-m")?.name)
+        assertEquals("Juliana", VoiceCatalog.findAny("kitten-pico-pt-juliana")?.name)
+        assertEquals("Vera", VoiceCatalog.findAny("mms-por::main-pt")?.name)
+        assertEquals("Laura", VoiceCatalog.findAny("piper-enus-ljspeech-medium::main")?.name)
+    }
+
     @Test fun pacoteParadeeFicaAntesDoKokoroEDefaultSegueDora() {
         assertEquals("kokoro-pf-dora", VoiceCatalog.defaultFor("kokoro").id)
         assertEquals("paradee-ptbr", VoiceCatalog.pacotesDoEngine("kokoro").first().id)

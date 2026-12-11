@@ -65,10 +65,10 @@ internal object TinyVocaVozes {
     )
 
     val todas: List<Spec> = listOf(
-        Spec("tinyvoca-haple-f", PACOTE_HAPLE, 0, "Tiny-Voca Haple (feminina)"),
-        Spec("tinyvoca-haple-m", PACOTE_HAPLE, 1, "Tiny-Voca Haple (masculina)"),
-        Spec("tinyvoca-semfence-f", PACOTE_SEMFENCE, 0, "Tiny-Voca SemFence (feminina)"),
-        Spec("tinyvoca-semfence-m", PACOTE_SEMFENCE, 1, "Tiny-Voca SemFence (masculina)"),
+        Spec("tinyvoca-haple-f", PACOTE_HAPLE, 0, "Lívia"),
+        Spec("tinyvoca-haple-m", PACOTE_HAPLE, 1, "Henrique"),
+        Spec("tinyvoca-semfence-f", PACOTE_SEMFENCE, 0, "Camila"),
+        Spec("tinyvoca-semfence-m", PACOTE_SEMFENCE, 1, "Bruno"),
     )
 
     fun spec(voiceId: String): Spec? = todas.firstOrNull { it.voiceId == voiceId }

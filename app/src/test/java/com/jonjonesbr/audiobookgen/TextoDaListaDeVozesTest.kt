@@ -1,7 +1,10 @@
 package com.jonjonesbr.audiobookgen
 
 import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
+import com.jonjonesbr.audiobookgen.util.VoiceOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextoDaListaDeVozesTest {
@@ -38,6 +41,51 @@ class TextoDaListaDeVozesTest {
         assertEquals(
             "Piper · offline",
             TextoDaListaDeVozes.linhaDeDetalhe(null, "Piper", null, "offline", "  "),
+        )
+    }
+
+    @Test fun buscaIgnoraAcentosECruzaNomeComMotor() {
+        assertTrue(TextoDaListaDeVozes.correspondeBusca("livia haple", "Lívia", "Tiny-Voca Haple", "Português"))
+        assertTrue(TextoDaListaDeVozes.correspondeBusca("juliana pico", "Juliana", "Kitten Pico", "Português"))
+        assertTrue(TextoDaListaDeVozes.correspondeBusca("antonio edge", "Antônio", "Edge", "Português"))
+        assertFalse(TextoDaListaDeVozes.correspondeBusca("juliana nano", "Juliana", "Kitten Pico", "Português"))
+        assertTrue(TextoDaListaDeVozes.correspondeBusca("   ", "Clara", "Supertonic"))
+    }
+
+    @Test fun ordenarProntasPrimeiroPreservaOrdemRelativa() {
+        val itens = listOf("a-pendente", "b-pronta", "c-pendente", "d-pronta")
+        val resultado = TextoDaListaDeVozes.ordenarProntasPrimeiro(itens) { it.endsWith("pronta") }
+        assertEquals(listOf("b-pronta", "d-pronta", "a-pendente", "c-pendente"), resultado)
+    }
+
+    @Test fun rotuloDoMotorDistingueKittenETinyVoca() {
+        assertEquals(
+            "Kitten Pico",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("kitten-pico-pt-juliana", "Juliana", "pt-BR", false, "kokoro"),
+                "Importada"
+            )
+        )
+        assertEquals(
+            "Kitten Nano",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("kitten-nano-pt-juliana", "Juliana", "pt-BR", false, "kokoro"),
+                "Importada"
+            )
+        )
+        assertEquals(
+            "Tiny-Voca Haple",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("tinyvoca-haple-f", "Lívia", "pt-BR", false, "kokoro"),
+                "Importada"
+            )
+        )
+        assertEquals(
+            "Tiny-Voca SemFence",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("tinyvoca-semfence-m", "Bruno", "pt-BR", true, "kokoro"),
+                "Importada"
+            )
         )
     }
 }

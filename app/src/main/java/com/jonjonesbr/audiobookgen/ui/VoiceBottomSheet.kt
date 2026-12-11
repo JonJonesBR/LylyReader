@@ -1,7 +1,11 @@
+@file:Suppress("LargeClass")
+
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
 import com.jonjonesbr.audiobookgen.R
@@ -11,8 +15,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +31,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.chip.ChipGroup
 import java.util.Locale
 
 class VoiceBottomSheet : BottomSheetDialogFragment() {
@@ -50,6 +58,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         private const val ARG_HAS_CLONE_ACTION = "voice_sheet_has_clone_action"
         private const val ARG_RESTORABLE = "voice_sheet_restorable"
         private const val STATE_FILTER = "voice_sheet_filter"
+        private const val STATE_CATEGORY = "voice_sheet_category"
         private const val STATE_SELECTED_VOICE = "voice_sheet_selected_voice_state"
         private const val STATE_OTHER_LANGUAGES_EXPANDED = "voice_sheet_other_languages_expanded"
         internal const val RESULT_ACTION = "action"
@@ -144,12 +153,17 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             ?: selectedVoiceId ?: arguments?.getString(ARG_SELECTED_VOICE)
     }
 
+    private enum class FiltroCategoria { TODAS, PRONTAS, OFFLINE, ONLINE }
+
     private var filtroVozes = ""
+    private var filtroCategoria = FiltroCategoria.TODAS
     private var outrasVozesExpandidas = false
+    private var tvVazio: TextView? = null
 
     override fun onSaveInstanceState(outState: Bundle) {
         view?.findViewById<EditText>(R.id.etFiltroVozes)?.let { filtroVozes = it.text.toString() }
         outState.putString(STATE_FILTER, filtroVozes)
+        outState.putString(STATE_CATEGORY, filtroCategoria.name)
         outState.putString(STATE_SELECTED_VOICE, selectedVoiceId)
         outState.putBoolean(STATE_OTHER_LANGUAGES_EXPANDED, outrasVozesExpandidas)
         super.onSaveInstanceState(outState)
@@ -192,6 +206,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, requireContext())
         }
 
+    @Suppress("LongMethod")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         if (savedInstanceState != null && arguments?.getBoolean(ARG_RESTORABLE, true) == false) {
             dismissAllowingStateLoss()
@@ -202,9 +217,49 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             return
         }
         (dialog as? BottomSheetDialog)?.manterAcimaDaBarraDeNavegacao(view)
+        configurarAcoesTopo(view)
+        parentFragmentManager.setFragmentResultListener(PREVIEW_STATE_KEY, viewLifecycleOwner) { _, result ->
+            val voiceId = result.getString(RESULT_VOICE) ?: return@setFragmentResultListener
+            // values() e não valueOf: o texto vem do Bundle, e um valor desconhecido não pode derrubar o app.
+            val fase = FaseDaAmostra.values().firstOrNull { it.name == result.getString(RESULT_FASE) }
+                ?: return@setFragmentResultListener
+            aplicarFase(voiceId, fase)
+        }
+        val grupos = agruparVozesAtuais()
+        outrasVozesExpandidas = savedInstanceState?.getBoolean(STATE_OTHER_LANGUAGES_EXPANDED)
+            ?: grupos.recomendadas.isEmpty()
+        filtroCategoria = savedInstanceState?.getString(STATE_CATEGORY)
+            ?.let { nome -> FiltroCategoria.values().firstOrNull { it.name == nome } }
+            ?: FiltroCategoria.TODAS
+        tvVazio = view.findViewById(R.id.tvVozesVazio)
+
+        val adapter = VoiceAdapter(grupos, outrasVozesExpandidas) { expanded ->
+            outrasVozesExpandidas = expanded
+        }
+        adapterDasVozes = adapter
+        view.findViewById<RecyclerView>(R.id.rvVozes).apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            this.adapter = adapter
+            addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
+        }
+        configurarBuscaEChips(view, savedInstanceState, adapter)
+    }
+
+    private fun agruparVozesAtuais(): com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma {
+        val idiomaDaTela = resources.configuration.locales[0] ?: Locale.getDefault()
+        return VoiceCatalog.agruparPorIdiomaPreferido(voices, idiomaDaTela.toLanguageTag())
+    }
+
+    private fun configurarAcoesTopo(view: View) {
+        val hasCloneAction = onCloneVoiceRequested != null ||
+            arguments?.getBoolean(ARG_HAS_CLONE_ACTION) == true
+        val hasAndroidAction = onAndroidVoiceRequested != null ||
+            arguments?.getBoolean(ARG_HAS_ANDROID_ACTION) == true
+        view.findViewById<View>(R.id.llAcoesVozes).visibility =
+            if (hasCloneAction || hasAndroidAction) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.spAcoesVozes).visibility =
+            if (hasCloneAction && hasAndroidAction) View.VISIBLE else View.GONE
         view.findViewById<Button>(R.id.btnClonarVoz).apply {
-            val hasCloneAction = onCloneVoiceRequested != null ||
-                arguments?.getBoolean(ARG_HAS_CLONE_ACTION) == true
             visibility = if (hasCloneAction) View.VISIBLE else View.GONE
             setOnClickListener {
                 dismiss()
@@ -215,8 +270,6 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
         }
         view.findViewById<Button>(R.id.btnVozesDispositivo).apply {
-            val hasAndroidAction = onAndroidVoiceRequested != null ||
-                arguments?.getBoolean(ARG_HAS_ANDROID_ACTION) == true
             visibility = if (hasAndroidAction) View.VISIBLE else View.GONE
             setOnClickListener {
                 dismiss()
@@ -226,39 +279,85 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 })
             }
         }
-        parentFragmentManager.setFragmentResultListener(PREVIEW_STATE_KEY, viewLifecycleOwner) { _, result ->
-            val voiceId = result.getString(RESULT_VOICE) ?: return@setFragmentResultListener
-            // values() e não valueOf: o texto vem do Bundle, e um valor desconhecido não pode derrubar o app.
-            val fase = FaseDaAmostra.values().firstOrNull { it.name == result.getString(RESULT_FASE) }
-                ?: return@setFragmentResultListener
-            aplicarFase(voiceId, fase)
-        }
-        val idiomaDaTela = resources.configuration.locales[0] ?: Locale.getDefault()
-        val grupos = com.jonjonesbr.audiobookgen.util.VoiceCatalog.agruparPorIdiomaPreferido(
-            voices,
-            idiomaDaTela.toLanguageTag()
-        )
-        val vozEscolhidaEstaEmOutrosIdiomas = grupos.outras.any { it.id == selectedVoiceId }
-        outrasVozesExpandidas = savedInstanceState?.getBoolean(STATE_OTHER_LANGUAGES_EXPANDED)
-            ?: (vozEscolhidaEstaEmOutrosIdiomas || grupos.recomendadas.isEmpty())
-        val adapter = VoiceAdapter(grupos, outrasVozesExpandidas) { expanded ->
-            outrasVozesExpandidas = expanded
-        }
-        adapterDasVozes = adapter
-        view.findViewById<RecyclerView>(R.id.rvVozes).apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            this.adapter = adapter
-            addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
-        }
+    }
+
+    private fun configurarBuscaEChips(view: View, savedInstanceState: Bundle?, adapter: VoiceAdapter) {
         val filtro = view.findViewById<EditText>(R.id.etFiltroVozes)
+        val btnLimpar = view.findViewById<ImageButton>(R.id.btnLimparFiltroVozes)
         filtroVozes = (savedInstanceState?.getString(STATE_FILTER) ?: filtro.text.toString()).trim()
         filtro.setText(filtroVozes)
+        btnLimpar.visibility = if (filtroVozes.isNotEmpty()) View.VISIBLE else View.GONE
+        btnLimpar.setOnClickListener { filtro.setText("") }
         filtro.addTextChangedListener { editable ->
             val query = editable?.toString()?.trim().orEmpty()
             filtroVozes = query
+            btnLimpar.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
             adapter.submitFilter(query)
         }
-        adapter.submitFilter(filtroVozes)
+        val soAndroid = voices.all { it.engine == "android" }
+        view.findViewById<View>(R.id.hsvFiltroVozes).visibility = if (soAndroid) View.GONE else View.VISIBLE
+        if (!soAndroid) {
+            val chipGroup = view.findViewById<ChipGroup>(R.id.cgFiltroVozes)
+            val chipInicial = when (filtroCategoria) {
+                FiltroCategoria.TODAS -> R.id.chipVozesTodas
+                FiltroCategoria.PRONTAS -> R.id.chipVozesProntas
+                FiltroCategoria.OFFLINE -> R.id.chipVozesOffline
+                FiltroCategoria.ONLINE -> R.id.chipVozesOnline
+            }
+            chipGroup.check(chipInicial)
+            chipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+                val cat = when (checkedIds.firstOrNull()) {
+                    R.id.chipVozesProntas -> FiltroCategoria.PRONTAS
+                    R.id.chipVozesOffline -> FiltroCategoria.OFFLINE
+                    R.id.chipVozesOnline -> FiltroCategoria.ONLINE
+                    else -> FiltroCategoria.TODAS
+                }
+                filtroCategoria = cat
+                adapter.submitCategory(cat)
+            }
+        }
+        adapter.submitState(filtroVozes, filtroCategoria)
+    }
+
+    private fun confirmarExclusaoClonada(voice: VoiceOption) {
+        val nome = voice.nomeExibido(requireContext())
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.voice_excluir_clonada_titulo)
+            .setMessage(getString(R.string.voice_excluir_clonada_msg, nome))
+            .setPositiveButton(R.string.voice_excluir_clonada_confirmar) { _, _ ->
+                excluirVozClonada(voice)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun excluirVozClonada(voice: VoiceOption) {
+        val ctx = requireContext()
+        if (amostra.faseDa(voice.id) != FaseDaAmostra.PARADA) pedirParada()
+        PocketCustomVoices.remove(ctx, voice.id)
+        VoiceCatalog.removerPacoteLocal(voice.id)
+        prontidaoPorModelo.remove(VoiceCatalog.modelRootId(voice.id))
+        voices = voices.filterNot { it.id == voice.id }
+        arguments?.putParcelableArrayList(ARG_VOICES, ArrayList(voices.map(::voiceToBundle)))
+        if (selectedVoiceId == voice.id) {
+            val fallback = voices.firstOrNull { it.id == VoiceCatalog.defaultFor("edge").id }
+                ?: voices.firstOrNull()
+            selectedVoiceId = fallback?.id
+            arguments?.putString(ARG_SELECTED_VOICE, selectedVoiceId)
+            if (fallback != null) {
+                if (onVoiceSelected != null) onVoiceSelected?.invoke(fallback)
+                else parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle().apply {
+                    putString(RESULT_ACTION, ACTION_SELECT)
+                    putBundle(RESULT_VOICE, voiceToBundle(fallback))
+                })
+            }
+        }
+        adapterDasVozes?.atualizarGrupos(agruparVozesAtuais())
+        Toast.makeText(
+            ctx,
+            getString(R.string.voice_clonada_excluida, voice.nomeExibido(ctx)),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     override fun onDestroyView() {
@@ -266,6 +365,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         pedirParada()
         super.onDestroyView()
         adapterDasVozes = null
+        tvVazio = null
     }
 
     /** Aplica um aviso da prévia à voz ativa. Pode chegar depois de a lista fechar: aí não há o que mudar. */
@@ -309,18 +409,23 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             val expanded: Boolean = false
         ) : VoiceRow()
 
-        /** [comIdioma]: mostra o idioma na linha de detalhe (só quando a lista mistura idiomas). */
-        data class Voice(val option: VoiceOption, val comIdioma: Boolean = false) : VoiceRow()
+        /** [comIdioma]: mostra o idioma na linha 2; [mostrarConexao]: mostra "offline"/"precisa de internet". */
+        data class Voice(
+            val option: VoiceOption,
+            val comIdioma: Boolean = false,
+            val mostrarConexao: Boolean = false
+        ) : VoiceRow()
     }
 
     private inner class VoiceAdapter(
-        private val grupos: com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma,
+        private var grupos: com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma,
         inicialmenteExpandido: Boolean,
         private val aoAlterarExpansao: (Boolean) -> Unit
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         private var outrasExpandidas = inicialmenteExpandido
         private var query = ""
+        private var categoria = FiltroCategoria.TODAS
         private var items: List<VoiceRow> = emptyList()
 
         inner class SectionVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -331,6 +436,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
             val name: TextView = itemView.findViewById(R.id.tvVoiceName)
             val meta: TextView = itemView.findViewById(R.id.tvVoiceMeta)
+            val deleteBtn: ImageButton = itemView.findViewById(R.id.btnVoiceDelete)
             val previewContainer: View = itemView.findViewById(R.id.flVoicePreview)
             val preview: Button = itemView.findViewById(R.id.btnVoicePreview)
             val previewCarregando: ProgressBar = itemView.findViewById(R.id.pbVoicePreview)
@@ -440,14 +546,42 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             rebuildRows()
         }
 
+        fun submitCategory(value: FiltroCategoria) {
+            categoria = value
+            rebuildRows()
+        }
+
+        fun submitState(value: String, cat: FiltroCategoria) {
+            query = value
+            categoria = cat
+            rebuildRows()
+        }
+
+        fun atualizarGrupos(novosGrupos: com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma) {
+            grupos = novosGrupos
+            rebuildRows()
+        }
+
+        @Suppress("CyclomaticComplexMethod", "LongMethod")
         private fun rebuildRows() {
-            val recomendadas = filtrar(grupos.recomendadas)
-            val alternativas = filtrar(grupos.outras)
+            val semFiltro = query.isBlank() && categoria == FiltroCategoria.TODAS
+            val vozAtual = if (semFiltro) {
+                (grupos.recomendadas + grupos.outras).firstOrNull { it.id == selectedVoiceId }
+            } else {
+                null
+            }
+            val idNoTopo = vozAtual?.id
+            val recomendadas = filtrar(grupos.recomendadas).filterNot { it.id == idNoTopo }
+            val alternativas = filtrar(grupos.outras).filterNot { it.id == idNoTopo }
             val result = mutableListOf<VoiceRow>()
 
-            if (query.isBlank() && recomendadas.isEmpty() && grupos.recomendadas.isEmpty() &&
-                alternativas.isNotEmpty()
-            ) {
+            if (vozAtual != null) {
+                val emOutrosIdiomas = grupos.outras.any { it.id == vozAtual.id }
+                result += VoiceRow.Section(getString(R.string.voice_section_em_uso))
+                result += VoiceRow.Voice(vozAtual, comIdioma = emOutrosIdiomas, mostrarConexao = true)
+            }
+
+            if (semFiltro && grupos.recomendadas.isEmpty() && alternativas.isNotEmpty()) {
                 result += VoiceRow.Section(
                     getString(
                         R.string.voice_no_recommended_for_language,
@@ -458,10 +592,15 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             // Vozes do idioma do app em seções (Suas vozes, No aparelho, Online). As do Android não têm
             // seção: ficam sob o título do idioma, com o idioma na linha de detalhe.
             for (secao in SecaoVoz.values()) {
-                val vozes = recomendadas.filter { secaoDaVoz(it) == secao }
-                if (vozes.isEmpty()) continue
+                val filtradas = recomendadas.filter { secaoDaVoz(it) == secao }
+                if (filtradas.isEmpty()) continue
+                val ordenadas = if (secao == SecaoVoz.NO_APARELHO) {
+                    TextoDaListaDeVozes.ordenarProntasPrimeiro(filtradas, ::isModeloPronto)
+                } else {
+                    filtradas
+                }
                 result += VoiceRow.Section(getString(secao.titulo))
-                result += vozes.map { VoiceRow.Voice(it) }
+                result += ordenadas.map { VoiceRow.Voice(it) }
             }
             val semSecao = recomendadas.filter { secaoDaVoz(it) == null }
             if (semSecao.isNotEmpty()) {
@@ -471,21 +610,25 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                         nomeDoIdioma(grupos.idiomaPreferido)
                     )
                 )
-                result += semSecao.map { VoiceRow.Voice(it, comIdioma = true) }
+                result += semSecao.map { VoiceRow.Voice(it, comIdioma = true, mostrarConexao = true) }
             }
 
             if (alternativas.isNotEmpty()) {
-                val expandido = query.isNotBlank() || outrasExpandidas
+                val expandido = !semFiltro || outrasExpandidas
+                val ordenadas = TextoDaListaDeVozes.ordenarProntasPrimeiro(alternativas) { voz ->
+                    NetworkStatus.engineRequiresNetwork(voz.engine) || isModeloPronto(voz)
+                }
                 result += VoiceRow.Section(
-                    label = getString(R.string.voice_other_languages_count, alternativas.size),
-                    // Search expands matching alternatives automatically. Hide the toggle
-                    // while filtering so the header doesn't promise a collapse action that
-                    // cannot hide the search results.
-                    expandable = query.isBlank(),
+                    label = getString(R.string.voice_other_languages_count, ordenadas.size),
+                    expandable = semFiltro,
                     expanded = expandido
                 )
-                if (expandido) result += alternativas.map { VoiceRow.Voice(it, comIdioma = true) }
+                if (expandido) {
+                    result += ordenadas.map { VoiceRow.Voice(it, comIdioma = true, mostrarConexao = true) }
+                }
             }
+
+            tvVazio?.visibility = if (result.isEmpty()) View.VISIBLE else View.GONE
 
             val antigos = items
             items = result
@@ -505,40 +648,30 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             is VoiceRow.Voice -> "v:${row.option.id}"
         }
 
-        // Busca pelo nome, pelo idioma e pelo motor mostrado na linha 2 ("Piper", "Edge"). Não busca pela linha
-        // de detalhe inteira: ela consulta o disco (prontidão do modelo) a cada tecla.
+        private fun correspondeCategoria(voice: VoiceOption): Boolean = when (categoria) {
+            FiltroCategoria.TODAS -> true
+            FiltroCategoria.PRONTAS -> NetworkStatus.engineRequiresNetwork(voice.engine) || isModeloPronto(voice)
+            FiltroCategoria.OFFLINE -> !NetworkStatus.engineRequiresNetwork(voice.engine)
+            FiltroCategoria.ONLINE -> NetworkStatus.engineRequiresNetwork(voice.engine)
+        }
+
+        // Busca pelo nome, pelo idioma e pelo motor (sem acento e com múltiplos termos).
         private fun filtrar(list: List<VoiceOption>): List<VoiceOption> =
-            if (query.isBlank()) list
-            else list.filter {
-                it.displayLabel(requireContext()).contains(query, ignoreCase = true) ||
-                    nomeDoIdioma(it.language).contains(query, ignoreCase = true) ||
-                    rotuloDoMotor(it)?.contains(query, ignoreCase = true) == true
+            list.filter { voice ->
+                correspondeCategoria(voice) && (
+                    query.isBlank() || TextoDaListaDeVozes.correspondeBusca(
+                        query,
+                        voice.nomeExibido(requireContext()),
+                        rotuloDoMotor(voice),
+                        nomeDoIdioma(voice.language),
+                        voice.language
+                    )
+                )
             }
 
         /** Rótulo do motor na linha de detalhe; null para vozes do Android, que não mostram motor. */
-        @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
-        private fun rotuloDoMotor(voice: VoiceOption): String? = when (voice.engine) {
-            "edge" -> "Edge"
-            "gemini" -> "Gemini"
-            "elevenlabs" -> "ElevenLabs"
-            "onnx" -> "Supertonic"
-            "pocket" -> "Pocket"
-            "phonon" -> "Phonon"
-            "kokoro" -> {
-                val pacote = voice.id.substringBefore("::")
-                when {
-                    pacote == "mms-por" -> "MMS"
-                    com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.models.any { it.id == pacote } -> "Piper"
-                    com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voice.id) -> "Paradee"
-                    com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voice.id) -> "Tiny-Voca"
-                    com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id) -> "KittenTTS 2"
-                    voice.id.startsWith("kokoro-") -> "Kokoro"
-                    // Pacote importado pelo usuário (BYOM) que roda pelo mesmo motor
-                    else -> getString(R.string.voice_motor_importada)
-                }
-            }
-            else -> null
-        }
+        private fun rotuloDoMotor(voice: VoiceOption): String? =
+            TextoDaListaDeVozes.rotuloDoMotor(voice, getString(R.string.voice_motor_importada))
 
         /** Seção da voz no idioma do app; null para vozes do Android (ficam sob o título do idioma). */
         private fun secaoDaVoz(voice: VoiceOption): SecaoVoz? = when {
@@ -568,8 +701,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             else -> null
         }
 
-        /** Linha 2 da voz: idioma (se [comIdioma]), motor, gênero e conexão; o que faltar sai. */
-        private fun linhaDeDetalhe(voice: VoiceOption, comIdioma: Boolean): String {
+        /** Linha 2 da voz: idioma (se [comIdioma]), motor, gênero e conexão (se [mostrarConexao]). */
+        private fun linhaDeDetalhe(voice: VoiceOption, comIdioma: Boolean, mostrarConexao: Boolean): String {
             if (voice.engine == "android") {
                 // O gênero não vem da API do Android, então não aparece.
                 return TextoDaListaDeVozes.linhaDeDetalhe(
@@ -589,7 +722,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 } else {
                     null
                 },
-                rotuloDaConexao(online),
+                if (mostrarConexao) rotuloDaConexao(online) else null,
                 if (precisaBaixar) getString(R.string.voice_precisa_baixar) else null,
             )
         }
@@ -613,7 +746,13 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 holder.meta.visibility = View.GONE
             } else {
                 holder.meta.visibility = View.VISIBLE
-                holder.meta.text = linhaDeDetalhe(voice, row.comIdioma)
+                holder.meta.text = linhaDeDetalhe(voice, row.comIdioma, row.mostrarConexao)
+            }
+
+            val ehClonada = PocketCustomVoices.isCustom(voice.id)
+            holder.deleteBtn.visibility = if (ehClonada) View.VISIBLE else View.GONE
+            holder.deleteBtn.setOnClickListener {
+                if (ehClonada) confirmarExclusaoClonada(voice)
             }
 
             holder.itemView.setOnClickListener {

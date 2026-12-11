@@ -210,26 +210,29 @@ object VoiceCatalog {
     //  [registrarPacoteLocal] sem tocar nesta lista.
     // ──────────────────────────────────────────────────────────────────────────
 
+    private val supertonicNomesFem = listOf("Clara", "Helena", "Marina", "Beatriz", "Isabela")
+    private val supertonicNomesMasc = listOf("Lucas", "Pedro", "Gabriel", "Mateus", "Daniel")
+
     // Supertonic (offline, ONNX, ~300MB — pacote V2 multilíngue en/ko/es/pt/fr).
     // As 10 vozes PT-BR (F1–F5 e M1–M5) usam estilos embutidos no APK
     // (assets/supertonic/v2/voice_styles); só o modelo precisa de download.
     private val supertonicVoices: List<VoiceOption> = buildList {
         add(
             VoiceOption(
-                "supertonic-f1", "F1 (Supertonic 3)", "multilingual", false, "onnx",
+                "supertonic-f1", supertonicNomesFem[0], "multilingual", false, "onnx",
                 description = "Voz feminina multilíngue · Supertonic 3"
             )
         )
         add(
             VoiceOption(
-                "supertonic-m1", "M1 (Supertonic 3)", "multilingual", true, "onnx",
+                "supertonic-m1", supertonicNomesMasc[0], "multilingual", true, "onnx",
                 description = "Voz masculina multilíngue · Supertonic 3"
             )
         )
         for (n in 1..SUPERTONIC_STYLES_PER_GENDER) {
             add(
                 VoiceOption(
-                    "supertonic-f$n-pt", "F$n PT (Supertonic 3)", "pt-BR", false, "onnx",
+                    "supertonic-f$n-pt", supertonicNomesFem[n - 1], "pt-BR", false, "onnx",
                     description = "Voz feminina em Português · Supertonic 3 · estilo embutido no app"
                 )
             )
@@ -237,7 +240,7 @@ object VoiceCatalog {
         for (n in 1..SUPERTONIC_STYLES_PER_GENDER) {
             add(
                 VoiceOption(
-                    "supertonic-m$n-pt", "M$n PT (Supertonic 3)", "pt-BR", true, "onnx",
+                    "supertonic-m$n-pt", supertonicNomesMasc[n - 1], "pt-BR", true, "onnx",
                     description = "Voz masculina em Português · Supertonic 3 · estilo embutido no app"
                 )
             )
@@ -289,7 +292,7 @@ object VoiceCatalog {
     private fun vozesTinyVoca(pacoteId: String, rotulo: String): List<VoiceOption> =
         com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.todas.filter { it.pacoteId == pacoteId }.map { spec ->
             VoiceOption(
-                spec.voiceId, "$rotulo · ${if (spec.indiceVoz == 0) "feminina" else "masculina"}",
+                spec.voiceId, spec.nomePtBr,
                 "pt-BR", spec.indiceVoz != 0, "kokoro",
                 description = "Voz Tiny-Voca $rotulo (leve e rápida, offline) · Português do Brasil"
             )
@@ -304,12 +307,11 @@ object VoiceCatalog {
             }
             val perfil = when (spec.familia) {
                 "Pico" -> "ultraleve e rápida, offline"
-                "Nano" -> "equilibrada, offline"
-                else -> "alta qualidade · ideal para audiobook, mais lenta na guiada"
+                else -> "equilibrada, offline"
             }
             VoiceOption(
                 spec.voiceId,
-                "${spec.nomeExibicao} · Kitten ${spec.familia}",
+                spec.nomeExibicao,
                 spec.idiomaTag,
                 spec.masculina,
                 "kokoro",
@@ -325,7 +327,7 @@ object VoiceCatalog {
     // motor novo, reaproveita o suporte a VITS que a Parte B já trouxe.
     private val mmsPtVoices = listOf(
         VoiceOption(
-            "mms-por::main-pt", "Português (MMS)", "pt-BR", false, "kokoro",
+            "mms-por::main-pt", "Vera", "pt-BR", false, "kokoro",
             description = "Voz MMS-TTS (Meta, Sherpa-ONNX local) · Português · CC-BY-NC 4.0"
         )
     )

@@ -85,7 +85,7 @@ object PiperVitsModelManager {
         ),
         Model(
             id = "piper-enus-ljspeech-medium",
-            name = "LJSpeech",
+            name = "Laura",
             quality = "medium",
             archive = "vits-piper-en_US-ljspeech-medium",
             onnx = "en_US-ljspeech-medium.onnx",
@@ -130,7 +130,7 @@ object PiperVitsModelManager {
     fun pacotes(): List<PacoteVozes> = models.map { model ->
         val voice = VoiceOption(
             id = "${model.id}::${if (model.language.startsWith("pt", ignoreCase = true)) "main-pt" else "main"}",
-            name = "${model.name} (Piper ${model.quality})",
+            name = model.name,
             language = model.language,
             isMale = false,
             engine = "kokoro",
