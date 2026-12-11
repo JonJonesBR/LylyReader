@@ -550,16 +550,17 @@ def confere(pcm, sr, mp3, ffprobe):
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Gera as prévias Supertonic.")
-    ap.add_argument("--versao", default="v2", choices=["v1", "v2"], help="pacote do modelo (padrão v2, como o app)")
+    ap.add_argument("--versao", default="v2", choices=["v1", "v2", "v3"], help="pacote do modelo (padrão v2, como o app)")
     ap.add_argument("--somente", default="", help="nomes de arquivo separados por vírgula (padrão: todos)")
     ap.add_argument("--saida", default=SAIDA, help="pasta de saída")
     args = ap.parse_args()
     versao = args.versao
     saida = args.saida
-    clipes = CLIPES
+    prefixo = "supertonic-v3-preview-" if versao == "v3" else "supertonic-preview-"
+    clipes = [(arq.replace("supertonic-preview-", prefixo, 1), est, lang, txt) for arq, est, lang, txt in CLIPES]
     if args.somente:
         pedidos = [x.strip() for x in args.somente.split(",") if x.strip()]
-        clipes = [c for c in CLIPES if c[0] in pedidos]
+        clipes = [c for c in clipes if c[0] in pedidos]
         if len(clipes) != len(pedidos):
             raise SystemExit("nome de clipe desconhecido em --somente")
     cache = cache_dir(versao)

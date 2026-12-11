@@ -177,6 +177,13 @@ class TtsErrorMapperTest {
     }
 
     @Test
+    fun mapsFailedBlocksForLocalEngineWithoutConnectionHint() {
+        val message = TtsErrorMapper.toUserMessageRes("2 blocos não puderam ser gerados", motorLocal = true)
+
+        assertEquals(R.string.erro_tts_blocos_falharam_local, message)
+    }
+
+    @Test
     fun mapsEdgeBlocksFailureWithoutAccentsToPartialConversionMessage() {
         val message = TtsErrorMapper.toUserMessageRes(
             "19 de 201 blocos nao puderam ser convertidos apos 3 tentativas."

@@ -927,6 +927,10 @@ object VoiceCatalog {
      * [idioma] só altera o nome dos clipes Supertonic multilíngues.
      */
     fun previewAssetName(vozId: String, idioma: String = IDIOMA_PREVIA_SUPERTONIC): String? {
+        if (regexVozSupertonicV3.matches(vozId)) {
+            val estilo = vozId.removePrefix("supertonic-v3-").removeSuffix("-pt")
+            return "supertonic-v3-preview-$estilo-${idiomaPreviaSupertonic(vozId, idioma)}.mp3"
+        }
         if (regexVozSupertonic.matches(vozId)) {
             val estilo = vozId.removePrefix("supertonic-").removeSuffix("-pt")
             return "supertonic-preview-$estilo-${idiomaPreviaSupertonic(vozId, idioma)}.mp3"
@@ -962,6 +966,7 @@ object VoiceCatalog {
     }
 
     private val regexVozSupertonic = Regex("supertonic-[fm][1-5](-pt)?")
+    private val regexVozSupertonicV3 = Regex("supertonic-v3-[fm][1-5](-pt)?")
 
     /** Estilos multilíngues (sem sufixo -pt) que têm clipe em cada idioma de [IDIOMAS_PREVIA_SUPERTONIC]. */
     private val ESTILOS_SUPERTONIC_MULTILINGUES = setOf("f1", "m1")
@@ -975,7 +980,7 @@ object VoiceCatalog {
      */
     fun idiomaPreviaSupertonic(vozId: String, idioma: String): String {
         val multilingue = !vozId.endsWith("-pt") &&
-            vozId.removePrefix("supertonic-") in ESTILOS_SUPERTONIC_MULTILINGUES
+            vozId.removePrefix("supertonic-v3-").removePrefix("supertonic-") in ESTILOS_SUPERTONIC_MULTILINGUES
         val codigo = idioma.lowercase().substringBefore('-').substringBefore('_')
         return if (multilingue && codigo in IDIOMAS_PREVIA_SUPERTONIC) codigo else IDIOMA_PREVIA_SUPERTONIC
     }

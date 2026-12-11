@@ -1289,6 +1289,8 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="gerar_tempo_calculando">Calculating time…</string>
     <string name="gerar_livro_inteiro_com_capitulos">The whole book will be converted: %1$s, about %2$s of audio.</string>
     <string name="gerar_livro_inteiro_sem_capitulos">The whole book will be converted: about %1$s of audio.</string>
+    <string name="gerar_livro_inteiro_menos_de_1_min_com_capitulos">The whole book will be converted: %1$s, less than 1 min of audio.</string>
+    <string name="gerar_livro_inteiro_menos_de_1_min_sem_capitulos">The whole book will be converted: less than 1 min of audio.</string>
     <plurals name="gerar_livro_capitulos">
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>
@@ -1435,6 +1437,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_tts_texto_nao_separavel">The text could not be split for narration.</string>
     <string name="erro_tts_generico">Could not finish. Try again or use another file.</string>
     <string name="erro_tts_blocos_falharam">Some parts could not be generated, so the audiobook was not assembled with missing parts. What was already generated is saved: check your connection and try again to continue where it stopped.</string>
+    <string name="erro_tts_blocos_falharam_local">Some parts could not be generated, so the audiobook was not assembled with missing parts. What was already generated is saved: try again to continue where it stopped.</string>
     <string name="erro_tts_juncao_falhou">Could not join the audio. Check the free space and try again.</string>
     <string name="python_motor_offline">The reading engine could not start.</string>
     <string name="python_payload_incompleto">The reading engine returned an incomplete answer.</string>

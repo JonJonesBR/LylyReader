@@ -988,7 +988,11 @@ class ReaderActivity : BasePlayerActivity() {
         onVoiceSelected = { vozController.selecionarVoz(it) },
         onVoicePreview = { voice, aoMudar -> vozController.ouvirAmostra(voice, aoMudar) },
         onVoiceStop = { vozController.pararAmostra() },
-        obterVozAtualId = { appPrefs.vozSelecionada.orEmpty() },
+        obterVozAtualId = {
+            guidedPlayerManager?.vozEMotorDoLivro()?.first
+                ?: com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore.load(this, caminhoArquivo)?.voz
+                ?: appPrefs.vozSelecionada.orEmpty()
+        },
         onCloneVoiceRequested = { cloneVoiceFlow.iniciar() },
     )
 }

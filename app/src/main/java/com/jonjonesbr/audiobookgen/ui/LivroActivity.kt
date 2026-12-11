@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import kotlin.time.Duration.Companion.minutes
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
@@ -397,13 +398,24 @@ class LivroActivity : BasePlayerActivity() {
             linha.visibility = View.GONE
             return
         }
-        val tempo = rotuloDeTempo(estimarDuracaoDoAudio(tamanho.palavras, ritmoDoPainel))
-        linha.text = if (tamanho.capitulos > 1) {
-            val qtd = tamanho.capitulos
-            val capitulos = resources.getQuantityString(R.plurals.gerar_livro_capitulos, qtd, qtd)
-            getString(R.string.gerar_livro_inteiro_com_capitulos, capitulos, tempo)
+        val duracao = estimarDuracaoDoAudio(tamanho.palavras, ritmoDoPainel)
+        linha.text = if (duracao < 1.minutes) {
+            if (tamanho.capitulos > 1) {
+                val qtd = tamanho.capitulos
+                val capitulos = resources.getQuantityString(R.plurals.gerar_livro_capitulos, qtd, qtd)
+                getString(R.string.gerar_livro_inteiro_menos_de_1_min_com_capitulos, capitulos)
+            } else {
+                getString(R.string.gerar_livro_inteiro_menos_de_1_min_sem_capitulos)
+            }
         } else {
-            getString(R.string.gerar_livro_inteiro_sem_capitulos, tempo)
+            val tempo = rotuloDeTempo(duracao)
+            if (tamanho.capitulos > 1) {
+                val qtd = tamanho.capitulos
+                val capitulos = resources.getQuantityString(R.plurals.gerar_livro_capitulos, qtd, qtd)
+                getString(R.string.gerar_livro_inteiro_com_capitulos, capitulos, tempo)
+            } else {
+                getString(R.string.gerar_livro_inteiro_sem_capitulos, tempo)
+            }
         }
         linha.visibility = View.VISIBLE
     }
@@ -447,6 +459,7 @@ class LivroActivity : BasePlayerActivity() {
             ParadeeVozes.ehParadee(vozId) -> "Paradee"
             com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId) -> "Tiny-Voca"
             com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(vozId) -> "KittenTTS 2"
+            com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3(vozId) -> "Supertonic 3"
             else -> rotuloDoMotor(motor)
         }
         val partes = listOfNotNull(rotuloMotor, opcao?.language, rede)
@@ -456,7 +469,7 @@ class LivroActivity : BasePlayerActivity() {
     private fun rotuloDoMotor(motor: String): String? = when (motor) {
         "pocket" -> "Pocket TTS"
         "phonon" -> "Phonon"
-        "onnx" -> "Supertonic"
+        "onnx" -> "Supertonic 2"
         "kokoro" -> "Kokoro / Piper"
         "edge" -> "Edge"
         "gemini" -> "Gemini"

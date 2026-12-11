@@ -543,7 +543,13 @@ class VoiceCatalogTest {
         assertEquals(emptySet<String>(), nomesV2 intersect nomesV3)
         assertEquals("onnx", VoiceCatalog.effectiveEngine("supertonic-v3-f1", "edge"))
         assertEquals("supertonic-v3", VoiceCatalog.modelRootId("supertonic-v3-f1"))
-        assertNull(VoiceCatalog.previewAssetName("supertonic-v3-f1"))
+        assertEquals("supertonic-v3-preview-f1-pt.mp3", VoiceCatalog.previewAssetName("supertonic-v3-f1"))
+        assertEquals("supertonic-v3-preview-f1-es.mp3", VoiceCatalog.previewAssetName("supertonic-v3-f1", "es"))
+        assertEquals("supertonic-v3-preview-m1-en.mp3", VoiceCatalog.previewAssetName("supertonic-v3-m1", "en"))
+        assertEquals("supertonic-v3-preview-f2-pt.mp3", VoiceCatalog.previewAssetName("supertonic-v3-f2-pt", "en"))
+        assertEquals("supertonic-v3-preview-m5-pt.mp3", VoiceCatalog.previewAssetName("supertonic-v3-m5-pt"))
+        assertTrue(VoiceCatalog.usarClipeEmbarcadoPrimeiro("supertonic-v3-f1", pacotePronto = false))
+        assertFalse(VoiceCatalog.usarClipeEmbarcadoPrimeiro("supertonic-v3-f1", pacotePronto = true))
     }
 
     @Test fun vozDeNuvemNaoTemPacote() {
