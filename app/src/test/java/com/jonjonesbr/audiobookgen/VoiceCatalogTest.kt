@@ -200,8 +200,8 @@ class VoiceCatalogTest {
 
     @Test fun forEngineOnnxIncludesSupertonic() {
         val voices = VoiceCatalog.forEngine("onnx")
-        assertEquals(12, voices.size) // 12 Supertonic
-        assertEquals(12, voices.count { it.id.startsWith("supertonic-") })
+        assertEquals(24, voices.size) // 12 Supertonic V2 + 12 Supertonic V3
+        assertEquals(24, voices.count { it.id.startsWith("supertonic-") })
     }
 
     @Test fun effectiveEngineOnnx() {
@@ -359,6 +359,7 @@ class VoiceCatalogTest {
             .map { "supertonic-preview-$it-pt.mp3" } +
             listOf("f1", "m1").flatMap { e -> listOf("es", "en").map { "supertonic-preview-$e-$it.mp3" } }
         val gerados = VoiceCatalog.forEngine("onnx")
+            .filterNot { it.id.startsWith("supertonic-v3-") }
             .flatMap { voz -> listOf("pt", "es", "en").map { VoiceCatalog.previewClipUrl(voz.id, it)!!.substringAfterLast('/') } }
             .distinct()
             .sorted()
@@ -526,8 +527,23 @@ class VoiceCatalogTest {
         assertFalse(pacote?.ocultoSemInstalacao ?: true)
         // As F1/M1 continuam pertencendo só ao pacote V2 (sem duplicar no catálogo).
         assertEquals("supertonic-m1", VoiceCatalog.pacoteDaVoz("supertonic-f1")?.id)
-        assertEquals(12, VoiceCatalog.forEngine("onnx").size)
-        assertEquals(12, VoiceCatalog.forEngine("onnx").map { it.id }.toSet().size)
+        assertEquals(24, VoiceCatalog.forEngine("onnx").size)
+        assertEquals(24, VoiceCatalog.forEngine("onnx").map { it.id }.toSet().size)
+    }
+
+    @Test fun pacoteSupertonicV3TemDozeVozesComNomesDistintosDoV2() {
+        val pacoteV2 = VoiceCatalog.pacotesRegistrados().firstOrNull { it.id == "supertonic-m1" }!!
+        val pacoteV3 = VoiceCatalog.pacotesRegistrados().firstOrNull { it.id == "supertonic-v3" }!!
+        assertEquals("onnx", pacoteV3.engine)
+        assertEquals(400, pacoteV3.tamanhoDownloadMb)
+        assertEquals(12, pacoteV3.vozes.size)
+        assertTrue(pacoteV3.vozes.all { it.id.startsWith("supertonic-v3-") })
+        val nomesV2 = pacoteV2.vozes.map { it.name }.toSet()
+        val nomesV3 = pacoteV3.vozes.map { it.name }.toSet()
+        assertEquals(emptySet<String>(), nomesV2 intersect nomesV3)
+        assertEquals("onnx", VoiceCatalog.effectiveEngine("supertonic-v3-f1", "edge"))
+        assertEquals("supertonic-v3", VoiceCatalog.modelRootId("supertonic-v3-f1"))
+        assertNull(VoiceCatalog.previewAssetName("supertonic-v3-f1"))
     }
 
     @Test fun vozDeNuvemNaoTemPacote() {
@@ -565,7 +581,10 @@ class VoiceCatalogTest {
             ),
             VoiceCatalog.pacotesDoEngine("kokoro").map { it.id }
         )
-        assertEquals(listOf("supertonic-m1", "supertonic-v1"), VoiceCatalog.pacotesDoEngine("onnx").map { it.id })
+        assertEquals(
+            listOf("supertonic-m1", "supertonic-v3", "supertonic-v1"),
+            VoiceCatalog.pacotesDoEngine("onnx").map { it.id }
+        )
         assertEquals(emptyList<PacoteVozes>(), VoiceCatalog.pacotesDoEngine("edge"))
     }
 
@@ -660,8 +679,10 @@ class VoiceCatalogTest {
         val vozes = VoiceCatalog.forEngine("onnx") + VoiceCatalog.forEngine("kokoro")
         assertTrue("catálogo offline vazio", vozes.isNotEmpty())
         val problemas = mutableListOf<String>()
-        // Tiny-Voca (sem prévia no momento do teste) e KittenTTS 2 (sintetiza após download).
-        for (voz in vozes.filterNot { it.id.startsWith("tinyvoca-") || it.id.startsWith("kitten-") }) {
+        // Tiny-Voca (sem prévia no momento do teste), KittenTTS 2 e Supertonic V3 (sintetizam após download).
+        for (voz in vozes.filterNot {
+            it.id.startsWith("tinyvoca-") || it.id.startsWith("kitten-") || it.id.startsWith("supertonic-v3-")
+        }) {
             for (idioma in listOf("pt", "es", "en")) {
                 val nome = VoiceCatalog.previewAssetName(voz.id, idioma)
                 if (nome == null) {

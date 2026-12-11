@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.domain.idiomaNativoSupertonic
 import com.jonjonesbr.audiobookgen.domain.versaoEfetivaSupertonic
 import com.jonjonesbr.audiobookgen.domain.versaoSupertonic
@@ -20,7 +21,7 @@ import java.nio.ByteOrder
  * OnnxTtsEngine — Síntese TTS local via motores neurais ONNX.
  *
  * Suporta:
- *   - Supertonic 2 (4 ONNX: text_encoder, duration_predictor, vector_estimator, vocoder)
+ *   - Supertonic 2 e 3 (4 ONNX: text_encoder, duration_predictor, vector_estimator, vocoder)
  */
 class OnnxTtsEngine(
     private val context: Context,
@@ -73,8 +74,8 @@ class OnnxTtsEngine(
 
     fun isModelDownloaded(voiceId: String): Boolean {
         if (voiceId.startsWith("supertonic-")) {
-            // Todas as vozes Supertonic compartilham o pacote V2 multilíngue (en/ko/es/pt/fr).
-            return SupertonicAssetManager.isVersionReady(context, SUPERTONIC_VERSION)
+            val versao = if (ehVozSupertonicV3(voiceId)) "v3" else SUPERTONIC_VERSION
+            return SupertonicAssetManager.isVersionReady(context, versao)
         }
         return modelManager.isModelDownloaded(voiceId)
     }
@@ -334,7 +335,9 @@ class OnnxTtsEngine(
 
         // Resolve estilo (HF distribui como M1.json/F1.json — maiúsculo).
         // Aceita também variantes minúsculas para compatibilidade.
-        val rawStyleName = voiceId.removePrefix("supertonic-")
+        val rawStyleName = voiceId
+            .removePrefix("supertonic-v3-")
+            .removePrefix("supertonic-")
             .removeSuffix("-pt")
             .removeSuffix("-PT")
         val styleCandidates = listOf(

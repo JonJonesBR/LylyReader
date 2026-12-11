@@ -68,6 +68,7 @@
     <string name="dialog_download_voice_confirm">Baixar</string>
     <string name="dialog_download_supertonic_title">Baixar Vozes Premium</string>
     <string name="dialog_download_supertonic_message">As vozes Supertonic de alta qualidade (aprox. 270MB) não estão instaladas. Deseja baixar agora?</string>
+    <string name="dialog_download_supertonic_v3_message">As vozes Supertonic 3 (aprox. 400MB) não estão instaladas. Deseja baixar agora?</string>
     <string name="dialog_download_piper_mobile_notice">Você não está no Wi-Fi. Este download usará dados móveis.</string>
     <string name="dialog_download_piper_message">Baixa esta voz offline (aproximadamente %1$d MB). Licença: %2$s. Continuar?</string>
     <string name="piper_license_notice_public_domain">O repositório dos modelos Piper identifica os arquivos de voz sob MIT; o model card informa que os dados de treinamento %1$s estão em domínio público.</string>
@@ -800,7 +801,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Seletor de vozes renovado: todas as vozes agora têm nomes de pessoas, a voz em uso fica no topo e você pode filtrar por nome, motor ou tipo (prontas, offline e online).\n• Agora dá para excluir vozes clonadas direto pelo seletor.\n• Removido o pacote Kitten Mini, mantendo apenas Pico e Nano.</string>
+    <string name="release_notes_corpo">• Adicionadas as vozes offline do Supertonic 3 (12 vozes com novos nomes) em paralelo ao Supertonic 2, para escolher entre as duas versões.\n• Corrigido o rótulo de versão do Supertonic 2 no catálogo de vozes.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>

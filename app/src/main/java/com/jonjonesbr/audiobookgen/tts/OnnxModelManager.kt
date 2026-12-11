@@ -22,20 +22,22 @@ class OnnxModelManager(private val context: Context) {
     //  Verificação de modelo já baixado
     // ──────────────────────────────────────────────────────────────────────────
 
+    private fun ehSupertonicV3(voiceId: String): Boolean =
+        voiceId == "supertonic-v3" || voiceId.startsWith("supertonic-v3-")
+
     fun isModelDownloaded(voiceId: String): Boolean {
         return when {
-            // Supertonic usa o pacote V2 multilíngue em filesDir/v2 — o mesmo local que a
-            // síntese (OnnxTtsEngine.synthesizeSupertonicNative) e isAvailable leem. Delega
-            // ao SupertonicAssetManager para evitar divergência de local/versão (#bug).
+            ehSupertonicV3(voiceId) ->
+                SupertonicAssetManager.isVersionReady(context, "v3")
             voiceId.startsWith("supertonic-") ->
                 SupertonicAssetManager.isVersionReady(context, "v2")
-
             else -> false
         }
     }
 
     fun modelDir(voiceId: String): File {
         val dirName = when {
+            ehSupertonicV3(voiceId) -> "supertonic-v3"
             voiceId.startsWith("supertonic-") -> "supertonic-m1"
             else -> voiceId
         }
@@ -47,13 +49,17 @@ class OnnxModelManager(private val context: Context) {
         return if (file.exists()) file else null
     }
 
-    fun deleteModel(voiceId: String): Boolean {
-        if (voiceId.startsWith("supertonic-")) {
+    fun deleteModel(voiceId: String): Boolean = when {
+        ehSupertonicV3(voiceId) -> {
+            SupertonicAssetManager.deleteVersion(context, "v3")
+            true
+        }
+        voiceId.startsWith("supertonic-") -> {
             // Supertonic vive em filesDir/v2 (ver downloadModel/isModelDownloaded).
             SupertonicAssetManager.deleteVersion(context, "v2")
-            return true
+            true
         }
-        return modelDir(voiceId).deleteRecursively()
+        else -> modelDir(voiceId).deleteRecursively()
     }
 
     fun getOfflineVoicesSize(): Long {
@@ -65,6 +71,10 @@ class OnnxModelManager(private val context: Context) {
         val v2Dir = File(context.filesDir, "v2")
         if (v2Dir.exists()) {
             totalSize += getDirectorySize(v2Dir)
+        }
+        val v3Dir = File(context.filesDir, "v3")
+        if (v3Dir.exists()) {
+            totalSize += getDirectorySize(v3Dir)
         }
         val v1Dir = File(context.filesDir, "v1")
         if (v1Dir.exists()) {
@@ -99,6 +109,10 @@ class OnnxModelManager(private val context: Context) {
         if (v2Dir.exists()) {
             v2Dir.deleteRecursively()
         }
+        val v3Dir = File(context.filesDir, "v3")
+        if (v3Dir.exists()) {
+            v3Dir.deleteRecursively()
+        }
         val v1Dir = File(context.filesDir, "v1")
         if (v1Dir.exists()) {
             v1Dir.deleteRecursively()
@@ -120,6 +134,11 @@ class OnnxModelManager(private val context: Context) {
                 if (!dir.exists()) dir.mkdirs()
 
                 when {
+                    ehSupertonicV3(voiceId) -> {
+                        SupertonicAssetManager.downloadV3(context) { _, pct, _, _ ->
+                            onProgress((pct * 100).toInt().coerceIn(0, 100))
+                        }
+                    }
                     voiceId.startsWith("supertonic-") -> {
                         // Baixa o pacote V2 multilíngue para filesDir/v2 (local lido pela
                         // síntese). O download anterior (downloadSupertonic → V3 em

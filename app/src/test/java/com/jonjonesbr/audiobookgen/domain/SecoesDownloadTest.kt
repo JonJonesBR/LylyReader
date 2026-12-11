@@ -28,6 +28,7 @@ class SecoesDownloadTest {
     @Test
     fun `nome sem o sufixo tecnico`() {
         assertEquals("Supertonic", SecoesDownload.nomeAmigavel("Supertonic (ONNX local)"))
+        assertEquals("Supertonic 3", SecoesDownload.nomeAmigavel("Supertonic 3 (ONNX local)"))
         assertEquals("Kokoro", SecoesDownload.nomeAmigavel("Kokoro (Sherpa-ONNX local)"))
         assertEquals("Jeff · Piper · pt-BR", SecoesDownload.nomeAmigavel("Jeff · Piper · pt-BR"))
     }
@@ -38,6 +39,7 @@ class SecoesDownloadTest {
         assertEquals(TipoPacote.IMPORTADA, SecoesDownload.tipo("byom-x", false, true))
         assertEquals(TipoPacote.POCKET, SecoesDownload.tipo("pocket-ptbr-int8", false, false))
         assertEquals(TipoPacote.SUPERTONIC, SecoesDownload.tipo("supertonic-v1", false, false))
+        assertEquals(TipoPacote.SUPERTONIC, SecoesDownload.tipo("supertonic-v3", false, false))
         assertEquals(TipoPacote.PIPER, SecoesDownload.tipo("piper-ptbr-jeff", false, false))
         assertEquals(TipoPacote.PARADEE, SecoesDownload.tipo("paradee-ptbr", false, false))
         assertEquals(TipoPacote.PARADEE, SecoesDownload.tipo("paradee-v13", false, false))

@@ -33,9 +33,13 @@ object TtsChunkCache {
      */
     private const val SUFIXO_TRAVESSAO_SUPERTONIC = "-dash1"
 
+    private fun revisaoSupertonic(voice: String): String =
+        (if (voice.startsWith("supertonic-v3-")) "supertonic-v3" else "supertonic-v2") +
+            SUFIXO_TRAVESSAO_SUPERTONIC
+
     /** BYOM usa ID derivado do hash do pacote; revisar estes tokens ao atualizar modelos oficiais. */
     internal fun revisaoModelo(voice: String): String = when {
-        voice.startsWith("supertonic-") -> "supertonic-v2" + SUFIXO_TRAVESSAO_SUPERTONIC
+        voice.startsWith("supertonic-") -> revisaoSupertonic(voice)
         ParadeeVozes.ehParadee(voice) -> ParadeeVozes.revisaoCache(voice)
         TinyVocaVozes.ehTinyVoca(voice) -> TinyVocaVozes.revisaoCache(voice).orEmpty()
         KittenVozes.ehKitten(voice) -> KittenVozes.revisaoCache(voice).orEmpty()

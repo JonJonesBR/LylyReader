@@ -212,6 +212,8 @@ object VoiceCatalog {
 
     private val supertonicNomesFem = listOf("Clara", "Helena", "Marina", "Beatriz", "Isabela")
     private val supertonicNomesMasc = listOf("Lucas", "Pedro", "Gabriel", "Mateus", "Daniel")
+    private val supertonicV3NomesFem = listOf("Letícia", "Amanda", "Fernanda", "Bianca", "Renata")
+    private val supertonicV3NomesMasc = listOf("Thiago", "Rodrigo", "Leonardo", "Vinícius", "Eduardo")
 
     // Supertonic (offline, ONNX, ~300MB — pacote V2 multilíngue en/ko/es/pt/fr).
     // As 10 vozes PT-BR (F1–F5 e M1–M5) usam estilos embutidos no APK
@@ -242,6 +244,39 @@ object VoiceCatalog {
                 VoiceOption(
                     "supertonic-m$n-pt", supertonicNomesMasc[n - 1], "pt-BR", true, "onnx",
                     description = "Voz masculina em Português · Supertonic 2 · estilo embutido no app"
+                )
+            )
+        }
+    }
+
+    // Supertonic 3 (offline, ONNX, ~400MB — pacote V3 multilíngue com 31 idiomas, 44,1 kHz).
+    // Nomes distintos dos do V2 para coexistirem no seletor sem ambiguidade.
+    private val supertonicV3Voices: List<VoiceOption> = buildList {
+        add(
+            VoiceOption(
+                "supertonic-v3-f1", supertonicV3NomesFem[0], "multilingual", false, "onnx",
+                description = "Voz feminina multilíngue · Supertonic 3"
+            )
+        )
+        add(
+            VoiceOption(
+                "supertonic-v3-m1", supertonicV3NomesMasc[0], "multilingual", true, "onnx",
+                description = "Voz masculina multilíngue · Supertonic 3"
+            )
+        )
+        for (n in 1..SUPERTONIC_STYLES_PER_GENDER) {
+            add(
+                VoiceOption(
+                    "supertonic-v3-f$n-pt", supertonicV3NomesFem[n - 1], "pt-BR", false, "onnx",
+                    description = "Voz feminina em Português · Supertonic 3"
+                )
+            )
+        }
+        for (n in 1..SUPERTONIC_STYLES_PER_GENDER) {
+            add(
+                VoiceOption(
+                    "supertonic-v3-m$n-pt", supertonicV3NomesMasc[n - 1], "pt-BR", true, "onnx",
+                    description = "Voz masculina em Português · Supertonic 3"
                 )
             )
         }
@@ -459,7 +494,7 @@ object VoiceCatalog {
         PacoteVozes(
             id = "supertonic-m1",
             engine = "onnx",
-            nomeExibicao = "Supertonic (ONNX local)",
+            nomeExibicao = "Supertonic 2 (ONNX local)",
             tamanhoDownloadMb = 300,
             vozes = supertonicVoices,
             isPronto = { ctx ->
@@ -477,6 +512,25 @@ object VoiceCatalog {
                 // Estilos embutidos voltam com o APK (mesmo comportamento do
                 // deleteAllOfflineModels do OnnxModelManager).
                 com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager.copyBundledVoiceStyles(ctx, "v2")
+            }
+        ),
+        PacoteVozes(
+            id = "supertonic-v3",
+            engine = "onnx",
+            nomeExibicao = "Supertonic 3 (ONNX local)",
+            tamanhoDownloadMb = 400,
+            vozes = supertonicV3Voices,
+            isPronto = { ctx ->
+                com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager.isV3Ready(ctx)
+            },
+            tamanhoOcupadoBytes = { ctx ->
+                tamanhoDiretorioEmBytes(java.io.File(ctx.filesDir, "v3"))
+            },
+            download = { ctx, progresso ->
+                com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager.downloadV3(ctx, progresso)
+            },
+            delete = { ctx ->
+                com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager.deleteVersion(ctx, "v3")
             }
         ),
         // Supertonic V1 (inglês, opcional). Sem vozes próprias: as F1/M1 continuam no pacote V2 e o
@@ -789,6 +843,7 @@ object VoiceCatalog {
     fun modelRootId(voiceId: String): String {
         pacoteDaVoz(voiceId)?.let { return it.id }
         return when {
+            voiceId.startsWith("supertonic-v3-") -> "supertonic-v3"
             voiceId.startsWith("supertonic-") -> "supertonic-m1"
             voiceId.startsWith("kokoro-") -> {
                 val migrada = com.jonjonesbr.audiobookgen.tts.ParadeeVozes.migrarVozKokoroRemovida(voiceId)

@@ -68,6 +68,7 @@
     <string name="dialog_download_voice_confirm">Descargar</string>
     <string name="dialog_download_supertonic_title">Descargar Voces Premium</string>
     <string name="dialog_download_supertonic_message">Las voces Supertonic de alta calidad (aprox. 270MB) no están instaladas. ¿Desea descargarlas ahora?</string>
+    <string name="dialog_download_supertonic_v3_message">Las voces Supertonic 3 (aprox. 400MB) no están instaladas. ¿Desea descargarlas ahora?</string>
     <string name="dialog_download_piper_mobile_notice">No estás en Wi-Fi. Esta descarga usará datos móviles.</string>
     <string name="dialog_download_piper_message">Descarga esta voz sin conexión (aprox. %1$d MB). Licencia: %2$s. ¿Continuar?</string>
     <string name="piper_license_notice_public_domain">El repositorio de modelos Piper identifica los archivos de voz bajo MIT; la ficha indica que los datos de entrenamiento %1$s son de dominio público.</string>
@@ -788,7 +789,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Selector de voces renovado: todas las voces ahora tienen nombres de personas, la voz en uso queda fija arriba y puedes filtrar por nombre, motor o tipo (listas, sin conexión y en línea).\n• Ahora puedes eliminar voces clonadas directamente desde el selector.\n• Se eliminó el paquete Kitten Mini, manteniendo solo Pico y Nano.</string>
+    <string name="release_notes_corpo">• Se agregaron las voces sin conexión de Supertonic 3 (12 voces con nuevos nombres) junto a Supertonic 2, para elegir entre ambas versiones.\n• Se corrigió la etiqueta de versión de Supertonic 2 en el catálogo de voces.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>

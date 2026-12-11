@@ -87,5 +87,19 @@ class TextoDaListaDeVozesTest {
                 "Importada"
             )
         )
+        assertEquals(
+            "Supertonic 2",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("supertonic-f1-pt", "Clara", "pt-BR", false, "onnx"),
+                "Importada"
+            )
+        )
+        assertEquals(
+            "Supertonic 3",
+            TextoDaListaDeVozes.rotuloDoMotor(
+                VoiceOption("supertonic-v3-f1-pt", "Letícia", "pt-BR", false, "onnx"),
+                "Importada"
+            )
+        )
     }
 }
