@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
+import com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos
 import com.jonjonesbr.audiobookgen.domain.idiomaNativoSupertonic
 import com.jonjonesbr.audiobookgen.domain.versaoEfetivaSupertonic
 import com.jonjonesbr.audiobookgen.domain.versaoSupertonic
@@ -270,7 +271,7 @@ class OnnxTtsEngine(
         val borda = bordaParaDiagnostico(audio)
         DiagnosticoSintese.registrar(
             context, "supertonic.trecho",
-            "voz" to voiceId, "passos" to AppPrefs(context).supertonicSteps,
+            "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, AppPrefs(context).supertonicSteps),
             "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
             "vel" to speed, "audio_s" to segundos,
             "ritmo1" to primeiroRitmo, "ritmoFim" to TrechosSupertonic.ritmo(texto, segundos, velocidade),
@@ -355,8 +356,10 @@ class OnnxTtsEngine(
 
         // Passos do flow-matching (vector_estimator roda 'steps' vezes — é o custo dominante).
         // Configurável pelo usuário (Configurações): menos passos = mais rápido, menos qualidade.
-        val supertonicSteps = com.jonjonesbr.audiobookgen.data.AppPrefs(context).supertonicSteps
-            .coerceIn(1, com.jonjonesbr.audiobookgen.data.AppPrefs.SUPERTONIC_STEPS_MAX)
+        val supertonicSteps = passosSupertonicEfetivos(
+            voiceId,
+            com.jonjonesbr.audiobookgen.data.AppPrefs(context).supertonicSteps
+        ).coerceIn(1, com.jonjonesbr.audiobookgen.data.AppPrefs.SUPERTONIC_STEPS_MAX)
 
         // Init e generate no mesmo bloco de lock: com paralelismo, outra thread não pode trocar o
         // modelo (v1 ↔ v2) entre o init desta chamada e o generate.

@@ -65,9 +65,14 @@ internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     } else {
         DivisorDeOracoes.agruparOracoesCurta(oracoes)
     }
-    // Supertonic: frase longa vira partes de até MAX_CHARS, para a síntese à frente não esperar a frase toda.
+    // Supertonic: frase longa vira partes menores (90 na V3, 120 na V2), para a síntese à frente não atrasar.
     return if (voz.startsWith("supertonic-")) {
-        DivisorDeOracoes.partirLongas(agrupadas, TrechosSupertonic.MAX_CHARS)
+        val maxChars = if (com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3(voz)) {
+            TrechosSupertonic.MAX_CHARS_V3
+        } else {
+            TrechosSupertonic.MAX_CHARS
+        }
+        DivisorDeOracoes.partirLongas(agrupadas, maxChars)
     } else {
         agrupadas
     }
