@@ -801,7 +801,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Nova voz Piper pt-BR Helena (MIT) para download offline.\n• Prévias embarcadas para ouvir as vozes Supertonic 3 e KittenTTS 2 antes de baixar.\n• Atualização do app direto pelo GitHub (Ajustes › Sobre › Procurar atualizações).\n• Corrigido o seletor de voz por livro na leitura guiada e melhoradas as mensagens de erro e duração estimada.</string>
+    <string name="release_notes_corpo">• Supertonic 3 mais rápido na leitura guiada: passos calibrados para reduzir pausas entre parágrafos e frases longas (mais de 2× mais ágil), mantendo o Supertonic 2 inalterado.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>

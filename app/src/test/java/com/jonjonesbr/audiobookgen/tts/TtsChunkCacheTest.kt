@@ -117,6 +117,7 @@ class TtsChunkCacheTest {
         assertEquals("supertonic-v2-dash1", TtsChunkCache.revisaoModelo("supertonic-f4-pt"))
         assertEquals("supertonic-v3-dash2", TtsChunkCache.revisaoModelo("supertonic-v3-f4-pt"))
         assertEquals("supertonic-v3-dash2", TtsChunkCache.revisaoModelo("supertonic-v3-f1"))
+        assertEquals("supertonic-v3-dash2", TtsChunkCache.revisaoModelo("supertonic-v3-f1", "Olá", v1Pronto = true))
         assertEquals(ParadeeVozes.REVISAO_CACHE, TtsChunkCache.revisaoModelo("kokoro-pf-dora"))
         assertEquals(ParadeeVozes.REVISAO_CACHE, TtsChunkCache.revisaoModelo("kokoro-pm-alex"))
         assertEquals(ParadeeVozes.REVISAO_CACHE_V13, TtsChunkCache.revisaoModelo("kokoro-en-af-heart"))

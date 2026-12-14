@@ -32,10 +32,11 @@ object TtsChunkCache {
      * inicial, não é reaproveitado.
      */
     private const val SUFIXO_TRAVESSAO_SUPERTONIC = "-dash1"
+    private const val SUFIXO_SUPERTONIC_V3 = "-dash2"
 
     private fun revisaoSupertonic(voice: String): String =
         if (voice.startsWith("supertonic-v3-")) {
-            "supertonic-v3-dash2"
+            "supertonic-v3$SUFIXO_SUPERTONIC_V3"
         } else {
             "supertonic-v2$SUFIXO_TRAVESSAO_SUPERTONIC"
         }
@@ -64,7 +65,9 @@ object TtsChunkCache {
      */
     internal fun revisaoModelo(voice: String, texto: String, v1Pronto: Boolean): String =
         if (voice.startsWith("supertonic-")) {
-            "supertonic-" + versaoEfetivaSupertonic(voice, texto, v1Pronto) + SUFIXO_TRAVESSAO_SUPERTONIC
+            val versao = versaoEfetivaSupertonic(voice, texto, v1Pronto)
+            val sufixo = if (versao == "v3") SUFIXO_SUPERTONIC_V3 else SUFIXO_TRAVESSAO_SUPERTONIC
+            "supertonic-$versao$sufixo"
         } else {
             revisaoModelo(voice)
         }
@@ -80,7 +83,8 @@ object TtsChunkCache {
         val passos = when {
             prefs == null -> 0
             voice.startsWith("pocket-") -> prefs.pocketPassos
-            voice.startsWith("supertonic-") -> prefs.supertonicSteps
+            voice.startsWith("supertonic-") ->
+                com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos(voice, prefs.supertonicSteps)
             else -> 0
         }
         val v1Pronto = voice.startsWith("supertonic-") &&
