@@ -61,7 +61,7 @@ class AppPrefs(context: Context) {
 
     /**
      * Timbre das vozes (leitura guiada e audiobooks novos). Tom em meios-tons de semitom (−6…+6 = −3…+3
-     * semitons; 0 = original) e corte de agudos em dB (0…16; 16 = padrão). Ver [TimbreVoz].
+     * semitons; 0 = original) e corte de agudos em dB (0…16; 8 = padrão). Ver [TimbreVoz].
      */
     /** Ids de [com.jonjonesbr.audiobookgen.domain.EventoAprendizado] já ocorridos (progresso da central "Aprender o app"). */
     var eventosAprendizado: Set<String>
@@ -113,8 +113,20 @@ class AppPrefs(context: Context) {
         set(v) = p.edit().putInt("timbre_tom_falas", v.coerceIn(TIMBRE_TOM_MIN, TIMBRE_TOM_MAX)).apply()
 
     var suavizarAgudosDb: Int
-        get() = p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO).coerceIn(0, TIMBRE_AGUDOS_MAX)
-        set(v) = p.edit().putInt("timbre_agudos_db", v.coerceIn(0, TIMBRE_AGUDOS_MAX)).apply()
+        get() {
+            if (!p.getBoolean("timbre_agudos_padrao8", false)) {
+                val e = p.edit().putBoolean("timbre_agudos_padrao8", true)
+                if (p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO) == TIMBRE_AGUDOS_PADRAO_ANTIGO_16) {
+                    e.remove("timbre_agudos_db")
+                }
+                e.apply()
+            }
+            return p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO).coerceIn(0, TIMBRE_AGUDOS_MAX)
+        }
+        set(v) = p.edit()
+            .putInt("timbre_agudos_db", v.coerceIn(0, TIMBRE_AGUDOS_MAX))
+            .putBoolean("timbre_agudos_padrao8", true)
+            .apply()
 
     /**
      * Modelo Gemini usado na análise de personagens por IA. Vazio = automático (lista padrão, dos de
@@ -174,16 +186,25 @@ class AppPrefs(context: Context) {
                 }
                 e.apply()
             }
+            // Padrão 14 (Alta): quem estava em 5, 8, 10 ou 18 gravado passa para o 14.
+            if (!p.getBoolean("supertonic_steps_padrao14", false)) {
+                val e = p.edit().putBoolean("supertonic_steps_padrao14", true)
+                if (p.getInt("supertonic_steps", SUPERTONIC_STEPS_PADRAO) in SUPERTONIC_STEPS_PADROES_ANTIGOS) {
+                    e.remove("supertonic_steps")
+                }
+                e.apply()
+            }
             return p.getInt("supertonic_steps", SUPERTONIC_STEPS_PADRAO)
         }
         set(v) {
-            // Escolha explícita: marca as três migrações como feitas, para que a próxima leitura não apague o
+            // Escolha explícita: marca as migrações como feitas, para que a próxima leitura não apague o
             // valor escolhido (ex.: Rápida = 8, que a migração antiga trataria como padrão velho).
             p.edit()
                 .putInt("supertonic_steps", v)
                 .putBoolean("supertonic_steps_padrao8", true)
                 .putBoolean("supertonic_steps_padrao18", true)
                 .putBoolean("supertonic_steps_padrao10", true)
+                .putBoolean("supertonic_steps_padrao14", true)
                 .apply()
         }
 
@@ -622,8 +643,9 @@ class AppPrefs(context: Context) {
         const val TIMBRE_TOM_MIN = -6
         const val TIMBRE_TOM_MAX = 6
         const val TIMBRE_AGUDOS_MAX = 16
-        /** Suavização de agudos padrão (dB): −16 dB para as vozes neurais soarem menos metálicas. */
-        const val TIMBRE_AGUDOS_PADRAO = 16
+        /** Suavização de agudos padrão (dB): −8 dB para as vozes neurais soarem menos metálicas. */
+        const val TIMBRE_AGUDOS_PADRAO = 8
+        private const val TIMBRE_AGUDOS_PADRAO_ANTIGO_16 = 16
         /** Passos padrão do Pocket TTS (antes 4): a síntese fica mais lenta, mas com mais fidelidade. */
         const val POCKET_PASSOS_PADRAO = 12
         /** Padrões antigos do Pocket: 1 (versão muito antiga) e 4. Quem ainda tem um deles gravado nunca escolheu.
@@ -642,12 +664,16 @@ class AppPrefs(context: Context) {
         /** Passos padrão do modelo Supertonic (antes 8, e 5 antes disso: com poucos passos o modelo engolia
          *  mais palavras). */
         const val SUPERTONIC_STEPS_PADRAO = 14
-        /** Padrões antigos do Supertonic: 5, 8 e 18 (cada um foi o padrão de uma versão anterior). */
+        /** Padrões antigos do Supertonic: 5, 8, 10 e 18 (cada um foi o padrão de uma versão anterior). */
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_5 = 5
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_8 = 8
+        private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_10 = 10
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_18 = 18
         private val SUPERTONIC_STEPS_PADROES_ANTIGOS = setOf(
-            SUPERTONIC_STEPS_PADRAO_ANTIGO_5, SUPERTONIC_STEPS_PADRAO_ANTIGO_8, SUPERTONIC_STEPS_PADRAO_ANTIGO_18,
+            SUPERTONIC_STEPS_PADRAO_ANTIGO_5,
+            SUPERTONIC_STEPS_PADRAO_ANTIGO_8,
+            SUPERTONIC_STEPS_PADRAO_ANTIGO_10,
+            SUPERTONIC_STEPS_PADRAO_ANTIGO_18,
         )
         const val SUPERTONIC_STEPS_MIN = 2
         const val SUPERTONIC_STEPS_MAX = 20

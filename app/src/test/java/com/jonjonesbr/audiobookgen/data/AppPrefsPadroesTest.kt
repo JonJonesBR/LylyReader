@@ -8,7 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Padrões da leitura guiada (0,9x, Calma, Supertonic 14 / Pocket 12 = Alta, agudos -16 dB) e migrações. */
+/** Padrões da leitura guiada (0,9x, Calma, Supertonic 14 / Pocket 12 = Alta, agudos -8 dB) e migrações. */
 class AppPrefsPadroesTest {
 
     @get:Rule
@@ -28,7 +28,7 @@ class AppPrefsPadroesTest {
         assertEquals(EstiloDeRitmo.CALMA, appPrefs.estiloDeRitmo)
         assertEquals(14, appPrefs.supertonicSteps)
         assertEquals(12, appPrefs.pocketPassos)
-        assertEquals(16, appPrefs.suavizarAgudosDb)
+        assertEquals(8, appPrefs.suavizarAgudosDb)
         assertFalse(appPrefs.pausasNaturais)
     }
 
@@ -178,7 +178,7 @@ class AppPrefsPadroesTest {
     }
 
     @Test
-    fun `restaurar o padrao do som volta agudos para 16 e qualidade para Alta`() {
+    fun `restaurar o padrao do som volta agudos para 8 e qualidade para Alta`() {
         val (appPrefs, _) = prefs()
         appPrefs.suavizarAgudosDb = 4
         appPrefs.supertonicSteps = 8
@@ -186,9 +186,45 @@ class AppPrefsPadroesTest {
 
         appPrefs.restaurarPadroesDeSom()
 
-        assertEquals(16, appPrefs.suavizarAgudosDb)
+        assertEquals(8, appPrefs.suavizarAgudosDb)
         assertEquals(14, appPrefs.supertonicSteps)
         assertEquals(12, appPrefs.pocketPassos)
+    }
+
+    @Test
+    fun `supertonic gravado com 10 (padrao antigo) vai para 14 e a chave some`() {
+        val (appPrefs, gravado) = prefs()
+        gravado.edit().putInt("supertonic_steps", 10).apply()
+
+        assertEquals(14, appPrefs.supertonicSteps)
+        assertFalse(gravado.contains("supertonic_steps"))
+    }
+
+    @Test
+    fun `agudos gravado com 16 (padrao antigo) vai para 8 e a chave some`() {
+        val (appPrefs, gravado) = prefs()
+        gravado.edit().putInt("timbre_agudos_db", 16).apply()
+
+        assertEquals(8, appPrefs.suavizarAgudosDb)
+        assertFalse(gravado.contains("timbre_agudos_db"))
+    }
+
+    @Test
+    fun `agudos com valor escolhido pelo usuario fica`() {
+        val (appPrefs, gravado) = prefs()
+        gravado.edit().putInt("timbre_agudos_db", 4).apply()
+
+        assertEquals(4, appPrefs.suavizarAgudosDb)
+        assertEquals(4, gravado.getInt("timbre_agudos_db", -1))
+    }
+
+    @Test
+    fun `agudos escolhido como 16 pelo usuario nao e apagado pela migracao`() {
+        val (appPrefs, gravado) = prefs()
+        appPrefs.suavizarAgudosDb = 16
+
+        assertEquals(16, appPrefs.suavizarAgudosDb)
+        assertEquals(16, gravado.getInt("timbre_agudos_db", -1))
     }
 
     @Test
