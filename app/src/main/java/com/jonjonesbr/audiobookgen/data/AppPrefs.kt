@@ -124,6 +124,14 @@ class AppPrefs(context: Context) {
         get() = p.getString("gemini_modelo_analise", "") ?: ""
         set(v) = p.edit().putString("gemini_modelo_analise", v.trim()).apply()
 
+    var ultimaChecagemAtualizacaoMs: Long
+        get() = p.getLong("ultima_checagem_atualizacao_ms", 0L)
+        set(v) = p.edit().putLong("ultima_checagem_atualizacao_ms", v).apply()
+
+    var versaoAtualizacaoIgnorada: String?
+        get() = p.getString("versao_atualizacao_ignorada", null)
+        set(v) = p.edit().putString("versao_atualizacao_ignorada", v).apply()
+
     /** IA usada nas análises: "gemini" (chave própria), "pollinations" (grátis, sem chave) ou "custom" (compatível com OpenAI). */
     var iaProvedor: String
         get() = p.getString("ia_provedor", "gemini") ?: "gemini"

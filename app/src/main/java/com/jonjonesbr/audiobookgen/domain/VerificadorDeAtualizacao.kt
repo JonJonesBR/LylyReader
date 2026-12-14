@@ -1,0 +1,105 @@
+package com.jonjonesbr.audiobookgen.domain
+
+import org.json.JSONObject
+
+/**
+ * Metadados de uma release publicada no GitHub pronta para atualização in-app.
+ */
+data class InfoAtualizacao(
+    val versao: String,
+    val titulo: String,
+    val notas: String,
+    val urlApk: String,
+    val tamanhoBytes: Long,
+    val urlPagina: String,
+)
+
+/**
+ * Lógica pura de comparação de versões e leitura do JSON de `releases/latest` do GitHub.
+ */
+object VerificadorDeAtualizacao {
+    const val INTERVALO_PADRAO_MS: Long = 24L * 60L * 60L * 1000L
+
+    /**
+     * Compara duas versões semânticas (ex.: `"v1.9.15"` vs `"1.9.16"`).
+     * Devolve negativo se [atual] < [remota], 0 se iguais, positivo se [atual] > [remota].
+     */
+    fun compararVersoes(atual: String, remota: String): Int {
+        val a = partesNumericas(atual)
+        val b = partesNumericas(remota)
+        val max = maxOf(a.size, b.size)
+        for (i in 0 until max) {
+            val va = a.getOrElse(i) { 0 }
+            val vb = b.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    private fun partesNumericas(versao: String): List<Int> {
+        val limpa = versao.trim().removePrefix("v").removePrefix("V").substringBefore('-')
+        if (limpa.isEmpty()) return listOf(0)
+        return limpa.split('.').map { it.toIntOrNull() ?: 0 }
+    }
+
+    /**
+     * Extrai [InfoAtualizacao] do JSON de `/releases/latest` do GitHub.
+     * Ignora drafts, prereleases e releases sem asset `.apk` com URL HTTPS.
+     */
+    fun parseReleaseJson(json: String): InfoAtualizacao? {
+        val obj = if (json.isBlank()) null else runCatching { JSONObject(json) }.getOrNull()
+        val invalida = obj == null || obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)
+        val tag = if (invalida) "" else obj!!.optString("tag_name", "").trim()
+        val assets = if (tag.isEmpty()) null else obj?.optJSONArray("assets")
+        val asset = assets?.let(::selecionarAssetApk)
+        return if (asset == null) {
+            null
+        } else {
+            val versao = tag.removePrefix("v").removePrefix("V")
+            InfoAtualizacao(
+                versao = versao,
+                titulo = obj!!.optString("name", "").trim().ifEmpty { "v$versao" },
+                notas = obj.optString("body", "").trim(),
+                urlApk = asset.first,
+                tamanhoBytes = asset.second,
+                urlPagina = obj.optString("html_url", "").trim(),
+            )
+        }
+    }
+
+    private fun selecionarAssetApk(assets: org.json.JSONArray): Pair<String, Long>? {
+        var melhorUrl = ""
+        var melhorTamanho = 0L
+        var preferido = false
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val nome = asset.optString("name", "")
+            val url = asset.optString("browser_download_url", "")
+            val valido = nome.endsWith(".apk", ignoreCase = true) && url.startsWith("https://", ignoreCase = true)
+            val ehPreferido = nome.startsWith("LylyReader-", ignoreCase = true)
+            val substitui = melhorUrl.isEmpty() || (ehPreferido && !preferido)
+            if (valido && substitui) {
+                melhorUrl = url
+                melhorTamanho = asset.optLong("size", 0L).coerceAtLeast(0L)
+                preferido = ehPreferido
+            }
+        }
+        return if (melhorUrl.isEmpty()) null else melhorUrl to melhorTamanho
+    }
+
+    fun deveVerificarAutomaticamente(
+        ultimaChecagemMs: Long,
+        agoraMs: Long,
+        intervaloMs: Long = INTERVALO_PADRAO_MS,
+    ): Boolean = ultimaChecagemMs <= 0L || (agoraMs - ultimaChecagemMs) >= intervaloMs
+
+    fun deveAvisarUsuario(
+        versaoAtual: String,
+        remota: InfoAtualizacao,
+        versaoIgnorada: String?,
+    ): Boolean {
+        if (compararVersoes(versaoAtual, remota.versao) >= 0) return false
+        val ignorada = versaoIgnorada?.trim()?.removePrefix("v")?.removePrefix("V")
+        return ignorada.isNullOrEmpty() || compararVersoes(ignorada, remota.versao) != 0
+    }
+}

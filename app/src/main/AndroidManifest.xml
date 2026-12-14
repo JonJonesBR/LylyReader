@@ -11,6 +11,7 @@
          app "possui" no momento da consulta, mesmo removendo o filtro OWNER_PACKAGE_NAME
          da query (AudiobookLibraryUseCase.carregarDoMediaStore). -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Notificações (Android 13+) -->

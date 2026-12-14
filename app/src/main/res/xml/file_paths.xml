@@ -4,4 +4,6 @@
     <files-path name="audiobooks" path="." />
     <!-- Cartão de Estatísticas de leitura como imagem (cacheDir/compartilhar) -->
     <cache-path name="compartilhar" path="compartilhar/" />
+    <!-- APK baixado pelo verificador de atualizações in-app -->
+    <cache-path name="atualizacoes" path="atualizacoes/" />
 </paths>
