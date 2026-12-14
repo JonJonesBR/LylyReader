@@ -29,8 +29,9 @@ import java.io.File
  */
 class AtualizacaoAppController(
     private val activity: AppCompatActivity,
-    private val appPrefs: AppPrefs = AppPrefs(activity),
+    appPrefsFornecido: AppPrefs? = null,
 ) {
+    private val appPrefs: AppPrefs by lazy { appPrefsFornecido ?: AppPrefs(activity) }
     private var apkPendente: File? = null
     private var downloadJob: Job? = null
 
