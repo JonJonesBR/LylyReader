@@ -58,3 +58,24 @@ private fun idiomaNativoV3(texto: String): String = when (LanguageDetector.detec
     "en-US" -> "en"
     else -> "na"
 }
+
+private const val PASSOS_PRESET_RAPIDA = 8
+private const val PASSOS_PRESET_EQUILIBRADA = 10
+private const val PASSOS_PRESET_ALTA = 14
+private const val PASSOS_V3_RAPIDA = 4
+private const val PASSOS_V3_EQUILIBRADA = 5
+private const val PASSOS_V3_ALTA = 6
+private const val PASSOS_V3_MAX = 10
+
+/**
+ * Passos efetivos do flow-matching para [voiceId].
+ * O Supertonic 3 é ~2x mais pesado por passo que o V2; com 4/5/6 passos (presets Rápida/Equilibrada/Alta)
+ * atinge RTF <= 1 em CPU mantendo a qualidade, sem alterar os presets do V2.
+ */
+fun passosSupertonicEfetivos(voiceId: String, passosConfigurados: Int): Int = when {
+    !ehVozSupertonicV3(voiceId) -> passosConfigurados
+    passosConfigurados <= PASSOS_PRESET_RAPIDA -> PASSOS_V3_RAPIDA
+    passosConfigurados <= PASSOS_PRESET_EQUILIBRADA -> PASSOS_V3_EQUILIBRADA
+    passosConfigurados <= PASSOS_PRESET_ALTA -> PASSOS_V3_ALTA
+    else -> (passosConfigurados / 2).coerceIn(PASSOS_V3_ALTA, PASSOS_V3_MAX)
+}

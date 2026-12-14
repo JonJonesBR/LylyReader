@@ -17,6 +17,9 @@ object TrechosSupertonic {
      */
     const val MAX_CHARS = 120
 
+    /** Teto menor para o Supertonic 3 na leitura guiada: reduz latência por unidade em frases longas. */
+    const val MAX_CHARS_V3 = 90
+
     /** Letras por segundo (na velocidade 1.0) acima das quais a fala está comprimida demais. */
     const val LETRAS_POR_SEGUNDO_MAX = 18f
 

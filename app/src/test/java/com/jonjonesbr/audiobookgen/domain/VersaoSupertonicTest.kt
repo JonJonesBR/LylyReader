@@ -100,4 +100,17 @@ class VersaoSupertonicTest {
             idiomaNativoSupertonic("supertonic-v3-f1", "Bonjour tout le monde, comment allez-vous ?", "v3")
         )
     }
+
+    @Test
+    fun `passosSupertonicEfetivos reduz passos apenas na V3 preservando V2`() {
+        assertEquals(8, passosSupertonicEfetivos("supertonic-f1-pt", 8))
+        assertEquals(10, passosSupertonicEfetivos("supertonic-f1-pt", 10))
+        assertEquals(14, passosSupertonicEfetivos("supertonic-f1-pt", 14))
+
+        assertEquals(4, passosSupertonicEfetivos("supertonic-v3-f1-pt", 8))
+        assertEquals(5, passosSupertonicEfetivos("supertonic-v3-f1-pt", 10))
+        assertEquals(6, passosSupertonicEfetivos("supertonic-v3-f1-pt", 14))
+        assertEquals(8, passosSupertonicEfetivos("supertonic-v3-f1-pt", 16))
+        assertEquals(10, passosSupertonicEfetivos("supertonic-v3-f1-pt", 20))
+    }
 }
