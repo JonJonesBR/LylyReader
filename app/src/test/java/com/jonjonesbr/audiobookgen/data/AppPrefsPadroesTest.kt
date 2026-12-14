@@ -192,12 +192,12 @@ class AppPrefsPadroesTest {
     }
 
     @Test
-    fun `supertonic gravado com 10 (padrao antigo) vai para 14 e a chave some`() {
+    fun `supertonic gravado com 10 (Equilibrada) e preservado`() {
         val (appPrefs, gravado) = prefs()
         gravado.edit().putInt("supertonic_steps", 10).apply()
 
-        assertEquals(14, appPrefs.supertonicSteps)
-        assertFalse(gravado.contains("supertonic_steps"))
+        assertEquals(10, appPrefs.supertonicSteps)
+        assertEquals(10, gravado.getInt("supertonic_steps", -1))
     }
 
     @Test

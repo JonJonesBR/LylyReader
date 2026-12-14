@@ -186,25 +186,16 @@ class AppPrefs(context: Context) {
                 }
                 e.apply()
             }
-            // Padrão 14 (Alta): quem estava em 5, 8, 10 ou 18 gravado passa para o 14.
-            if (!p.getBoolean("supertonic_steps_padrao14", false)) {
-                val e = p.edit().putBoolean("supertonic_steps_padrao14", true)
-                if (p.getInt("supertonic_steps", SUPERTONIC_STEPS_PADRAO) in SUPERTONIC_STEPS_PADROES_ANTIGOS) {
-                    e.remove("supertonic_steps")
-                }
-                e.apply()
-            }
             return p.getInt("supertonic_steps", SUPERTONIC_STEPS_PADRAO)
         }
         set(v) {
-            // Escolha explícita: marca as migrações como feitas, para que a próxima leitura não apague o
+            // Escolha explícita: marca as três migrações como feitas, para que a próxima leitura não apague o
             // valor escolhido (ex.: Rápida = 8, que a migração antiga trataria como padrão velho).
             p.edit()
                 .putInt("supertonic_steps", v)
                 .putBoolean("supertonic_steps_padrao8", true)
                 .putBoolean("supertonic_steps_padrao18", true)
                 .putBoolean("supertonic_steps_padrao10", true)
-                .putBoolean("supertonic_steps_padrao14", true)
                 .apply()
         }
 
@@ -664,16 +655,12 @@ class AppPrefs(context: Context) {
         /** Passos padrão do modelo Supertonic (antes 8, e 5 antes disso: com poucos passos o modelo engolia
          *  mais palavras). */
         const val SUPERTONIC_STEPS_PADRAO = 14
-        /** Padrões antigos do Supertonic: 5, 8, 10 e 18 (cada um foi o padrão de uma versão anterior). */
+        /** Padrões antigos do Supertonic: 5, 8 e 18 (cada um foi o padrão de uma versão anterior). */
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_5 = 5
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_8 = 8
-        private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_10 = 10
         private const val SUPERTONIC_STEPS_PADRAO_ANTIGO_18 = 18
         private val SUPERTONIC_STEPS_PADROES_ANTIGOS = setOf(
-            SUPERTONIC_STEPS_PADRAO_ANTIGO_5,
-            SUPERTONIC_STEPS_PADRAO_ANTIGO_8,
-            SUPERTONIC_STEPS_PADRAO_ANTIGO_10,
-            SUPERTONIC_STEPS_PADRAO_ANTIGO_18,
+            SUPERTONIC_STEPS_PADRAO_ANTIGO_5, SUPERTONIC_STEPS_PADRAO_ANTIGO_8, SUPERTONIC_STEPS_PADRAO_ANTIGO_18,
         )
         const val SUPERTONIC_STEPS_MIN = 2
         const val SUPERTONIC_STEPS_MAX = 20
