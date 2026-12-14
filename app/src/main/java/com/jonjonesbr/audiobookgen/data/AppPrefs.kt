@@ -61,7 +61,7 @@ class AppPrefs(context: Context) {
 
     /**
      * Timbre das vozes (leitura guiada e audiobooks novos). Tom em meios-tons de semitom (−6…+6 = −3…+3
-     * semitons; 0 = original) e corte de agudos em dB (0…16; 16 = padrão). Ver [TimbreVoz].
+     * semitons; 0 = original) e corte de agudos em dB (0…16; 8 = padrão). Ver [TimbreVoz].
      */
     /** Ids de [com.jonjonesbr.audiobookgen.domain.EventoAprendizado] já ocorridos (progresso da central "Aprender o app"). */
     var eventosAprendizado: Set<String>
@@ -113,8 +113,20 @@ class AppPrefs(context: Context) {
         set(v) = p.edit().putInt("timbre_tom_falas", v.coerceIn(TIMBRE_TOM_MIN, TIMBRE_TOM_MAX)).apply()
 
     var suavizarAgudosDb: Int
-        get() = p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO).coerceIn(0, TIMBRE_AGUDOS_MAX)
-        set(v) = p.edit().putInt("timbre_agudos_db", v.coerceIn(0, TIMBRE_AGUDOS_MAX)).apply()
+        get() {
+            if (!p.getBoolean("timbre_agudos_padrao8", false)) {
+                val e = p.edit().putBoolean("timbre_agudos_padrao8", true)
+                if (p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO) == TIMBRE_AGUDOS_PADRAO_ANTIGO_16) {
+                    e.remove("timbre_agudos_db")
+                }
+                e.apply()
+            }
+            return p.getInt("timbre_agudos_db", TIMBRE_AGUDOS_PADRAO).coerceIn(0, TIMBRE_AGUDOS_MAX)
+        }
+        set(v) = p.edit()
+            .putInt("timbre_agudos_db", v.coerceIn(0, TIMBRE_AGUDOS_MAX))
+            .putBoolean("timbre_agudos_padrao8", true)
+            .apply()
 
     /**
      * Modelo Gemini usado na análise de personagens por IA. Vazio = automático (lista padrão, dos de
@@ -622,8 +634,9 @@ class AppPrefs(context: Context) {
         const val TIMBRE_TOM_MIN = -6
         const val TIMBRE_TOM_MAX = 6
         const val TIMBRE_AGUDOS_MAX = 16
-        /** Suavização de agudos padrão (dB): −16 dB para as vozes neurais soarem menos metálicas. */
-        const val TIMBRE_AGUDOS_PADRAO = 16
+        /** Suavização de agudos padrão (dB): −8 dB para as vozes neurais soarem menos metálicas. */
+        const val TIMBRE_AGUDOS_PADRAO = 8
+        private const val TIMBRE_AGUDOS_PADRAO_ANTIGO_16 = 16
         /** Passos padrão do Pocket TTS (antes 4): a síntese fica mais lenta, mas com mais fidelidade. */
         const val POCKET_PASSOS_PADRAO = 12
         /** Padrões antigos do Pocket: 1 (versão muito antiga) e 4. Quem ainda tem um deles gravado nunca escolheu.
