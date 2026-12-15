@@ -13,7 +13,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +32,20 @@ import java.io.File
 class AtualizacaoInstalacaoTest {
 
     private val contexto: Application = ApplicationProvider.getApplicationContext()
+    private val primeiroPlanoOriginal = AvisosDeAtualizacao.emPrimeiroPlano
+
+    @Before
+    fun appAVista() {
+        AvisosDeAtualizacao.emPrimeiroPlano = { true }
+    }
+
+    @After
+    fun restaurar() {
+        AvisosDeAtualizacao.emPrimeiroPlano = primeiroPlanoOriginal
+    }
+
+    private fun notificacoes() =
+        shadowOf(contexto.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
 
     @Test
     fun `status do instalador vira o desfecho certo`() {
@@ -58,6 +74,53 @@ class AtualizacaoInstalacaoTest {
         assertNotNull(aberta)
         assertEquals("android.content.pm.action.CONFIRM_INSTALL", aberta.action)
         assertTrue(aberta.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
+    fun `com o app em segundo plano a confirmacao vira notificacao`() {
+        AvisosDeAtualizacao.emPrimeiroPlano = { false }
+        val confirmacao = Intent("android.content.pm.action.CONFIRM_INSTALL").setPackage("com.android.packageinstaller")
+        val status = Intent(InstaladorDeApk.ACAO_STATUS)
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+            .putExtra(Intent.EXTRA_INTENT, confirmacao)
+
+        ReceptorDeInstalacao().onReceive(contexto, status)
+
+        assertNull(shadowOf(contexto).nextStartedActivity)
+        assertNotNull(notificacoes().getNotification(AvisosDeAtualizacao.ID_CONTINUAR))
+
+        ReceptorAppAtualizado.limparAviso(contexto)
+        assertNull(notificacoes().getNotification(AvisosDeAtualizacao.ID_CONTINUAR))
+    }
+
+    @Test
+    fun `falha depois do commit cai no instalador do sistema com o mesmo apk`() {
+        val pasta = File(contexto.cacheDir, InstaladorDeApk.PASTA_ATUALIZACOES).apply { mkdirs() }
+        val apk = File(pasta, "LylyReader-9.9.9.apk").apply { writeText("apk") }
+        val status = Intent(InstaladorDeApk.ACAO_STATUS)
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            .putExtra(InstaladorDeApk.EXTRA_APK, apk.absolutePath)
+
+        ReceptorDeInstalacao().onReceive(contexto, status)
+
+        val aberta = shadowOf(contexto).nextStartedActivity
+        assertNotNull("o instalador do sistema deveria abrir", aberta)
+        assertEquals(Intent.ACTION_VIEW, aberta.action)
+        assertEquals("application/vnd.android.package-archive", aberta.type)
+    }
+
+    @Test
+    fun `so aceita apk que esta na pasta de atualizacoes`() {
+        val pasta = File(contexto.cacheDir, InstaladorDeApk.PASTA_ATUALIZACOES).apply { mkdirs() }
+        val dentro = File(pasta, "LylyReader-1.apk").apply { writeText("apk") }
+        val fora = File(contexto.cacheDir, "outro.apk").apply { writeText("apk") }
+        val texto = File(pasta, "notas.txt").apply { writeText("x") }
+
+        assertEquals(dentro.canonicalFile, InstaladorDeApk.apkDaPastaDeAtualizacoes(contexto, dentro.absolutePath))
+        assertNull(InstaladorDeApk.apkDaPastaDeAtualizacoes(contexto, fora.absolutePath))
+        assertNull(InstaladorDeApk.apkDaPastaDeAtualizacoes(contexto, texto.absolutePath))
+        assertNull(InstaladorDeApk.apkDaPastaDeAtualizacoes(contexto, "${pasta.absolutePath}/../outro.apk"))
+        assertNull(InstaladorDeApk.apkDaPastaDeAtualizacoes(contexto, null))
     }
 
     @Test

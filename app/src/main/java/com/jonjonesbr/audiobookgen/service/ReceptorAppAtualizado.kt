@@ -1,16 +1,12 @@
 package com.jonjonesbr.audiobookgen.service
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.InstaladorDeApk
 import com.jonjonesbr.audiobookgen.domain.VerificadorDeAtualizacao
 import java.io.File
 
@@ -40,47 +36,30 @@ class ReceptorAppAtualizado : BroadcastReceiver() {
     }
 
     private fun apagarApksBaixados(context: Context) {
-        File(context.cacheDir, PASTA_ATUALIZACOES).listFiles()?.forEach { runCatching { it.delete() } }
+        File(context.cacheDir, InstaladorDeApk.PASTA_ATUALIZACOES).listFiles()?.forEach { runCatching { it.delete() } }
     }
 
     private fun avisarAtualizado(context: Context, abrir: Intent) {
-        val gerenciador = NotificationManagerCompat.from(context)
-        if (!gerenciador.areNotificationsEnabled()) return
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(
-                CANAL,
-                context.getString(R.string.atualizacao_canal),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            )
-        )
         val versao = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
-        val toque = PendingIntent.getActivity(
+        AvisosDeAtualizacao.notificar(
             context,
-            0,
+            NOTIF_ID,
+            context.getString(R.string.atualizacao_concluida_titulo),
+            context.getString(R.string.atualizacao_concluida_texto, versao),
             abrir,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notificacao = NotificationCompat.Builder(context, CANAL)
-            .setSmallIcon(R.drawable.ic_stat_lyly)
-            .setContentTitle(context.getString(R.string.atualizacao_concluida_titulo))
-            .setContentText(context.getString(R.string.atualizacao_concluida_texto, versao))
-            .setContentIntent(toque)
-            .setAutoCancel(true)
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notificacao)
     }
 
     companion object {
-        const val NOTIF_ID = 1013
-        private const val CANAL = "atualizacoes_app"
-        private const val PASTA_ATUALIZACOES = "atualizacoes"
+        const val NOTIF_ID = AvisosDeAtualizacao.ID_ATUALIZADO
         private const val TAG = "ReceptorAppAtualizado"
 
-        /** Tira a notificação "atualizado, toque para abrir" quando o app já está aberto. */
+        /** Tira os avisos da atualização ("atualizado, toque para abrir" e "continuar") quando o app já está aberto. */
         fun limparAviso(context: Context) {
-            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+            AvisosDeAtualizacao.cancelar(context, AvisosDeAtualizacao.ID_ATUALIZADO)
+            AvisosDeAtualizacao.cancelar(context, AvisosDeAtualizacao.ID_CONTINUAR)
         }
     }
 }

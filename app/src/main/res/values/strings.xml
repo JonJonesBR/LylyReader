@@ -1790,4 +1790,6 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="atualizacao_canal">App updates</string>
     <string name="atualizacao_concluida_titulo">LylyReader updated</string>
     <string name="atualizacao_concluida_texto">Version %1$s is installed. Tap to open.</string>
+    <string name="atualizacao_continuar_titulo">LylyReader update</string>
+    <string name="atualizacao_continuar_texto">Tap to continue installing the update.</string>
 </resources>

@@ -52,21 +52,43 @@ class ReceptorDeInstalacao : BroadcastReceiver() {
                 AppPrefs(context).atualizacaoIniciadaMs = 0L
                 val mensagem = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 Log.w(TAG, "Atualização não instalada: status $status, $mensagem")
-                Toast.makeText(context, R.string.atualizacao_erro_instalar, Toast.LENGTH_LONG).show()
+                usarInstaladorDoSistema(context, intent)
             }
         }
     }
 
+    /** Confirmação pedida pelo sistema: abre na hora com o app à vista; em segundo plano, vira notificação. */
     private fun pedirConfirmacao(context: Context, intent: Intent) {
         val confirmar = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
         if (confirmar == null) {
+            usarInstaladorDoSistema(context, intent)
+        } else {
+            continuar(context, confirmar)
+        }
+    }
+
+    /** Plano B quando a sessão falha depois do commit: o instalador do próprio Android com o mesmo APK. */
+    private fun usarInstaladorDoSistema(context: Context, intent: Intent) {
+        val apk = InstaladorDeApk.apkDaPastaDeAtualizacoes(context, intent.getStringExtra(InstaladorDeApk.EXTRA_APK))
+        val instalador = apk?.let {
+            runCatching { InstaladorDeApk.intentDoInstaladorDoSistema(context, it) }.getOrNull()
+        }
+        if (instalador == null) {
             AppPrefs(context).atualizacaoIniciadaMs = 0L
             Toast.makeText(context, R.string.atualizacao_erro_instalar, Toast.LENGTH_LONG).show()
         } else {
-            confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(confirmar) }
-                .onFailure { Log.w(TAG, "Não abriu a confirmação de instalação", it) }
+            continuar(context, instalador)
         }
+    }
+
+    private fun continuar(context: Context, abrir: Intent) {
+        AvisosDeAtualizacao.abrirOuNotificar(
+            context,
+            abrir,
+            AvisosDeAtualizacao.ID_CONTINUAR,
+            context.getString(R.string.atualizacao_continuar_titulo),
+            context.getString(R.string.atualizacao_continuar_texto),
+        )
     }
 
     private companion object {

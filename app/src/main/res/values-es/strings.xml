@@ -1784,4 +1784,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="atualizacao_canal">Actualizaciones de la app</string>
     <string name="atualizacao_concluida_titulo">LylyReader actualizado</string>
     <string name="atualizacao_concluida_texto">Se instaló la versión %1$s. Toca para abrir.</string>
+    <string name="atualizacao_continuar_titulo">Actualización de LylyReader</string>
+    <string name="atualizacao_continuar_texto">Toca para continuar instalando la actualización.</string>
 </resources>

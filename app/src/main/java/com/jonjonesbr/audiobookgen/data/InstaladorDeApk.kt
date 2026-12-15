@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.FileProvider
 import com.jonjonesbr.audiobookgen.service.ReceptorDeInstalacao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +23,11 @@ import java.io.IOException
  */
 object InstaladorDeApk {
     const val ACAO_STATUS = "com.jonjonesbr.audiobookgen.action.STATUS_INSTALACAO"
+    /** Caminho do APK da sessão, para o plano B (instalador do sistema) se a sessão falhar depois do commit. */
+    const val EXTRA_APK = "com.jonjonesbr.audiobookgen.extra.APK_ATUALIZACAO"
+    const val PASTA_ATUALIZACOES = "atualizacoes"
     private const val NOME_NA_SESSAO = "base.apk"
+    private const val TIPO_APK = "application/vnd.android.package-archive"
 
     /** Cria a sessão, copia o APK e pede a instalação. Falhas devolvem [Result.failure] (e a sessão é descartada). */
     suspend fun instalar(context: Context, apk: File): Result<Int> = withContext(Dispatchers.IO) {
@@ -37,7 +42,7 @@ object InstaladorDeApk {
                     sessao.fsync(saida)
                 }
                 AppPrefs(app).atualizacaoIniciadaMs = System.currentTimeMillis()
-                sessao.commit(intentDeStatus(app, sessaoId).intentSender)
+                sessao.commit(intentDeStatus(app, sessaoId, apk).intentSender)
             }
             sessaoId
         }.onFailure {
@@ -59,11 +64,27 @@ object InstaladorDeApk {
     }
 
     /** PendingIntent explícito para o receptor interno; mutável porque o sistema preenche o status nos extras. */
-    private fun intentDeStatus(context: Context, sessaoId: Int): PendingIntent {
+    private fun intentDeStatus(context: Context, sessaoId: Int, apk: File): PendingIntent {
         val intent = Intent(context, ReceptorDeInstalacao::class.java)
             .setAction(ACAO_STATUS)
             .setPackage(context.packageName)
+            .putExtra(EXTRA_APK, apk.absolutePath)
         val mutavel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         return PendingIntent.getBroadcast(context, sessaoId, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutavel)
+    }
+
+    /** Tela "instalar app" do próprio Android para o [apk] (o caminho antigo, usado como plano B). */
+    fun intentDoInstaladorDoSistema(context: Context, apk: File): Intent {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, TIPO_APK)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** O caminho que voltou no status só vale se for um `.apk` que existe dentro da pasta de atualizações do app. */
+    fun apkDaPastaDeAtualizacoes(context: Context, caminho: String?): File? {
+        val pasta = File(context.cacheDir, PASTA_ATUALIZACOES).canonicalFile
+        val apk = caminho?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+        return apk?.takeIf { it.parentFile == pasta && it.name.endsWith(".apk") && it.isFile }
     }
 }
