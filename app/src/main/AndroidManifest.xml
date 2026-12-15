@@ -321,6 +321,20 @@
             android:name=".service.AcaoDaConversaoReceiver"
             android:exported="false" />
 
+        <!-- Resultado da instalação da atualização baixada pelo app (só o PendingIntent do próprio app chega aqui). -->
+        <receiver
+            android:name=".service.ReceptorDeInstalacao"
+            android:exported="false" />
+
+        <!-- Depois de atualizado pelo próprio app: reabre o app e apaga o APK baixado. -->
+        <receiver
+            android:name=".service.ReceptorAppAtualizado"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Widget de controle do player -->
         <receiver
             android:name=".ui.PlayerWidget"

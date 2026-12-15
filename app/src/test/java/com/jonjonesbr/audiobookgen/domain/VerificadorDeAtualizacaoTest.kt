@@ -68,10 +68,66 @@ class VerificadorDeAtualizacaoTest {
 
     @Test
     fun deveVerificarAutomaticamenteRespeitaIntervalo24h() {
-        val h24 = VerificadorDeAtualizacao.INTERVALO_PADRAO_MS
-        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(0L, 1_000L))
-        assertFalse(VerificadorDeAtualizacao.deveVerificarAutomaticamente(1_000L, 1_000L + h24 - 1L))
-        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(1_000L, 1_000L + h24))
+        val h24 = DIA_MS
+        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(0L, 1_000L, h24))
+        assertFalse(VerificadorDeAtualizacao.deveVerificarAutomaticamente(1_000L, 1_000L + h24 - 1L, h24))
+        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(1_000L, 1_000L + h24, h24))
+    }
+
+    @Test
+    fun intervaloPadraoEDeDoisDias() {
+        assertEquals(FrequenciaAtualizacao.A_CADA_2_DIAS, FrequenciaAtualizacao.PADRAO)
+        assertEquals(2L * DIA_MS, VerificadorDeAtualizacao.INTERVALO_PADRAO_MS)
+        assertFalse(VerificadorDeAtualizacao.deveVerificarAutomaticamente(AGORA, AGORA + 2L * DIA_MS - 1L))
+        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(AGORA, AGORA + 2L * DIA_MS))
+    }
+
+    @Test
+    fun relogioQueVoltouParaTrasLiberaChecagem() {
+        assertTrue(VerificadorDeAtualizacao.deveVerificarAutomaticamente(AGORA, AGORA - 1L, DIA_MS))
+    }
+
+    @Test
+    fun frequenciaDecideChecagemAoAbrir() {
+        val ultima = AGORA - 3L * DIA_MS
+        val ontem = AGORA - DIA_MS
+        fun checa(f: FrequenciaAtualizacao, ultimaMs: Long, jaVerificou: Boolean = false) =
+            VerificadorDeAtualizacao.deveVerificarAutomaticamente(f, ultimaMs, AGORA, jaVerificou)
+
+        // Toda vez que abrir: uma checagem por abertura, mesmo que tenha checado agora há pouco.
+        assertTrue(checa(FrequenciaAtualizacao.AO_ABRIR, AGORA - 1L))
+        assertFalse(checa(FrequenciaAtualizacao.AO_ABRIR, AGORA - 1L, jaVerificou = true))
+        // Intervalos: só depois de passar o prazo.
+        assertTrue(checa(FrequenciaAtualizacao.DIARIA, ontem))
+        assertFalse(checa(FrequenciaAtualizacao.A_CADA_2_DIAS, ontem))
+        assertTrue(checa(FrequenciaAtualizacao.A_CADA_2_DIAS, ultima))
+        assertFalse(checa(FrequenciaAtualizacao.A_CADA_5_DIAS, ultima))
+        assertTrue(checa(FrequenciaAtualizacao.A_CADA_5_DIAS, AGORA - 5L * DIA_MS))
+        assertFalse(checa(FrequenciaAtualizacao.SEMANAL, AGORA - 6L * DIA_MS))
+        assertTrue(checa(FrequenciaAtualizacao.SEMANAL, AGORA - 7L * DIA_MS))
+        // A primeira checagem de todas (nada gravado) acontece em qualquer intervalo.
+        assertTrue(checa(FrequenciaAtualizacao.SEMANAL, 0L))
+        // Nunca: nem na primeira vez, nem com o prazo vencido.
+        assertFalse(checa(FrequenciaAtualizacao.NUNCA, 0L))
+        assertFalse(checa(FrequenciaAtualizacao.NUNCA, ultima))
+    }
+
+    @Test
+    fun frequenciaGravadaVoltaIgualEValorDesconhecidoViraPadrao() {
+        FrequenciaAtualizacao.entries.forEach { assertEquals(it, FrequenciaAtualizacao.deDias(it.dias)) }
+        assertEquals(FrequenciaAtualizacao.PADRAO, FrequenciaAtualizacao.deDias(42))
+        assertNull(FrequenciaAtualizacao.NUNCA.intervaloMs)
+        assertEquals(0L, FrequenciaAtualizacao.AO_ABRIR.intervaloMs)
+    }
+
+    @Test
+    fun reabreSoQuandoOProprioAppPediuAAtualizacaoHaPouco() {
+        val janela = VerificadorDeAtualizacao.JANELA_REABRIR_MS
+        assertTrue(VerificadorDeAtualizacao.atualizacaoPedidaPeloApp(AGORA - 5_000L, AGORA))
+        assertTrue(VerificadorDeAtualizacao.atualizacaoPedidaPeloApp(AGORA - janela, AGORA))
+        assertFalse(VerificadorDeAtualizacao.atualizacaoPedidaPeloApp(AGORA - janela - 1L, AGORA))
+        assertFalse(VerificadorDeAtualizacao.atualizacaoPedidaPeloApp(0L, AGORA))
+        assertFalse(VerificadorDeAtualizacao.atualizacaoPedidaPeloApp(AGORA + 1L, AGORA))
     }
 
     @Test
@@ -116,5 +172,10 @@ class VerificadorDeAtualizacaoTest {
         assertEquals("LylyReader-1.9.16.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("1.9.16"))
         assertEquals("LylyReader-etcpasswd.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("../../etc/passwd"))
         assertEquals("LylyReader-nova.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("/.."))
+    }
+
+    private companion object {
+        const val DIA_MS = 24L * 60L * 60L * 1000L
+        const val AGORA = 1_800_000_000_000L
     }
 }

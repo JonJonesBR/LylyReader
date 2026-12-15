@@ -11,11 +11,11 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.AtualizacaoAppRepository
+import com.jonjonesbr.audiobookgen.data.InstaladorDeApk
 import com.jonjonesbr.audiobookgen.domain.InfoAtualizacao
 import com.jonjonesbr.audiobookgen.domain.VerificadorDeAtualizacao
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
@@ -41,7 +41,7 @@ class AtualizacaoAppController(
         val apk = apkPendente ?: return@registerForActivityResult
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls()) {
             apkPendente = null
-            abrirInstalador(apk)
+            instalar(apk)
         } else {
             apkPendente = null
             Toast.makeText(activity, R.string.atualizacao_permissao_negada, Toast.LENGTH_LONG).show()
@@ -52,15 +52,19 @@ class AtualizacaoAppController(
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
     }.getOrNull().orEmpty().ifEmpty { "0.0.0" }
 
-    /** Checagem silenciosa (no máximo 1x a cada 24h, só com rede disponível e se o usuário não desligou). */
+    /**
+     * Checagem silenciosa ao abrir o app, na frequência escolhida em Ajustes (padrão: a cada 2 dias; "toda vez que
+     * abrir" checa uma vez por abertura). Só com rede; havendo versão nova, mostra o aviso com o botão Atualizar.
+     */
     fun verificarAutomaticamente() {
-        val podeVerificar = appPrefs.verificarAtualizacoesAuto &&
-            VerificadorDeAtualizacao.deveVerificarAutomaticamente(
-                appPrefs.ultimaChecagemAtualizacaoMs,
-                System.currentTimeMillis()
-            ) &&
-            NetworkStatus.isOnline(activity)
+        val podeVerificar = VerificadorDeAtualizacao.deveVerificarAutomaticamente(
+            appPrefs.frequenciaAtualizacao,
+            appPrefs.ultimaChecagemAtualizacaoMs,
+            System.currentTimeMillis(),
+            verificouNestaAbertura,
+        ) && NetworkStatus.isOnline(activity)
         if (!podeVerificar) return
+        verificouNestaAbertura = true
 
         activity.lifecycleScope.launch {
             val info = AtualizacaoAppRepository.buscarUltimaRelease().getOrNull() ?: return@launch
@@ -76,7 +80,7 @@ class AtualizacaoAppController(
         }
     }
 
-    /** Checagem sob demanda iniciada pelo usuário em Configurações › Sobre. */
+    /** Checagem sob demanda: botão de atualizar na tela inicial e "Procurar atualizações" em Ajustes › Sobre. */
     fun verificarManualmente() {
         if (!NetworkStatus.isOnline(activity)) {
             Toast.makeText(activity, R.string.erro_tts_sem_conexao, Toast.LENGTH_SHORT).show()
@@ -195,19 +199,28 @@ class AtualizacaoAppController(
             launcherPermissaoInstalar.launch(intent)
             return
         }
-        abrirInstalador(apk)
+        instalar(apk)
     }
 
-    private fun abrirInstalador(apk: File) {
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** Instala pela sessão do PackageInstaller (o app reabre sozinho); se falhar, usa o instalador do sistema. */
+    private fun instalar(apk: File) {
+        Toast.makeText(activity, R.string.atualizacao_instalando, Toast.LENGTH_SHORT).show()
+        activity.lifecycleScope.launch {
+            InstaladorDeApk.instalar(activity, apk).onFailure {
+                if (!activity.isFinishing && !activity.isDestroyed) abrirInstaladorDoSistema(apk)
+            }
         }
-        activity.startActivity(intent)
+    }
+
+    private fun abrirInstaladorDoSistema(apk: File) {
+        activity.startActivity(InstaladorDeApk.intentDoInstaladorDoSistema(activity, apk))
     }
 
     private companion object {
+        /** "Toda vez que abrir o app": vale uma checagem por processo, não a cada volta para a tela inicial. */
+        @Volatile
+        var verificouNestaAbertura = false
+
         const val MAX_NOTAS_CHARS = 800
         const val PROGRESSO_MAX = 100
         const val PAD_DP = 20
