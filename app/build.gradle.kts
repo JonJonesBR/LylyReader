@@ -190,9 +190,11 @@ android {
 
 // A variante publicada só sai assinada com a chave fixa. Sem ela, a tarefa para com mensagem clara, em vez de
 // gerar um APK sem assinatura ou com outra chave (quem já tem o app não conseguiria atualizar).
-// Só as tarefas que geram APK/AAB: as intermediárias (packagePublicadaResources, minifyPublicadaWithR8) ficam livres,
-// para o Checks conferir o R8 da variante publicada sem segredos.
-val TAREFAS_QUE_GERAM_PUBLICADA = Regex("(assemble|bundle|install)Publicada.*|packagePublicada(Bundle|UniversalApk)?")
+// Só as tarefas que geram ou instalam o APK/AAB: as intermediárias (packagePublicadaResources,
+// bundlePublicadaClassesToRuntimeJar, minifyPublicadaWithR8) ficam livres, para o Checks conferir o R8 da
+// variante publicada sem segredos.
+val TAREFAS_QUE_GERAM_PUBLICADA =
+    Regex("(assemble|bundle|install|package)Publicada|packagePublicada(Bundle|UniversalApk)|signPublicadaBundle")
 gradle.taskGraph.whenReady {
     val pediuPublicada = allTasks.any { tarefa ->
         tarefa.project.name == "app" && TAREFAS_QUE_GERAM_PUBLICADA.matches(tarefa.name)
