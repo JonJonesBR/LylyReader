@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.data
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.InfoAtualizacao
 import com.jonjonesbr.audiobookgen.domain.VerificadorDeAtualizacao
+import com.jonjonesbr.audiobookgen.tts.sha256Hex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -71,8 +72,9 @@ object AtualizacaoAppRepository {
         val pasta = File(context.cacheDir, PASTA_ATUALIZACOES).apply {
             if (exists()) listFiles()?.forEach { it.delete() } else mkdirs()
         }
-        val destino = File(pasta, "LylyReader-${info.versao}.apk")
-        val parcial = File(pasta, "LylyReader-${info.versao}.apk.part")
+        // O nome vem da tag da release: sem filtrar, uma tag com "/" ou ".." sairia da pasta.
+        val destino = File(pasta, VerificadorDeAtualizacao.nomeDoArquivoApk(info.versao))
+        val parcial = File(pasta, "${destino.name}.part")
         val conn = (URL(info.urlApk).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = TIMEOUT_CONEXAO_MS
@@ -85,6 +87,7 @@ object AtualizacaoAppRepository {
             if (code !in HTTP_OK_MIN..HTTP_OK_MAX) throw IOException("HTTP $code")
             val total = conn.contentLengthLong.takeIf { it > 0L } ?: info.tamanhoBytes
             copiarComProgresso(conn.inputStream, parcial, total, onProgresso)
+            conferirApkBaixado(parcial, info)
             if (destino.exists()) destino.delete()
             if (!parcial.renameTo(destino)) throw IOException("Falha ao salvar APK")
             Result.success(destino)
@@ -97,6 +100,18 @@ object AtualizacaoAppRepository {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * Antes de entregar ao instalador: o tamanho tem de bater com o que o GitHub informa e, quando a release publica o
+     * SHA-256 do asset (`digest`), o hash também. Qualquer diferença descarta o arquivo.
+     */
+    private fun conferirApkBaixado(apk: File, info: InfoAtualizacao) {
+        if (info.tamanhoBytes > 0L && apk.length() != info.tamanhoBytes) {
+            throw IOException("APK com ${apk.length()} bytes, esperado ${info.tamanhoBytes}")
+        }
+        val esperado = info.sha256 ?: return
+        if (sha256Hex(apk) != esperado) throw IOException("SHA-256 do APK não confere com o publicado no GitHub")
     }
 
     private suspend fun copiarComProgresso(

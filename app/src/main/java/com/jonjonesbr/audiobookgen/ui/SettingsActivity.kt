@@ -273,6 +273,10 @@ class SettingsActivity : BasePlayerActivity() {
             marcarComoBotao()
             setOnClickListener { atualizacaoController.verificarManualmente() }
         }
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swAtualizacaoAuto).apply {
+            isChecked = appPrefs.verificarAtualizacoesAuto
+            setOnCheckedChangeListener { _, ligado -> appPrefs.verificarAtualizacoesAuto = ligado }
+        }
     }
 
     private fun carregarInfoLogsErro() {

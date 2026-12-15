@@ -99,6 +99,7 @@ Cada paquete sin conexión mantiene su propia licencia. Consulta [THIRD_PARTY_LI
 
 - Sin cuenta y sin analítica. Libros, progreso y estadísticas se quedan en el dispositivo.
 - Las voces sin conexión leen todo en el propio dispositivo. Con una voz en línea (Edge, Gemini, ElevenLabs) o una función de IA (Gemini, OpenRouter), el texto que se lee se envía al servicio que elegiste, bajo la política de privacidad de ese servicio.
+- Una vez al día, la app consulta la página de versiones del proyecto en GitHub para avisar cuando hay una versión nueva. Se puede desactivar en Ajustes › Acerca de LylyReader, y el APK descargado solo se instala si el tamaño y el SHA-256 publicados en GitHub coinciden.
 - La clonación de voz no pide iniciar sesión en la app: entras en tu cuenta solo en el navegador, y la muestra de tu voz se queda en el dispositivo.
 - Las claves de API (Gemini, ElevenLabs, OpenRouter) se guardan en el almacenamiento cifrado del dispositivo y nunca se envían a este proyecto.
 - Las claves reales de API no se versionan en el repositorio.

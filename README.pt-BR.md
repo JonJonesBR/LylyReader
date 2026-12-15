@@ -99,6 +99,7 @@ Cada pacote offline mantém a sua própria licença. Confira o [THIRD_PARTY_LICE
 
 - Sem conta e sem análises de uso. Livros, progresso e estatísticas ficam no aparelho.
 - As vozes offline leem tudo no próprio aparelho. Com uma voz online (Edge, Gemini, ElevenLabs) ou um recurso de IA (Gemini, OpenRouter), o texto lido é enviado ao serviço que você escolheu, sob a política de privacidade dele.
+- Uma vez por dia, o app consulta a página de versões do projeto no GitHub para avisar quando há versão nova. Isso pode ser desligado em Ajustes › Sobre o LylyReader, e o APK baixado só é instalado se o tamanho e o SHA-256 publicados no GitHub conferirem.
 - A clonagem de voz não pede login no app: você entra na sua conta só pelo navegador, e a amostra da sua voz fica no aparelho.
 - As chaves de API (Gemini, ElevenLabs, OpenRouter) ficam no armazenamento criptografado do aparelho e nunca são enviadas a este projeto.
 - Chaves reais de API não são versionadas no repositório.

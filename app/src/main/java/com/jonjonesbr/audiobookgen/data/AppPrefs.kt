@@ -140,6 +140,11 @@ class AppPrefs(context: Context) {
         get() = p.getLong("ultima_checagem_atualizacao_ms", 0L)
         set(v) = p.edit().putLong("ultima_checagem_atualizacao_ms", v).apply()
 
+    /** Checagem automática de nova versão no GitHub (1x por dia). Desligada, só a checagem manual consulta o GitHub. */
+    var verificarAtualizacoesAuto: Boolean
+        get() = p.getBoolean("verificar_atualizacoes_auto", true)
+        set(v) = p.edit().putBoolean("verificar_atualizacoes_auto", v).apply()
+
     var versaoAtualizacaoIgnorada: String?
         get() = p.getString("versao_atualizacao_ignorada", null)
         set(v) = p.edit().putString("versao_atualizacao_ignorada", v).apply()

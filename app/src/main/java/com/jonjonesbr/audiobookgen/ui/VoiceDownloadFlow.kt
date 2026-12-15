@@ -68,8 +68,10 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             voice.engine == "kokoro" && voice.id.contains("::") &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            // O bundle Kokoro de ~350 MB não se baixa mais pelo app; uma voz assim que não esteja
+            // no aparelho só pode avisar, em vez de oferecer um download que sempre falharia.
             voice.engine == "kokoro" && !voice.id.contains("::") && !KokoroModelManager.isReady(activity) ->
-                mostrarDialogoConfirmarDownloadKokoro(voice, onComplete)
+                Toast.makeText(activity, R.string.download_voz_indisponivel, Toast.LENGTH_LONG).show()
             voice.engine == "kokoro" -> onComplete()
             voice.engine == "pocket" &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
@@ -122,22 +124,6 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         val pacote = TinyVocaVozes.pacoteDaVoz(vozId)?.let { TinyVocaVozes.pacote(it) } ?: return ""
         return if (pacote.id == TinyVocaVozes.PACOTE_SEMFENCE) "${pacote.licenca} · SemFence, Gustavo Toledo"
         else pacote.licenca
-    }
-
-    private fun mostrarDialogoConfirmarDownloadKokoro(voice: VoiceOption, onComplete: () -> Unit) {
-        val mensagem = if (NetworkStatus.isOnWifi(activity)) {
-            activity.getString(R.string.dialog_download_kokoro_message)
-        } else {
-            // Aviso de dados móveis ANTES de o usuário confirmar (~350MB).
-            activity.getString(R.string.dialog_download_kokoro_message) + "\n\n" +
-                activity.getString(R.string.dialog_download_kokoro_wifi_aviso)
-        }
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.dialog_download_kokoro_title)
-            .setMessage(mensagem)
-            .setPositiveButton(R.string.dialog_download_voice_confirm) { _, _ -> iniciarDownload(voice, onComplete) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .exibir()
     }
 
     private fun mostrarDialogoConfirmarDownloadPocket(voice: VoiceOption, onComplete: () -> Unit) {
@@ -243,8 +229,8 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         }
     }
 
-    // Fronteira de download: exceção ampla intencional (KokoroModelManager.download já limpa
-    // o estado parcial e relança; aqui só vira Result.failure para o diálogo reportar).
+    // Fronteira de download: exceção ampla intencional (a Central já limpa o estado parcial
+    // e relança; aqui só vira Result.failure para o diálogo reportar).
     @Suppress("TooGenericExceptionCaught")
     private suspend fun executarDownload(voice: VoiceOption, onProgress: (Int) -> Unit): Result<Unit> {
         // Todo pacote de voz baixa pela Central (fila única, pausa, notificação); só vozes sem

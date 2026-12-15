@@ -12,6 +12,8 @@ data class InfoAtualizacao(
     val urlApk: String,
     val tamanhoBytes: Long,
     val urlPagina: String,
+    /** SHA-256 (hex minúsculo) que o GitHub publica para o asset (`digest`); nulo em releases antigas sem ele. */
+    val sha256: String? = null,
 )
 
 /**
@@ -52,6 +54,7 @@ object VerificadorDeAtualizacao {
         val tag = if (invalida) "" else obj!!.optString("tag_name", "").trim()
         val assets = if (tag.isEmpty()) null else obj?.optJSONArray("assets")
         val asset = assets?.let(::selecionarAssetApk)
+        val sha256 = asset?.let { assets?.optJSONObject(it.third)?.let(::sha256DoDigest) }
         return if (asset == null) {
             null
         } else {
@@ -63,13 +66,34 @@ object VerificadorDeAtualizacao {
                 urlApk = asset.first,
                 tamanhoBytes = asset.second,
                 urlPagina = obj.optString("html_url", "").trim(),
+                sha256 = sha256,
             )
         }
     }
 
-    private fun selecionarAssetApk(assets: org.json.JSONArray): Pair<String, Long>? {
+    /** `"sha256:<hex>"` do campo `digest` do asset; qualquer outro formato vira nulo. */
+    private fun sha256DoDigest(asset: JSONObject): String? {
+        val hex = asset.optString("digest", "").trim().lowercase()
+            .takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+        return hex?.takeIf { HEX_SHA256.matches(it) }
+    }
+
+    private val HEX_SHA256 = Regex("[0-9a-f]{64}")
+
+    /** Nome seguro para o arquivo baixado: só letras, dígitos, ponto, hífen e sublinhado, vindos da tag. */
+    fun nomeDoArquivoApk(versao: String): String {
+        val limpa = versao.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
+            .trim('.').take(MAX_CHARS_VERSAO_NO_NOME)
+        return "LylyReader-${limpa.ifEmpty { "nova" }}.apk"
+    }
+
+    private const val MAX_CHARS_VERSAO_NO_NOME = 40
+
+    /** Devolve (URL, tamanho, índice no array) do melhor asset `.apk`. */
+    private fun selecionarAssetApk(assets: org.json.JSONArray): Triple<String, Long, Int>? {
         var melhorUrl = ""
         var melhorTamanho = 0L
+        var melhorIndice = -1
         var preferido = false
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
@@ -81,10 +105,11 @@ object VerificadorDeAtualizacao {
             if (valido && substitui) {
                 melhorUrl = url
                 melhorTamanho = asset.optLong("size", 0L).coerceAtLeast(0L)
+                melhorIndice = i
                 preferido = ehPreferido
             }
         }
-        return if (melhorUrl.isEmpty()) null else melhorUrl to melhorTamanho
+        return if (melhorUrl.isEmpty()) null else Triple(melhorUrl, melhorTamanho, melhorIndice)
     }
 
     fun deveVerificarAutomaticamente(

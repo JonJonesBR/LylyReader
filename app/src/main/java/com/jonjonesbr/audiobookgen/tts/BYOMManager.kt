@@ -45,8 +45,7 @@ import java.util.zip.ZipInputStream
  * MMS-TTS pt-BR em device (2026-09-14).
  *
  * Segurança (registro T1.5 do plano — fonte NÃO-confiável, ao contrário do bundle Kokoro Base
- * hospedado por nós): zip-slip (mesmo princípio de [extrairZip], reimplementado aqui porque a
- * versão do Kokoro não aceita os limites extras abaixo), limite de tamanho de zip/arquivo
+ * hospedado por nós): zip-slip (filtro de nomes e conferência do caminho canônico), limite de tamanho de zip/arquivo
  * individual/nº de entradas, tipos de arquivo permitidos na RAIZ do zip (só o conjunto exato
  * esperado — nada de `.so`/executável), conteúdo validado contra o manifesto ANTES de
  * registrar, destino sempre em `filesDir/importados/<id>/` com `<id>` gerado internamente
@@ -178,6 +177,11 @@ object BYOMManager {
         zip: ZipInputStream, destino: File, nome: String, totalAcumulado: Long
     ): Long {
         val saida = File(destino, nome)
+        // Segunda trava além do filtro de nomes: o caminho final tem de ficar dentro do destino.
+        val raiz = destino.canonicalPath + File.separator
+        if (!saida.canonicalPath.startsWith(raiz)) {
+            throw IOException("Entrada fora da pasta do pacote: '$nome'")
+        }
         saida.parentFile?.let { if (!it.exists()) it.mkdirs() }
         val ehArquivoGrandePermitido = nome == "model.onnx" || nome == "voices.bin"
         val tetoArquivo = if (ehArquivoGrandePermitido) MAX_TOTAL_EXTRAIDO_BYTES else MAX_BYTES_ARQUIVO_PEQUENO

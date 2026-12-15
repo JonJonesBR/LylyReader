@@ -148,7 +148,9 @@ class GeminiSpeakerClient(
     fun hasKeys() = keys.isNotEmpty()
 
     /** Envia [prompt] e devolve o texto da resposta. Repete com outra chave/modelo quando faz sentido. */
-    override fun generate(prompt: String): String {
+    // O baseline cobre NestedBlockDepth com a assinatura antiga (sem suspend); a anotação evita regenerar o baseline.
+    @Suppress("NestedBlockDepth")
+    override suspend fun generate(prompt: String): String {
         if (keys.isEmpty()) throw ApiException(context.getString(R.string.ai_gemini_sem_chave), true)
         var lastError: ApiException? = null
         for (model in models) {
@@ -163,21 +165,21 @@ class GeminiSpeakerClient(
                     if (e.fatal) throw e
                     keyIndex++
                     attempts++
-                    Thread.sleep(BACKOFF_MS * attempts)
+                    kotlinx.coroutines.delay(BACKOFF_MS * attempts)
                 } catch (e: java.io.IOException) {
                     val motivo = context.getString(com.jonjonesbr.audiobookgen.util.mensagemDeErro(e))
                     lastError = ApiException(context.getString(R.string.ai_falha_rede, motivo), false)
                     attempts++
-                    Thread.sleep(BACKOFF_MS * attempts)
+                    kotlinx.coroutines.delay(BACKOFF_MS * attempts)
                 }
             }
         }
         throw lastError ?: ApiException(context.getString(R.string.ai_nao_respondeu), false)
     }
 
-    private fun waitTurn() {
+    private suspend fun waitTurn() {
         val wait = lastRequestAt + pauseBetweenRequestsMs - System.currentTimeMillis()
-        if (wait > 0) Thread.sleep(wait)
+        if (wait > 0) kotlinx.coroutines.delay(wait)
         lastRequestAt = System.currentTimeMillis()
     }
 

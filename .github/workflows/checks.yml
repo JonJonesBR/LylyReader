@@ -1,7 +1,7 @@
 name: Checks
 
 # Conferência leve a cada mudança de código no main (e em pull requests): compila, roda os testes
-# unitários, o detekt (que barra) e o lint (só avisa). Não gera APK, não publica nada e não usa
+# unitários, confere o R8 da variante publicada, roda o detekt (que barra) e o lint (só avisa). Não gera APK, não publica nada e não usa
 # segredos. Gerar APK continua manual (android-ci.yml) e versões continuam no release.yml.
 #
 # Disparo manual com `gerar_baseline_detekt=true` regenera o detekt-baseline.xml e o publica como
@@ -83,7 +83,7 @@ jobs:
         # Os mesmos testes que o release.yml roda antes de gerar o APK (e as mesmas versões dos pacotes): sem eles aqui,
         # uma regressão na conversão (Python) só aparecia na hora de publicar uma versão.
         run: |
-          python -m pip install --quiet pytest "edge-tts==7.3.1" aiohttp "mutagen==1.48.1" Pillow "pypdf==6.21.2" \
+          python -m pip install --quiet pytest "edge-tts==7.4.2" aiohttp "mutagen==1.48.1" Pillow "pypdf==6.21.2" \
             "python-docx==1.2.0" "ebooklib==0.20" "beautifulsoup4==4.15.0" "httpx==0.28.1" numpy "olefile==0.47" "mobi==0.4.1"
           python -m pytest app/src/test/python -q
 
@@ -151,6 +151,12 @@ jobs:
 
       - name: Run unit tests (compila o app)
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Confere o R8 da variante publicada
+        # O APK que chega aos usuários é o da variante publicada (R8 + shrinkResources). Sem este passo, uma regra de
+        # keep faltando (ponte Python, AIDL, JNA) só aparecia no release.yml. Roda só o R8, sem empacotar nem assinar,
+        # então não precisa da chave fixa nem de segredos.
+        run: ./gradlew :app:minifyPublicadaWithR8 --stacktrace
 
       - name: Compila os testes de interface
         # Erro de compilação de um teste do emulador (androidTest) aparece aqui, e não só no UI Tests.

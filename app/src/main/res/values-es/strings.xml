@@ -73,9 +73,6 @@
     <string name="dialog_download_piper_message">Descarga esta voz sin conexión (aprox. %1$d MB). Licencia: %2$s. ¿Continuar?</string>
     <string name="piper_license_notice_public_domain">El repositorio de modelos Piper identifica los archivos de voz bajo MIT; la ficha indica que los datos de entrenamiento %1$s son de dominio público.</string>
     <string name="piper_license_notice_apache">El repositorio de modelos Piper identifica los archivos de voz bajo MIT; la ficha indica que los datos de entrenamiento %1$s están bajo Apache-2.0.</string>
-    <string name="dialog_download_kokoro_title">Descargar voces Kokoro</string>
-    <string name="dialog_download_kokoro_message">Las voces Kokoro de alta calidad (Sherpa-ONNX local, ~350MB) aún no están instaladas. Puedes escuchar cada voz antes de descargar. ¿Instalarlas ahora?</string>
-    <string name="dialog_download_kokoro_wifi_aviso">No estás en Wi-Fi. Esta descarga (~350MB) usará datos móviles.</string>
     <string name="preview_kokoro_falha">No se pudo descargar la muestra de la voz Kokoro. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="dialog_download_android_voice_title">Datos de voz no instalados</string>
     <string name="dialog_download_android_voice_message">El motor de TTS del dispositivo conoce esta voz, pero sus datos aún no se han descargado. Abre los ajustes del sistema para descargarla, luego vuelve y elígela de nuevo.</string>
@@ -1759,6 +1756,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="help_narration_step4">En el lector, toca el botón del micrófono para cambiar el ritmo y la calidad sin salir del libro.</string>
 
     <string name="atualizacao_procurar">Buscar actualizaciones</string>
+    <string name="atualizacao_auto">Buscar actualizaciones automáticamente (1 vez al día, en GitHub)</string>
     <string name="atualizacao_verificando">Buscando actualizaciones…</string>
     <string name="atualizacao_erro_verificar">No se pudieron buscar actualizaciones. Inténtalo más tarde.</string>
     <string name="atualizacao_ja_atualizado">Ya tienes la versión más reciente (v%1$s).</string>

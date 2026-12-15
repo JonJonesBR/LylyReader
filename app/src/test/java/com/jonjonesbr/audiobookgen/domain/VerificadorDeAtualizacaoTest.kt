@@ -81,4 +81,40 @@ class VerificadorDeAtualizacaoTest {
         assertFalse(VerificadorDeAtualizacao.deveAvisarUsuario("1.9.15", remota, "1.9.16"))
         assertFalse(VerificadorDeAtualizacao.deveAvisarUsuario("1.9.16", remota, null))
     }
+
+    @Test
+    fun parseReleaseJsonLeSha256DoDigestDoAssetEscolhido() {
+        val hex = "a".repeat(64)
+        val json = """
+            {
+              "tag_name": "v2.0.0",
+              "assets": [
+                {"name": "outro.apk", "browser_download_url": "https://x/outro.apk",
+                 "size": 5, "digest": "sha256:${"b".repeat(64)}"},
+                {"name": "LylyReader-2.0.0.apk", "browser_download_url": "https://x/l.apk",
+                 "size": 9, "digest": "sha256:$hex"}
+              ]
+            }
+        """.trimIndent()
+        val info = VerificadorDeAtualizacao.parseReleaseJson(json)
+        assertNotNull(info)
+        assertEquals("https://x/l.apk", info!!.urlApk)
+        assertEquals(hex, info.sha256)
+    }
+
+    @Test
+    fun parseReleaseJsonSemDigestOuComDigestInvalidoDeixaSha256Nulo() {
+        val asset = """"name": "a.apk", "browser_download_url": "https://x/a.apk""""
+        val semDigest = """{"tag_name": "v2.0.0", "assets": [{$asset}]}"""
+        assertNull(VerificadorDeAtualizacao.parseReleaseJson(semDigest)!!.sha256)
+        val invalido = """{"tag_name": "v2.0.0", "assets": [{$asset, "digest": "md5:abc"}]}"""
+        assertNull(VerificadorDeAtualizacao.parseReleaseJson(invalido)!!.sha256)
+    }
+
+    @Test
+    fun nomeDoArquivoApkNaoDeixaATagSairDaPasta() {
+        assertEquals("LylyReader-1.9.16.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("1.9.16"))
+        assertEquals("LylyReader-etcpasswd.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("../../etc/passwd"))
+        assertEquals("LylyReader-nova.apk", VerificadorDeAtualizacao.nomeDoArquivoApk("/.."))
+    }
 }

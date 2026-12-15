@@ -4,18 +4,22 @@ import android.content.Context
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.lerTextoComLimite
 import com.jonjonesbr.audiobookgen.util.mensagemDeErro
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-/** Cliente de IA de texto: recebe um prompt e devolve a resposta (JSON em texto). Bloqueante. */
+/**
+ * Cliente de IA de texto: recebe um prompt e devolve a resposta (JSON em texto). A requisição em si é bloqueante
+ * (chamar em Dispatchers.IO); as esperas entre tentativas usam delay, então cancelar a análise para na hora.
+ */
 interface AiTextClient {
     /** Nome curto do serviço, para mensagens ao usuário. */
     val rotulo: String
 
-    fun generate(prompt: String): String
+    suspend fun generate(prompt: String): String
 }
 
 class AiApiException(message: String, val fatal: Boolean) : Exception(message)
@@ -46,11 +50,11 @@ class OpenAiStyleClient(
 ) : AiTextClient {
     private var lastRequestAt = 0L
 
-    override fun generate(prompt: String): String {
+    override suspend fun generate(prompt: String): String {
         var lastError: AiApiException? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             val wait = lastRequestAt + pauseBetweenRequestsMs - System.currentTimeMillis()
-            if (wait > 0) Thread.sleep(wait)
+            if (wait > 0) delay(wait)
             lastRequestAt = System.currentTimeMillis()
             try {
                 return request(prompt)
@@ -61,7 +65,7 @@ class OpenAiStyleClient(
                 lastError = AiApiException(context.getString(R.string.ai_falha_rede, context.getString(mensagemDeErro(e))), false)
                     .also { it.initCause(e) }
             }
-            if (attempt < MAX_ATTEMPTS) Thread.sleep(BACKOFF_MS * attempt)
+            if (attempt < MAX_ATTEMPTS) delay(BACKOFF_MS * attempt)
         }
         throw lastError ?: AiApiException(context.getString(R.string.ai_nao_respondeu), false)
     }
