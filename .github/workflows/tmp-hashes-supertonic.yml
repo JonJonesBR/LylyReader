@@ -1,0 +1,22 @@
+name: TEMP hashes Supertonic
+# Temporário: calcula SHA-256 e tamanho dos arquivos do Supertonic no HF para fixar no app. Será removido.
+on:
+  push:
+    branches: [claude/correcoes-analise]
+    paths: [".github/workflows/tmp-hashes-supertonic.yml"]
+permissions:
+  contents: read
+jobs:
+  hashes:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          REV=$(curl -fsSL https://huggingface.co/api/models/JonJonesBR/lylyreader-tts-models/revision/main | python3 -c "import json,sys;print(json.load(sys.stdin)['sha'])")
+          echo "REV=$REV"
+          for v in v1 v2 v3; do
+            for f in onnx/duration_predictor.onnx onnx/text_encoder.onnx onnx/vector_estimator.onnx onnx/vocoder.onnx onnx/tts.json onnx/unicode_indexer.json voice_styles/M1.json voice_styles/M2.json voice_styles/M3.json voice_styles/M4.json voice_styles/M5.json voice_styles/F1.json voice_styles/F2.json voice_styles/F3.json voice_styles/F4.json voice_styles/F5.json; do
+              curl -fsSL -o x "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/$REV/supertonic-$v/$f"
+              echo "HASH $v $f $(stat -c %s x) $(sha256sum x | cut -d' ' -f1)"
+            done
+          done
