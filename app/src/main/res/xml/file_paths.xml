@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Arquivos MP3 gerados ficam em filesDir -->
+    <!-- Os audiobooks gerados ficam na raiz de filesDir (FilaDeConversao), e os livros e logs em
+         subpastas dela; por isso a raiz inteira. O provider não é exportado: outro app só lê
+         um arquivo cuja URI o próprio LylyReader entregou com permissão de leitura. -->
     <files-path name="audiobooks" path="." />
     <!-- Cartão de Estatísticas de leitura como imagem (cacheDir/compartilhar) -->
     <cache-path name="compartilhar" path="compartilhar/" />

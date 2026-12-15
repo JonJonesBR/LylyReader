@@ -103,6 +103,7 @@ LylyReader stands on the work of many open-source projects and communities. The 
 
 - No account and no analytics. Books, progress and statistics stay on the device.
 - Offline voices read everything on the device. With an online voice (Edge, Gemini, ElevenLabs) or an AI feature (Gemini, OpenRouter), the text being read is sent to the service you chose, under that service's own privacy policy.
+- Once a day, the app checks the project's GitHub releases page to tell you about a new version. You can turn this off in Settings › About LylyReader, and the downloaded APK is only installed if its size and the SHA-256 published on GitHub match.
 - Voice cloning needs no login in the app: you sign in only in your browser, and your voice sample stays on the device.
 - API keys (Gemini, ElevenLabs, OpenRouter) are stored in the device's encrypted storage and are never sent to this project.
 - Real API keys are not committed to the repository.

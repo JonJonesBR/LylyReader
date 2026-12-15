@@ -190,9 +190,14 @@ android {
 
 // A variante publicada só sai assinada com a chave fixa. Sem ela, a tarefa para com mensagem clara, em vez de
 // gerar um APK sem assinatura ou com outra chave (quem já tem o app não conseguiria atualizar).
+// Só as tarefas que geram ou instalam o APK/AAB: as intermediárias (packagePublicadaResources,
+// bundlePublicadaClassesToRuntimeJar, minifyPublicadaWithR8) ficam livres, para o Checks conferir o R8 da
+// variante publicada sem segredos.
+val TAREFAS_QUE_GERAM_PUBLICADA =
+    Regex("(assemble|bundle|install|package)Publicada|packagePublicada(Bundle|UniversalApk)|signPublicadaBundle")
 gradle.taskGraph.whenReady {
     val pediuPublicada = allTasks.any { tarefa ->
-        tarefa.project.name == "app" && Regex("(assemble|bundle|install|package)Publicada.*").matches(tarefa.name)
+        tarefa.project.name == "app" && TAREFAS_QUE_GERAM_PUBLICADA.matches(tarefa.name)
     }
     if (pediuPublicada && !hasDebugSigningProps) {
         throw GradleException("A variante publicada exige a chave fixa (LYLY_DEBUG_SIGNING_PROPS). Sem ela, nada é gerado.")
@@ -235,9 +240,6 @@ tasks.withType<JavaCompile> {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        // Algumas dependências .aar trazem classes.jar compilado com Kotlin 2.1+. Permite ler
-        // metadata mais nova que a versão do compilador Kotlin do projeto (2.0.21).
-        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
@@ -301,6 +303,14 @@ dependencies {
 // os achados existentes na hora da introducao para nao travar o build por debito ja conhecido;
 // so falha em issues NOVAS a partir daqui. Rodar `./gradlew :app:detektBaseline` para regenerar
 // o baseline apos absorver debito de proposito (nunca pra "silenciar" issue nova).
+// O detekt 1.23.8 foi compilado com Kotlin 2.0.21 e recusa rodar com outro compilador; o plugin do Kotlin 2.1
+// do projeto puxaria a versão dele para a configuração do detekt.
+configurations.matching { it.name == "detekt" }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin") useVersion("2.0.21")
+    }
+}
+
 detekt {
     buildUponDefaultConfig = true
     allRules = false

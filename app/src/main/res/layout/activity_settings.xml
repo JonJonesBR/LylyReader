@@ -1929,6 +1929,15 @@
                         android:textSize="13sp"
                         android:clickable="true"
                         android:focusable="true"
+                        android:layout_marginBottom="4dp"/>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swAtualizacaoAuto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="@string/atualizacao_auto"
+                        android:textSize="13sp"
                         android:layout_marginBottom="12dp"/>
 
                     <View

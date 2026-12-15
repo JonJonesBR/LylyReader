@@ -28,12 +28,12 @@ object SupertonicAssetManager {
     // Espelhado no HF do projeto (mesmos bytes do Supertone/supertonic{,-2,-3} original,
     // licença OpenRAIL-M — permite redistribuição com atribuição, ver créditos em Ajustes) pra
     // não depender de um repositório de terceiros que pode cair/ser removido e quebrar o app.
-    private const val BASE_URL_V1 =
-        "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/supertonic-v1"
-    private const val BASE_URL_V2 =
-        "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/supertonic-v2"
-    private const val BASE_URL_V3 =
-        "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/supertonic-v3"
+    // Revisão fixa (e não `main`): os bytes baixados são conferidos contra o SHA-256 de [SupertonicArquivos].
+    private const val BASE_URL =
+        "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/${SupertonicArquivos.REVISAO}"
+    private const val BASE_URL_V1 = "$BASE_URL/supertonic-v1"
+    private const val BASE_URL_V2 = "$BASE_URL/supertonic-v2"
+    private const val BASE_URL_V3 = "$BASE_URL/supertonic-v3"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_RETRIES = 3
@@ -78,22 +78,24 @@ object SupertonicAssetManager {
         if (!baseDir.exists()) return false
         // Marker file ensures the entire batch was completed successfully
         if (!File(baseDir, ".ready").exists()) return false
-        return files.all { 
+        val specs = SupertonicArquivos.specsDa(version)
+        // Só o tamanho aqui (é chamado a cada trecho); o SHA-256 é conferido no download.
+        return files.all {
             val f = File(baseDir, it)
-            f.exists() && f.length() > 0 
+            f.exists() && f.length() > 0 && specs[it]?.let { spec -> f.length() == spec.bytes } != false
         }
     }
 
     suspend fun downloadV1(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v1", BASE_URL_V1, V1_FILES, onProgress)
+        downloadVersion(context, "v1", BASE_URL_V1, V1_FILES, onProgress = onProgress)
     }
 
     suspend fun downloadV2(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v2", BASE_URL_V2, V2_FILES, onProgress)
+        downloadVersion(context, "v2", BASE_URL_V2, V2_FILES, onProgress = onProgress)
     }
 
     suspend fun downloadV3(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v3", BASE_URL_V3, V3_FILES, onProgress)
+        downloadVersion(context, "v3", BASE_URL_V3, V3_FILES, onProgress = onProgress)
     }
 
     fun deleteVersion(context: Context, version: String) {
@@ -270,11 +272,26 @@ object SupertonicAssetManager {
         throw lastException ?: Exception("Download failed after $MAX_RETRIES attempts")
     }
 
-    private suspend fun downloadVersion(
+    /** Confere tamanho e SHA-256 contra [SupertonicArquivos]; sem spec, não há o que conferir. */
+    internal fun arquivoConfere(arquivo: File, spec: SupertonicArquivos.Spec?): Boolean =
+        spec == null || (arquivo.length() == spec.bytes && sha256Hex(arquivo) == spec.sha256)
+
+    private fun conferirOuApagar(arquivo: File, spec: SupertonicArquivos.Spec?) {
+        if (arquivoConfere(arquivo, spec)) return
+        arquivo.delete()
+        throw java.io.IOException("${arquivo.name} não confere com o tamanho e o SHA-256 esperados; foi apagado.")
+    }
+
+    // internal e com [specs] injetável para o teste com rede simulada (SupertonicDownloadTest).
+    // O baseline cobre LongMethod com a assinatura antiga; a anotação evita regenerá-lo (proibido).
+    // São 6 parâmetros só porque o teste injeta [specs]; quem chama no app passa os mesmos 5 de antes.
+    @Suppress("LongMethod", "LongParameterList")
+    internal suspend fun downloadVersion(
         context: Context,
         version: String,
         baseUrl: String,
         files: List<String>,
+        specs: Map<String, SupertonicArquivos.Spec> = SupertonicArquivos.specsDa(version),
         onProgress: (String, Float, Long, Long) -> Unit
     ) {
         withContext(Dispatchers.IO) {
@@ -313,6 +330,9 @@ object SupertonicAssetManager {
 
             files.forEach { relativePath ->
                 val targetFile = File(baseDir, relativePath)
+                val spec = specs[relativePath]
+                // Arquivo já presente (de um download antigo, sem conferência) também passa pelo SHA-256.
+                if (targetFile.exists() && !arquivoConfere(targetFile, spec)) targetFile.delete()
                 if (targetFile.exists()) {
                     cumulativeBytesDownloaded += targetFile.length()
                     onProgress(
@@ -337,6 +357,7 @@ object SupertonicAssetManager {
                 )
 
                 var lastProgressUpdate = 0L
+                val bytesAntesDoArquivo = cumulativeBytesDownloaded
                 downloadFileWithResume(url, targetFile) { chunkBytes ->
                     cumulativeBytesDownloaded += chunkBytes
                     val now = System.currentTimeMillis()
@@ -350,6 +371,9 @@ object SupertonicAssetManager {
                         lastProgressUpdate = now
                     }
                 }
+                conferirOuApagar(targetFile, spec)
+                // Uma nova tentativa que recomeça do zero conta os bytes de novo; o tamanho final corrige a soma.
+                cumulativeBytesDownloaded = bytesAntesDoArquivo + targetFile.length()
                 onProgress(
                     "Downloading $fileName",
                     (cumulativeBytesDownloaded.toFloat() / totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f),

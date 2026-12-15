@@ -73,9 +73,6 @@
     <string name="dialog_download_piper_message">Downloads this offline voice (about %1$d MB). License: %2$s. Continue?</string>
     <string name="piper_license_notice_public_domain">The Piper model repository lists the voice files under MIT; the model card lists %1$s training data as public domain.</string>
     <string name="piper_license_notice_apache">The Piper model repository lists the voice files under MIT; the model card lists %1$s training data under Apache-2.0.</string>
-    <string name="dialog_download_kokoro_title">Download Kokoro voices</string>
-    <string name="dialog_download_kokoro_message">The high-quality Kokoro voices (local Sherpa-ONNX, ~350MB) are not installed yet. You can hear each voice before downloading. Install them now?</string>
-    <string name="dialog_download_kokoro_wifi_aviso">You are not on Wi-Fi. This download (~350MB) will use mobile data.</string>
     <string name="preview_kokoro_falha">Failed to download the Kokoro voice sample. Check your connection and try again.</string>
     <string name="dialog_download_android_voice_title">Voice data not installed</string>
     <string name="dialog_download_android_voice_message">This voice is known by the device\'s TTS engine, but its data hasn\'t been downloaded yet. Open the system settings to download it, then come back and pick it again.</string>
@@ -1765,6 +1762,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="help_narration_step4">In the reader, tap the microphone button to change rhythm and quality without leaving the book.</string>
 
     <string name="atualizacao_procurar">Check for updates</string>
+    <string name="atualizacao_auto">Check for updates automatically (once a day, on GitHub)</string>
     <string name="atualizacao_verificando">Checking for updates…</string>
     <string name="atualizacao_erro_verificar">Could not check for updates. Try again later.</string>
     <string name="atualizacao_ja_atualizado">You are already on the latest version (v%1$s).</string>

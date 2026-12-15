@@ -37,7 +37,23 @@ object SecurePreferences {
         )
     }
 
+    /**
+     * Cofre já aberto neste processo. Abrir o EncryptedSharedPreferences consulta o Keystore e monta o Tink, o que
+     * custa caro; antes isso acontecia a cada leitura (inclusive a cada trecho na síntese com ElevenLabs). As prefs
+     * por baixo já são guardadas em memória pelo Android, então reaproveitar o objeto não muda o que é lido.
+     * Uma falha não fica guardada: a próxima leitura tenta abrir de novo.
+     */
+    @Volatile
+    private var cofreAberto: SharedPreferences? = null
+
     private fun securePrefs(context: Context): SharedPreferences? {
+        cofreAberto?.let { return it }
+        return synchronized(this) {
+            cofreAberto ?: abrirCofre(context.applicationContext ?: context)?.also { cofreAberto = it }
+        }
+    }
+
+    private fun abrirCofre(context: Context): SharedPreferences? {
         return runCatching { createSecurePrefs(context) }
             .recoverCatching {
                 // Restored encrypted files can no longer be opened when their Keystore key
@@ -56,6 +72,7 @@ object SecurePreferences {
     private fun recriarCofre(context: Context) {
         val arquivo = java.io.File(java.io.File(context.applicationInfo.dataDir, "shared_prefs"), "$SECURE_PREFS.xml")
         if (arquivo.exists()) localPrefs(context).edit().putBoolean(COFRE_RECRIADO, true).apply()
+        cofreAberto = null
         context.deleteSharedPreferences(SECURE_PREFS)
     }
 
