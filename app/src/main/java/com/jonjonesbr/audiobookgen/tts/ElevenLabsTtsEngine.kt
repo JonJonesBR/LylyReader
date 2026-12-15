@@ -20,9 +20,28 @@ class ElevenLabsTtsEngine {
         // ElevenLabs só aceita "speed" no intervalo 0.7–1.2 em voice_settings.
         private const val SPEED_MIN = 0.7f
         private const val SPEED_MAX = 1.2f
-        private const val MODEL_ID = "eleven_multilingual_v2"
+        /**
+         * Eleven v3: o modelo da ElevenLabs com mais emoção e entonação, com português e velocidade. Se a conta
+         * ou a voz não aceitar o v3, a mesma fala sai no Multilingual v2 (o modelo de antes).
+         */
+        const val MODEL_ID = "eleven_v3"
+        const val MODEL_ID_RESERVA = "eleven_multilingual_v2"
         const val MIN_AUDIO_BYTES = 500L
+
+        /** Depois de uma recusa do v3, as próximas falas vão direto ao modelo reserva (até o app fechar). */
+        @Volatile private var v3Recusado = false
+
+        /**
+         * Recusa do modelo, e não da chave ou da cota: 400, 404 e 422 (pedido que o v3 não aceita).
+         * 401/403 (chave) e 429 (limite) valem para qualquer modelo, então não adianta tentar outro.
+         */
+        internal fun deveTentarReserva(codigoHttp: Int): Boolean = codigoHttp in CODIGOS_RECUSA_DO_MODELO
+
+        private val CODIGOS_RECUSA_DO_MODELO = setOf(400, 404, 422)
     }
+
+    /** Erro HTTP com o código, para decidir se vale tentar o modelo reserva. */
+    private class ErroHttp(val codigo: Int, mensagem: String) : IOException(mensagem)
 
     /** Sintetiza [texto] com a voz [voiceId], escrevendo o MP3 retornado em [outFile]. */
     // A chamada de rede pode falhar de várias formas (IOException de conexão/leitura,
@@ -32,14 +51,28 @@ class ElevenLabsTtsEngine {
     fun synthesizeSync(texto: String, voiceId: String, apiKey: String, ritmo: Int, outFile: File): Result<Unit> =
         try {
             check(apiKey.isNotBlank()) { "chave elevenlabs ausente" }
-            val conn = abrirConexao(voiceId, apiKey)
-            enviarCorpo(conn, texto, ritmo)
-            verificarResposta(conn)?.let { throw it }
-            salvarAudio(conn, outFile)
+            val pedido = Pedido(texto, voiceId, apiKey, ritmo, outFile)
+            val primeiro = if (v3Recusado) MODEL_ID_RESERVA else MODEL_ID
+            try {
+                sintetizarCom(primeiro, pedido)
+            } catch (e: ErroHttp) {
+                if (primeiro != MODEL_ID || !deveTentarReserva(e.codigo)) throw e
+                v3Recusado = true
+                sintetizarCom(MODEL_ID_RESERVA, pedido)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
+
+    private class Pedido(val texto: String, val voiceId: String, val apiKey: String, val ritmo: Int, val outFile: File)
+
+    private fun sintetizarCom(modelo: String, pedido: Pedido) {
+        val conn = abrirConexao(pedido.voiceId, pedido.apiKey)
+        enviarCorpo(conn, modelo, pedido.texto, pedido.ritmo)
+        verificarResposta(conn)?.let { throw it }
+        salvarAudio(conn, pedido.outFile)
+    }
 
     private fun abrirConexao(voiceId: String, apiKey: String): HttpURLConnection {
         val url = URI("https://api.elevenlabs.io/v1/text-to-speech/$voiceId").toURL()
@@ -54,11 +87,11 @@ class ElevenLabsTtsEngine {
         }
     }
 
-    private fun enviarCorpo(conn: HttpURLConnection, texto: String, ritmo: Int) {
+    private fun enviarCorpo(conn: HttpURLConnection, modelo: String, texto: String, ritmo: Int) {
         val speed = (ritmo / RITMO_BASE).coerceIn(SPEED_MIN, SPEED_MAX)
         val body = JSONObject().apply {
             put("text", texto)
-            put("model_id", MODEL_ID)
+            put("model_id", modelo)
             put("voice_settings", JSONObject().put("speed", speed))
         }
         conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -68,7 +101,7 @@ class ElevenLabsTtsEngine {
         val code = conn.responseCode
         if (code == HttpURLConnection.HTTP_OK) return null
         val erro = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-        return IOException("elevenlabs http $code: $erro")
+        return ErroHttp(code, "elevenlabs http $code: $erro")
     }
 
     private fun salvarAudio(conn: HttpURLConnection, outFile: File) {

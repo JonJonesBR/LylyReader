@@ -7,12 +7,14 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.chip.ChipGroup
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import java.util.Locale
 import kotlin.math.abs
 
 /**
  * Ajustes › Avançado: o interruptor "Diálogos com mais vida", o de "Reprodução alternativa (teste)" e a
  * expressividade do Pocket TTS: quatro atalhos (Padrão, Moderada, Expressiva, Máxima) e o valor salvo ao lado.
+ * Também a variação da entonação das vozes Piper/VITS (Padrão, Viva, Bem viva).
  */
 class NaturalidadeVozUi(private val activity: AppCompatActivity) {
 
@@ -21,6 +23,8 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
     private val swPlayerAudioTrack: CompoundButton = activity.findViewById(R.id.swPlayerAudioTrack)
     private val tvExpr: TextView = activity.findViewById(R.id.tvPocketExpressividadeValor)
     private val chipsExpr: ChipGroup = activity.findViewById(R.id.chipsPocketExpressividade)
+    private val tvPiper: TextView = activity.findViewById(R.id.tvPiperVariacaoValor)
+    private val chipsPiper: ChipGroup = activity.findViewById(R.id.chipsPiperVariacao)
     private var carregando = false
 
     fun vincular() {
@@ -37,6 +41,13 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
                 mostrarExpressividade(valor)
             }
         }
+        chipsPiper.setOnCheckedStateChangeListener { _, ids ->
+            val nivel = NIVEIS_PIPER.entries.firstOrNull { it.key == ids.firstOrNull() }?.value
+            if (!carregando && nivel != null) {
+                prefs.vitsVariacao = nivel
+                mostrarVariacaoPiper(nivel)
+            }
+        }
         carregar()
     }
 
@@ -46,7 +57,21 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
         swDialogos.isChecked = prefs.dialogosVivos
         swPlayerAudioTrack.isChecked = prefs.playerAudioTrack
         mostrarExpressividade(prefs.pocketExpressividade)
+        mostrarVariacaoPiper(prefs.vitsVariacao)
         carregando = false
+    }
+
+    private fun mostrarVariacaoPiper(nivel: Int) {
+        val (chip, rotulo) = when (nivel) {
+            VariacaoVits.VIVA -> R.id.chipPiperViva to R.string.piper_variacao_viva
+            VariacaoVits.BEM_VIVA -> R.id.chipPiperBemViva to R.string.piper_variacao_bem_viva
+            else -> R.id.chipPiperPadrao to R.string.piper_variacao_padrao
+        }
+        tvPiper.setText(rotulo)
+        val antes = carregando
+        carregando = true
+        chipsPiper.check(chip)
+        carregando = antes
     }
 
     private fun mostrarExpressividade(decimos: Int) {
@@ -73,6 +98,13 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
             R.id.chipExprModerada to POCKET_MODERADA,
             R.id.chipExprExpressiva to POCKET_EXPRESSIVA,
             R.id.chipExprMaxima to AppPrefs.POCKET_EXPRESSIVIDADE_MAX
+        )
+
+        /** Atalhos da variação das vozes Piper: chip → nível. */
+        private val NIVEIS_PIPER = linkedMapOf(
+            R.id.chipPiperPadrao to VariacaoVits.PADRAO,
+            R.id.chipPiperViva to VariacaoVits.VIVA,
+            R.id.chipPiperBemViva to VariacaoVits.BEM_VIVA
         )
 
         /** "0,1 · Padrão", "0,5", "0,7 · Expressiva"… (o nome só aparece nos atalhos). */

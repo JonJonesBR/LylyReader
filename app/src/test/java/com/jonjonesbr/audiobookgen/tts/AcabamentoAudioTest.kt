@@ -73,4 +73,42 @@ class AcabamentoAudioTest {
         val audio = silencio(100)
         assertArrayEquals(audio, AcabamentoAudio.igualarVolume(audio))
     }
+
+    @Test fun `primeiro trecho da voz vai direto ao alvo`() {
+        val alvo = AcabamentoAudio.emDb(3_300.0)
+        assertEquals(alvo, AcabamentoAudio.alvoComContraste(-10.0, null), 1e-9)
+    }
+
+    @Test fun `trecho mais alto que a referencia fica um pouco acima do alvo`() {
+        val alvo = AcabamentoAudio.emDb(3_300.0)
+        // 4 dB acima do volume típico da voz: mantém metade (2 dB).
+        assertEquals(alvo + 2.0, AcabamentoAudio.alvoComContraste(-16.0, -20.0), 1e-9)
+        // Sussurro 6 dB abaixo: mantém 3 dB abaixo.
+        assertEquals(alvo - 3.0, AcabamentoAudio.alvoComContraste(-26.0, -20.0), 1e-9)
+    }
+
+    @Test fun `contraste tem limite para nao virar salto de volume`() {
+        val alvo = AcabamentoAudio.emDb(3_300.0)
+        assertEquals(alvo + 4.0, AcabamentoAudio.alvoComContraste(0.0, -30.0), 1e-9)
+        assertEquals(alvo - 4.0, AcabamentoAudio.alvoComContraste(-60.0, -20.0), 1e-9)
+    }
+
+    @Test fun `referencia acompanha a voz aos poucos`() {
+        assertEquals(-20.0, AcabamentoAudio.novaReferencia(null, -20.0), 1e-9)
+        assertEquals(-19.0, AcabamentoAudio.novaReferencia(-20.0, -15.0), 1e-9)
+        // Trecho muito fora da curva conta só até 12 dB de distância.
+        assertEquals(-20.0 + 0.2 * 12.0, AcabamentoAudio.novaReferencia(-20.0, 10.0), 1e-9)
+    }
+
+    @Test fun `conversao de dB ida e volta`() {
+        assertEquals(3_300.0, AcabamentoAudio.deDb(AcabamentoAudio.emDb(3_300.0)), 1e-6)
+    }
+
+    @Test fun `alvo mais alto deixa o trecho mais alto`() {
+        val audio = fala(1_000, 2_000)
+        val normal = AcabamentoAudio.igualarVolume(audio)
+        val alvoEnfatico = AcabamentoAudio.deDb(AcabamentoAudio.emDb(3_300.0) + 3.0)
+        val enfatico = AcabamentoAudio.igualarVolume(audio, alvoEnfatico)
+        assertTrue(rms(enfatico) > rms(normal) * 1.3)
+    }
 }

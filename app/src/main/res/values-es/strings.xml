@@ -1643,6 +1643,12 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_avancado_sub">Calidad, velocidad de preparación y memoria. Los valores por defecto ya funcionan bien.</string>
     <string name="aj_grupo_geral">General</string>
     <string name="aj_grupo_pocket">Pocket TTS</string>
+    <string name="aj_grupo_piper">Piper</string>
+    <string name="aj_piper_variacao_titulo">Variedad de entonación</string>
+    <string name="aj_piper_variacao_desc">Para las voces Piper y las voces VITS importadas. Más viva deja que la melodía y el ritmo varíen más de una frase a otra, con un pequeño riesgo de siseo o sílabas alargadas. Vale para la lectura guiada y la creación de audiolibros.</string>
+    <string name="piper_variacao_padrao">Predeterminada</string>
+    <string name="piper_variacao_viva">Viva</string>
+    <string name="piper_variacao_bem_viva">Muy viva</string>
     <string name="aj_grupo_kokoro">Kokoro</string>
     <string name="aj_pocket_expr_titulo">Expresividad</string>
     <string name="aj_pocket_expr_desc">Más alta: entonación más viva y variada, con más riesgo de pequeños fallos. Más baja: más contenida y estable.</string>

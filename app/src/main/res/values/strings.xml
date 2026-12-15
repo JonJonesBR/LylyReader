@@ -1650,6 +1650,12 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_avancado_sub">Quality, preparation speed and memory. The defaults already work well.</string>
     <string name="aj_grupo_geral">General</string>
     <string name="aj_grupo_pocket">Pocket TTS</string>
+    <string name="aj_grupo_piper">Piper</string>
+    <string name="aj_piper_variacao_titulo">Intonation variety</string>
+    <string name="aj_piper_variacao_desc">For Piper voices and imported VITS voices. Livelier lets the melody and rhythm vary more from sentence to sentence, with a small risk of hiss or drawn-out syllables. Applies to guided reading and audiobook creation.</string>
+    <string name="piper_variacao_padrao">Default</string>
+    <string name="piper_variacao_viva">Lively</string>
+    <string name="piper_variacao_bem_viva">Very lively</string>
     <string name="aj_grupo_kokoro">Kokoro</string>
     <string name="aj_pocket_expr_titulo">Expressiveness</string>
     <string name="aj_pocket_expr_desc">Higher: livelier, more varied intonation, with a greater risk of small glitches. Lower: calmer and steadier.</string>

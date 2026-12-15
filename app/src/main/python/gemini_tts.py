@@ -31,6 +31,61 @@ def _chave_invalida_gemini(texto_erro: str) -> bool:
     return any(marca in texto_erro for marca in _MARCAS_CHAVE_INVALIDA_GEMINI)
 
 
+# Nome do motor no cache de áudio. Mudou com a chegada do 3.8 e da instrução de estilo: o áudio antigo,
+# mais plano, não é reaproveitado.
+MOTOR_CACHE_GEMINI = "gemini-estilo1"
+
+# Instrução de estilo dos modelos 3.x. Fica em inglês (o Google recomenda assim mesmo para texto em outra
+# língua) e não é lida em voz alta: vai separada do texto, em speech_metadata.
+_ESTILO_NARRACAO = (
+    "Expressive, warm audiobook narration. Read the text exactly as written, following its punctuation, "
+    "and act out the dialogue with natural emotion."
+)
+_ESTILO_PORTUGUES = " Brazilian Portuguese accent."
+_LETRAS_DO_PORTUGUES = set("ãõçÃÕÇ")
+
+
+def modelo_aceita_estilo(modelo: str) -> bool:
+    """Os modelos TTS da geração 3 (3.1, 3.8...) aceitam a instrução de estilo; os 2.5 não."""
+    return modelo.startswith("gemini-3")
+
+
+def estilo_para(texto: str) -> str:
+    """Estilo de narração; com sotaque brasileiro quando o texto tem letras típicas do português."""
+    if any(c in _LETRAS_DO_PORTUGUES for c in texto):
+        return _ESTILO_NARRACAO + _ESTILO_PORTUGUES
+    return _ESTILO_NARRACAO
+
+
+def corpo_do_pedido(modelo: str, texto: str, voz: str) -> dict:
+    """
+    Corpo do generateContent. Nos modelos 3.x a voz vai em voiceConfig.voice e o estilo em
+    speech_metadata; nos 2.5, o formato antigo (prebuiltVoiceConfig), sem estilo.
+    """
+    if modelo_aceita_estilo(modelo):
+        return {
+            "contents": [{
+                "role": "user",
+                "parts": [{"text": texto, "speech_metadata": {"style": estilo_para(texto)}}],
+            }],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"voice": voz}},
+            },
+        }
+    return {
+        "contents": [{"parts": [{"text": texto}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voz}
+                }
+            },
+        },
+    }
+
+
 # =============================================================================
 # GERENCIADOR DE CHAVES GEMINI
 # =============================================================================
@@ -105,6 +160,13 @@ class GeminiTTSClient:
         hdr += b"data" + struct.pack("<I", size)
         return bytes(hdr) + pcm
 
+    @classmethod
+    def _audio_para_wav(cls, audio: bytes) -> bytes:
+        """Os modelos 3.x já devolvem um WAV completo; os 2.5, PCM cru (que ganha o cabeçalho aqui)."""
+        if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+            return audio
+        return cls._pcm_to_wav(audio)
+
     def _text_to_ssml(self, text: str) -> str:
         """
         Converte texto em SSML para melhor controle de pausas e ritmo.
@@ -145,7 +207,7 @@ class GeminiTTSClient:
         Rotaciona modelos automaticamente em caso de erro de API.
         """
         # Verificar cache primeiro
-        cached = CACHE.get(text, voice, "gemini")
+        cached = CACHE.get(text, voice, MOTOR_CACHE_GEMINI)
         if cached:
             try:
                 Path(out).write_bytes(cached)
@@ -167,17 +229,7 @@ class GeminiTTSClient:
             # A chave vai no cabeçalho (não na URL): endereço com chave pode acabar em registros de erro.
             url = f"{self.API}/{model}:generateContent"
             cabecalhos = {"x-goog-api-key": key}
-            body = {
-                "contents": [{"parts": [{"text": text_input}]}],
-                "generationConfig": {
-                    "responseModalities": ["AUDIO"],
-                    "speechConfig": {
-                        "voiceConfig": {
-                            "prebuiltVoiceConfig": {"voiceName": voice}
-                        }
-                    },
-                },
-            }
+            body = corpo_do_pedido(model, text_input, voice)
             try:
                 async with self._sess.post(url, json=body, headers=cabecalhos) as resp:
                     if resp.status == 200:
@@ -193,10 +245,9 @@ class GeminiTTSClient:
                             model_idx += 1
                             logger.warning(f"Tentando modelo: {self._models[model_idx % len(self._models)]}")
                             continue
-                        pcm = base64.b64decode(b64)
-                        wav = self._pcm_to_wav(pcm)
+                        wav = self._audio_para_wav(base64.b64decode(b64))
                         Path(out).write_bytes(wav)
-                        CACHE.put(text, voice, "gemini", wav)
+                        CACHE.put(text, voice, MOTOR_CACHE_GEMINI, wav)
                         return True
 
                     elif resp.status == 429:

@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.domain.versaoEfetivaSupertonic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
@@ -54,7 +55,7 @@ object TtsChunkCache {
         voice.startsWith(PhononVozes.PREFIXO) -> PhononVozes.REVISAO_CACHE
         voice.startsWith("mms-por::") -> "mms-tts-por-v1"
         voice.startsWith("android::") -> "android-engine"
-        voice.startsWith("elevenlabs-") -> "elevenlabs-eleven_multilingual_v2"
+        voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID
         voice.contains("::") -> "byom-" + voice.substringBefore("::")
         else -> "python-" + voice.substringBefore('-')
     }
@@ -92,8 +93,18 @@ object TtsChunkCache {
         val comPassos = revisaoComPassos(revisaoModelo(voice, texto, v1Pronto), voice, passos)
         val expressividade = prefs?.pocketExpressividade
             ?: com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-        return revisaoComExpressividade(comPassos, voice, expressividade)
+        val variacaoVits = prefs?.vitsVariacao ?: VariacaoVits.PADRAO
+        val comExpressividade = revisaoComExpressividade(comPassos, voice, expressividade)
+        return revisaoComVariacaoVits(comExpressividade, voice, variacaoVits)
     }
+
+    /**
+     * Variação da entonação das vozes importadas/baixadas (Piper e outras VITS, todas com "::" no id) fora do
+     * padrão ganha sufixo; o padrão mantém o cache. Um pacote Kokoro importado também leva o sufixo, sem
+     * mudar o áudio: só refaz os trechos, o que é mais simples do que abrir o manifesto a cada trecho.
+     */
+    internal fun revisaoComVariacaoVits(base: String, voice: String, nivel: Int): String =
+        if ("::" in voice) base + VariacaoVits.sufixoCache(nivel) else base
 
     /**
      * Os passos alteram o áudio, então um valor não reaproveita o cache de outro. Pocket com 1 passo (o padrão
@@ -209,7 +220,7 @@ object TtsChunkCache {
             if (!parent.exists() && !parent.mkdirs()) return null
             temporary = File.createTempFile("tts_", ".tmp", parent)
             if (!synthesize(temporary) || !arquivoValido(temporary)) return null
-            AcabamentoAudio.aplicar(temporary, acabamento)
+            AcabamentoAudio.aplicar(temporary, acabamento, voice)
 
             Files.move(
                 temporary.toPath(),

@@ -18,6 +18,7 @@ object AppPrefsBackup {
             put("supertonic_steps", appPrefs.supertonicSteps)
             put("pocket_passos", appPrefs.pocketPassos)
             put("pocket_expressividade", appPrefs.pocketExpressividade)
+            put("vits_variacao", appPrefs.vitsVariacao)
             put("estilo_ritmo", appPrefs.estiloDeRitmo.id)
             // Legado (não é mais lido pela leitura guiada): mantido no backup para quem restaura versões antigas.
             put("entonacao_continua", appPrefs.entonacaoContinua)
@@ -134,10 +135,13 @@ object AppPrefsBackup {
         }
     }
 
-    /** Expressividade do Pocket e as opções legadas de "Naturalidade da voz" (lidas só para backups antigos). */
+    /** Expressividade do Pocket, variação das vozes VITS e as opções legadas de "Naturalidade da voz" (lidas só para backups antigos). */
     private fun aplicarNaturalidade(appPrefs: AppPrefs, json: JSONObject) {
         if (json.has("pocket_expressividade")) {
             appPrefs.pocketExpressividade = json.optInt("pocket_expressividade", appPrefs.pocketExpressividade)
+        }
+        if (json.has("vits_variacao")) {
+            appPrefs.vitsVariacao = json.optInt("vits_variacao", appPrefs.vitsVariacao)
         }
         appPrefs.entonacaoContinua = json.optBoolean("entonacao_continua", appPrefs.entonacaoContinua)
         appPrefs.acabamentoAudio = json.optBoolean("acabamento_audio", appPrefs.acabamentoAudio)
