@@ -30,13 +30,16 @@ internal object TokensVits {
         val linhas = arquivo.readLines(Charsets.UTF_8)
         val aceitas = linhasAceitas(linhas)
         val removidas = linhas.size - aceitas.size
-        if (removidas == 0) return 0
+        if (removidas > 0) regravar(arquivo, aceitas)
+        return removidas
+    }
+
+    private fun regravar(arquivo: File, linhas: List<String>) {
         val temporario = File(arquivo.parentFile, "${arquivo.name}.tmp")
-        temporario.writeText(aceitas.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
+        temporario.writeText(linhas.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
         if (!temporario.renameTo(arquivo)) {
             temporario.delete()
             throw IOException("Não foi possível regravar ${arquivo.name}.")
         }
-        return removidas
     }
 }
