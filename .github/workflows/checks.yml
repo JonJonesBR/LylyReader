@@ -1,8 +1,9 @@
 name: Checks
 
 # Conferência leve a cada mudança de código no main (e em pull requests): compila, roda os testes
-# unitários, confere o R8 da variante publicada, roda o detekt (que barra) e o lint (só avisa). Não gera APK, não publica nada e não usa
-# segredos. Gerar APK continua manual (android-ci.yml) e versões continuam no release.yml.
+# unitários, confere o R8 da variante publicada, o detekt (que barra) e o lint (só avisa). Não gera
+# APK, não publica nada e não usa segredos. Gerar APK continua manual (android-ci.yml) e versões
+# continuam no release.yml.
 #
 # Disparo manual com `gerar_baseline_detekt=true` regenera o detekt-baseline.xml e o publica como
 # artefato (rb-28), para baixar e commitar na raiz do repositório. Uso:

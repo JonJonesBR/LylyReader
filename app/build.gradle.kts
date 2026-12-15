@@ -190,9 +190,12 @@ android {
 
 // A variante publicada só sai assinada com a chave fixa. Sem ela, a tarefa para com mensagem clara, em vez de
 // gerar um APK sem assinatura ou com outra chave (quem já tem o app não conseguiria atualizar).
+// Só as tarefas que geram APK/AAB: as intermediárias (packagePublicadaResources, minifyPublicadaWithR8) ficam livres,
+// para o Checks conferir o R8 da variante publicada sem segredos.
+val TAREFAS_QUE_GERAM_PUBLICADA = Regex("(assemble|bundle|install)Publicada.*|packagePublicada(Bundle|UniversalApk)?")
 gradle.taskGraph.whenReady {
     val pediuPublicada = allTasks.any { tarefa ->
-        tarefa.project.name == "app" && Regex("(assemble|bundle|install|package)Publicada.*").matches(tarefa.name)
+        tarefa.project.name == "app" && TAREFAS_QUE_GERAM_PUBLICADA.matches(tarefa.name)
     }
     if (pediuPublicada && !hasDebugSigningProps) {
         throw GradleException("A variante publicada exige a chave fixa (LYLY_DEBUG_SIGNING_PROPS). Sem ela, nada é gerado.")
