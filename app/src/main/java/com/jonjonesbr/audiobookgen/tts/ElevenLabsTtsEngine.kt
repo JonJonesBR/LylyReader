@@ -21,8 +21,9 @@ class ElevenLabsTtsEngine {
         private const val SPEED_MIN = 0.7f
         private const val SPEED_MAX = 1.2f
         /**
-         * Eleven v3: o modelo da ElevenLabs com mais emoção e entonação, com português e velocidade. Se a conta
-         * ou a voz não aceitar o v3, a mesma fala sai no Multilingual v2 (o modelo de antes).
+         * Eleven v3: o modelo da ElevenLabs com mais emoção e entonação, com português. Ele não aceita velocidade,
+         * então só é usado com o ritmo em 100%; com outro ritmo, e se a conta ou a voz não aceitar o v3, a fala
+         * sai no Multilingual v2 (o modelo de antes), que respeita o ritmo.
          */
         const val MODEL_ID = "eleven_v3"
         const val MODEL_ID_RESERVA = "eleven_multilingual_v2"
@@ -36,6 +37,13 @@ class ElevenLabsTtsEngine {
          * 401/403 (chave) e 429 (limite) valem para qualquer modelo, então não adianta tentar outro.
          */
         internal fun deveTentarReserva(codigoHttp: Int): Boolean = codigoHttp in CODIGOS_RECUSA_DO_MODELO
+
+        /** Velocidade enviada à API para o [ritmo] do app (em %), dentro do que a ElevenLabs aceita. */
+        internal fun velocidade(ritmo: Int): Float = (ritmo / RITMO_BASE).coerceIn(SPEED_MIN, SPEED_MAX)
+
+        /** Modelo que vai gerar a fala com este [ritmo]: o v3 só no ritmo normal e enquanto não foi recusado. */
+        fun modeloPara(ritmo: Int): String =
+            if (velocidade(ritmo) == 1f && !v3Recusado) MODEL_ID else MODEL_ID_RESERVA
 
         private val CODIGOS_RECUSA_DO_MODELO = setOf(400, 404, 422)
     }
@@ -52,7 +60,7 @@ class ElevenLabsTtsEngine {
         try {
             check(apiKey.isNotBlank()) { "chave elevenlabs ausente" }
             val pedido = Pedido(texto, voiceId, apiKey, ritmo, outFile)
-            val primeiro = if (v3Recusado) MODEL_ID_RESERVA else MODEL_ID
+            val primeiro = modeloPara(ritmo)
             try {
                 sintetizarCom(primeiro, pedido)
             } catch (e: ErroHttp) {
@@ -88,11 +96,11 @@ class ElevenLabsTtsEngine {
     }
 
     private fun enviarCorpo(conn: HttpURLConnection, modelo: String, texto: String, ritmo: Int) {
-        val speed = (ritmo / RITMO_BASE).coerceIn(SPEED_MIN, SPEED_MAX)
         val body = JSONObject().apply {
             put("text", texto)
             put("model_id", modelo)
-            put("voice_settings", JSONObject().put("speed", speed))
+            // O v3 não tem velocidade (e só é usado com o ritmo normal); o v2 recebe o ritmo do app.
+            if (modelo != MODEL_ID) put("voice_settings", JSONObject().put("speed", velocidade(ritmo)))
         }
         conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
     }

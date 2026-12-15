@@ -7,9 +7,25 @@ import org.junit.Test
 
 class ElevenLabsModeloTest {
 
-    @Test fun `usa o v3 e guarda o cache com o nome dele`() {
-        assertEquals("eleven_v3", ElevenLabsTtsEngine.MODEL_ID)
-        assertEquals("elevenlabs-eleven_v3", TtsChunkCache.revisaoModelo("elevenlabs-abc123"))
+    @Test fun `ritmo normal usa o v3 e outro ritmo usa o v2, que respeita a velocidade`() {
+        assertEquals("eleven_v3", ElevenLabsTtsEngine.modeloPara(100))
+        assertEquals("eleven_multilingual_v2", ElevenLabsTtsEngine.modeloPara(115))
+        assertEquals("eleven_multilingual_v2", ElevenLabsTtsEngine.modeloPara(85))
+    }
+
+    @Test fun `cache leva o nome do modelo que gera a fala`() {
+        val voz = "elevenlabs-abc123"
+        assertEquals("elevenlabs-eleven_v3", TtsChunkCache.revisaoComModeloElevenLabs("x", voz, 100))
+        assertEquals("elevenlabs-eleven_multilingual_v2", TtsChunkCache.revisaoComModeloElevenLabs("x", voz, 120))
+        // O cache antigo, todo do v2, continua com o mesmo nome.
+        assertEquals("elevenlabs-eleven_multilingual_v2", TtsChunkCache.revisaoModelo(voz))
+        assertEquals("x", TtsChunkCache.revisaoComModeloElevenLabs("x", "pocket-ptbr-rafael", 100))
+    }
+
+    @Test fun `velocidade fica no intervalo da ElevenLabs`() {
+        assertEquals(1f, ElevenLabsTtsEngine.velocidade(100), 1e-4f)
+        assertEquals(0.7f, ElevenLabsTtsEngine.velocidade(50), 1e-4f)
+        assertEquals(1.2f, ElevenLabsTtsEngine.velocidade(200), 1e-4f)
     }
 
     @Test fun `recusa do modelo tenta o multilingual v2`() {

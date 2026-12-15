@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Cache compartilhado pela guiada e pelos bridges de conversão, com publicação atômica. */
 object TtsChunkCache {
+    /** Ritmo de narração normal (100%). */
+    private const val RITMO_NORMAL = 100
     private const val PREFIX = "tts_v2_"
     private const val TAMANHO_HASH_HEX = 16
     private const val TAMANHO_MINIMO_AUDIO = 500L
@@ -55,7 +57,7 @@ object TtsChunkCache {
         voice.startsWith(PhononVozes.PREFIXO) -> PhononVozes.REVISAO_CACHE
         voice.startsWith("mms-por::") -> "mms-tts-por-v1"
         voice.startsWith("android::") -> "android-engine"
-        voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID
+        voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID_RESERVA
         voice.contains("::") -> "byom-" + voice.substringBefore("::")
         else -> "python-" + voice.substringBefore('-')
     }
@@ -79,7 +81,21 @@ object TtsChunkCache {
     }
 
     /** Revisão do modelo + opções que mudam o áudio (passos e, no Pocket, a expressividade). */
-    internal fun revisaoModelo(context: Context, voice: String, texto: String): String {
+    internal fun revisaoModelo(
+        context: Context,
+        voice: String,
+        texto: String,
+        speedPct: Int = RITMO_NORMAL
+    ): String = revisaoComModeloElevenLabs(revisaoComOpcoes(context, voice, texto), voice, speedPct)
+
+    /**
+     * ElevenLabs: o áudio leva o nome do modelo que vai gerá-lo (v3 no ritmo normal, v2 nos outros ou depois de
+     * uma recusa do v3). O cache antigo, todo gerado no v2, continua valendo para o v2.
+     */
+    internal fun revisaoComModeloElevenLabs(base: String, voice: String, speedPct: Int): String =
+        if (voice.startsWith("elevenlabs-")) "elevenlabs-" + ElevenLabsTtsEngine.modeloPara(speedPct) else base
+
+    private fun revisaoComOpcoes(context: Context, voice: String, texto: String): String {
         val prefs = runCatching { com.jonjonesbr.audiobookgen.data.AppPrefs(context) }.getOrNull()
         val passos = when {
             prefs == null -> 0
@@ -134,7 +150,7 @@ object TtsChunkCache {
         voice: String,
         speedPct: Int,
         text: String,
-        modelRevision: String = revisaoModelo(context, voice, text)
+        modelRevision: String = revisaoModelo(context, voice, text, speedPct)
     ): File {
         val chave = "$VERSAO_SINTESE\u0000$modelRevision\u0000$voice\u0000$speedPct\u0000$text"
         return File(dir(context), "tts_v2_" + hashTexto(chave) + ".wav")
@@ -189,7 +205,7 @@ object TtsChunkCache {
         synthesize: suspend (File) -> Boolean
     ): File? {
         // O acabamento muda o arquivo guardado (bordas e volume): não reaproveita o áudio cru, nem o contrário.
-        val target = file(context, voice, speedPct, text, revisaoModelo(context, voice, text) + acabamento.sufixo)
+        val target = file(context, voice, speedPct, text, revisaoModelo(context, voice, text, speedPct) + acabamento.sufixo)
         if (arquivoValido(target)) {
             target.setLastModified(System.currentTimeMillis())  // uso recente: entra por último na fila de limpeza
             return target

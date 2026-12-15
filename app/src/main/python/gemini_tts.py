@@ -45,6 +45,17 @@ _ESTILO_PORTUGUES = " Brazilian Portuguese accent."
 _LETRAS_DO_PORTUGUES = set("ãõçÃÕÇ")
 
 
+# Modelos que recusaram o pedido (HTTP 400/404 que não é de chave) nesta sessão do app. Cada trecho cria
+# um cliente novo; sem esta memória, quem não tem acesso ao 3.8 esperaria as duas recusas em todo trecho.
+_MODELOS_RECUSADOS: set = set()
+
+
+def modelos_a_tentar(modelos: List[str]) -> List[str]:
+    """Modelos na ordem, sem os que já recusaram; se todos recusaram, tenta a lista inteira de novo."""
+    disponiveis = [m for m in modelos if m not in _MODELOS_RECUSADOS]
+    return disponiveis or list(modelos)
+
+
 def modelo_aceita_estilo(modelo: str) -> bool:
     """Os modelos TTS da geração 3 (3.1, 3.8...) aceitam a instrução de estilo; os 2.5 não."""
     return modelo.startswith("gemini-3")
@@ -218,10 +229,11 @@ class GeminiTTSClient:
         # Converter para SSML se habilitado
         text_input = self._text_to_ssml(text) if self.enable_ssml else text
 
+        modelos = modelos_a_tentar(self._models)
         model_idx = 0
         chaves_recusadas = set()
         for attempt in range(10):
-            model = self._models[model_idx % len(self._models)]
+            model = modelos[model_idx % len(modelos)]
             key = await self.km.current()
             if not key:
                 return False
@@ -243,7 +255,7 @@ class GeminiTTSClient:
                         if not b64:
                             logger.warning(f"Gemini: resposta sem áudio (tentativa {attempt+1})")
                             model_idx += 1
-                            logger.warning(f"Tentando modelo: {self._models[model_idx % len(self._models)]}")
+                            logger.warning(f"Tentando modelo: {modelos[model_idx % len(modelos)]}")
                             continue
                         wav = self._audio_para_wav(base64.b64decode(b64))
                         Path(out).write_bytes(wav)
@@ -275,8 +287,9 @@ class GeminiTTSClient:
 
                     elif resp.status in (400, 404):
                         body = await resp.text()
+                        _MODELOS_RECUSADOS.add(model)
                         model_idx += 1
-                        proximo = self._models[model_idx % len(self._models)]
+                        proximo = modelos[model_idx % len(modelos)]
                         logger.warning(f"HTTP {resp.status} no modelo '{model}', tentando '{proximo}'... Body: {body[:500]}")
                         await asyncio.sleep(2)
 
