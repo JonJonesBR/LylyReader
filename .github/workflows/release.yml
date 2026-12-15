@@ -204,12 +204,6 @@ jobs:
             "python-docx==1.2.0" "ebooklib==0.20" "beautifulsoup4==4.15.0" "httpx==0.28.1" numpy "olefile==0.47" "mobi==0.4.1"
           python -m pytest app/src/test/python -q
 
-      - name: Run detekt (informativo)
-        # Análise estática; os achados antigos estão no detekt-baseline.xml. Ainda não barra a release: passa a
-        # barrar (sem continue-on-error) depois de um run verde confirmado aqui.
-        continue-on-error: true
-        run: ./gradlew :app:detekt --stacktrace
-
       - name: Prepare fixed debug signing key
         # Chave fixa do APK debug, guardada só como segredo do repositório (nunca no Git): mantém a
         # mesma assinatura em toda versão, para instalar a nova por cima da antiga. Sem os segredos

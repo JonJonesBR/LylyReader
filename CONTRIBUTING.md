@@ -34,13 +34,14 @@ Dica: não rode o Gradle dentro de uma pasta sincronizada (Google Drive, OneDriv
 6. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
 
 ## O que o CI confere por você
-Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.
+Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app; a suíte roda dividida em 3 emuladores em paralelo). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.
 
 - Download do Supertonic com rede simulada (tamanho e SHA-256, arquivo corrompido, retomada): `tts/SupertonicDownloadTest`.
 - IA: resposta válida, chave recusada e cancelar no meio da espera: `domain/AiClientRedeTest`.
 - Edge TTS com respostas simuladas: `app/src/test/python/test_edge_*.py`.
 - Importar livro (txt e epub) e o `.zip` de backup: `data/BibliotecaImportacaoTest` e `domain/BackupZipIdaEVoltaTest`.
 - Lista de vozes sem o bundle Kokoro antigo: `VozesSemKokoroLegadoTest`.
+- Voz Helena (Piper offline) com a lista de sons que o motor aceita: `tts/TokensVitsTest` e `test_piper_tar_extractor.py`.
 - Ajustes gravados no disco: `data/AjustesSalvosTest`.
 - Leitura guiada tocando, pausando e retomando, e a notificação: `GuiadaNoAparelhoTest` (emulador).
 

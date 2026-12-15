@@ -52,9 +52,21 @@ timeout "$TEMPO_ADB_CURTO" adb logcat -c || true
 timeout "$TEMPO_ADB_CURTO" adb shell settings put global hide_error_dialogs 1 || true
 timeout "$TEMPO_ADB_CURTO" adb shell settings put secure anr_show_background 0 || true
 
+# Divisão da suíte em partes (ui-tests.yml roda uma parte por emulador, em paralelo). UI_PARTES e UI_PARTE_NUMERO
+# (1, 2, 3...) vêm do workflow; sem eles (rodando à mão), a suíte inteira roda num aparelho só. O AndroidJUnitRunner (e o orquestrador)
+# separa os testes pelo hash do nome, então cada teste cai sempre na mesma parte.
+ARGS_PARTE=()
+if [ -n "${UI_PARTES:-}" ] && [ "${UI_PARTES}" -gt 1 ]; then
+  ARGS_PARTE=(
+    "-Pandroid.testInstrumentationRunnerArguments.numShards=${UI_PARTES}"
+    "-Pandroid.testInstrumentationRunnerArguments.shardIndex=$((${UI_PARTE_NUMERO:-1} - 1))"
+  )
+  echo "Parte ${UI_PARTE_NUMERO:-1} de ${UI_PARTES} da suíte."
+fi
+
 # A saída vai para o log do passo e para ui-gradle.txt, para decidir depois se a falha foi de infraestrutura.
-./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true 2>&1 \
-  | tee ui-gradle.txt
+./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+  "${ARGS_PARTE[@]}" 2>&1 | tee ui-gradle.txt
 GRADLE_STATUS=${PIPESTATUS[0]}
 
 INFRA=0
