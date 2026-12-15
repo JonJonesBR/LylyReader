@@ -1,0 +1,63 @@
+name: TEMP diagnostico Helena
+# Temporário: compara o pacote Piper da Helena com o do Razo (que funciona). Sai do branch depois.
+on:
+  push:
+    branches: [claude/correcoes-analise]
+    paths: [".github/workflows/tmp-diagnostico-helena.yml"]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Baixar e comparar
+        run: |
+          set -x
+          pip install -q onnx sherpa-onnx==1.13.7 soundfile numpy
+          base=https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/piper
+          for v in helena-medium razo-medium; do
+            curl -sSL -o $v.tar.bz2 "$base/vits-piper-pt_BR-$v.tar.bz2"
+            ls -l $v.tar.bz2; sha256sum $v.tar.bz2
+            mkdir -p x-$v && tar -xjf $v.tar.bz2 -C x-$v
+            find x-$v -maxdepth 3 | grep -v espeak-ng-data/ | sort
+            find x-$v -path '*espeak-ng-data*' -type f | wc -l
+          done
+          python - <<'PY'
+          import glob, onnx
+          for v in ["helena-medium", "razo-medium"]:
+              m = glob.glob(f"x-{v}/**/*.onnx", recursive=True)
+              print(v, m)
+              for f in m:
+                  mod = onnx.load(f, load_external_data=False)
+                  print({p.key: p.value[:200] for p in mod.metadata_props})
+                  print("inputs", [(i.name, [d.dim_value or d.dim_param for d in i.type.tensor_type.shape.dim]) for i in mod.graph.input])
+                  print("outputs", [o.name for o in mod.graph.output])
+              for t in glob.glob(f"x-{v}/**/tokens.txt", recursive=True):
+                  linhas = open(t, encoding="utf-8").read().splitlines()
+                  print(t, len(linhas), linhas[:8])
+              for j in glob.glob(f"x-{v}/**/*.json", recursive=True):
+                  print(j, open(j, encoding="utf-8").read()[:1500])
+          PY
+          diff <(cat x-helena-medium/*/tokens.txt) <(cat x-razo-medium/*/tokens.txt) && echo TOKENS_IGUAIS || true
+      - name: Sintetizar com sherpa-onnx
+        run: |
+          python - <<'PY'
+          import glob, sherpa_onnx, soundfile as sf, traceback
+          for v in ["razo-medium", "helena-medium"]:
+              try:
+                  d = glob.glob(f"x-{v}/*/")[0]
+                  onnx = glob.glob(d + "*.onnx")[0]
+                  cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
+                      vits=sherpa_onnx.OfflineTtsVitsModelConfig(model=onnx, tokens=d + "tokens.txt",
+                          data_dir=d + "espeak-ng-data"), num_threads=2, debug=True, provider="cpu"))
+                  tts = sherpa_onnx.OfflineTts(cfg)
+                  a = tts.generate("Olá, este é um teste da voz em português.", sid=0, speed=1.0)
+                  print(v, "sample_rate", a.sample_rate, "amostras", len(a.samples),
+                        "max", max((abs(s) for s in a.samples), default=0))
+              except Exception:
+                  print(v, "FALHOU"); traceback.print_exc()
+          PY
