@@ -55,3 +55,26 @@ def extract_piper_tar_bz2(archive_path: str, output_dir: str, expected_model: st
                     remaining -= len(chunk)
     if not all(found.values()):
         raise ValueError("Pacote Piper incompleto: model.onnx, tokens.txt ou espeak-ng-data ausente")
+    limpar_tokens(os.path.join(output_dir, "tokens.txt"))
+
+
+def limpar_tokens(path: str) -> int:
+    """Tira do tokens.txt os símbolos de mais de um caractere (ex.: "aɪ 161" no pacote da Helena).
+
+    O leitor do sherpa-onnx para Piper com espeak-ng aceita um caractere por símbolo e encerra o processo nativo
+    numa linha assim. O espeak-ng entrega cada som como caracteres separados, então esses ids nunca seriam usados.
+    Mesma regra do TokensVits.kt, que corrige os pacotes já instalados. Devolve quantas linhas saíram.
+    """
+    with open(path, "r", encoding="utf-8", newline="") as arquivo:
+        linhas = arquivo.read().splitlines()
+
+    def aceita(linha: str) -> bool:
+        separador = linha.rfind(" ")
+        return separador <= 0 or len(linha[:separador]) <= 1
+
+    aceitas = [linha for linha in linhas if aceita(linha)]
+    removidas = len(linhas) - len(aceitas)
+    if removidas:
+        with open(path, "w", encoding="utf-8", newline="\n") as arquivo:
+            arquivo.write("\n".join(aceitas) + "\n")
+    return removidas

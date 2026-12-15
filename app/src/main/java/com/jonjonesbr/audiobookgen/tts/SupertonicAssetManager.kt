@@ -284,7 +284,8 @@ object SupertonicAssetManager {
 
     // internal e com [specs] injetável para o teste com rede simulada (SupertonicDownloadTest).
     // O baseline cobre LongMethod com a assinatura antiga; a anotação evita regenerá-lo (proibido).
-    @Suppress("LongMethod")
+    // São 6 parâmetros só porque o teste injeta [specs]; quem chama no app passa os mesmos 5 de antes.
+    @Suppress("LongMethod", "LongParameterList")
     internal suspend fun downloadVersion(
         context: Context,
         version: String,

@@ -443,6 +443,16 @@ class KokoroTtsEngine(
         }
     }
 
+    /**
+     * Com espeak-ng, um símbolo de mais de um caractere no tokens.txt derruba o processo nativo (voz Helena).
+     * Corrige antes de abrir o modelo, o que vale também para os pacotes que já estavam no aparelho.
+     */
+    private fun corrigirTokensVits(dir: File, espeakDir: String) {
+        if (espeakDir.isEmpty()) return
+        val removidos = TokensVits.corrigir(File(dir, "tokens.txt"))
+        if (removidos > 0) Log.w(TAG, "tokens.txt de '${dir.name}': $removidos símbolos longos removidos")
+    }
+
     // Fronteira com nativo: mesma justificativa do engine() base.
     @Suppress("TooGenericExceptionCaught")
     @Synchronized
@@ -471,6 +481,7 @@ class KokoroTtsEngine(
             val dir = resolved.dir
             val espeakDir = File(dir, DIR_ESPEAK_DATA).takeIf { it.isDirectory }?.absolutePath ?: ""
             val modelConfig = if (resolved.arquitetura == "vits") {
+                corrigirTokensVits(dir, espeakDir)
                 OfflineTtsModelConfig(
                     vits = OfflineTtsVitsModelConfig(
                         model = File(dir, "model.onnx").absolutePath,

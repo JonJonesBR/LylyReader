@@ -132,11 +132,12 @@ class ServidorHttpLocal : AutoCloseable {
             val pedido = range?.removePrefix("bytes=")?.split('-') ?: return Resposta(200, conteudo)
             val inicio = pedido[0].toInt()
             val fim = pedido.getOrNull(1)?.takeIf { it.isNotBlank() }?.toInt() ?: (conteudo.size - 1)
-            if (inicio >= conteudo.size) {
-                return Resposta(416, cabecalhos = mapOf("Content-Range" to "bytes */${conteudo.size}"))
+            return if (inicio >= conteudo.size) {
+                Resposta(416, cabecalhos = mapOf("Content-Range" to "bytes */${conteudo.size}"))
+            } else {
+                val faixa = conteudo.copyOfRange(inicio, fim + 1)
+                Resposta(206, faixa, mapOf("Content-Range" to "bytes $inicio-$fim/${conteudo.size}"))
             }
-            val faixa = conteudo.copyOfRange(inicio, fim + 1)
-            return Resposta(206, faixa, mapOf("Content-Range" to "bytes $inicio-$fim/${conteudo.size}"))
         }
     }
 }

@@ -43,6 +43,13 @@ jobs:
                   print(j, open(j, encoding="utf-8").read()[:1500])
           PY
           diff <(cat x-helena-medium/*/tokens.txt) <(cat x-razo-medium/*/tokens.txt) && echo TOKENS_IGUAIS || true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: repo
+          persist-credentials: false
+      - name: Aplicar a correção do app ao tokens.txt da Helena
+        run: |
+          python -I -c "import sys; sys.path.insert(0, 'repo/app/src/main/python'); import piper_archive as p; print('removidas', p.limpar_tokens(sys.argv[1]))" x-helena-medium/vits-piper-pt_BR-helena-medium/tokens.txt
       - name: Sintetizar com sherpa-onnx
         run: |
           python - <<'PY'

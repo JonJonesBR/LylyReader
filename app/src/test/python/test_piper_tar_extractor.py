@@ -72,5 +72,21 @@ class PiperTarExtractorTest(unittest.TestCase):
         finally:
             temp.cleanup()
 
+    def test_tira_simbolos_de_dois_caracteres_do_tokens_helena(self):
+        # O pacote da Helena tem ditongos como "aɪ 161"; o sherpa-onnx encerra o processo nativo ao ler essa linha.
+        tokens = "_ 0\n^ 1\n  3\nɝ 159\nʷ 160\naɪ 161\naʊ 162\nɔɪ 163\neɪ 164\noʊ 165\n".encode("utf-8")
+        temp, archive_path = self._archive([
+            ("voice/pt_BR-helena-medium.onnx", b"model", "file"),
+            ("voice/tokens.txt", tokens, "file"),
+            ("voice/espeak-ng-data/pt-BR", b"data", "file"),
+        ])
+        try:
+            output = os.path.join(temp.name, "out")
+            MODULE.extract_piper_tar_bz2(archive_path, output, "pt_BR-helena-medium.onnx")
+            linhas = pathlib.Path(output, "tokens.txt").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(["_ 0", "^ 1", "  3", "ɝ 159", "ʷ 160"], linhas)
+        finally:
+            temp.cleanup()
+
 if __name__ == "__main__":
     unittest.main()
