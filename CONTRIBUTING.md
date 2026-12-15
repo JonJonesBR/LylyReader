@@ -31,7 +31,8 @@ Dica: não rode o Gradle dentro de uma pasta sincronizada (Google Drive, OneDriv
 3. Garanta que `./gradlew :app:testDebugUnitTest` passa. Inclua testes para regras de negócio novas (há muitos exemplos em `app/src/test`).
 4. Textos visíveis ao usuário vão em `res/values*/strings.xml` **nos três idiomas** (inglês, português e espanhol).
 5. Respeite o estilo do código ao redor; `detekt` roda no CI e barra achados novos (rode `./gradlew :app:detekt`; não regenere o `detekt-baseline.xml`).
-6. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
+6. O lint também roda no CI e barra erros (avisos não barram). Rode `./gradlew :app:lintDebug` antes de abrir o PR; um campo ou atributo de API mais nova que o mínimo (Android 8) precisa de checagem de versão.
+7. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
 
 ## O que o CI confere por você
 Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app; a suíte roda dividida em 3 emuladores em paralelo). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.

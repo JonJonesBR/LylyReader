@@ -48,6 +48,7 @@ import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -334,13 +335,13 @@ class AudioPlayerService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             if (parentId != MEDIA_ROOT_ID) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_BAD_VALUE)
                 )
             }
             // Só controladores confiáveis listam a biblioteca (play/pause continua livre).
             if (!controladorPodeNavegar(browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()

@@ -66,7 +66,7 @@ fi
 
 # A saída vai para o log do passo e para ui-gradle.txt, para decidir depois se a falha foi de infraestrutura.
 ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-  "${ARGS_PARTE[@]}" 2>&1 | tee ui-gradle.txt
+  ${ARGS_PARTE[@]+"${ARGS_PARTE[@]}"} 2>&1 | tee ui-gradle.txt
 GRADLE_STATUS=${PIPESTATUS[0]}
 
 INFRA=0

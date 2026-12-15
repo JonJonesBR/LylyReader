@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Texto das abas: cabe em uma linha mesmo com 4 abas ("Com áudio") em telas estreitas. -->
     <style name="TextAppearance.Lyly.Aba" parent="TextAppearance.Material3.TitleSmall">
         <item name="android:textSize">13sp</item>
@@ -19,7 +19,7 @@
         <item name="android:paddingBottom">4dp</item>
         <item name="android:textAllCaps">true</item>
         <item name="android:letterSpacing">0.05</item>
-        <item name="android:accessibilityHeading">true</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
     </style>
 
     <!-- Ajustes: título de seção, cartão e linhas compactas (nome, frase curta, valor atual e ›). -->
@@ -31,7 +31,7 @@
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingTop">14dp</item>
         <item name="android:paddingBottom">6dp</item>
-        <item name="android:accessibilityHeading">true</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
     </style>
 
     <style name="AjusteCartao">
