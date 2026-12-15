@@ -1,7 +1,7 @@
 name: Checks
 
 # Conferência leve a cada mudança de código no main (e em pull requests): compila, roda os testes
-# unitários, confere o R8 da variante publicada e o detekt (que barra). O lint (só avisa) roda só no disparo manual. Não gera
+# unitários, confere o R8 da variante publicada, o detekt (que barra) e o lint (só avisa). Não gera
 # APK, não publica nada e não usa segredos. Gerar APK continua manual (android-ci.yml) e versões
 # continuam no release.yml.
 #
@@ -183,9 +183,11 @@ jobs:
           retention-days: 3
           path: detekt-baseline.xml
 
-      - name: Run lint (só avisa, só no disparo manual)
-        # O lint não barra nada e levava ~3 min em cada PR e push. Fica para o disparo manual (Actions › Checks › Run
-        # workflow), para uma conferência de vez em quando; o detekt acima continua barrando a cada mudança.
-        if: github.event_name == 'workflow_dispatch'
+      - name: Run lint (só avisa)
+        # Mostra no log os erros do lint (o relatório completo fica só no runner).
         continue-on-error: true
-        run: ./gradlew :app:lintDebug --stacktrace
+        run: |
+          ./gradlew :app:lintDebug --stacktrace || {
+            grep -E ": Error: " app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt || true
+            exit 1
+          }
