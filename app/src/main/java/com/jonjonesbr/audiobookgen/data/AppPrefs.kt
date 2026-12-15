@@ -9,6 +9,7 @@ import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_MAX
 import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.FonteLeitura
+import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
@@ -140,10 +141,44 @@ class AppPrefs(context: Context) {
         get() = p.getLong("ultima_checagem_atualizacao_ms", 0L)
         set(v) = p.edit().putLong("ultima_checagem_atualizacao_ms", v).apply()
 
-    /** Checagem automática de nova versão no GitHub (1x por dia). Desligada, só a checagem manual consulta o GitHub. */
+    /**
+     * De quanto em quanto tempo o app procura sozinho uma versão nova no GitHub (padrão: a cada 2 dias).
+     * Quem tinha desligado a checagem automática antiga (1x por dia) continua com ela desligada ([NUNCA]).
+     */
+    var frequenciaAtualizacao: FrequenciaAtualizacao
+        get() = when {
+            p.contains("frequencia_atualizacao_dias") ->
+                FrequenciaAtualizacao.deDias(p.getInt("frequencia_atualizacao_dias", FrequenciaAtualizacao.PADRAO.dias))
+            p.getBoolean("verificar_atualizacoes_auto", true) -> FrequenciaAtualizacao.PADRAO
+            else -> FrequenciaAtualizacao.NUNCA
+        }
+        set(v) = p.edit()
+            .putInt("frequencia_atualizacao_dias", v.dias)
+            .putBoolean("verificar_atualizacoes_auto", v != FrequenciaAtualizacao.NUNCA)
+            .apply()
+
+    /** Checagem automática ligada? Ligar de novo volta à frequência padrão; desligar é NUNCA. */
     var verificarAtualizacoesAuto: Boolean
-        get() = p.getBoolean("verificar_atualizacoes_auto", true)
-        set(v) = p.edit().putBoolean("verificar_atualizacoes_auto", v).apply()
+        get() = frequenciaAtualizacao != FrequenciaAtualizacao.NUNCA
+        set(v) {
+            val atual = frequenciaAtualizacao
+            frequenciaAtualizacao = when {
+                !v -> FrequenciaAtualizacao.NUNCA
+                atual == FrequenciaAtualizacao.NUNCA -> FrequenciaAtualizacao.PADRAO
+                else -> atual
+            }
+        }
+
+    /**
+     * Quando o app começou a instalar uma atualização baixada por ele mesmo (0 = nenhuma). Lido no
+     * `MY_PACKAGE_REPLACED` para reabrir o app só quando foi ele que pediu a atualização.
+     */
+    var atualizacaoIniciadaMs: Long
+        get() = p.getLong("atualizacao_iniciada_ms", 0L)
+        set(v) {
+            // commit (não apply): logo depois o instalador encerra o processo e o valor não pode se perder.
+            p.edit().putLong("atualizacao_iniciada_ms", v).commit()
+        }
 
     var versaoAtualizacaoIgnorada: String?
         get() = p.getString("versao_atualizacao_ignorada", null)

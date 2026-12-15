@@ -27,13 +27,20 @@
             android:contentDescription="@string/cd_voltar"
             android:tooltipText="@string/cd_voltar"/>
 
+        <!-- Um ícone a mais na barra: o título encolhe (até 16sp) em vez de quebrar a linha em telas estreitas. -->
         <TextView
             android:id="@+id/tvTituloBib"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:maxLines="1"
             android:text="@string/bib_titulo"
             android:textSize="22sp"
+            app:autoSizeTextType="uniform"
+            app:autoSizeMinTextSize="16sp"
+            app:autoSizeMaxTextSize="22sp"
+            app:autoSizeStepGranularity="1sp"
             android:textColor="@color/color_on_surface"
             android:layout_marginStart="16dp"/>
 
@@ -50,6 +57,17 @@
             android:textSize="16sp"
             android:visibility="gone"
             android:importantForAutofill="no"/>
+
+        <!-- Procurar atualizações do app (o mesmo de Ajustes › Sobre) -->
+        <ImageButton
+            android:id="@+id/btnAtualizarBib"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@android:color/transparent"
+            android:src="@drawable/ic_atualizar"
+            app:tint="@color/color_on_surface_dim"
+            android:contentDescription="@string/atualizacao_procurar"
+            android:tooltipText="@string/atualizacao_procurar"/>
 
         <!-- "Aprender o app" à vista (antes só no menu ⋮) -->
         <ImageButton

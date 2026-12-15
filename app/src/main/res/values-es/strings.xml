@@ -1756,17 +1756,32 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="help_narration_step4">En el lector, toca el botón del micrófono para cambiar el ritmo y la calidad sin salir del libro.</string>
 
     <string name="atualizacao_procurar">Buscar actualizaciones</string>
-    <string name="atualizacao_auto">Buscar actualizaciones automáticamente (1 vez al día, en GitHub)</string>
     <string name="atualizacao_verificando">Buscando actualizaciones…</string>
     <string name="atualizacao_erro_verificar">No se pudieron buscar actualizaciones. Inténtalo más tarde.</string>
     <string name="atualizacao_ja_atualizado">Ya tienes la versión más reciente (v%1$s).</string>
     <string name="atualizacao_disponivel_titulo">Nueva versión disponible</string>
     <string name="atualizacao_disponivel_msg">La versión %1$s ya está disponible (instalada: v%2$s).</string>
-    <string name="atualizacao_baixar_instalar">Descargar e instalar</string>
+    <string name="atualizacao_baixar_instalar">Actualizar</string>
     <string name="atualizacao_depois">Más tarde</string>
     <string name="atualizacao_ignorar_versao">Ignorar esta versión</string>
     <string name="atualizacao_baixando_titulo">Descargando v%1$s</string>
     <string name="atualizacao_baixando_pct">Descargando actualización: %1$d%%</string>
     <string name="atualizacao_erro_baixar">No se pudo descargar la actualización. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="atualizacao_permissao_negada">No se concedió el permiso para instalar aplicaciones.</string>
+    <string name="atualizacao_frequencia_titulo">Buscar actualizaciones automáticamente</string>
+    <string name="atualizacao_frequencia_linha">Buscar actualizaciones automáticamente: %1$s</string>
+    <!-- Mesma ordem de FrequenciaAtualizacao (domain). -->
+    <string-array name="atualizacao_frequencia_opcoes">
+        <item>Cada vez que abra la app</item>
+        <item>Todos los días</item>
+        <item>Cada 2 días (predeterminado)</item>
+        <item>Cada 5 días</item>
+        <item>Una vez por semana</item>
+        <item>Nunca (solo cuando toque el botón)</item>
+    </string-array>
+    <string name="atualizacao_instalando">Instalando la actualización…</string>
+    <string name="atualizacao_erro_instalar">No se pudo instalar la actualización. Inténtalo más tarde.</string>
+    <string name="atualizacao_canal">Actualizaciones de la app</string>
+    <string name="atualizacao_concluida_titulo">LylyReader actualizado</string>
+    <string name="atualizacao_concluida_texto">Se instaló la versión %1$s. Toca para abrir.</string>
 </resources>

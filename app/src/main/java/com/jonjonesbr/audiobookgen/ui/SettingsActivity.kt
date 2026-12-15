@@ -273,10 +273,34 @@ class SettingsActivity : BasePlayerActivity() {
             marcarComoBotao()
             setOnClickListener { atualizacaoController.verificarManualmente() }
         }
-        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swAtualizacaoAuto).apply {
-            isChecked = appPrefs.verificarAtualizacoesAuto
-            setOnCheckedChangeListener { _, ligado -> appPrefs.verificarAtualizacoesAuto = ligado }
+        findViewById<TextView>(R.id.rowFrequenciaAtualizacao).apply {
+            marcarComoBotao()
+            text = textoFrequenciaAtualizacao()
+            setOnClickListener { escolherFrequenciaAtualizacao(this) }
         }
+    }
+
+    private fun textoFrequenciaAtualizacao(): String {
+        val opcoes = resources.getStringArray(R.array.atualizacao_frequencia_opcoes)
+        val atual = opcoes.getOrElse(appPrefs.frequenciaAtualizacao.ordinal) { "" }
+        return getString(R.string.atualizacao_frequencia_linha, atual)
+    }
+
+    /** Lista única: toda vez que abrir, todo dia, a cada 2 dias (padrão), 5 dias, semana ou nunca. */
+    private fun escolherFrequenciaAtualizacao(linha: TextView) {
+        val frequencias = com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao.entries
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.atualizacao_frequencia_titulo)
+            .setSingleChoiceItems(
+                R.array.atualizacao_frequencia_opcoes,
+                appPrefs.frequenciaAtualizacao.ordinal,
+            ) { dialogo, posicao ->
+                frequencias.getOrNull(posicao)?.let { appPrefs.frequenciaAtualizacao = it }
+                linha.text = textoFrequenciaAtualizacao()
+                dialogo.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .exibir()
     }
 
     private fun carregarInfoLogsErro() {

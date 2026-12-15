@@ -30,6 +30,12 @@ class MeusLivrosActivitySmokeTest {
             shadowOf(Looper.getMainLooper()).idle()
             scenario.onActivity { activity ->
                 assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
+                // Botão de procurar atualizações na barra da tela inicial.
+                val botao = activity.findViewById<android.view.View>(com.jonjonesbr.audiobookgen.R.id.btnAtualizarBib)
+                assertEquals(android.view.View.VISIBLE, botao.visibility)
+                val descricao = activity.getString(com.jonjonesbr.audiobookgen.R.string.atualizacao_procurar)
+                assertEquals(descricao, botao.contentDescription)
+                assertEquals(true, botao.hasOnClickListeners())
             }
         }
     }

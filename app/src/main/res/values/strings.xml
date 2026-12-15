@@ -1762,17 +1762,32 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="help_narration_step4">In the reader, tap the microphone button to change rhythm and quality without leaving the book.</string>
 
     <string name="atualizacao_procurar">Check for updates</string>
-    <string name="atualizacao_auto">Check for updates automatically (once a day, on GitHub)</string>
     <string name="atualizacao_verificando">Checking for updates…</string>
     <string name="atualizacao_erro_verificar">Could not check for updates. Try again later.</string>
     <string name="atualizacao_ja_atualizado">You are already on the latest version (v%1$s).</string>
     <string name="atualizacao_disponivel_titulo">Update available</string>
     <string name="atualizacao_disponivel_msg">Version %1$s is available (installed: v%2$s).</string>
-    <string name="atualizacao_baixar_instalar">Download and install</string>
+    <string name="atualizacao_baixar_instalar">Update</string>
     <string name="atualizacao_depois">Later</string>
     <string name="atualizacao_ignorar_versao">Ignore this version</string>
     <string name="atualizacao_baixando_titulo">Downloading v%1$s</string>
     <string name="atualizacao_baixando_pct">Downloading update: %1$d%%</string>
     <string name="atualizacao_erro_baixar">Could not download the update. Check your connection and try again.</string>
     <string name="atualizacao_permissao_negada">Permission to install apps was not granted.</string>
+    <string name="atualizacao_frequencia_titulo">Check for updates automatically</string>
+    <string name="atualizacao_frequencia_linha">Check for updates automatically: %1$s</string>
+    <!-- Mesma ordem de FrequenciaAtualizacao (domain). -->
+    <string-array name="atualizacao_frequencia_opcoes">
+        <item>Every time I open the app</item>
+        <item>Every day</item>
+        <item>Every 2 days (default)</item>
+        <item>Every 5 days</item>
+        <item>Once a week</item>
+        <item>Never (only when I tap the button)</item>
+    </string-array>
+    <string name="atualizacao_instalando">Installing the update…</string>
+    <string name="atualizacao_erro_instalar">Could not install the update. Try again later.</string>
+    <string name="atualizacao_canal">App updates</string>
+    <string name="atualizacao_concluida_titulo">LylyReader updated</string>
+    <string name="atualizacao_concluida_texto">Version %1$s is installed. Tap to open.</string>
 </resources>

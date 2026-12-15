@@ -1931,13 +1931,19 @@
                         android:focusable="true"
                         android:layout_marginBottom="4dp"/>
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/swAtualizacaoAuto"
+                    <!-- Frequência da checagem automática (o texto com a opção atual é montado no código) -->
+                    <TextView
+                        android:id="@+id/rowFrequenciaAtualizacao"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
-                        android:text="@string/atualizacao_auto"
+                        android:gravity="center_vertical"
+                        android:background="?attr/selectableItemBackground"
+                        android:text="@string/atualizacao_frequencia_titulo"
+                        android:textColor="@color/color_on_surface"
                         android:textSize="13sp"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:layout_marginBottom="12dp"/>
 
                     <View

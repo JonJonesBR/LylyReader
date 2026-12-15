@@ -20,7 +20,8 @@ data class InfoAtualizacao(
  * Lógica pura de comparação de versões e leitura do JSON de `releases/latest` do GitHub.
  */
 object VerificadorDeAtualizacao {
-    const val INTERVALO_PADRAO_MS: Long = 24L * 60L * 60L * 1000L
+    /** Intervalo da frequência padrão ([FrequenciaAtualizacao.PADRAO], a cada 2 dias). */
+    val INTERVALO_PADRAO_MS: Long = requireNotNull(FrequenciaAtualizacao.PADRAO.intervaloMs)
 
     /**
      * Compara duas versões semânticas (ex.: `"v1.9.15"` vs `"1.9.16"`).
@@ -112,11 +113,40 @@ object VerificadorDeAtualizacao {
         return if (melhorUrl.isEmpty()) null else Triple(melhorUrl, melhorTamanho, melhorIndice)
     }
 
+    /** Já passou [intervaloMs] desde a última checagem? Um relógio que voltou para trás também conta como sim. */
     fun deveVerificarAutomaticamente(
         ultimaChecagemMs: Long,
         agoraMs: Long,
         intervaloMs: Long = INTERVALO_PADRAO_MS,
-    ): Boolean = ultimaChecagemMs <= 0L || (agoraMs - ultimaChecagemMs) >= intervaloMs
+    ): Boolean = ultimaChecagemMs <= 0L || agoraMs < ultimaChecagemMs || (agoraMs - ultimaChecagemMs) >= intervaloMs
+
+    /**
+     * Decide a checagem automática ao abrir o app conforme a [frequencia] escolhida pelo usuário.
+     * [AO_ABRIR][FrequenciaAtualizacao.AO_ABRIR] checa uma vez por abertura do app ([jaVerificouNestaAbertura]);
+     * as demais respeitam o intervalo desde a última checagem; [NUNCA][FrequenciaAtualizacao.NUNCA] nunca checa.
+     */
+    fun deveVerificarAutomaticamente(
+        frequencia: FrequenciaAtualizacao,
+        ultimaChecagemMs: Long,
+        agoraMs: Long,
+        jaVerificouNestaAbertura: Boolean,
+    ): Boolean {
+        val intervalo = frequencia.intervaloMs
+        return when {
+            intervalo == null -> false
+            frequencia == FrequenciaAtualizacao.AO_ABRIR -> !jaVerificouNestaAbertura
+            else -> deveVerificarAutomaticamente(ultimaChecagemMs, agoraMs, intervalo)
+        }
+    }
+
+    /**
+     * A atualização que acabou de ser instalada foi pedida pelo próprio app há pouco ([JANELA_REABRIR_MS])?
+     * Só nesse caso o app volta a se abrir sozinho; atualizações feitas por outro caminho não abrem nada.
+     */
+    fun atualizacaoPedidaPeloApp(pedidaEmMs: Long, agoraMs: Long): Boolean =
+        pedidaEmMs > 0L && agoraMs >= pedidaEmMs && (agoraMs - pedidaEmMs) <= JANELA_REABRIR_MS
+
+    const val JANELA_REABRIR_MS: Long = 30L * 60L * 1000L
 
     fun deveAvisarUsuario(
         versaoAtual: String,

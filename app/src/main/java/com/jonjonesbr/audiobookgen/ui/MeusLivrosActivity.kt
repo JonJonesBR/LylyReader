@@ -133,6 +133,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
         NavegacaoPrincipal.configurar(this, AbaPrincipal.BIBLIOTECA)
         // Fase N: leva uma única vez os livros do cache para a biblioteca; onboarding e novidades da versão (antes na tela inicial antiga).
         com.jonjonesbr.audiobookgen.data.MigracaoBiblioteca.iniciarSeNecessario(applicationContext)
+        // Aberto depois de uma atualização: o aviso "atualizado, toque para abrir" já não é preciso.
+        com.jonjonesbr.audiobookgen.service.ReceptorAppAtualizado.limparAviso(this)
         if (!appPrefs.onboardingDone) startActivity(Intent(this, OnboardingActivity::class.java))
         else {
             ReleaseNotesDialog.mostrarSeNecessario(this)
@@ -157,6 +159,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
         findViewById<ImageButton>(R.id.btnVoltarBib).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnBuscarBib).setOnClickListener { alternarBusca() }
+        findViewById<ImageButton>(R.id.btnAtualizarBib).setOnClickListener {
+            atualizacaoController.verificarManualmente()
+        }
         findViewById<ImageButton>(R.id.btnTemaBib).setOnClickListener { SeletorTemaSheet.mostrar(this) }
         findViewById<ImageButton>(R.id.btnAprenderBib).setOnClickListener {
             startActivity(Intent(this, AprenderActivity::class.java))
