@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen
 
 import android.app.Activity
 import android.content.ContentValues
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
@@ -50,7 +51,8 @@ class DebugKittenActivity : Activity() {
             File(getExternalFilesDir(null), "kittentts2/$modeloNome/resultado.txt")
                 .apply { parentFile?.mkdirs() }
                 .writeText(texto)
-            runCatching {
+            // MediaStore.Downloads só existe a partir do Android 10.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching {
                 val valores = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, "kitten_resultado_${modeloNome}_${System.currentTimeMillis()}.txt")
                     put(MediaStore.Downloads.MIME_TYPE, "text/plain")

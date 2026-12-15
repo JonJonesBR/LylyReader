@@ -2,15 +2,16 @@ package com.jonjonesbr.audiobookgen
 
 import android.app.Activity
 import android.content.ContentValues
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
 import android.widget.ScrollView
 import android.widget.TextView
-import android.util.Log
-import com.jonjonesbr.audiobookgen.tts.NativeTinyVoca
 import com.jonjonesbr.audiobookgen.tts.DizionePtbr
 import com.jonjonesbr.audiobookgen.tts.Fonemizado
 import com.jonjonesbr.audiobookgen.tts.NadaParaPronunciar
+import com.jonjonesbr.audiobookgen.tts.NativeTinyVoca
 import java.io.File
 import java.net.URL
 import java.nio.ByteBuffer
@@ -43,7 +44,8 @@ class DebugSemFenceActivity : Activity() {
             val texto = linhas.joinToString("\n")
             File(getExternalFilesDir(null), "semfence/resultado.txt").apply { parentFile?.mkdirs() }.writeText(texto)
             // Também em Downloads (MediaStore, sem permissão), para a sessão de desenvolvimento ler.
-            runCatching {
+            // MediaStore.Downloads só existe a partir do Android 10.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching {
                 val valores = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, "semfence_resultado_${System.currentTimeMillis()}.txt")
                     put(MediaStore.Downloads.MIME_TYPE, "text/plain")
@@ -104,6 +106,7 @@ class DebugSemFenceActivity : Activity() {
 
     /** Salva em Downloads (MediaStore, sem permissão) para ouvir e para a sessão de desenvolvimento ler. */
     private fun salvarWav(nome: String, pcm: FloatArray) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         runCatching {
             val valores = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, nome)

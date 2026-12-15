@@ -95,7 +95,7 @@
         android:padding="12dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_lixeira"
-        android:tint="?attr/colorOnSurfaceVariant"
+        app:tint="?attr/colorOnSurfaceVariant"
         android:contentDescription="@string/cd_marcacao_remover"/>
 
 </LinearLayout>
