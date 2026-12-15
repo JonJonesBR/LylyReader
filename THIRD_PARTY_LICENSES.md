@@ -150,7 +150,7 @@ Cada pacote mantém sua própria licença; confira antes de redistribuir:
 
 ## Dependências Python (empacotadas via Chaquopy)
 
-- `edge-tts` 7.3.1 — LGPL-3.0
+- `edge-tts` 7.4.2 — LGPL-3.0
 - `aiohttp` — Apache-2.0 AND MIT
 - `httpx` 0.28.1 — BSD-3-Clause
 - `mutagen` 1.48.1 — GPL-2.0-or-later

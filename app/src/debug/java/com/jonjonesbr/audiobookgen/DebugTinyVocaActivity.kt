@@ -2,11 +2,12 @@ package com.jonjonesbr.audiobookgen
 
 import android.app.Activity
 import android.content.ContentValues
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
 import android.widget.ScrollView
 import android.widget.TextView
-import android.util.Log
 import com.jonjonesbr.audiobookgen.tts.EspeakDados
 import com.jonjonesbr.audiobookgen.tts.NativeTinyVoca
 import com.jonjonesbr.audiobookgen.tts.TinyVocaHapleTokens
@@ -43,7 +44,8 @@ class DebugTinyVocaActivity : Activity() {
             val texto = linhas.joinToString("\n")
             File(getExternalFilesDir(null), "tinyvoca/resultado.txt").apply { parentFile?.mkdirs() }.writeText(texto)
             // Também em Downloads (MediaStore, sem permissão), para a sessão de desenvolvimento ler.
-            runCatching {
+            // MediaStore.Downloads só existe a partir do Android 10.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching {
                 val valores = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, "tinyvoca_resultado_${System.currentTimeMillis()}.txt")
                     put(MediaStore.Downloads.MIME_TYPE, "text/plain")
@@ -114,6 +116,7 @@ class DebugTinyVocaActivity : Activity() {
 
     /** Salva em Downloads (MediaStore, sem permissão) para ouvir e para a sessão de desenvolvimento ler. */
     private fun salvarWav(nome: String, pcm: FloatArray) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         runCatching {
             val valores = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, nome)

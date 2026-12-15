@@ -98,6 +98,7 @@ object DiagnosticoSintese {
 
     /** Cria o [nome] em [PASTA_AUDIOS] pelo MediaStore (sem permissão no Android 10+) e copia o [arquivo]. */
     private fun copiarParaDownloads(context: Context, arquivo: File, nome: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val valores = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nome)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeDoAudio(arquivo))
@@ -115,6 +116,7 @@ object DiagnosticoSintese {
 
     /** Apaga os áudios de diagnóstico além dos [MAX_AUDIOS] mais recentes (só os que o próprio app criou). */
     private fun apararAudios(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val resolver = context.contentResolver
         val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         resolver.query(

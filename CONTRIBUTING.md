@@ -31,16 +31,18 @@ Dica: não rode o Gradle dentro de uma pasta sincronizada (Google Drive, OneDriv
 3. Garanta que `./gradlew :app:testDebugUnitTest` passa. Inclua testes para regras de negócio novas (há muitos exemplos em `app/src/test`).
 4. Textos visíveis ao usuário vão em `res/values*/strings.xml` **nos três idiomas** (inglês, português e espanhol).
 5. Respeite o estilo do código ao redor; `detekt` roda no CI e barra achados novos (rode `./gradlew :app:detekt`; não regenere o `detekt-baseline.xml`).
-6. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
+6. O lint também roda no CI e barra erros (avisos não barram). Rode `./gradlew :app:lintDebug` antes de abrir o PR; um campo ou atributo de API mais nova que o mínimo (Android 8) precisa de checagem de versão.
+7. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
 
 ## O que o CI confere por você
-Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.
+Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app; a suíte roda dividida em 3 emuladores em paralelo). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.
 
 - Download do Supertonic com rede simulada (tamanho e SHA-256, arquivo corrompido, retomada): `tts/SupertonicDownloadTest`.
 - IA: resposta válida, chave recusada e cancelar no meio da espera: `domain/AiClientRedeTest`.
 - Edge TTS com respostas simuladas: `app/src/test/python/test_edge_*.py`.
 - Importar livro (txt e epub) e o `.zip` de backup: `data/BibliotecaImportacaoTest` e `domain/BackupZipIdaEVoltaTest`.
 - Lista de vozes sem o bundle Kokoro antigo: `VozesSemKokoroLegadoTest`.
+- Voz Helena (Piper offline) com a lista de sons que o motor aceita: `tts/TokensVitsTest` e `test_piper_tar_extractor.py`.
 - Ajustes gravados no disco: `data/AjustesSalvosTest`.
 - Leitura guiada tocando, pausando e retomando, e a notificação: `GuiadaNoAparelhoTest` (emulador).
 
