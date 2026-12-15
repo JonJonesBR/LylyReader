@@ -33,6 +33,19 @@ Dica: não rode o Gradle dentro de uma pasta sincronizada (Google Drive, OneDriv
 5. Respeite o estilo do código ao redor; `detekt` roda no CI e barra achados novos (rode `./gradlew :app:detekt`; não regenere o `detekt-baseline.xml`).
 6. Descreva no PR o que mudou e como você testou. Se mexeu na interface, anexe capturas.
 
+## O que o CI confere por você
+Os testes abaixo rodam no **Checks** (todo PR e todo push na `main`) e no **UI Tests** (emulador, todo PR que mexe no app). Eles cobrem o roteiro de teste manual; se a sua mudança tocar nestas partes, rode e ajuste o teste junto.
+
+- Download do Supertonic com rede simulada (tamanho e SHA-256, arquivo corrompido, retomada): `tts/SupertonicDownloadTest`.
+- IA: resposta válida, chave recusada e cancelar no meio da espera: `domain/AiClientRedeTest`.
+- Edge TTS com respostas simuladas: `app/src/test/python/test_edge_*.py`.
+- Importar livro (txt e epub) e o `.zip` de backup: `data/BibliotecaImportacaoTest` e `domain/BackupZipIdaEVoltaTest`.
+- Lista de vozes sem o bundle Kokoro antigo: `VozesSemKokoroLegadoTest`.
+- Ajustes gravados no disco: `data/AjustesSalvosTest`.
+- Leitura guiada tocando, pausando e retomando, e a notificação: `GuiadaNoAparelhoTest` (emulador).
+
+Continuam no aparelho: som real de cada voz, tocar com a tela desligada e os controles da notificação na tela de bloqueio.
+
 ## Áreas sensíveis
 Mudanças em `app/build.gradle.kts` (empacotamento, Chaquopy), no schema do banco (`app/schemas`) e nos processos nativos de TTS exigem cuidado extra; explique bem o motivo no PR.
 

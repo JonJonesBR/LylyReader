@@ -87,15 +87,15 @@ object SupertonicAssetManager {
     }
 
     suspend fun downloadV1(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v1", BASE_URL_V1, V1_FILES, onProgress)
+        downloadVersion(context, "v1", BASE_URL_V1, V1_FILES, onProgress = onProgress)
     }
 
     suspend fun downloadV2(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v2", BASE_URL_V2, V2_FILES, onProgress)
+        downloadVersion(context, "v2", BASE_URL_V2, V2_FILES, onProgress = onProgress)
     }
 
     suspend fun downloadV3(context: Context, onProgress: (String, Float, Long, Long) -> Unit) {
-        downloadVersion(context, "v3", BASE_URL_V3, V3_FILES, onProgress)
+        downloadVersion(context, "v3", BASE_URL_V3, V3_FILES, onProgress = onProgress)
     }
 
     fun deleteVersion(context: Context, version: String) {
@@ -282,11 +282,15 @@ object SupertonicAssetManager {
         throw java.io.IOException("${arquivo.name} não confere com o tamanho e o SHA-256 esperados; foi apagado.")
     }
 
-    private suspend fun downloadVersion(
+    // internal e com [specs] injetável para o teste com rede simulada (SupertonicDownloadTest).
+    // O baseline cobre LongMethod com a assinatura antiga; a anotação evita regenerá-lo (proibido).
+    @Suppress("LongMethod")
+    internal suspend fun downloadVersion(
         context: Context,
         version: String,
         baseUrl: String,
         files: List<String>,
+        specs: Map<String, SupertonicArquivos.Spec> = SupertonicArquivos.specsDa(version),
         onProgress: (String, Float, Long, Long) -> Unit
     ) {
         withContext(Dispatchers.IO) {
@@ -322,7 +326,6 @@ object SupertonicAssetManager {
             Log.d(TAG, "Pre-computed total size: $totalBytes bytes")
 
             var cumulativeBytesDownloaded = 0L
-            val specs = SupertonicArquivos.specsDa(version)
 
             files.forEach { relativePath ->
                 val targetFile = File(baseDir, relativePath)

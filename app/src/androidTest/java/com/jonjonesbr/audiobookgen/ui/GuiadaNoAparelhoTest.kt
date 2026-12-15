@@ -44,7 +44,7 @@ class GuiadaNoAparelhoTest {
     val regras = RegrasDoLeitor()
 
     /**
-     * (a) A guiada toca o parágrafo 0 com a voz longa (30 s) e, com um toque no botão, pausa.
+     * (a) A guiada toca o parágrafo 0 com a voz longa (30 s); um toque no botão pausa e outro retoma.
      */
     @Test
     fun guiadaTocaEPausa() {
@@ -78,6 +78,23 @@ class GuiadaNoAparelhoTest {
             "index=${depois?.index} isPlaying=${depois?.isPlaying} progressPct=${depois?.progressPct}"
         )
         Capturas.capturar("03_guiada_pausada")
+
+        // Retomar: o mesmo botão volta a tocar o mesmo parágrafo, sem recomeçar do zero.
+        regras.fecharDialogosDoSistema()
+        UiDevice.getInstance(instrumentacao).click(x, y)
+        esperarAte(scenario, "leitura guiada retomada no parágrafo 0") { _ ->
+            GuidedPlaybackBridge.manager?.state?.value?.let { it.isPlaying && it.index == 0 } == true
+        }
+        val retomada = GuidedPlaybackBridge.manager?.state?.value
+        assertTrue(
+            "retomou antes do ponto da pausa: ${depois?.progressPct} -> ${retomada?.progressPct}",
+            (retomada?.progressPct ?: 0f) >= (depois?.progressPct ?: 0f)
+        )
+        Capturas.anotar(
+            "guiada-retomada",
+            "index=${retomada?.index} isPlaying=${retomada?.isPlaying} progressPct=${retomada?.progressPct}"
+        )
+        Capturas.capturar("04_guiada_retomada")
     }
 
     /**
