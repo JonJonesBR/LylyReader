@@ -54,12 +54,13 @@ class AtualizacaoAppController(
 
     /** Checagem silenciosa (no máximo 1x a cada 24h, só com rede disponível e se o usuário não desligou). */
     fun verificarAutomaticamente() {
-        if (!appPrefs.verificarAtualizacoesAuto) return
-        val agora = System.currentTimeMillis()
-        if (!VerificadorDeAtualizacao.deveVerificarAutomaticamente(appPrefs.ultimaChecagemAtualizacaoMs, agora)) {
-            return
-        }
-        if (!NetworkStatus.isOnline(activity)) return
+        val podeVerificar = appPrefs.verificarAtualizacoesAuto &&
+            VerificadorDeAtualizacao.deveVerificarAutomaticamente(
+                appPrefs.ultimaChecagemAtualizacaoMs,
+                System.currentTimeMillis()
+            ) &&
+            NetworkStatus.isOnline(activity)
+        if (!podeVerificar) return
 
         activity.lifecycleScope.launch {
             val info = AtualizacaoAppRepository.buscarUltimaRelease().getOrNull() ?: return@launch
