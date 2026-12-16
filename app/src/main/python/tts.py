@@ -1357,7 +1357,7 @@ async def converter_tts_auto(
         speaking_rate  = _config.CONFIG.get("gemini_speaking_rate", 0.85)
         wav_saida      = arquivo_saida.rsplit(".", 1)[0] + "_gem.wav"
 
-        async with _config.get_semaforo():
+        async with _config.get_semaforo("gemini"):
             async with GeminiTTSClient(
                 km, _config.MODELOS_GEMINI,
                 speaking_rate=speaking_rate, enable_ssml=False,
@@ -1402,7 +1402,7 @@ async def converter_tts_auto(
 
         wav_saida = arquivo_saida.rsplit(".", 1)[0] + "_or.wav"
 
-        async with _config.get_semaforo():
+        async with _config.get_semaforo("openrouter"):
             async with OpenRouterTTSClient(
                 km, model=model, voice=voice_name,
                 speed=speed_val, http_referer=http_referer, x_title=x_title,

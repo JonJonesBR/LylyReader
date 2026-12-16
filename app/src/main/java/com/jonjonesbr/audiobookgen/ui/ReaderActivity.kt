@@ -638,6 +638,8 @@ class ReaderActivity : BasePlayerActivity() {
     }
 
     override fun onDestroy() {
+        // Antes do super: ao fechar a tela, o super.onDestroy() limpa o ViewModel.
+        if (::adapter.isInitialized) viewModel.soltarAdapter(adapter)
         super.onDestroy()
         if (::recyclerView.isInitialized) rolagemController.liberar()
         val manager = guidedPlayerManager

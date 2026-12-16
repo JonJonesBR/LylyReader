@@ -130,9 +130,9 @@ ELEVENLABS_CHUNK_LIMITE = 2500
 # evitam latencia excessiva e tornam o backoff exponencial mais seguro.
 GEMINI_CHUNK_LIMITE = 1500  # ~375 palavras por chunk
 
-def get_tts_workers() -> int:
-    """Retorna o número certo de workers para o motor ativo."""
-    motor = CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
+def get_tts_workers(motor: Optional[str] = None) -> int:
+    """Retorna o número certo de workers para [motor] (por padrão, o motor da configuração)."""
+    motor = motor or CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
     if motor == "gemini":
         return GEMINI_TTS_WORKERS
     elif motor == "openrouter":
@@ -143,9 +143,9 @@ def get_tts_workers() -> int:
         return 1
     return TTS_WORKERS
 
-def get_chunk_limite() -> int:
-    """Retorna o tamanho de chunk ideal para o motor ativo."""
-    motor = CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
+def get_chunk_limite(motor: Optional[str] = None) -> int:
+    """Retorna o tamanho de chunk ideal para [motor] (por padrão, o motor da configuração)."""
+    motor = motor or CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
     if motor == "gemini":
         return GEMINI_CHUNK_LIMITE
     elif motor == "openrouter":
@@ -181,6 +181,7 @@ _PRIMITIVAS_LOCK = threading.Lock()
 _SEMAFOROS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _RATE_LOCKS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _LAST_TTS_CALL: dict[str, float] = {"edge": 0.0, "gemini": 0.0, "openrouter": 0.0}
+_SLOT_TTS_LOCK = threading.Lock()
 
 def _running_loop():
     try:
@@ -193,7 +194,7 @@ def _workers_do_semaforo(motor: Optional[str] = None) -> int:
     do ajuste dinâmico, para não barrar o LimiteAdaptativo antes dele; nos demais, get_tts_workers()."""
     if motor == "edge":
         return TTS_WORKERS_TETO
-    workers = get_tts_workers()
+    workers = get_tts_workers(motor)
     return TTS_WORKERS_TETO if workers == TTS_WORKERS else workers
 
 def get_semaforo(motor: Optional[str] = None) -> asyncio.Semaphore:
@@ -305,15 +306,21 @@ def _get_rate_lock() -> asyncio.Lock:
         return lock
 
 async def wait_for_tts_slot(motor: str):
-    """Aplica espaçamento conservador entre requisições reais por motor."""
+    """Aplica espaçamento conservador entre requisições reais por motor.
+
+    A prévia e a conversão rodam em loops (e threads) diferentes, e uma trava do asyncio só ordenava as
+    chamadas do mesmo loop. Aqui a conferência é feita sob uma trava de thread e o horário gravado é o da
+    saída de fato: quem acorda e encontra outra chamada recente volta a esperar."""
     min_interval = 6.5 if motor == "gemini" else (1.0 if motor == "openrouter" else 0.18)
-    async with _get_rate_lock():
-        now = time.monotonic()
-        elapsed = now - _LAST_TTS_CALL.get(motor, 0.0)
-        delay = min_interval - elapsed
-        if delay > 0:
-            await asyncio.sleep(delay + random.uniform(0, min_interval * 0.12))
-        _LAST_TTS_CALL[motor] = time.monotonic()
+    while True:
+        with _SLOT_TTS_LOCK:
+            agora = time.monotonic()
+            livre_em = _LAST_TTS_CALL.get(motor, 0.0) + min_interval
+            if agora >= livre_em:
+                _LAST_TTS_CALL[motor] = agora
+                return
+            espera = livre_em - agora + random.uniform(0, min_interval * 0.12)
+        await asyncio.sleep(espera)
 
 # ── Controle de estado (cancel/ativa) - mantido para tts.py ──────────────────
 class SharedBotState:
