@@ -8,11 +8,13 @@ import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Motor Phonon (libptts_ffi.so via JNA) hospedado no processo `:phonon`, fora da UI e do player. */
 class PhononSynthService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val trava = Any()
+    private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
     // Um modelo carregado por vez. Voz e idioma atuais evitam reconfigurar a cada síntese.
@@ -35,19 +37,19 @@ class PhononSynthService : Service() {
             activeCalls.incrementAndGet()
             motor.comecar(paraReproducao)
             return try {
-                synchronized(trava) { sintetizarNoMotor(text, voiceId, outPath) }
+                trava.withLock { sintetizarNoMotor(text, voiceId, outPath) }
                 ""
             } catch (error: ErroDeSintesePhonon) {
                 error.message ?: MENSAGEM_ERRO_GENERICO
             } catch (error: Throwable) {
                 Log.e(TAG, "Phonon synthesis failed (voice=$voiceId): ${error.message}", error)
                 // Erro nativo ou de JNA: o modelo pode ter ficado inconsistente; a próxima síntese carrega de novo.
-                synchronized(trava) { descartarModelo() }
+                trava.withLock { descartarModelo() }
                 error.message ?: error.javaClass.simpleName
             } finally {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
-                    synchronized(trava) {
+                    trava.withLock {
                         if (modelo != null) scheduleIdleRelease()
                     }
                 }
@@ -65,7 +67,7 @@ class PhononSynthService : Service() {
     override fun onDestroy() {
         motor.encerrar()
         idleRelease?.let(mainHandler::removeCallbacks)
-        synchronized(trava) {
+        trava.withLock {
             descartarModelo()
             idleRelease = null
         }
@@ -150,13 +152,9 @@ class PhononSynthService : Service() {
     private fun scheduleIdleRelease() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = Runnable {
-            // Roda na main thread do serviço: com síntese em andamento, não espera a trava (risco de ANR)
-            // nem libera o modelo em uso; o fim dessa síntese reagenda a liberação.
-            if (activeCalls.get() > 0) {
-                idleRelease = null
-                return@Runnable
-            }
-            synchronized(trava) {
+            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
+            // com síntese em andamento, o fim dela reagenda a liberação.
+            trava.liberarSeLivre(activeCalls) {
                 descartarModelo()
                 idleRelease = null
                 Log.i(TAG, "Modelo Phonon ocioso liberado para devolver memória")
