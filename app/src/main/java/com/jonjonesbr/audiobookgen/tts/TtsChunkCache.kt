@@ -24,6 +24,8 @@ object TtsChunkCache {
     // Incrementar quando formato, parâmetros ou comportamento de síntese mudar.
     private const val VERSAO_SINTESE = 1
     private const val POCKET_PASSOS_DO_CACHE_SEM_SUFIXO = 1
+    /** Expressividade (0,1) com que o cache Pocket sem sufixo foi gerado. */
+    private const val POCKET_EXPRESSIVIDADE_DO_CACHE_SEM_SUFIXO = 1
     private val sintetizacoesEmAndamento = ConcurrentHashMap<String, CompletableDeferred<File?>>()
     private val ultimaVerificacaoTeto = java.util.concurrent.atomic.AtomicLong(0L)
     private const val INTERVALO_VERIFICACAO_TETO_MS = 5 * 60 * 1000L
@@ -129,17 +131,19 @@ object TtsChunkCache {
      */
     internal fun revisaoComPassos(base: String, voice: String, passos: Int): String = when {
         // "-ritmo1": trechos refeitos quando a fala sai comprimida contra o ritmo habitual da voz (RitmoDaVoz).
-        voice.startsWith("supertonic-") -> "$base-passos$passos-ritmo1"
+        // "-ritmo2": detecção mais sensível e, se ainda faltar fala, o trecho é sintetizado em duas metades.
+        voice.startsWith("supertonic-") -> "$base-passos$passos-ritmo2"
         voice.startsWith("pocket-") && passos != POCKET_PASSOS_DO_CACHE_SEM_SUFIXO ->
             "$base-passos$passos"
         else -> base
     }
 
-    /** Expressividade do Pocket (temperatura em décimos) fora do padrão ganha sufixo; o padrão mantém o cache. */
+    /**
+     * Expressividade do Pocket (temperatura em décimos) ganha sufixo, menos a 0,1, com que o cache sem sufixo
+     * foi gerado (o padrão antigo). Assim o padrão novo (1,0) não reaproveita os trechos feitos com 0,1.
+     */
     internal fun revisaoComExpressividade(base: String, voice: String, decimos: Int): String =
-        if (voice.startsWith("pocket-") &&
-            decimos != com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-        ) {
+        if (voice.startsWith("pocket-") && decimos != POCKET_EXPRESSIVIDADE_DO_CACHE_SEM_SUFIXO) {
             "$base-temp$decimos"
         } else {
             base

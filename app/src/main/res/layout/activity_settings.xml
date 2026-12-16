@@ -1753,11 +1753,11 @@
                         app:selectionRequired="true">
 
                         <com.google.android.material.chip.Chip
-                            android:id="@+id/chipExprPadrao"
+                            android:id="@+id/chipExprContida"
                             style="@style/Widget.Material3.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/pocket_expr_padrao"/>
+                            android:text="@string/pocket_expr_contida"/>
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipExprModerada"

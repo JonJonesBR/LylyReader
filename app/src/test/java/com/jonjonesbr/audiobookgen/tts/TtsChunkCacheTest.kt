@@ -182,17 +182,20 @@ class TtsChunkCacheTest {
         val base = "rev"
         assertEquals("rev", TtsChunkCache.revisaoComPassos(base, "pocket-ptbr-rafael", 1))
         assertEquals("rev-passos3", TtsChunkCache.revisaoComPassos(base, "pocket-ptbr-rafael", 3))
-        assertEquals("rev-passos5-ritmo1", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 5))
-        assertEquals("rev-passos12-ritmo1", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 12))
-        assertEquals("rev-passos4-ritmo1", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 4))
+        assertEquals("rev-passos5-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 5))
+        assertEquals("rev-passos12-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 12))
+        assertEquals("rev-passos4-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 4))
         assertEquals("rev", TtsChunkCache.revisaoComPassos(base, "kokoro-pf-dora", 3))
         assertEquals("rev", TtsChunkCache.revisaoComPassos(base, "piper-ptbr-cadu::main-pt", 4))
     }
 
     @Test
     fun expressividadeForaDoPadraoMudaARevisaoSoDoPocket() {
+        val contida = com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_CONTIDA
         val padrao = com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-        assertEquals("rev", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", padrao))
+        // O cache sem sufixo foi gerado com 0,1: o padrão novo (1,0) não pode reaproveitá-lo.
+        assertEquals("rev", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", contida))
+        assertEquals("rev-temp10", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", padrao))
         assertEquals("rev-temp7", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", 7))
         assertEquals("rev", TtsChunkCache.revisaoComExpressividade("rev", "supertonic-f4-pt", 7))
     }

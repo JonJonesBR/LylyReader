@@ -17,17 +17,14 @@ object TrechosSupertonic {
      */
     const val MAX_CHARS = 120
 
-    /** Teto menor para o Supertonic 3 na leitura guiada: reduz latência por unidade em frases longas. */
-    const val MAX_CHARS_V3 = 90
-
     /** Letras por segundo (na velocidade 1.0) acima das quais a fala está comprimida demais. */
     const val LETRAS_POR_SEGUNDO_MAX = 18f
 
     /** Ritmo de leitura natural (letras por segundo na velocidade 1.0) usado ao refazer. */
     const val LETRAS_POR_SEGUNDO_ALVO = 14f
 
-    /** Trechos curtos demais não dão medida confiável (o silêncio das bordas pesa). */
-    private const val MIN_LETRAS = 20
+    /** Trechos curtos demais não dão medida confiável (o silêncio das bordas pesa). Antes eram 20. */
+    private const val MIN_LETRAS = 12
     private const val VELOCIDADE_MIN_RELATIVA = 0.5f
 
     /** Divide [texto] em trechos de até [maxChars], por frase e, se preciso, por oração ou palavra. Não perde texto. */
@@ -83,8 +80,41 @@ object TrechosSupertonic {
         }
     }
 
-    /** O ritmo passa de 18% do habitual da voz: tido como palavras puladas. */
-    const val FOLGA_SOBRE_O_TIPICO = 1.18f
+    /**
+     * O ritmo passa de 12% do habitual da voz: tido como palavras puladas. Com 18% (antes), uma palavra
+     * pulada num trecho de 100 letras passava despercebida.
+     */
+    const val FOLGA_SOBRE_O_TIPICO = 1.12f
+
+    /** Trechos menores que isto não são divididos ao meio: as metades ficariam curtas demais. */
+    private const val MIN_CHARS_PARA_DIVIDIR = 40
+    /** Cada metade tem no máximo esta fração do trecho (o corte procura vírgula ou conjunção perto do meio). */
+    private const val FRACAO_DA_METADE = 0.6f
+
+    /**
+     * Duas metades de [texto] para sintetizar separadas quando o trecho inteiro continua rápido demais mesmo
+     * refeito (o modelo segue pulando palavras): trechos menores erram menos a duração. Null quando o trecho é
+     * curto demais ou não tem onde cortar.
+     */
+    fun metades(texto: String): List<String>? {
+        if (texto.length < MIN_CHARS_PARA_DIVIDIR) return null
+        val limite = (texto.length * FRACAO_DA_METADE).toInt()
+        val partes = DivisorDeOracoes.partirFrase(texto, limite)
+        return partes.takeIf { it.size == 2 }
+    }
+
+    /** Junta os áudios na ordem, com [pausaAmostras] de silêncio entre um e outro. */
+    fun emendar(partes: List<FloatArray>, pausaAmostras: Int): FloatArray {
+        val pausa = pausaAmostras.coerceAtLeast(0)
+        val saida = FloatArray(partes.sumOf { it.size } + pausa * (partes.size - 1).coerceAtLeast(0))
+        var pos = 0
+        partes.forEachIndexed { i, parte ->
+            if (i > 0) pos += pausa
+            parte.copyInto(saida, pos)
+            pos += parte.size
+        }
+        return saida
+    }
 }
 
 /**

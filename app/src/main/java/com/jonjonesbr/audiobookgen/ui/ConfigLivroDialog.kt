@@ -117,8 +117,10 @@ object ConfigLivroDialog {
         appPrefs: AppPrefs,
         voz: VoiceOption
     ) {
-        val atual = resolverEfetivo(activity, caminhoArquivo, appPrefs)
-        GuidedBookPrefsStore.save(activity, caminhoArquivo, voz.id, voz.engine, atual.speedMult)
+        // Livro sem velocidade própria começa na padrão do motor da voz escolhida (o Pocket, mais devagar).
+        val velocidade = GuidedBookPrefsStore.load(activity, caminhoArquivo)?.speedMult
+            ?: appPrefs.guidedSpeedMultPara(voz.engine)
+        GuidedBookPrefsStore.save(activity, caminhoArquivo, voz.id, voz.engine, velocidade)
     }
 
     /** Voz/motor/velocidade efetivos deste livro: override salvo, ou fallback pras prefs globais. */
@@ -130,6 +132,6 @@ object ConfigLivroDialog {
         GuidedBookPrefsStore.load(activity, caminhoArquivo)?.let { return it }
         val motor = appPrefs.motorTts
         val voz = appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
-        return GuidedBookPrefsStore.BookPrefs(voz, motor, appPrefs.guidedSpeedMult)
+        return GuidedBookPrefsStore.BookPrefs(voz, motor, appPrefs.guidedSpeedMultPara(motor))
     }
 }

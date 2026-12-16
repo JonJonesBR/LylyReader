@@ -63,12 +63,22 @@ class TrechosSupertonicTest {
     }
 
     @Test fun `com ritmo tipico, variacao pequena nao refaz`() {
-        // 75 letras em 5 s = 15 letras/s, 15% acima de 13: dentro da folga
-        assertNull(TrechosSupertonic.velocidadeParaRefazer("a".repeat(75), 5f, 1f, ritmoTipico = 13f))
+        // 72 letras em 5 s = 14,4 letras/s, 11% acima de 13: dentro da folga
+        assertNull(TrechosSupertonic.velocidadeParaRefazer("a".repeat(72), 5f, 1f, ritmoTipico = 13f))
+    }
+
+    @Test fun `com ritmo tipico, 15 por cento acima do habitual ja refaz`() {
+        // 75 letras em 5 s = 15 letras/s: com a folga antiga de 18% passava; é uma palavra pulada a cada 7
+        assertNotNull(TrechosSupertonic.velocidadeParaRefazer("a".repeat(75), 5f, 1f, ritmoTipico = 13f))
+    }
+
+    @Test fun `trecho de 15 letras ja e medido`() {
+        // 15 letras em 0,5 s = 30 letras/s: antes o mínimo de 20 letras deixava passar
+        assertNotNull(TrechosSupertonic.velocidadeParaRefazer("a".repeat(15), 0.5f, 1f))
     }
 
     @Test fun `ritmo tipico nunca afrouxa o teto fixo`() {
-        // Voz rápida (17 letras/s): o limite fica em 18, não em 17 × 1,18
+        // Voz rápida (17 letras/s): o limite fica em 18, não em 17 × 1,12
         assertNotNull(TrechosSupertonic.velocidadeParaRefazer("a".repeat(95), 5f, 1f, ritmoTipico = 17f))
     }
 
@@ -80,5 +90,24 @@ class TrechosSupertonicTest {
         assertEquals(13.5f, RitmoDaVoz.tipico("supertonic-f4-pt")!!, 0.001f)
         assertNull(RitmoDaVoz.tipico("supertonic-m1-pt"))
         RitmoDaVoz.limpar()
+    }
+
+    @Test fun `metades cortam perto do meio sem perder palavras`() {
+        val texto = "Ele abriu a porta da cozinha devagar e viu que a mesa ainda estava posta para o jantar"
+        val partes = TrechosSupertonic.metades(texto)
+        assertNotNull(partes)
+        assertEquals(2, partes!!.size)
+        assertTrue(partes.all { it.length <= (texto.length * 0.6f).toInt() })
+        assertEquals(texto.split(" "), partes.joinToString(" ").split(" "))
+    }
+
+    @Test fun `trecho curto nao e dividido ao meio`() {
+        assertNull(TrechosSupertonic.metades("Ele abriu a porta devagar."))
+    }
+
+    @Test fun `emendar junta os audios com a pausa entre eles`() {
+        val junto = TrechosSupertonic.emendar(listOf(floatArrayOf(1f, 2f), floatArrayOf(3f)), 2)
+        assertEquals(listOf(1f, 2f, 0f, 0f, 3f), junto.toList())
+        assertEquals(listOf(5f), TrechosSupertonic.emendar(listOf(floatArrayOf(5f)), 2).toList())
     }
 }

@@ -12,11 +12,11 @@ class PausasNaturaisTest {
         return List(n) { f(aleatorio) }
     }
 
-    @Test fun `pausa entre partes de uma frase longa e fixa e escala com a velocidade`() {
-        assertEquals(100, PausasNaturais.aposContinuacao(1f))
-        assertEquals(50, PausasNaturais.aposContinuacao(2f))
-        assertEquals(200, PausasNaturais.aposContinuacao(0.5f))
-        assertEquals(50, PausasNaturais.aposContinuacao(10f))
+    @Test fun `partes de uma frase longa nao ganham pausa extra em nenhuma velocidade`() {
+        assertEquals(0, PausasNaturais.aposContinuacao(1f))
+        assertEquals(0, PausasNaturais.aposContinuacao(2f))
+        assertEquals(0, PausasNaturais.aposContinuacao(0.5f))
+        assertEquals(0, PausasNaturais.aposContinuacao(10f))
     }
 
     @Test fun `pausa depois de ponto fica na faixa e varia`() {

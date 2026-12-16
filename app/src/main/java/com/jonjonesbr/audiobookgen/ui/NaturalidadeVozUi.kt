@@ -94,7 +94,7 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
 
         /** Atalhos: chip → expressividade em décimos. */
         private val PRESETS = linkedMapOf(
-            R.id.chipExprPadrao to AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO,
+            R.id.chipExprContida to AppPrefs.POCKET_EXPRESSIVIDADE_CONTIDA,
             R.id.chipExprModerada to POCKET_MODERADA,
             R.id.chipExprExpressiva to POCKET_EXPRESSIVA,
             R.id.chipExprMaxima to AppPrefs.POCKET_EXPRESSIVIDADE_MAX
@@ -111,7 +111,7 @@ class NaturalidadeVozUi(private val activity: AppCompatActivity) {
         fun rotuloExpressividade(context: Context, decimos: Int): String {
             val numero = String.format(Locale.getDefault(), "%.1f", decimos / DECIMOS)
             val nome = when (decimos) {
-                AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO -> R.string.pocket_expr_padrao
+                AppPrefs.POCKET_EXPRESSIVIDADE_CONTIDA -> R.string.pocket_expr_contida
                 POCKET_MODERADA -> R.string.pocket_expr_moderada
                 POCKET_EXPRESSIVA -> R.string.pocket_expr_expressiva
                 AppPrefs.POCKET_EXPRESSIVIDADE_MAX -> R.string.pocket_expr_maxima
