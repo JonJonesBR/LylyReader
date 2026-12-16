@@ -24,6 +24,8 @@ fun nomeNormalizadoParaDedupe(nome: String): String =
  * leitura filtra entradas cujo arquivo não existe mais.
  */
 object RecentReadingsStore {
+    // As funções que gravam são @Synchronized: leitura-alteração-gravação de duas telas ao mesmo tempo
+    // não pode perder um registro.
     private const val PREFS = "audiobookgen_prefs"
     private const val KEY = "recent_readings"
     private const val MAX = 12
@@ -39,6 +41,7 @@ object RecentReadingsStore {
             .substringBeforeLast('.')
             .ifBlank { File(caminho).name }
 
+    @Synchronized
     fun record(ctx: Context, caminho: String, nome: String) {
         if (caminho.isBlank()) return
         val nomeNorm = nomeNormalizadoParaDedupe(nome)
@@ -49,11 +52,13 @@ object RecentReadingsStore {
         save(ctx, (listOf(nova) + atuais).take(MAX))
     }
 
+    @Synchronized
     fun remove(ctx: Context, caminho: String) {
         save(ctx, loadRaw(ctx).filter { it.caminho != caminho })
     }
 
     /** Migração de caminho (livro foi para a biblioteca): a entrada passa a apontar para [novo]. */
+    @Synchronized
     fun renomear(ctx: Context, antigo: String, novo: String) {
         val atuais = loadRaw(ctx)
         val migrados = ChavesDeLivro.migrarLista(atuais, antigo, novo, { it.caminho }) { e, c -> e.copy(caminho = c) }

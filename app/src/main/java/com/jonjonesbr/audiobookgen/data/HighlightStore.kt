@@ -12,6 +12,8 @@ import java.util.UUID
  * não justifica Room.
  */
 object HighlightStore {
+    // As funções que gravam são @Synchronized: leitura-alteração-gravação de duas telas ao mesmo tempo
+    // não pode perder um registro.
     private const val PREFS = "audiobookgen_prefs"
     private const val KEY = "highlights"
 
@@ -34,6 +36,7 @@ object HighlightStore {
      * (construído com `inicio until fim`, no padrão de `String.substring`/`selectionEnd` do
      * Android) — NÃO um IntRange inclusive literal, que perderia o último caractere da marca.
      */
+    @Synchronized
     fun adicionar(
         ctx: Context,
         caminhoLivro: String,
@@ -73,11 +76,13 @@ object HighlightStore {
         }
     }
 
+    @Synchronized
     fun remover(ctx: Context, id: String) {
         save(ctx, loadAll(ctx).filter { it.id != id })
     }
 
     /** Migração de caminho (livro foi para a biblioteca): os destaques passam a apontar para [novo]. */
+    @Synchronized
     fun renomearLivro(ctx: Context, antigo: String, novo: String) {
         val atuais = loadAll(ctx)
         val migrados = ChavesDeLivro.migrarLista(atuais, antigo, novo, { it.caminhoLivro }) { h, c -> h.copy(caminhoLivro = c) }
@@ -85,6 +90,7 @@ object HighlightStore {
     }
 
     /** Apaga os destaques do livro (livro removido da biblioteca). */
+    @Synchronized
     fun removerDoLivro(ctx: Context, caminhoLivro: String) {
         val atuais = loadAll(ctx)
         val restantes = atuais.filter { it.caminhoLivro != caminhoLivro }
@@ -107,6 +113,7 @@ object HighlightStore {
     fun paraJson(ctx: Context): String = paraJsonArray(loadAll(ctx)).toString()
 
     /** Importa de um backup, mesclando: só adiciona destaques cujo id ainda não existe localmente. */
+    @Synchronized
     fun importarMerge(ctx: Context, json: String) {
         val importados = try {
             paraLista(JSONArray(json))

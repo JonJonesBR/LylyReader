@@ -43,11 +43,14 @@ object ConversaoPausadaStore {
                 ?.let { obj.put("runToken", it) }
 
             val destino = arquivo(context)
-            val temporario = File(destino.parentFile, "$ARQUIVO.tmp")
+            val temporario = File.createTempFile(ARQUIVO, ".tmp", destino.parentFile)
             temporario.writeText(obj.toString(), Charsets.UTF_8)
             if (!temporario.renameTo(destino)) {
                 destino.delete()
-                if (!temporario.renameTo(destino)) return false
+                if (!temporario.renameTo(destino)) {
+                    temporario.delete()
+                    return false
+                }
             }
             return true
         } catch (e: Exception) {

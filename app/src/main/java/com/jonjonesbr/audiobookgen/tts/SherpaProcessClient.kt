@@ -53,7 +53,7 @@ object SherpaProcessClient {
     private val bindMutex = Mutex()
 
     @Volatile private var service: ISherpaSynthService? = null
-    private var connection: ServiceConnection? = null
+    @Volatile private var connection: ServiceConnection? = null
 
     /** Sintetiza no processo isolado. Retorna `null` em sucesso, ou o motivo da falha. */
     suspend fun synthesize(
@@ -79,7 +79,7 @@ object SherpaProcessClient {
             }
         } catch (e: DeadObjectException) {
             Log.e(TAG, "Isolated Sherpa process died during synthesis (contained — app safe)", e)
-            service = null
+            soltarConexao(appContext, svc)
             "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
         } catch (e: RemoteException) {
             Log.e(TAG, "Sherpa IPC error: ${e.message}", e)
@@ -107,7 +107,7 @@ object SherpaProcessClient {
 
                         override fun onServiceDisconnected(name: ComponentName?) {
                             // Processo filho morreu — invalida para forçar rebind na próxima chamada.
-                            service = null
+                            aoDesconectar(appContext, this)
                         }
                     }
                     connection = conn
@@ -132,8 +132,35 @@ object SherpaProcessClient {
                         connection = null
                         if (cont.isActive) cont.resume(null)
                     }
+                    cont.invokeOnCancellation {
+                        runCatching { appContext.unbindService(conn) }
+                        if (connection === conn) connection = null
+                    }
                 }
             }
         }
+    }
+
+    /** O processo morreu: solta o vínculo antigo, para a próxima síntese ligar de novo sem acumular vínculos. */
+    private fun soltarConexao(appContext: Context, morto: ISherpaSynthService) {
+        var antiga: ServiceConnection? = null
+        synchronized(this) {
+            if (service !== morto) return
+            service = null
+            antiga = connection
+            connection = null
+        }
+        antiga?.let { conn -> runCatching { appContext.unbindService(conn) } }
+    }
+
+    /** O sistema avisou que o processo caiu: desfaz este vínculo em vez de deixá-lo religar sozinho. */
+    private fun aoDesconectar(appContext: Context, conn: ServiceConnection) {
+        synchronized(this) {
+            if (connection === conn) {
+                service = null
+                connection = null
+            }
+        }
+        runCatching { appContext.unbindService(conn) }
     }
 }

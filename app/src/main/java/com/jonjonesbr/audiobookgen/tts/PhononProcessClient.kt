@@ -33,7 +33,7 @@ object PhononProcessClient {
     private val synthSemaphore = Semaphore(1)
 
     @Volatile private var service: IPhononSynthService? = null
-    private var connection: ServiceConnection? = null
+    @Volatile private var connection: ServiceConnection? = null
 
     /** Devolve null em caso de sucesso, ou a mensagem de erro. */
     suspend fun synthesize(context: Context, text: String, voiceId: String, output: File): String? {
@@ -60,7 +60,7 @@ object PhononProcessClient {
             }
         } catch (error: DeadObjectException) {
             Log.e(TAG, "Phonon process died during synthesis; the app process remains alive", error)
-            service = null
+            soltarConexao(appContext, svc)
             MENSAGEM_PROCESSO_ENCERRADO
         } catch (error: RemoteException) {
             Log.e(TAG, "Phonon IPC failed: ${error.message}", error)
@@ -82,7 +82,7 @@ object PhononProcessClient {
                         }
 
                         override fun onServiceDisconnected(name: ComponentName?) {
-                            service = null
+                            aoDesconectar(context, this)
                         }
                     }
                     connection = conn
@@ -102,5 +102,28 @@ object PhononProcessClient {
                 }
             }
         }
+    }
+
+    /** O processo morreu: solta o vínculo antigo, para a próxima síntese ligar de novo sem acumular vínculos. */
+    private fun soltarConexao(appContext: Context, morto: IPhononSynthService) {
+        var antiga: ServiceConnection? = null
+        synchronized(this) {
+            if (service !== morto) return
+            service = null
+            antiga = connection
+            connection = null
+        }
+        antiga?.let { conn -> runCatching { appContext.unbindService(conn) } }
+    }
+
+    /** O sistema avisou que o processo caiu: desfaz este vínculo em vez de deixá-lo religar sozinho. */
+    private fun aoDesconectar(appContext: Context, conn: ServiceConnection) {
+        synchronized(this) {
+            if (connection === conn) {
+                service = null
+                connection = null
+            }
+        }
+        runCatching { appContext.unbindService(conn) }
     }
 }

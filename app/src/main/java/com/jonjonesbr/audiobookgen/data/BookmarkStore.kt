@@ -7,6 +7,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 object BookmarkStore {
+    // As funções que gravam são @Synchronized: leitura-alteração-gravação de duas telas ao mesmo tempo
+    // não pode perder um registro.
     private const val PREFS = "audiobookgen_prefs"
     private const val KEY = "bookmarks"
 
@@ -22,6 +24,7 @@ object BookmarkStore {
 
     private val cache = CacheDeLista<Bookmark> { raw -> paraLista(JSONArray(raw)) }
 
+    @Synchronized
     fun adicionar(ctx: Context, caminhoLivro: String, nome: String, indiceParagrafo: Int) {
         if (caminhoLivro.isBlank()) return
         val bookmark = Bookmark(
@@ -35,11 +38,13 @@ object BookmarkStore {
         save(ctx, atuais + bookmark)
     }
 
+    @Synchronized
     fun remover(ctx: Context, id: String) {
         save(ctx, loadAll(ctx).filter { it.id != id })
     }
 
     /** Migração de caminho (livro foi para a biblioteca): os marcadores passam a apontar para [novo]. */
+    @Synchronized
     fun renomearLivro(ctx: Context, antigo: String, novo: String) {
         val atuais = loadAll(ctx)
         val migrados = ChavesDeLivro.migrarLista(atuais, antigo, novo, { it.caminhoLivro }) { b, c -> b.copy(caminhoLivro = c) }
@@ -47,6 +52,7 @@ object BookmarkStore {
     }
 
     /** Apaga os marcadores do livro (livro removido da biblioteca). */
+    @Synchronized
     fun removerDoLivro(ctx: Context, caminhoLivro: String) {
         val atuais = loadAll(ctx)
         val restantes = atuais.filter { it.caminhoLivro != caminhoLivro }
@@ -69,6 +75,7 @@ object BookmarkStore {
     fun paraJson(ctx: Context): String = paraJsonArray(loadAll(ctx)).toString()
 
     /** Importa de um backup, mesclando: só adiciona marcadores cujo id ainda não existe localmente. */
+    @Synchronized
     fun importarMerge(ctx: Context, json: String) {
         val importados = try {
             paraLista(JSONArray(json))

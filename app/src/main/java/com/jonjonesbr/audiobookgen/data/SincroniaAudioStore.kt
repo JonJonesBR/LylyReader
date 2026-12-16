@@ -29,11 +29,11 @@ object SincroniaAudioStore {
         }
         runCatching {
             destino.parentFile?.mkdirs()
-            val temporario = File(destino.parentFile, destino.name + ".tmp")
+            val temporario = File.createTempFile(destino.name, ".tmp", destino.parentFile)
             temporario.writeText(json, Charsets.UTF_8)
             if (!temporario.renameTo(destino)) {
                 destino.delete()
-                temporario.renameTo(destino)
+                if (!temporario.renameTo(destino)) temporario.delete()
             }
         }
     }
