@@ -89,7 +89,7 @@ jobs:
         run: |
           set -e
           mkdir -p .ortdl
-          curl -fsSL -o .ortdl/ort.aar \
+          curl -fsSL --retry 6 --retry-max-time 300 -o .ortdl/ort.aar \
             "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/${ORT_SUPERTONIC_VERSION}/onnxruntime-android-${ORT_SUPERTONIC_VERSION}.aar"
           echo "${ORT_SUPERTONIC_SHA256}  .ortdl/ort.aar" | sha256sum -c - \
             || { echo "::error::onnxruntime-android baixado não confere com o SHA-256 esperado."; exit 1; }
@@ -105,7 +105,7 @@ jobs:
         run: |
           set -e
           mkdir -p app/libs
-          curl -fsSL -o "app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" \
+          curl -fsSL --retry 6 --retry-max-time 300 -o "app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar"
           echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
             || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
