@@ -1175,6 +1175,13 @@ def _motivo_eh_chave_elevenlabs(motivo: str) -> bool:
     return "http 401" in m or "http 403" in m or "chave elevenlabs ausente" in m
 
 
+def numeros_soltos_para_voz(voz: str) -> bool:
+    """Vozes que precisam dos números soltos por extenso: o tokenizador do Pocket não lê dígitos e o
+    Supertonic lê mal ("99", "500"). A leitura guiada já faz o mesmo (TtsSynthesizer.kt), então o
+    audiobook soa igual à leitura guiada."""
+    return voz.startswith(("pocket-", "supertonic-"))
+
+
 def motor_da_voz(voz: str) -> str:
     """Motor que converter_tts_auto usa para a voz: android, onnx, elevenlabs, pocket, kokoro,
     openrouter, gemini ou edge (default). Única fonte da classificação por voz."""
@@ -1222,8 +1229,8 @@ async def converter_tts_auto(
     texto = _normalizar_texto(
         texto,
         idioma=_idioma_para_voz(voz),
-        # Só o Pocket precisa de números soltos por extenso (o tokenizador dele não lê dígitos).
-        numeros_soltos=voz.startswith("pocket-"),
+        # Pocket e Supertonic: números soltos por extenso (ver numeros_soltos_para_voz).
+        numeros_soltos=numeros_soltos_para_voz(voz),
         # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.
         sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
     )

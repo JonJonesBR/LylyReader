@@ -298,6 +298,14 @@ class ReaderActivitySmokeTest {
                 assertEquals(View.GONE, a.findViewById<View>(R.id.layoutBuscaReader).visibility)
                 assertEquals("", a.findViewById<EditText>(R.id.etBuscaReader).text.toString())
             }
+
+            // (e) Voltar com a busca aberta fecha só a busca: o leitor continua aberto.
+            scenario.onActivity { it.findViewById<View>(R.id.btnBuscarReader).performClick() }
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            scenario.onActivity { a ->
+                assertEquals(View.GONE, a.findViewById<View>(R.id.layoutBuscaReader).visibility)
+                assertFalse(a.isFinishing)
+            }
         }
         assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
     }

@@ -114,6 +114,13 @@ class ReaderBuscaController(
         }
     }
 
+    /** Botão voltar com a busca aberta: fecha só a busca (antes fechava o leitor). Devolve se fechou. */
+    fun fecharSeAberta(): Boolean {
+        if (!viewModel.uiState.value.buscaVisivel) return false
+        alternar()
+        return true
+    }
+
     /** Reflete o estado da busca na tela: barra, contador e rolagem até o primeiro achado de um resultado novo. */
     fun aplicar(state: ReaderUiState) {
         val totalResultados = state.buscaResultados.size
