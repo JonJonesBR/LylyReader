@@ -36,6 +36,10 @@ def extrair_capa_epub(caminho_epub: str) -> Optional[bytes]:
         import ebooklib
         from ebooklib import epub
 
+        from audiobook_android import verificar_epub_antes_do_ebooklib
+
+        # EPUB recusado pelo leitor seguro não chega ao ebooklib: sai sem capa (o except abaixo).
+        verificar_epub_antes_do_ebooklib(caminho_epub)
         book = epub.read_epub(caminho_epub)
 
         # Estratégia 1: metadata cover-image

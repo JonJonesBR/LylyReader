@@ -467,8 +467,9 @@ class ConversionWorker(
                 // O histórico foi gravado pelo Python com o tamanho do WAV: corrige a entrada desta conversão.
                 if (comprimido) engine.atualizarTamanhoHistorico(result.tamanhoMb, tamanhoMb)
                 val capitulosJson = ChapterMarksStore.paraJson(result.capitulos)
+                // Capítulos e trechos ficam fora do outputData (limite de 10 KB do WorkManager): com uns 140
+                // capítulos o JSON estoura o limite e uma conversão pronta terminaria como falha.
                 ChapterMarksStore.salvarJson(applicationContext, result.caminho, capitulosJson)
-                // Fica fora do outputData (limite de 10 KB do WorkManager): o leitor lê do arquivo.
                 com.jonjonesbr.audiobookgen.data.SincroniaAudioStore.salvarJson(
                     applicationContext,
                     result.caminho,
@@ -502,7 +503,6 @@ class ConversionWorker(
                         KEY_RESULT_TITULO to nomeDaConversao,
                         KEY_RESULT_DURACAO to result.duracao,
                         KEY_RESULT_TAMANHO to tamanhoMb,
-                        KEY_RESULT_CAPITULOS to capitulosJson,
                         KEY_RESULT_LIVRO_ORIGEM to livroOrigem,
                         KEY_RESULT_FINALIZADO to true,
                         KEY_RESULT_EXPORT_URI to exportacao.getOrNull()?.destUri?.toString(),
