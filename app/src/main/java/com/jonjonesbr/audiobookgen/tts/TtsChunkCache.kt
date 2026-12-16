@@ -205,7 +205,8 @@ object TtsChunkCache {
         synthesize: suspend (File) -> Boolean
     ): File? {
         // O acabamento muda o arquivo guardado (bordas e volume): não reaproveita o áudio cru, nem o contrário.
-        val target = file(context, voice, speedPct, text, revisaoModelo(context, voice, text, speedPct) + acabamento.sufixo)
+        val revisao = revisaoModelo(context, voice, text, speedPct) + acabamento.sufixo
+        val target = file(context, voice, speedPct, text, revisao)
         if (arquivoValido(target)) {
             target.setLastModified(System.currentTimeMillis())  // uso recente: entra por último na fila de limpeza
             return target

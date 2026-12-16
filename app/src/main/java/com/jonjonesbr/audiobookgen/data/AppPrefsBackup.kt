@@ -135,7 +135,10 @@ object AppPrefsBackup {
         }
     }
 
-    /** Expressividade do Pocket, variação das vozes VITS e as opções legadas de "Naturalidade da voz" (lidas só para backups antigos). */
+    /**
+     * Expressividade do Pocket, variação das vozes VITS e as opções legadas de "Naturalidade da voz"
+     * (lidas só para backups antigos).
+     */
     private fun aplicarNaturalidade(appPrefs: AppPrefs, json: JSONObject) {
         if (json.has("pocket_expressividade")) {
             appPrefs.pocketExpressividade = json.optInt("pocket_expressividade", appPrefs.pocketExpressividade)
