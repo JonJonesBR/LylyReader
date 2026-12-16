@@ -108,7 +108,8 @@ object ConfigLivroDialog {
     }
 
     /**
-     * Grava [voz] como voz deste livro, mantendo a velocidade que ele já tem.
+     * Grava [voz] como voz deste livro. A velocidade fica a mesma se a voz é da mesma família; senão, vai
+     * para a da família nova (ver [GuidedBookPrefsStore.velocidadeAoTrocarVoz]).
      * Mesma rotina para a escolha na lista e para a voz clonada.
      */
     private fun gravarVozDoLivro(
@@ -117,9 +118,8 @@ object ConfigLivroDialog {
         appPrefs: AppPrefs,
         voz: VoiceOption
     ) {
-        // Livro sem velocidade própria começa na padrão do motor da voz escolhida (o Pocket, mais devagar).
-        val velocidade = GuidedBookPrefsStore.load(activity, caminhoArquivo)?.speedMult
-            ?: appPrefs.guidedSpeedMultPara(voz.engine)
+        val atual = GuidedBookPrefsStore.load(activity, caminhoArquivo)
+        val velocidade = GuidedBookPrefsStore.velocidadeAoTrocarVoz(atual, voz.engine, voz.id, appPrefs)
         GuidedBookPrefsStore.save(activity, caminhoArquivo, voz.id, voz.engine, velocidade)
     }
 
@@ -132,6 +132,6 @@ object ConfigLivroDialog {
         GuidedBookPrefsStore.load(activity, caminhoArquivo)?.let { return it }
         val motor = appPrefs.motorTts
         val voz = appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
-        return GuidedBookPrefsStore.BookPrefs(voz, motor, appPrefs.guidedSpeedMultPara(motor))
+        return GuidedBookPrefsStore.BookPrefs(voz, motor, appPrefs.guidedSpeedMultPara(motor, voz))
     }
 }

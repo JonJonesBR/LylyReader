@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.VelocidadePorVoz
 import com.jonjonesbr.audiobookgen.domain.FalaNoTrecho
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
@@ -45,8 +46,6 @@ internal class PerfilDaLeituraGuiada(
     // Ajustes de áudio só deste livro ("Só neste livro" em Voz e motor); null usa os globais.
     private var perfilAudio: PerfilAudioLivro? = null
 
-    // Velocidade atual é só o padrão do motor (nem o livro nem o usuário escolheram uma): acompanha a troca de motor.
-    private var velocidadeAutomatica = false
     private var timbreAplicado: TimbreVoz? = null
 
     /** Carrega os perfis de voz/velocidade e áudio salvos para o livro indicado. */
@@ -54,18 +53,17 @@ internal class PerfilDaLeituraGuiada(
         val prefsLivro = GuidedBookPrefsStore.load(context, caminhoArquivo)
         vozOverride = prefsLivro?.voz
         motorOverride = prefsLivro?.motor
-        speedMultiplier = prefsLivro?.speedMult
-            ?: appPrefs.guidedSpeedMultPara(motorOverride ?: appPrefs.motorTts)
-        velocidadeAutomatica = prefsLivro == null && !appPrefs.velocidadeGuiadaEscolhida
+        val (voz, motor) = vozEMotorAtuais()
+        speedMultiplier = prefsLivro?.speedMult ?: appPrefs.guidedSpeedMultPara(motor, voz)
         perfilAudio = GuidedBookAudioStore.load(context, caminhoArquivo)
         fixarTimbre(timbreAtual())
     }
 
-    /** Atualiza a velocidade ao vivo, persiste globalmente e no perfil do livro. */
+    /** Atualiza a velocidade ao vivo e a guarda no perfil do livro e na família da voz atual. */
     fun definirVelocidade(mult: Float, caminhoArquivo: String) {
         speedMultiplier = mult
-        velocidadeAutomatica = false
-        appPrefs.guidedSpeedMult = mult
+        val (voz, motor) = vozEMotorAtuais()
+        appPrefs.lembrarVelocidadeGuiada(motor, voz, mult)
         callbacks.aplicarVelocidadeAoVivo(mult)
         salvarPrefsDoLivro(caminhoArquivo)
     }
@@ -73,9 +71,10 @@ internal class PerfilDaLeituraGuiada(
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String, caminhoArquivo: String) {
         callbacks.cancelarPreparo()
+        val familiaAntes = vozOverride?.let { VelocidadePorVoz.familia(motorOverride ?: appPrefs.motorTts, it) }
         vozOverride = vozId
         motorOverride = motor
-        acompanharVelocidadeDoMotor(motor)
+        acompanharVelocidadeDaFamilia(familiaAntes, motor, vozId)
         salvarPrefsDoLivro(caminhoArquivo)
     }
 
@@ -94,19 +93,18 @@ internal class PerfilDaLeituraGuiada(
         }
         if (prefsLivro.speedMult != speedMultiplier) {
             speedMultiplier = prefsLivro.speedMult
-            velocidadeAutomatica = false
             callbacks.aplicarVelocidadeAoVivo(speedMultiplier)
         }
     }
 
     /**
-     * Quem nunca escolheu a velocidade (nem a global nem a do livro) passa para a padrão do motor novo (o Pocket
-     * começa mais devagar). Uma velocidade escolhida fica como está. Não compara com o motor anterior porque o
-     * seletor de vozes grava o motor global antes de chegar aqui.
+     * Voz de outra família de vozes: a velocidade passa para a dela (a última ajustada nela, ou o padrão dela).
+     * Na mesma família, a velocidade fica. Sem voz própria do livro ([familiaAntes] nulo), não dá para comparar,
+     * porque o seletor grava a voz global antes de chegar aqui; então vale a velocidade da família da voz nova.
      */
-    private fun acompanharVelocidadeDoMotor(motorNovo: String) {
-        if (!velocidadeAutomatica || appPrefs.velocidadeGuiadaEscolhida) return
-        val nova = appPrefs.guidedSpeedMultPara(motorNovo)
+    private fun acompanharVelocidadeDaFamilia(familiaAntes: String?, motorNovo: String, vozNova: String) {
+        if (familiaAntes == VelocidadePorVoz.familia(motorNovo, vozNova)) return
+        val nova = appPrefs.guidedSpeedMultPara(motorNovo, vozNova)
         if (nova != speedMultiplier) {
             speedMultiplier = nova
             callbacks.aplicarVelocidadeAoVivo(nova)
