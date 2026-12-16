@@ -24,7 +24,7 @@ internal object SuavizadorParadee {
     /** Devolve [amostras] filtradas (um novo array; o original não muda). */
     fun aplicar(amostras: FloatArray, taxa: Int): FloatArray {
         if (amostras.isEmpty() || taxa <= 2 * CENTRO_HZ) return amostras.copyOf()
-        val (b0, b1, b2, a1, a2) = coeficientes(taxa)
+        val c = coeficientes(taxa)
         val saida = FloatArray(amostras.size)
         var x1 = 0.0
         var x2 = 0.0
@@ -32,7 +32,7 @@ internal object SuavizadorParadee {
         var y2 = 0.0
         for (i in amostras.indices) {
             val x = amostras[i].toDouble()
-            val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            val y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
             x2 = x1
             x1 = x
             y2 = y1
@@ -42,19 +42,22 @@ internal object SuavizadorParadee {
         return saida
     }
 
-    /** Coeficientes do sino (receita clássica de equalizador paramétrico): b0, b1, b2, a1, a2, já divididos por a0. */
-    internal fun coeficientes(taxa: Int): DoubleArray {
+    /** Coeficientes do filtro, já divididos por a0. */
+    internal data class Coeficientes(val b0: Double, val b1: Double, val b2: Double, val a1: Double, val a2: Double)
+
+    /** Coeficientes do sino (receita clássica de equalizador paramétrico). */
+    internal fun coeficientes(taxa: Int): Coeficientes {
         val a = 10.0.pow(GANHO_DB / DECIBEIS_POR_AMPLITUDE)
         val w0 = 2 * PI * CENTRO_HZ / taxa
         val alfa = sin(w0) / (2 * Q)
-        val cosW0 = cos(w0)
+        val doisCos = cos(w0) * 2
         val a0 = 1 + alfa / a
-        return doubleArrayOf(
-            (1 + alfa * a) / a0,
-            -2 * cosW0 / a0,
-            (1 - alfa * a) / a0,
-            -2 * cosW0 / a0,
-            (1 - alfa / a) / a0
+        return Coeficientes(
+            b0 = (1 + alfa * a) / a0,
+            b1 = -doisCos / a0,
+            b2 = (1 - alfa * a) / a0,
+            a1 = -doisCos / a0,
+            a2 = (1 - alfa / a) / a0
         )
     }
 }
