@@ -8,6 +8,8 @@ import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 
 /**
@@ -17,7 +19,7 @@ import kotlin.math.abs
 @Suppress("TooManyFunctions") // espelha o TinyVocaSynthService (ciclo de vida + síntese em um só serviço)
 class KittenSynthService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val trava = Any()
+    private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
@@ -40,7 +42,7 @@ class KittenSynthService : Service() {
             activeCalls.incrementAndGet()
             motor.comecar(paraReproducao)
             return try {
-                synchronized(trava) { sintetizarNoMotor(text, voiceId, outPath, speed) }
+                trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
                 ""
             } catch (error: ErroDeSinteseKitten) {
                 error.message.orEmpty()
@@ -50,7 +52,7 @@ class KittenSynthService : Service() {
             } finally {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
-                    synchronized(trava) {
+                    trava.withLock {
                         if (sessoes.isNotEmpty()) scheduleIdleRelease()
                     }
                 }
@@ -67,7 +69,7 @@ class KittenSynthService : Service() {
     override fun onDestroy() {
         motor.encerrar()
         idleRelease?.let(mainHandler::removeCallbacks)
-        synchronized(trava) {
+        trava.withLock {
             sessoes.values.forEach { NativeKitten.fecharSessao(it) }
             sessoes.clear()
             vocabs.clear()
@@ -176,11 +178,9 @@ class KittenSynthService : Service() {
     private fun scheduleIdleRelease() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = Runnable {
-            if (activeCalls.get() > 0) {
-                idleRelease = null
-                return@Runnable
-            }
-            synchronized(trava) {
+            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
+            // com síntese em andamento, o fim dela reagenda a liberação.
+            trava.liberarSeLivre(activeCalls) {
                 sessoes.values.forEach { NativeKitten.fecharSessao(it) }
                 sessoes.clear()
                 vocabs.clear()

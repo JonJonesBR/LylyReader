@@ -8,11 +8,13 @@ import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Persistent, serialized native Pocket engine hosted outside the UI/player process. */
 class PocketSynthService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val engineLock = Any()
+    private val engineLock = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
     private var activePackId: String? = null
     private var activeHasEncoder = false
@@ -39,7 +41,7 @@ class PocketSynthService : Service() {
             activeCalls.incrementAndGet()
             motor.comecar(paraReproducao)
             try {
-                synchronized(engineLock) {
+                engineLock.withLock {
                     val spec = PocketTtsModelManager.specForVoice(voiceId)
                         ?: return "voz Pocket não reconhecida: $voiceId"
                     if (!PocketTtsModelManager.isReady(this@PocketSynthService, spec.id)) {
@@ -77,7 +79,7 @@ class PocketSynthService : Service() {
             } finally {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
-                    synchronized(engineLock) {
+                    engineLock.withLock {
                         if (engine != null) scheduleIdleRelease()
                     }
                 }
@@ -96,7 +98,7 @@ class PocketSynthService : Service() {
     override fun onDestroy() {
         motor.encerrar()
         idleRelease?.let(mainHandler::removeCallbacks)
-        synchronized(engineLock) {
+        engineLock.withLock {
             engine?.close()
             engine = null
             activePackId = null
@@ -142,13 +144,9 @@ class PocketSynthService : Service() {
     private fun scheduleIdleRelease() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = Runnable {
-            // Roda na main thread do serviço: com síntese em andamento, não espera a trava (risco de ANR)
-            // nem fecha o modelo em uso; o fim dessa síntese reagenda a liberação (igual ao Paradee).
-            if (activeCalls.get() > 0) {
-                idleRelease = null
-                return@Runnable
-            }
-            synchronized(engineLock) {
+            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
+            // com síntese em andamento, o fim dela reagenda a liberação.
+            engineLock.liberarSeLivre(activeCalls) {
                 engine?.close()
                 engine = null
                 activePackId = null
