@@ -308,19 +308,18 @@ def _get_rate_lock() -> asyncio.Lock:
 async def wait_for_tts_slot(motor: str):
     """Aplica espaçamento conservador entre requisições reais por motor.
 
-    O horário de cada chamada é reservado sob uma trava de thread: a prévia e a conversão rodam em
-    loops (e threads) diferentes, e uma trava do asyncio só ordenava as chamadas do mesmo loop."""
+    A prévia e a conversão rodam em loops (e threads) diferentes, e uma trava do asyncio só ordenava as
+    chamadas do mesmo loop. Aqui a conferência é feita sob uma trava de thread e o horário gravado é o da
+    saída de fato: quem acorda e encontra outra chamada recente volta a esperar."""
     min_interval = 6.5 if motor == "gemini" else (1.0 if motor == "openrouter" else 0.18)
-    with _SLOT_TTS_LOCK:
-        agora = time.monotonic()
-        inicio = _LAST_TTS_CALL.get(motor, 0.0) + min_interval
-        if inicio > agora:
-            inicio += random.uniform(0, min_interval * 0.12)
-        else:
-            inicio = agora
-        _LAST_TTS_CALL[motor] = inicio
-    espera = inicio - time.monotonic()
-    if espera > 0:
+    while True:
+        with _SLOT_TTS_LOCK:
+            agora = time.monotonic()
+            livre_em = _LAST_TTS_CALL.get(motor, 0.0) + min_interval
+            if agora >= livre_em:
+                _LAST_TTS_CALL[motor] = agora
+                return
+            espera = livre_em - agora + random.uniform(0, min_interval * 0.12)
         await asyncio.sleep(espera)
 
 # ── Controle de estado (cancel/ativa) - mantido para tts.py ──────────────────
