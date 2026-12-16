@@ -142,6 +142,12 @@ class PocketSynthService : Service() {
     private fun scheduleIdleRelease() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = Runnable {
+            // Roda na main thread do serviço: com síntese em andamento, não espera a trava (risco de ANR)
+            // nem fecha o modelo em uso; o fim dessa síntese reagenda a liberação (igual ao Paradee).
+            if (activeCalls.get() > 0) {
+                idleRelease = null
+                return@Runnable
+            }
             synchronized(engineLock) {
                 engine?.close()
                 engine = null

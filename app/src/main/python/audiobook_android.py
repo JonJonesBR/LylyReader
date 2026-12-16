@@ -1307,7 +1307,7 @@ def relatorio_normalizacao_json(texto: str, voz: str) -> str:
     import json
     import pronunciation_dict
     from text_normalizer import comparar_textos, relatorio_trocas
-    from tts import _idioma_para_voz
+    from tts import _idioma_para_voz, numeros_soltos_para_voz
     try:
         idioma = _idioma_para_voz(voz)
         trocas = []
@@ -1321,9 +1321,9 @@ def relatorio_normalizacao_json(texto: str, voz: str) -> str:
             trocas.extend(relatorio_trocas(
                 falado,
                 idioma=idioma,
-                # Mesmas flags de tts.converter_tts_auto: o Pocket lê números soltos por extenso e
+                # Mesmas flags de tts.converter_tts_auto: Pocket e Supertonic leem números soltos por extenso e
                 # Pocket/Piper não podem receber travessão no início do trecho.
-                numeros_soltos=voz.startswith("pocket-"),
+                numeros_soltos=numeros_soltos_para_voz(voz),
                 sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
             ))
         return json.dumps({"ok": True, "trocas": trocas}, ensure_ascii=False)

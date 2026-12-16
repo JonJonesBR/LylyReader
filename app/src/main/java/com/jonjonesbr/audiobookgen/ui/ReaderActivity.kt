@@ -489,7 +489,7 @@ class ReaderActivity : BasePlayerActivity() {
         configurarBotoes()
         guidedReadingBarController?.configurarGuidedPlayerBotoes()
         rolagemController.configurar()
-        onBackPressedDispatcher.addCallback(this) { retornoController.voltar() }
+        onBackPressedDispatcher.addCallback(this) { if (!buscaController.fecharSeAberta()) retornoController.voltar() }
 
         configurarTitulo(tituloCompleto)
 

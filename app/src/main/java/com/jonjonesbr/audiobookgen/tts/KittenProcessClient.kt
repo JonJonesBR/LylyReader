@@ -7,7 +7,9 @@ import android.content.ServiceConnection
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.util.Log
+import com.jonjonesbr.audiobookgen.service.GuidedReadingService
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import java.io.File
 
@@ -31,7 +33,6 @@ internal object KittenProcessClient {
         voiceId: String,
         outputFile: File,
         speed: Float,
-        paraReproducao: Boolean = true,
     ): String? {
         val remote = try {
             ensureConnected(context.applicationContext)
@@ -40,6 +41,9 @@ internal object KittenProcessClient {
         }
 
         val message = try {
+            // Primeiro plano de reprodução só com a leitura guiada ativa; a geração de audiobook usa dataSync
+            // (igual aos outros motores). Lido logo antes do IPC, para não usar um valor velho.
+            val paraReproducao = GuidedReadingService.ativo
             remote.synthesize(text, voiceId, outputFile.absolutePath, speed, paraReproducao)
         } catch (_: DeadObjectException) {
             clearConnection(context.applicationContext, remote)
@@ -81,20 +85,14 @@ internal object KittenProcessClient {
                 }
 
                 override fun onServiceDisconnected(name: ComponentName?) {
-                    synchronized(connectionLock) {
-                        service = null
-                        activeConnection = null
-                        if (!deferred.isCompleted) {
-                            deferred.completeExceptionally(
-                                IllegalStateException("serviço KittenTTS 2 desconectado")
-                            )
-                        }
-                    }
+                    aoDesconectar(appContext, this, deferred)
                 }
             }
             activeConnection = connection
             val intent = Intent(appContext, KittenSynthService::class.java)
-            val bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            val bound = appContext.bindService(
+                intent, connection, Context.BIND_AUTO_CREATE or Context.BIND_ABOVE_CLIENT
+            )
             if (!bound) {
                 synchronized(connectionLock) {
                     activeConnection = null
@@ -104,7 +102,51 @@ internal object KittenProcessClient {
             }
         }
 
-        return withTimeout(CONNECT_TIMEOUT_MS) { deferred.await() }
+        return try {
+            withTimeout(CONNECT_TIMEOUT_MS) { deferred.await() }
+        } catch (timeout: TimeoutCancellationException) {
+            desistirDaConexao(appContext, deferred)
+            throw timeout
+        }
+    }
+
+    /** Processo morto: desfaz o vínculo antigo; a próxima síntese liga de novo, sem acumular vínculos. */
+    private fun aoDesconectar(
+        appContext: Context,
+        connection: ServiceConnection,
+        deferred: CompletableDeferred<IKittenSynthService>,
+    ) {
+        var desfazer = false
+        synchronized(connectionLock) {
+            service = null
+            if (pending === deferred) pending = null
+            if (activeConnection === connection) {
+                activeConnection = null
+                desfazer = true
+            }
+            if (!deferred.isCompleted) {
+                deferred.completeExceptionally(IllegalStateException("serviço KittenTTS 2 desconectado"))
+            }
+        }
+        if (desfazer) desfazerVinculo(appContext, connection)
+    }
+
+    /** Tempo esgotado: sem isto a espera ficava presa e toda síntese seguinte esperava o mesmo vínculo morto. */
+    private fun desistirDaConexao(appContext: Context, deferred: CompletableDeferred<IKittenSynthService>) {
+        var toUnbind: ServiceConnection? = null
+        synchronized(connectionLock) {
+            if (pending !== deferred || deferred.isCompleted) return
+            pending = null
+            toUnbind = activeConnection
+            activeConnection = null
+            deferred.completeExceptionally(IllegalStateException("tempo esgotado ao conectar ao :kitten"))
+        }
+        toUnbind?.let { desfazerVinculo(appContext, it) }
+    }
+
+    private fun desfazerVinculo(appContext: Context, connection: ServiceConnection) {
+        runCatching { appContext.unbindService(connection) }
+            .onFailure { err -> Log.w(TAG, "unbind :kitten falhou: ${err.message}") }
     }
 
     private fun clearConnection(appContext: Context, dead: IKittenSynthService) {
@@ -117,9 +159,6 @@ internal object KittenProcessClient {
                 activeConnection = null
             }
         }
-        toUnbind?.let {
-            runCatching { appContext.unbindService(it) }
-                .onFailure { err -> Log.w(TAG, "unbind :kitten falhou: ${err.message}") }
-        }
+        toUnbind?.let { desfazerVinculo(appContext, it) }
     }
 }
