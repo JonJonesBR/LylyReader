@@ -1,6 +1,9 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
+import android.content.SharedPreferences
+import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.VelocidadePorVoz
 
 /**
  * Persiste a última voz/motor/velocidade usados na leitura guiada de cada livro (perfil por
@@ -11,11 +14,42 @@ import android.content.Context
  */
 object GuidedBookPrefsStore {
     private const val PREFS = "guided_book_prefs"
+    /** Marca da passagem única das velocidades dos livros para o padrão de cada família de vozes. */
+    private const val CHAVE_VELOCIDADE_POR_VOZ = "__velocidade_por_voz_v1"
 
     data class BookPrefs(val voz: String, val motor: String, val speedMult: Float)
 
-    private fun prefs(ctx: Context) =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context): SharedPreferences =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also(::passarParaVelocidadePorVoz)
+
+    /**
+     * Uma vez só: a velocidade gravada em cada livro vira o padrão da família da voz dele ([VelocidadePorVoz]).
+     * Antes, todo livro gravava a velocidade única do app ao escolher a voz, mesmo sem ninguém mexer nela; sem
+     * esta passagem, os livros já abertos nunca chegariam às velocidades novas. Depois dela, o ajuste vale.
+     */
+    private fun passarParaVelocidadePorVoz(sp: SharedPreferences) {
+        if (sp.getBoolean(CHAVE_VELOCIDADE_POR_VOZ, false)) return
+        val e = sp.edit().putBoolean(CHAVE_VELOCIDADE_POR_VOZ, true)
+        sp.all.forEach { (caminho, valor) ->
+            val partes = (valor as? String)?.split("|").orEmpty()
+            val voz = partes.getOrNull(0).orEmpty()
+            val motor = partes.getOrNull(1).orEmpty()
+            if (voz.isNotBlank() && motor.isNotBlank() && partes.getOrNull(2)?.toFloatOrNull() != null) {
+                e.putString(caminho, "$voz|$motor|${VelocidadePorVoz.padrao(motor, voz)}")
+            }
+        }
+        e.apply()
+    }
+
+    /**
+     * Velocidade do livro ao trocar a voz dele: a que ele já tinha, se a voz nova é da mesma família de vozes;
+     * senão, a da família nova (a última ajustada nela, ou o padrão dela).
+     */
+    fun velocidadeAoTrocarVoz(atual: BookPrefs?, motor: String, voz: String, appPrefs: AppPrefs): Float {
+        val familiaNova = VelocidadePorVoz.familia(motor, voz)
+        return atual?.takeIf { VelocidadePorVoz.familia(it.motor, it.voz) == familiaNova }?.speedMult
+            ?: appPrefs.guidedSpeedMultPara(motor, voz)
+    }
 
     fun save(ctx: Context, caminho: String, voz: String, motor: String, speedMult: Float) {
         if (caminho.isBlank() || voz.isBlank() || motor.isBlank()) return

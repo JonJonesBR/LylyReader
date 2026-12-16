@@ -495,7 +495,7 @@ class LivroActivity : BasePlayerActivity() {
     /** Grava a voz no perfil deste livro e atualiza o cartão e o painel. Não registra evento de troca. */
     private fun gravarVozDoLivro(voz: VoiceOption) {
         val atual = GuidedBookPrefsStore.load(this, caminho())
-        val velocidade = atual?.speedMult ?: appPrefs.guidedSpeedMultPara(voz.engine)
+        val velocidade = GuidedBookPrefsStore.velocidadeAoTrocarVoz(atual, voz.engine, voz.id, appPrefs)
         GuidedBookPrefsStore.save(this, caminho(), voz.id, voz.engine, velocidade)
         mostrarVoz()
         atualizarPainelVoz()

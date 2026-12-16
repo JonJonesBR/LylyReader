@@ -272,10 +272,23 @@ class AppPrefs(context: Context) {
      * entonação mais viva e variada, com mais risco de falhas; mais baixa, mais contida e estável.
      */
     var pocketExpressividade: Int
-        get() = p.getInt("pocket_expressividade", POCKET_EXPRESSIVIDADE_PADRAO)
-            .coerceIn(POCKET_EXPRESSIVIDADE_MIN, POCKET_EXPRESSIVIDADE_MAX)
+        get() {
+            // Migração de uma vez só: o 1,0 gravado era o padrão anterior, então passa para o 0,7.
+            if (!p.getBoolean("pocket_expressividade_padrao07", false)) {
+                val e = p.edit().putBoolean("pocket_expressividade_padrao07", true)
+                val gravada = p.getInt("pocket_expressividade", POCKET_EXPRESSIVIDADE_PADRAO)
+                if (gravada == POCKET_EXPRESSIVIDADE_PADRAO_ANTIGO) {
+                    e.remove("pocket_expressividade")
+                }
+                e.apply()
+            }
+            return p.getInt("pocket_expressividade", POCKET_EXPRESSIVIDADE_PADRAO)
+                .coerceIn(POCKET_EXPRESSIVIDADE_MIN, POCKET_EXPRESSIVIDADE_MAX)
+        }
         set(v) = p.edit()
-            .putInt("pocket_expressividade", v.coerceIn(POCKET_EXPRESSIVIDADE_MIN, POCKET_EXPRESSIVIDADE_MAX)).apply()
+            .putInt("pocket_expressividade", v.coerceIn(POCKET_EXPRESSIVIDADE_MIN, POCKET_EXPRESSIVIDADE_MAX))
+            .putBoolean("pocket_expressividade_padrao07", true)
+            .apply()
 
     /**
      * Variação da entonação das vozes Piper e das importadas de arquitetura VITS (ver VariacaoVits):
@@ -371,15 +384,31 @@ class AppPrefs(context: Context) {
         set(v) = p.edit().putFloat("guided_speed_mult", v).apply()
 
     /**
-     * Velocidade da leitura guiada para o [motor]: a escolhida pelo usuário, se ele já mexeu nela; senão, o
-     * padrão do motor (o Pocket começa em [GUIDED_SPEED_POCKET], os demais em [GUIDED_SPEED_DEFAULT]).
+     * Velocidade da leitura guiada para a [voz] do [motor]: a última que o usuário ajustou nessa família de vozes,
+     * ou o padrão dela ([VelocidadePorVoz]). A antiga velocidade única ([guidedSpeedMult]) não vale mais aqui,
+     * para que cada família comece na velocidade que soa melhor nela.
      */
-    fun guidedSpeedMultPara(motor: String): Float =
-        if (motor == MOTOR_POCKET && !velocidadeGuiadaEscolhida) GUIDED_SPEED_POCKET else guidedSpeedMult
+    fun guidedSpeedMultPara(motor: String, voz: String?): Float {
+        val familia = VelocidadePorVoz.familia(motor, voz)
+        return p.getFloat(chaveVelocidadeDaFamilia(familia), VelocidadePorVoz.padraoDaFamilia(familia))
+    }
 
-    /** O usuário já escolheu a velocidade da leitura guiada (ou ela veio de um backup). */
-    val velocidadeGuiadaEscolhida: Boolean
-        get() = p.contains("guided_speed_mult")
+    /** Lembra a velocidade ajustada na leitura guiada para a família da [voz]; as outras famílias não mudam. */
+    fun lembrarVelocidadeGuiada(motor: String, voz: String?, mult: Float) {
+        p.edit().putFloat(chaveVelocidadeDaFamilia(VelocidadePorVoz.familia(motor, voz)), mult).apply()
+    }
+
+    /** Velocidades já ajustadas por família (família -> velocidade), para o backup. */
+    fun velocidadesGuiadasPorFamilia(): Map<String, Float> = p.all.mapNotNull { (chave, valor) ->
+        val familia = chave.removePrefix(PREFIXO_VELOCIDADE_FAMILIA)
+        if (chave.startsWith(PREFIXO_VELOCIDADE_FAMILIA) && valor is Float) familia to valor else null
+    }.toMap()
+
+    fun restaurarVelocidadeGuiadaDaFamilia(familia: String, mult: Float) {
+        p.edit().putFloat(chaveVelocidadeDaFamilia(familia), mult).apply()
+    }
+
+    private fun chaveVelocidadeDaFamilia(familia: String) = PREFIXO_VELOCIDADE_FAMILIA + familia
 
     /**
      * Leitura guiada: toca os WAV locais por AudioTrack (MODE_STATIC) em vez do MediaPlayer. MP3 e WAV que não
@@ -684,11 +713,9 @@ class AppPrefs(context: Context) {
         const val NAME = "audiobookgen_prefs"
         /** Velocidade de narração canônica (a UI mostra este valor; a síntese deve casar). */
         const val RITMO_DEFAULT = 100
-        /** Velocidade padrão da leitura guiada (0,9× para todas as vozes, online e offline). */
+        /** Velocidade padrão da leitura guiada para as vozes fora da tabela de [VelocidadePorVoz]. */
         const val GUIDED_SPEED_DEFAULT = 0.9f
-        /** Velocidade inicial da leitura guiada com o Pocket, para quem nunca escolheu uma. */
-        const val GUIDED_SPEED_POCKET = 0.85f
-        private const val MOTOR_POCKET = "pocket"
+        private const val PREFIXO_VELOCIDADE_FAMILIA = "guided_speed_mult_familia_"
 
         /** Pausa entre blocos da conversão (ms). */
         private const val PAUSA_MS_PADRAO = 600
@@ -709,8 +736,10 @@ class AppPrefs(context: Context) {
         private val POCKET_PASSOS_PADROES_ANTIGOS = setOf(POCKET_PASSOS_PADRAO_ANTIGO_1, 4)
         /** Temperatura do Pocket em décimos: 3 (0,3) é o valor estável no aparelho; 7 é o padrão da Kyutai. */
         /** 0,1: no uso, a expressividade baixa é a que menos suprime palavras. */
-        /** Expressividade padrão do Pocket: 1,0, a máxima (antes 0,1). Quem já escolheu um valor fica com ele. */
-        const val POCKET_EXPRESSIVIDADE_PADRAO = 10
+        /** Expressividade padrão do Pocket: 0,7 (antes 1,0, e 0,1 antes disso). Quem escolheu outro fica com ele. */
+        const val POCKET_EXPRESSIVIDADE_PADRAO = 7
+        /** 1,0: o padrão anterior. Quem ainda o tem gravado passa uma vez para o padrão novo. */
+        private const val POCKET_EXPRESSIVIDADE_PADRAO_ANTIGO = 10
         /** 0,1: a expressividade mais contida (o padrão antigo). */
         const val POCKET_EXPRESSIVIDADE_CONTIDA = 1
         const val POCKET_EXPRESSIVIDADE_MIN = 1

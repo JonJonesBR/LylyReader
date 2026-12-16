@@ -33,23 +33,29 @@ class AppPrefsPadroesTest {
     }
 
     @Test
-    fun `pocket comeca em 0,85x e com expressividade maxima quando nada foi escolhido`() {
+    fun `pocket comeca com expressividade 0,7 quando nada foi escolhido`() {
         val (appPrefs, _) = prefs()
 
-        assertEquals(0.85f, appPrefs.guidedSpeedMultPara("pocket"), 1e-6f)
-        assertEquals(0.9f, appPrefs.guidedSpeedMultPara("supertonic"), 1e-6f)
-        assertEquals(10, appPrefs.pocketExpressividade)
-        assertFalse(appPrefs.velocidadeGuiadaEscolhida)
+        assertEquals(7, appPrefs.pocketExpressividade)
     }
 
     @Test
-    fun `velocidade e expressividade ja escolhidas ficam como estao`() {
+    fun `expressividade 1,0 gravada era o padrao anterior e passa para 0,7 uma vez`() {
         val (appPrefs, gravado) = prefs()
-        gravado.edit().putFloat("guided_speed_mult", 1.1f).putInt("pocket_expressividade", 1).apply()
+        gravado.edit().putInt("pocket_expressividade", 10).apply()
 
-        assertTrue(appPrefs.velocidadeGuiadaEscolhida)
-        assertEquals(1.1f, appPrefs.guidedSpeedMultPara("pocket"), 1e-6f)
-        assertEquals(1.1f, appPrefs.guidedSpeedMultPara("supertonic"), 1e-6f)
+        assertEquals(7, appPrefs.pocketExpressividade)
+        assertFalse(gravado.contains("pocket_expressividade"))
+
+        appPrefs.pocketExpressividade = 10
+        assertEquals(10, appPrefs.pocketExpressividade)
+    }
+
+    @Test
+    fun `expressividade ja escolhida fica como esta`() {
+        val (appPrefs, gravado) = prefs()
+        gravado.edit().putInt("pocket_expressividade", 1).apply()
+
         assertEquals(1, appPrefs.pocketExpressividade)
     }
 

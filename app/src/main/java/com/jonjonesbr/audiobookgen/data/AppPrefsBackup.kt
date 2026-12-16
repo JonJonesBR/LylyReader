@@ -36,6 +36,10 @@ object AppPrefsBackup {
             put("pronuncias_json", appPrefs.pronunciasJson)
             // pasta_destino fica de fora: é uma permissão de pasta (SAF) que só vale neste aparelho e nesta instalação.
             put("guided_speed_mult", appPrefs.guidedSpeedMult.toDouble())
+            put(
+                "guided_speed_familias",
+                JSONObject(appPrefs.velocidadesGuiadasPorFamilia().mapValues { it.value.toDouble() })
+            )
             put("player_audiotrack", appPrefs.playerAudioTrack)
             put("onboarding_done", appPrefs.onboardingDone)
             put("voice_download_onboarding_done", appPrefs.voiceDownloadOnboardingDone)
@@ -116,6 +120,7 @@ object AppPrefsBackup {
             appPrefs.blacklistWordsJson = json.optString("blacklist_words", appPrefs.blacklistWordsJson)
         }
         aplicarReaderPrefs(appPrefs, json)
+        aplicarVelocidadesPorFamilia(appPrefs, json)
         aplicarNaturalidade(appPrefs, json)
         aplicarRitmo(appPrefs, json)
     }
@@ -150,6 +155,15 @@ object AppPrefsBackup {
         appPrefs.acabamentoAudio = json.optBoolean("acabamento_audio", appPrefs.acabamentoAudio)
         appPrefs.dialogosVivos = json.optBoolean("dialogos_vivos", appPrefs.dialogosVivos)
         appPrefs.folgaFrasesCurtas = json.optBoolean("folga_frases_curtas", appPrefs.folgaFrasesCurtas)
+    }
+
+    /** Velocidade da leitura guiada ajustada em cada família de vozes (ver [VelocidadePorVoz]). */
+    private fun aplicarVelocidadesPorFamilia(appPrefs: AppPrefs, json: JSONObject) {
+        val familias = json.optJSONObject("guided_speed_familias") ?: return
+        familias.keys().forEach { familia ->
+            val mult = familias.optDouble(familia, Double.NaN)
+            if (!mult.isNaN()) appPrefs.restaurarVelocidadeGuiadaDaFamilia(familia, mult.toFloat())
+        }
     }
 
     private fun aplicarReaderPrefs(appPrefs: AppPrefs, json: JSONObject) {

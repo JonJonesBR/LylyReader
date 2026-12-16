@@ -193,9 +193,10 @@ class TtsChunkCacheTest {
     fun expressividadeForaDoPadraoMudaARevisaoSoDoPocket() {
         val contida = com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_CONTIDA
         val padrao = com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-        // O cache sem sufixo foi gerado com 0,1: o padrão novo (1,0) não pode reaproveitá-lo.
+        // O cache sem sufixo foi gerado com 0,1: o padrão novo (0,7) não pode reaproveitá-lo.
         assertEquals("rev", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", contida))
-        assertEquals("rev-temp10", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", padrao))
+        assertEquals("rev-temp7", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", padrao))
+        assertEquals("rev-temp10", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", 10))
         assertEquals("rev-temp7", TtsChunkCache.revisaoComExpressividade("rev", "pocket-ptbr-rafael", 7))
         assertEquals("rev", TtsChunkCache.revisaoComExpressividade("rev", "supertonic-f4-pt", 7))
     }
