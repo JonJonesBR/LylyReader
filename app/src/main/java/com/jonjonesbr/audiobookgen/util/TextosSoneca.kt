@@ -27,6 +27,17 @@ internal fun Context.textosDaSoneca(restanteMs: Long?, fimDoCapitulo: Boolean): 
     }
 
 /**
+ * Texto da soneca na notificação da leitura guiada: na contagem, os minutos que faltam ("😴 12 min"), que mudam uma
+ * vez por minuto (ver [SleepTimerManager.minutosRestantes]); nos outros modos, o mesmo rótulo de [textosDaSoneca].
+ */
+internal fun Context.rotuloSonecaNaNotificacao(restanteMs: Long?, fimDoCapitulo: Boolean): String =
+    when (modoDaSoneca(restanteMs, fimDoCapitulo)) {
+        ModoSoneca.CONTAGEM -> SleepTimerManager.minutosRestantes(restanteMs)?.let { "😴 $it min" }
+            ?: textosDaSoneca(restanteMs, fimDoCapitulo).rotulo
+        else -> textosDaSoneca(restanteMs, fimDoCapitulo).rotulo
+    }
+
+/**
  * Rótulo do botão Soneca do mini-player (o ícone fica ao lado, no XML). Desarmada, a palavra "Soneca";
  * armada, só a contagem ou o "fim do cap.", porque três botões na linha cortam o texto longo e a contagem
  * some. A palavra segue na descrição para o TalkBack ([textosDaSoneca]). Sem o emoji, que fica na notificação.
