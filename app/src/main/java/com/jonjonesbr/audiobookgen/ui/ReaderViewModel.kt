@@ -534,6 +534,11 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         this.adapter = adapter
     }
 
+    /** A tela que criou o [adapter] foi destruída (girar a tela, fechar): não segura mais a lista antiga. */
+    fun soltarAdapter(adapter: ParagrafoAdapter) {
+        if (this.adapter === adapter) this.adapter = null
+    }
+
     override fun onCleared() {
         super.onCleared()
         syncJob?.cancel()

@@ -913,7 +913,7 @@ async def _processar_nucleo(
                 texto,
                 attribution,
                 voz,
-                _config.get_chunk_limite(),
+                _config.get_chunk_limite(motor_ativo),
                 transform_text=_transformar_segmento
             )
         except Exception as e:
@@ -957,7 +957,7 @@ async def _processar_nucleo(
             texto_processado = _transformar_segmento(texto_processado)
         elif estilo and estilo != "padrao":
             texto_processado = _transformar_segmento(texto_processado)
-        chunks = dividir_em_sentencas(texto_processado, limite=_config.get_chunk_limite())
+        chunks = dividir_em_sentencas(texto_processado, limite=_config.get_chunk_limite(motor_ativo))
         chunk_voices = [voz] * len(chunks)
         chunk_pauses = None
 
@@ -970,7 +970,7 @@ async def _processar_nucleo(
         velocidade_motores.rotulo_motor(v, motor_da_voz(v)) for v in set(chunk_voices)
     })) or motor_ativo
     metricas.definir_contexto(rotulo_motores, voz, total,
-                              workers_para(set(chunk_voices), padrao=_config.get_tts_workers()))
+                              workers_para(set(chunk_voices), padrao=_config.get_tts_workers(motor_ativo)))
 
     # Retomada de progresso
     plan_for_hash = list(zip(chunks, chunk_voices)) if speaker_plan else None
@@ -1066,7 +1066,7 @@ async def _processar_nucleo(
     tracker  = ProgressTracker(total, inicio, ja_prontos)
     # Edge: limite adaptativo (P1.4), começa em get_tts_workers() e sobe até TTS_WORKERS_TETO.
     # Motores locais e nuvem: semáforo fixo, como antes.
-    workers_inicial = workers_para(set(chunk_voices), padrao=_config.get_tts_workers())
+    workers_inicial = workers_para(set(chunk_voices), padrao=_config.get_tts_workers(motor_ativo))
     adaptativo = motor_ativo == "edge"
     limitador = _config.LimiteAdaptativo(
         inicial=workers_inicial, minimo=2,
@@ -1218,7 +1218,7 @@ async def _processar_nucleo(
         _cb(_pct_concluidos(), msg_retry())
 
         # Usa metade dos workers para dar mais folga à API
-        workers_retry = workers_para(set(chunk_voices), padrao=max(1, _config.get_tts_workers() // 2))
+        workers_retry = workers_para(set(chunk_voices), padrao=max(1, _config.get_tts_workers(motor_ativo) // 2))
         sem_retry = asyncio.Semaphore(workers_retry)
         ultima_rodada = rodada == _MAX_RODADAS_RETRY
 

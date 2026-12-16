@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <espeak-ng/espeak_ng.h>
 #include <espeak-ng/speak_lib.h>
 #include <jni.h>
 #include <onnxruntime_cxx_api.h>
@@ -58,10 +59,21 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_espeakIniciar(
     const std::string dados = paraString(env, caminhoDados);
     const std::string nomeVoz = paraString(env, voz);
     if (!gEspeakPronto) {
-        const int sr = espeak_Initialize(
-            AUDIO_OUTPUT_SYNCHRONOUS, 0, dados.empty() ? nullptr : dados.c_str(), 0);
-        if (sr <= 0) {
-            return env->NewStringUTF("espeak_Initialize falhou");
+        // API espeak_ng_* direta, como no Paradee: o espeak_Initialize clássico devolve a taxa de amostragem
+        // mesmo quando os dados faltam (só imprime o erro), e a falha só aparecia depois, na síntese.
+        espeak_ng_InitializePath(dados.empty() ? nullptr : dados.c_str());
+        espeak_ng_ERROR_CONTEXT contexto = nullptr;
+        const espeak_ng_STATUS status = espeak_ng_Initialize(&contexto);
+        espeak_ng_ClearErrorContext(&contexto);
+        if (status != ENS_OK) {
+            const std::string erro = "espeak_ng_Initialize falhou (" +
+                std::to_string(static_cast<int>(status)) + ") com dados em " + dados;
+            LOGE("%s", erro.c_str());
+            return env->NewStringUTF(erro.c_str());
+        }
+        if (espeak_ng_InitializeOutput(ENOUTPUT_MODE_SYNCHRONOUS, 0, nullptr) != ENS_OK) {
+            LOGE("espeak_ng_InitializeOutput falhou");
+            return env->NewStringUTF("espeak_ng_InitializeOutput falhou");
         }
         gEspeakPronto = true;
     }
