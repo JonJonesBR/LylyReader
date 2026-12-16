@@ -4,41 +4,45 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.VelocidadePorVoz
+import kotlin.math.abs
 
 /**
  * Persiste a última voz/motor/velocidade usados na leitura guiada de cada livro (perfil por
  * documento), permitindo reaplicar ao reabrir em vez de depender só das preferências globais.
  *
  * A chave é o `caminho` do livro — mesmo padrão de [PlaybackProgressStore]. Formato
- * armazenado: "voz|motor|velocidade".
+ * armazenado: "voz|motor|velocidade|v2" (sem o "|v2", um perfil anterior à velocidade por família).
  */
 object GuidedBookPrefsStore {
     private const val PREFS = "guided_book_prefs"
-    /** Marca da passagem única das velocidades dos livros para o padrão de cada família de vozes. */
-    private const val CHAVE_VELOCIDADE_POR_VOZ = "__velocidade_por_voz_v1"
+    /**
+     * Quarto campo dos perfis gravados com a velocidade por família de vozes. Um perfil sem ele é anterior: a
+     * velocidade dele pode ser só a velocidade única que o app gravava ao escolher a voz (ver [velocidadeDoLegado]).
+     */
+    private const val MARCA_POR_FAMILIA = "v2"
+    private const val PADRAO_ANTIGO = 0.9f
+    private const val PADRAO_ANTIGO_POCKET = 0.85f
+    private const val TOLERANCIA = 1e-4f
 
     data class BookPrefs(val voz: String, val motor: String, val speedMult: Float)
 
     private fun prefs(ctx: Context): SharedPreferences =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also(::passarParaVelocidadePorVoz)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
-     * Uma vez só: a velocidade gravada em cada livro vira o padrão da família da voz dele ([VelocidadePorVoz]).
-     * Antes, todo livro gravava a velocidade única do app ao escolher a voz, mesmo sem ninguém mexer nela; sem
-     * esta passagem, os livros já abertos nunca chegariam às velocidades novas. Depois dela, o ajuste vale.
+     * Velocidade de um perfil anterior à velocidade por família. Antes, todo livro gravava a velocidade única do
+     * app ao escolher a voz, mesmo sem ninguém mexer nela: essa (0,9, a 0,85 do Pocket ou a única gravada) vira a
+     * da família da voz. Outro valor foi escolhido para o livro e fica. Vale também para perfis de backups antigos.
      */
-    private fun passarParaVelocidadePorVoz(sp: SharedPreferences) {
-        if (sp.getBoolean(CHAVE_VELOCIDADE_POR_VOZ, false)) return
-        val e = sp.edit().putBoolean(CHAVE_VELOCIDADE_POR_VOZ, true)
-        sp.all.forEach { (caminho, valor) ->
-            val partes = (valor as? String)?.split("|").orEmpty()
-            val voz = partes.getOrNull(0).orEmpty()
-            val motor = partes.getOrNull(1).orEmpty()
-            if (voz.isNotBlank() && motor.isNotBlank() && partes.getOrNull(2)?.toFloatOrNull() != null) {
-                e.putString(caminho, "$voz|$motor|${VelocidadePorVoz.padrao(motor, voz)}")
-            }
-        }
-        e.apply()
+    private fun velocidadeDoLegado(ctx: Context, voz: String, motor: String, velocidade: Float): Float {
+        val appPrefs = AppPrefs(ctx)
+        val automaticas = listOfNotNull(
+            PADRAO_ANTIGO,
+            PADRAO_ANTIGO_POCKET.takeIf { VelocidadePorVoz.familia(motor, voz) == VelocidadePorVoz.POCKET },
+            appPrefs.velocidadeGuiadaUnicaAntiga
+        )
+        val automatica = automaticas.any { abs(it - velocidade) < TOLERANCIA }
+        return if (automatica) appPrefs.guidedSpeedMultPara(motor, voz) else velocidade
     }
 
     /**
@@ -53,21 +57,22 @@ object GuidedBookPrefsStore {
 
     fun save(ctx: Context, caminho: String, voz: String, motor: String, speedMult: Float) {
         if (caminho.isBlank() || voz.isBlank() || motor.isBlank()) return
-        prefs(ctx).edit().putString(caminho, "$voz|$motor|$speedMult").apply()
+        prefs(ctx).edit().putString(caminho, "$voz|$motor|$speedMult|$MARCA_POR_FAMILIA").apply()
     }
 
     fun load(ctx: Context, caminho: String): BookPrefs? {
-        if (caminho.isBlank()) return null
-        val parts = prefs(ctx).getString(caminho, null)?.split("|") ?: emptyList()
+        val parts = if (caminho.isBlank()) emptyList() else prefs(ctx).getString(caminho, null)?.split("|").orEmpty()
         val voz = parts.getOrNull(0)?.takeIf { it.isNotBlank() }
             ?.let(com.jonjonesbr.audiobookgen.tts.ParadeeVozes::migrarVozKokoroRemovida)
         val motor = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
-        val speedMult = parts.getOrNull(2)?.toFloatOrNull()
-        return if (voz != null && motor != null && speedMult != null) {
-            BookPrefs(voz, motor, speedMult)
+        val gravada = parts.getOrNull(2)?.toFloatOrNull()
+        if (voz == null || motor == null || gravada == null) return null
+        val speedMult = if (parts.getOrNull(3) == MARCA_POR_FAMILIA) {
+            gravada
         } else {
-            null
+            velocidadeDoLegado(ctx, voz, motor, gravada).also { save(ctx, caminho, voz, motor, it) }
         }
+        return BookPrefs(voz, motor, speedMult)
     }
 
     /** Remove o perfil de um livro — chamado quando o audiolivro é apagado da biblioteca. */

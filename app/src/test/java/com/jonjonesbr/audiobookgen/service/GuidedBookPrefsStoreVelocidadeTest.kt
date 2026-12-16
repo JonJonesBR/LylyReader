@@ -7,7 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Livros e velocidade por família de vozes: a passagem única para os padrões novos e a troca de voz. */
+/** Livros e velocidade por família de vozes: perfis anteriores, backups antigos e a troca de voz. */
 class GuidedBookPrefsStoreVelocidadeTest {
 
     @get:Rule
@@ -15,25 +15,58 @@ class GuidedBookPrefsStoreVelocidadeTest {
 
     private val piper = "piper-ptbr-cadu::main-pt"
 
-    @Test
-    fun `livros ja gravados passam uma vez para o padrao da familia da voz`() {
-        val ctx = PrefsEmMemoria.contexto(pasta.root)
-        ctx.getSharedPreferences("guided_book_prefs", 0).edit()
-            .putString("/livros/a.epub", "$piper|kokoro|0.9")
-            .putString("/livros/b.epub", "pocket-ptbr-rafael|pocket|1.3")
-            .apply()
+    private fun gravarLegado(ctx: android.content.Context, caminho: String, valor: String) {
+        ctx.getSharedPreferences("guided_book_prefs", 0).edit().putString(caminho, valor).apply()
+    }
 
-        assertEquals(0.8f, GuidedBookPrefsStore.load(ctx, "/livros/a.epub")?.speedMult ?: 0f, 1e-6f)
-        assertEquals(0.85f, GuidedBookPrefsStore.load(ctx, "/livros/b.epub")?.speedMult ?: 0f, 1e-6f)
+    private fun velocidade(ctx: android.content.Context, caminho: String) =
+        GuidedBookPrefsStore.load(ctx, caminho)?.speedMult ?: 0f
+
+    @Test
+    fun `livro antigo com a velocidade que o app gravava sozinho vai para o padrao da familia`() {
+        val ctx = PrefsEmMemoria.contexto(pasta.root)
+        gravarLegado(ctx, "/livros/a.epub", "$piper|kokoro|0.9")
+        gravarLegado(ctx, "/livros/b.epub", "pocket-ptbr-rafael|pocket|0.85")
+
+        assertEquals(0.8f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
+        assertEquals(0.85f, velocidade(ctx, "/livros/b.epub"), 1e-6f)
     }
 
     @Test
-    fun `velocidade gravada depois da passagem fica`() {
+    fun `livro antigo com a velocidade unica gravada tambem vai para o padrao da familia`() {
         val ctx = PrefsEmMemoria.contexto(pasta.root)
-        GuidedBookPrefsStore.save(ctx, "/livros/a.epub", piper, "kokoro", 1.25f)
+        ctx.getSharedPreferences(AppPrefs.NAME, 0).edit().putFloat("guided_speed_mult", 1.1f).apply()
+        gravarLegado(ctx, "/livros/a.epub", "supertonic-f4-pt|onnx|1.1")
 
-        assertEquals(1.25f, GuidedBookPrefsStore.load(ctx, "/livros/a.epub")?.speedMult ?: 0f, 1e-6f)
-        assertEquals(1.25f, GuidedBookPrefsStore.load(ctx, "/livros/a.epub")?.speedMult ?: 0f, 1e-6f)
+        assertEquals(0.95f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
+    }
+
+    @Test
+    fun `velocidade escolhida para um livro antigo fica`() {
+        val ctx = PrefsEmMemoria.contexto(pasta.root)
+        gravarLegado(ctx, "/livros/a.epub", "pocket-ptbr-rafael|pocket|1.3")
+        gravarLegado(ctx, "/livros/b.epub", "$piper|kokoro|0.85")
+
+        assertEquals(1.3f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
+        assertEquals(0.85f, velocidade(ctx, "/livros/b.epub"), 1e-6f)
+    }
+
+    @Test
+    fun `perfil antigo vindo de um backup tambem passa para o padrao da familia`() {
+        val ctx = PrefsEmMemoria.contexto(pasta.root)
+        GuidedBookPrefsStore.load(ctx, "/livros/outro.epub")
+        GuidedBookPrefsStore.importarMerge(ctx, mapOf("/livros/a.epub" to "kitten-nano-pt-caio|kokoro|0.9"))
+
+        assertEquals(1.0f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
+    }
+
+    @Test
+    fun `velocidade gravada agora fica, mesmo igual a um padrao antigo`() {
+        val ctx = PrefsEmMemoria.contexto(pasta.root)
+        GuidedBookPrefsStore.save(ctx, "/livros/a.epub", piper, "kokoro", 0.9f)
+
+        assertEquals(0.9f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
+        assertEquals(0.9f, velocidade(ctx, "/livros/a.epub"), 1e-6f)
     }
 
     @Test

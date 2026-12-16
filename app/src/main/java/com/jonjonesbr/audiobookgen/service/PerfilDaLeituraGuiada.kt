@@ -62,7 +62,6 @@ internal class PerfilDaLeituraGuiada(
     /** Atualiza a velocidade ao vivo e a guarda no perfil do livro e na família da voz atual. */
     fun definirVelocidade(mult: Float, caminhoArquivo: String) {
         speedMultiplier = mult
-        appPrefs.guidedSpeedMult = mult
         val (voz, motor) = vozEMotorAtuais()
         appPrefs.lembrarVelocidadeGuiada(motor, voz, mult)
         callbacks.aplicarVelocidadeAoVivo(mult)

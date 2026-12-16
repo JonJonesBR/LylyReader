@@ -379,6 +379,7 @@ class AppPrefs(context: Context) {
         get() = p.getString("pasta_destino", null)
         set(v) = p.edit().putString("pasta_destino", v).apply()
 
+    /** Velocidade única de antes da velocidade por família de vozes; só fica para o backup e para a migração. */
     var guidedSpeedMult: Float
         get() = p.getFloat("guided_speed_mult", GUIDED_SPEED_DEFAULT)
         set(v) = p.edit().putFloat("guided_speed_mult", v).apply()
@@ -409,6 +410,10 @@ class AppPrefs(context: Context) {
     }
 
     private fun chaveVelocidadeDaFamilia(familia: String) = PREFIXO_VELOCIDADE_FAMILIA + familia
+
+    /** A velocidade única de antes, se foi gravada: serve para reconhecer a que os livros gravavam sozinhos. */
+    val velocidadeGuiadaUnicaAntiga: Float?
+        get() = if (p.contains("guided_speed_mult")) p.getFloat("guided_speed_mult", GUIDED_SPEED_DEFAULT) else null
 
     /**
      * Leitura guiada: toca os WAV locais por AudioTrack (MODE_STATIC) em vez do MediaPlayer. MP3 e WAV que não
