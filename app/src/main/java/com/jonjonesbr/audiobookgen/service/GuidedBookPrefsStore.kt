@@ -20,6 +20,7 @@ object GuidedBookPrefsStore {
      * velocidade dele pode ser só a velocidade única que o app gravava ao escolher a voz (ver [velocidadeDoLegado]).
      */
     private const val MARCA_POR_FAMILIA = "v2"
+    private const val CAMPO_MARCA = 3
     private const val PADRAO_ANTIGO = 0.9f
     private const val PADRAO_ANTIGO_POCKET = 0.85f
     private const val TOLERANCIA = 1e-4f
@@ -67,7 +68,7 @@ object GuidedBookPrefsStore {
         val motor = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
         val gravada = parts.getOrNull(2)?.toFloatOrNull()
         if (voz == null || motor == null || gravada == null) return null
-        val speedMult = if (parts.getOrNull(3) == MARCA_POR_FAMILIA) {
+        val speedMult = if (parts.getOrNull(CAMPO_MARCA) == MARCA_POR_FAMILIA) {
             gravada
         } else {
             velocidadeDoLegado(ctx, voz, motor, gravada).also { save(ctx, caminho, voz, motor, it) }
