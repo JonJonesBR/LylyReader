@@ -24,7 +24,7 @@ internal object KittenProcessClient {
     private val connectionLock = Any()
     @Volatile private var service: IKittenSynthService? = null
     @Volatile private var pending: CompletableDeferred<IKittenSynthService>? = null
-    private var activeConnection: ServiceConnection? = null
+    @Volatile private var activeConnection: ServiceConnection? = null
 
     @Suppress("LongParameterList", "ReturnCount", "TooGenericExceptionCaught")
     suspend fun synthesize(
@@ -88,7 +88,7 @@ internal object KittenProcessClient {
                     aoDesconectar(appContext, this, deferred)
                 }
             }
-            activeConnection = connection
+            synchronized(connectionLock) { activeConnection = connection }
             val intent = Intent(appContext, KittenSynthService::class.java)
             val bound = appContext.bindService(
                 intent, connection, Context.BIND_AUTO_CREATE or Context.BIND_ABOVE_CLIENT

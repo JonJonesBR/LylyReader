@@ -57,7 +57,7 @@ object CacheDeTextoDoLivro {
         val destino = arquivoDa(context, chave ?: return)
         try {
             destino.parentFile?.mkdirs()
-            val temporario = File(destino.parentFile, destino.name + ".tmp")
+            val temporario = File.createTempFile(destino.name, ".tmp", destino.parentFile)
             temporario.writeText(TextoExtraidoJson.paraCache(texto, removidas), Charsets.UTF_8)
             if (!temporario.renameTo(destino)) temporario.delete()
             podar(destino.parentFile)

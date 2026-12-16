@@ -288,6 +288,20 @@ private fun lancarPrefetchOracao(
     oracao: OracaoGuia,
     pedido: PedidoPorOracoes
 ): Job = ambiente.scope.launch {
+    try {
+        sintetizarPrefetch(ambiente, alvo, oracao, pedido)
+    } finally {
+        // Sai da fila mesmo quando cancelada ou com erro; só tira a vaga se ela ainda é desta tarefa.
+        coroutineContext[Job]?.let { esta -> ambiente.estado.pendingJobs.remove(alvo, esta) }
+    }
+}
+
+private suspend fun sintetizarPrefetch(
+    ambiente: AmbienteDeOracoes,
+    alvo: Int,
+    oracao: OracaoGuia,
+    pedido: PedidoPorOracoes
+) {
     // Supertonic e Pocket sintetizam uma por vez: sem esperar a anterior, a disputa pelo motor deixava a
     // oração seguinte à frente da atual.
     if (pedido.voz.startsWith("supertonic-") || pedido.voz.startsWith("pocket-") || pedido.voz.startsWith("phonon-")) {
@@ -313,7 +327,6 @@ private fun lancarPrefetchOracao(
             "Falha ao pré-sintetizar oração $alvo: voz=${pedido.voz}, motivo=$motivo"
         )
     }
-    ambiente.estado.pendingJobs.remove(alvo)
 }
 
 private suspend fun resolverAudio(

@@ -4,17 +4,20 @@ import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private const val PREFS = "audiobookgen_prefs"
 private const val KEY_DIAS = "stats_dias"
 private const val KEY_LIVROS_CONCLUIDOS = "stats_livros_concluidos"
 private const val DIAS_RETIDOS = 60
 
-private val formatoData = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+// DateTimeFormatter é imutável e seguro entre threads (o SimpleDateFormat compartilhado não era: o player,
+// a leitura guiada e o leitor gravam de threads diferentes).
+private val formatoData = DateTimeFormatter.ISO_LOCAL_DATE
+
+/** Serializa leitura-alteração-gravação: duas telas somando minutos juntas não perdem um dos registros. */
+private val travaStats = Any()
 
 /**
  * Estatísticas de leitura/escuta 100% locais (nada é enviado a servidor algum).
@@ -40,23 +43,11 @@ object StatsStore {
 
     private fun acumularMinutos(ctx: Context, ouvidos: Int, lidos: Int) {
         if (ouvidos <= 0 && lidos <= 0) return
-        val dias = carregarDias(ctx).toMutableList()
-        val hoje = formatoData.format(Date())
-        val idx = dias.indexOfFirst { it.data == hoje }
-        if (idx >= 0) {
-            val atual = dias[idx]
-            dias[idx] = atual.copy(
-                minutosOuvidos = atual.minutosOuvidos + ouvidos,
-                minutosLidos = atual.minutosLidos + lidos
-            )
-        } else {
-            dias.add(DiaStats(hoje, ouvidos, lidos))
-        }
-        salvarDias(ctx, dias.takeLast(DIAS_RETIDOS))
+        synchronized(travaStats) { somarHoje(ctx, ouvidos, lidos) }
     }
 
     /** Migração de caminho (livro foi para a biblioteca): o livro concluído passa a ser identificado por [novo]. */
-    fun renomearLivroConcluido(ctx: Context, antigo: String, novo: String) {
+    fun renomearLivroConcluido(ctx: Context, antigo: String, novo: String) = synchronized(travaStats) {
         val atuais = carregarLivrosConcluidos(ctx)
         val migrados = ChavesDeLivro.migrarCaminhos(atuais, antigo, novo)
         if (migrados != atuais) salvarLivrosConcluidos(ctx, migrados)
@@ -65,9 +56,10 @@ object StatsStore {
     /** Idempotente — um livro já registrado não é contado de novo. */
     fun registrarLivroConcluido(ctx: Context, caminho: String) {
         if (caminho.isBlank()) return
-        val atuais = carregarLivrosConcluidos(ctx)
-        if (caminho in atuais) return
-        salvarLivrosConcluidos(ctx, atuais + caminho)
+        synchronized(travaStats) {
+            val atuais = carregarLivrosConcluidos(ctx)
+            if (caminho !in atuais) salvarLivrosConcluidos(ctx, atuais + caminho)
+        }
     }
 
     fun totais(ctx: Context): Totais {
@@ -83,11 +75,9 @@ object StatsStore {
     /** Últimos 7 dias, mais antigo primeiro, zero-preenchidos onde não houve atividade. */
     fun ultimosSeteDias(ctx: Context): List<DiaStats> {
         val porData = carregarDias(ctx).associateBy { it.data }
-        val cal = Calendar.getInstance()
+        val hoje = LocalDate.now()
         return (JANELA_GRAFICO_DIAS - 1 downTo 0).map { offset ->
-            val dia = cal.clone() as Calendar
-            dia.add(Calendar.DAY_OF_YEAR, -offset)
-            val data = formatoData.format(dia.time)
+            val data = formatoData.format(hoje.minusDays(offset.toLong()))
             porData[data] ?: DiaStats(data, 0, 0)
         }
     }
@@ -106,23 +96,7 @@ object StatsStore {
      */
     fun importarMerge(ctx: Context, json: String) {
         val obj = try { JSONObject(json) } catch (_: Exception) { return }
-        val importados = diasDeJsonArray(obj.optJSONArray("dias") ?: JSONArray())
-        val locais = carregarDias(ctx).associateBy { it.data }.toMutableMap()
-        importados.forEach { dia ->
-            val atual = locais[dia.data]
-            locais[dia.data] = if (atual == null) dia else DiaStats(
-                dia.data,
-                maxOf(atual.minutosOuvidos, dia.minutosOuvidos),
-                maxOf(atual.minutosLidos, dia.minutosLidos)
-            )
-        }
-        salvarDias(ctx, locais.values.sortedBy { it.data }.takeLast(DIAS_RETIDOS))
-
-        val livrosArr = obj.optJSONArray("livrosConcluidos") ?: JSONArray()
-        val livrosImportados = (0 until livrosArr.length()).mapNotNull {
-            livrosArr.optString(it, "").takeIf { s -> s.isNotBlank() }
-        }
-        salvarLivrosConcluidos(ctx, (carregarLivrosConcluidos(ctx) + livrosImportados).distinct())
+        synchronized(travaStats) { mesclarBackup(ctx, obj) }
     }
 }
 
@@ -131,11 +105,11 @@ private fun prefsDe(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE
 /** Dias consecutivos (incluindo hoje) com pelo menos 1 minuto ouvido ou lido. */
 private fun calcularStreak(dias: List<StatsStore.DiaStats>): Int {
     val comAtividade = dias.filter { it.minutosOuvidos > 0 || it.minutosLidos > 0 }.map { it.data }.toSet()
-    val cal = Calendar.getInstance()
+    var dia = LocalDate.now()
     var streak = 0
-    while (comAtividade.contains(formatoData.format(cal.time))) {
+    while (comAtividade.contains(formatoData.format(dia))) {
         streak++
-        cal.add(Calendar.DAY_OF_YEAR, -1)
+        dia = dia.minusDays(1)
     }
     return streak
 }
@@ -180,4 +154,40 @@ private fun carregarLivrosConcluidos(ctx: Context): List<String> {
 
 private fun salvarLivrosConcluidos(ctx: Context, livros: List<String>) {
     prefsDe(ctx).edit().putString(KEY_LIVROS_CONCLUIDOS, JSONArray(livros).toString()).apply()
+}
+
+private fun somarHoje(ctx: Context, ouvidos: Int, lidos: Int) {
+    val dias = carregarDias(ctx).toMutableList()
+    val hoje = formatoData.format(LocalDate.now())
+    val idx = dias.indexOfFirst { it.data == hoje }
+    if (idx >= 0) {
+        val atual = dias[idx]
+        dias[idx] = atual.copy(
+            minutosOuvidos = atual.minutosOuvidos + ouvidos,
+            minutosLidos = atual.minutosLidos + lidos
+        )
+    } else {
+        dias.add(StatsStore.DiaStats(hoje, ouvidos, lidos))
+    }
+    salvarDias(ctx, dias.takeLast(DIAS_RETIDOS))
+}
+
+private fun mesclarBackup(ctx: Context, obj: JSONObject) {
+    val importados = diasDeJsonArray(obj.optJSONArray("dias") ?: JSONArray())
+    val locais = carregarDias(ctx).associateBy { it.data }.toMutableMap()
+    importados.forEach { dia ->
+        val atual = locais[dia.data]
+        locais[dia.data] = if (atual == null) dia else StatsStore.DiaStats(
+            dia.data,
+            maxOf(atual.minutosOuvidos, dia.minutosOuvidos),
+            maxOf(atual.minutosLidos, dia.minutosLidos)
+        )
+    }
+    salvarDias(ctx, locais.values.sortedBy { it.data }.takeLast(DIAS_RETIDOS))
+
+    val livrosArr = obj.optJSONArray("livrosConcluidos") ?: JSONArray()
+    val livrosImportados = (0 until livrosArr.length()).mapNotNull {
+        livrosArr.optString(it, "").takeIf { s -> s.isNotBlank() }
+    }
+    salvarLivrosConcluidos(ctx, (carregarLivrosConcluidos(ctx) + livrosImportados).distinct())
 }

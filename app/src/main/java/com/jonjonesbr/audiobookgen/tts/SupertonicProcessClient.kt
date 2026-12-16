@@ -41,7 +41,7 @@ object SupertonicProcessClient {
     private val synthSemaphoreUnico = Semaphore(1)
 
     @Volatile private var service: ISupertonicSynthService? = null
-    private var connection: ServiceConnection? = null
+    @Volatile private var connection: ServiceConnection? = null
 
     /** Sintetiza no processo isolado. Retorna `null` em sucesso, ou o motivo da falha. */
     suspend fun synthesize(
@@ -66,7 +66,7 @@ object SupertonicProcessClient {
             }
         } catch (e: DeadObjectException) {
             Log.e(TAG, "Isolated Supertonic process died during synthesis (contained — app safe)", e)
-            service = null
+            soltarConexao(appContext, svc)
             "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
         } catch (e: RemoteException) {
             Log.e(TAG, "Supertonic IPC error: ${e.message}", e)
@@ -91,7 +91,7 @@ object SupertonicProcessClient {
                         }
                         override fun onServiceDisconnected(name: ComponentName?) {
                             // Processo filho morreu — invalida para forçar rebind na próxima chamada.
-                            service = null
+                            aoDesconectar(appContext, this)
                         }
                     }
                     connection = conn
@@ -109,8 +109,41 @@ object SupertonicProcessClient {
                         connection = null
                         if (cont.isActive) cont.resume(null)
                     }
+                    cont.invokeOnCancellation {
+                        runCatching { appContext.unbindService(conn) }
+                        // O tempo pode esgotar logo depois de onServiceConnected: não deixa o binder desfeito em cache.
+                        synchronized(this@SupertonicProcessClient) {
+                            if (connection === conn) {
+                                connection = null
+                                service = null
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    /** O processo morreu: solta o vínculo antigo, para a próxima síntese ligar de novo sem acumular vínculos. */
+    private fun soltarConexao(appContext: Context, morto: ISupertonicSynthService) {
+        var antiga: ServiceConnection? = null
+        synchronized(this) {
+            if (service !== morto) return
+            service = null
+            antiga = connection
+            connection = null
+        }
+        antiga?.let { conn -> runCatching { appContext.unbindService(conn) } }
+    }
+
+    /** O sistema avisou que o processo caiu: desfaz este vínculo em vez de deixá-lo religar sozinho. */
+    private fun aoDesconectar(appContext: Context, conn: ServiceConnection) {
+        synchronized(this) {
+            if (connection === conn) {
+                service = null
+                connection = null
+            }
+        }
+        runCatching { appContext.unbindService(conn) }
     }
 }
