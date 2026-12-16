@@ -7,8 +7,8 @@ package com.jonjonesbr.audiobookgen.tts
 internal object ParadeeVozes {
     const val PACOTE_ID = "paradee-ptbr"
     const val PACOTE_ID_V13 = "paradee-v13"
-    const val REVISAO_CACHE = "paradee-ptbr-1.2-int8-espeak1.52.0"
-    const val REVISAO_CACHE_V13 = "paradee-v1.3-int8-espeak1.52.0"
+    const val REVISAO_CACHE = "paradee-ptbr-1.2-int8-espeak1.52.0-suave1"
+    const val REVISAO_CACHE_V13 = "paradee-v1.3-int8-espeak1.52.0-suave1"
     const val LICENCA = "Apache-2.0"
     const val SAMPLE_RATE = 24000
     const val ARQUIVO_V13 = "paradee_int8.onnx"

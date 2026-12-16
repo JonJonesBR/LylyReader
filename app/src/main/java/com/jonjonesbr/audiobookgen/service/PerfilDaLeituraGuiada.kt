@@ -51,7 +51,8 @@ internal class PerfilDaLeituraGuiada(
         val prefsLivro = GuidedBookPrefsStore.load(context, caminhoArquivo)
         vozOverride = prefsLivro?.voz
         motorOverride = prefsLivro?.motor
-        speedMultiplier = prefsLivro?.speedMult ?: appPrefs.guidedSpeedMult
+        speedMultiplier = prefsLivro?.speedMult
+            ?: appPrefs.guidedSpeedMultPara(motorOverride ?: appPrefs.motorTts)
         perfilAudio = GuidedBookAudioStore.load(context, caminhoArquivo)
         fixarTimbre(timbreAtual())
     }
@@ -67,8 +68,10 @@ internal class PerfilDaLeituraGuiada(
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String, caminhoArquivo: String) {
         callbacks.cancelarPreparo()
+        val motorAnterior = motorOverride ?: appPrefs.motorTts
         vozOverride = vozId
         motorOverride = motor
+        acompanharVelocidadeDoMotor(motorAnterior, motor)
         salvarPrefsDoLivro(caminhoArquivo)
     }
 
@@ -88,6 +91,20 @@ internal class PerfilDaLeituraGuiada(
         if (prefsLivro.speedMult != speedMultiplier) {
             speedMultiplier = prefsLivro.speedMult
             callbacks.aplicarVelocidadeAoVivo(speedMultiplier)
+        }
+    }
+
+    /**
+     * Quem nunca escolheu a velocidade e ainda está na velocidade padrão do motor anterior passa para a do
+     * motor novo (o Pocket começa mais devagar). Uma velocidade escolhida, global ou do livro, fica como está.
+     */
+    private fun acompanharVelocidadeDoMotor(motorAnterior: String, motorNovo: String) {
+        if (appPrefs.velocidadeGuiadaEscolhida) return
+        if (speedMultiplier != appPrefs.guidedSpeedMultPara(motorAnterior)) return
+        val nova = appPrefs.guidedSpeedMultPara(motorNovo)
+        if (nova != speedMultiplier) {
+            speedMultiplier = nova
+            callbacks.aplicarVelocidadeAoVivo(nova)
         }
     }
 

@@ -58,6 +58,8 @@ class OnnxTtsEngine(
         private const val SUPERTONIC_SR       = 44100
         /** Quantas vezes um trecho Supertonic com fala comprimida (palavras puladas) é refeito. */
         private const val REFAZER_SUPERTONIC_MAX = 2
+        /** Pausa entre as duas metades de um trecho que precisou ser sintetizado em partes. */
+        private const val PAUSA_ENTRE_METADES_S = 0.04f
         private const val NS_POR_MS = 1_000_000L
         private const val MS_POR_SEGUNDO = 1000f
         // Todas as vozes Supertonic usam o pacote V2 (Supertone/supertonic-2) — multilíngue:
@@ -261,6 +263,8 @@ class OnnxTtsEngine(
                 nova = refazerCom(audio, velocidade)
             }
         }
+        // Ainda rápido depois de refazer: as duas metades separadas erram menos a duração e recuperam a fala.
+        if (nova != null) sintetizarEmMetades(texto, voiceId, velocidade, version, audio)?.let { audio = it }
         // Só o trecho com ritmo plausível entra na medida do ritmo habitual da voz.
         if (nova == null) {
             TrechosSupertonic.ritmo(texto, audio.size.toFloat() / SUPERTONIC_SR, velocidade)
@@ -282,6 +286,31 @@ class OnnxTtsEngine(
             "primeiro_vale_ms" to borda?.primeiroValeMs, "suspeita_dup" to borda?.suspeitaDeInicioDuplicado
         )
         return audio
+    }
+
+    /**
+     * O trecho continua rápido demais mesmo refeito (o modelo segue pulando palavras): sintetiza as duas
+     * metades separadas e emenda com uma pausa curta. Só vale se o resultado ficar mais longo que o áudio que
+     * já se tinha, isto é, se recuperou fala; senão fica o áudio de antes.
+     */
+    private fun sintetizarEmMetades(
+        texto: String,
+        voiceId: String,
+        velocidade: Float,
+        version: String,
+        atual: FloatArray
+    ): FloatArray? {
+        val metades = TrechosSupertonic.metades(texto) ?: return null
+        Log.w(TAG, "Supertonic: trecho de ${texto.length} chars ainda rápido; sintetizando em duas metades")
+        val partes = metades.mapNotNull { metade ->
+            synthesizeSupertonicNative(metade, voiceId, velocidade, version)?.takeIf { it.isNotEmpty() }
+        }
+        val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
+        return if (partes.size == metades.size) {
+            TrechosSupertonic.emendar(partes, pausa).takeIf { it.size > atual.size }
+        } else {
+            null
+        }
     }
 
     /** Diagnóstico (só no APK de teste): a borda do trecho final. Nos outros APKs não roda e devolve null. */

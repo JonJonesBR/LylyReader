@@ -32,8 +32,12 @@ object PausasNaturais {
     private const val VELOCIDADE_MAX = 2f
     private const val FECHAMENTOS = "\"'”’»)]—–- "
 
-    /** Pausa entre duas partes da mesma frase longa: igual ao intervalo interno de 0,1 s do motor. */
-    const val PAUSA_CONTINUACAO_MS = 100
+    /**
+     * Pausa extra entre duas partes da mesma frase longa: nenhuma. As bordas que o acabamento deixa em cada
+     * parte e a troca de arquivo no player já separam as partes; os 0,1 s de antes somavam uma pausa no meio
+     * da frase.
+     */
+    const val PAUSA_CONTINUACAO_MS = 0
 
     /** Pausa entre partes de uma frase longa (ver [PAUSA_CONTINUACAO_MS]), escalada pela velocidade. */
     fun aposContinuacao(velocidade: Float = 1f): Int = escalar(PAUSA_CONTINUACAO_MS, velocidade)

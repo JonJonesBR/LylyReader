@@ -33,6 +33,27 @@ class AppPrefsPadroesTest {
     }
 
     @Test
+    fun `pocket comeca em 0,85x e com expressividade maxima quando nada foi escolhido`() {
+        val (appPrefs, _) = prefs()
+
+        assertEquals(0.85f, appPrefs.guidedSpeedMultPara("pocket"), 1e-6f)
+        assertEquals(0.9f, appPrefs.guidedSpeedMultPara("supertonic"), 1e-6f)
+        assertEquals(10, appPrefs.pocketExpressividade)
+        assertFalse(appPrefs.velocidadeGuiadaEscolhida)
+    }
+
+    @Test
+    fun `velocidade e expressividade ja escolhidas ficam como estao`() {
+        val (appPrefs, gravado) = prefs()
+        gravado.edit().putFloat("guided_speed_mult", 1.1f).putInt("pocket_expressividade", 1).apply()
+
+        assertTrue(appPrefs.velocidadeGuiadaEscolhida)
+        assertEquals(1.1f, appPrefs.guidedSpeedMultPara("pocket"), 1e-6f)
+        assertEquals(1.1f, appPrefs.guidedSpeedMultPara("supertonic"), 1e-6f)
+        assertEquals(1, appPrefs.pocketExpressividade)
+    }
+
+    @Test
     fun `supertonic gravado com 8 vai para 18 e a chave some`() {
         val (appPrefs, gravado) = prefs()
         gravado.edit().putInt("supertonic_steps", 8).apply()

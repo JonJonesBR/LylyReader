@@ -371,6 +371,17 @@ class AppPrefs(context: Context) {
         set(v) = p.edit().putFloat("guided_speed_mult", v).apply()
 
     /**
+     * Velocidade da leitura guiada para o [motor]: a escolhida pelo usuário, se ele já mexeu nela; senão, o
+     * padrão do motor (o Pocket começa em [GUIDED_SPEED_POCKET], os demais em [GUIDED_SPEED_DEFAULT]).
+     */
+    fun guidedSpeedMultPara(motor: String): Float =
+        if (motor == MOTOR_POCKET && !velocidadeGuiadaEscolhida) GUIDED_SPEED_POCKET else guidedSpeedMult
+
+    /** O usuário já escolheu a velocidade da leitura guiada (ou ela veio de um backup). */
+    val velocidadeGuiadaEscolhida: Boolean
+        get() = p.contains("guided_speed_mult")
+
+    /**
      * Leitura guiada: toca os WAV locais por AudioTrack (MODE_STATIC) em vez do MediaPlayer. MP3 e WAV que não
      * couberem continuam no MediaPlayer. Lida na criação de cada motor, ou seja, vale na próxima leitura.
      */
@@ -675,6 +686,9 @@ class AppPrefs(context: Context) {
         const val RITMO_DEFAULT = 100
         /** Velocidade padrão da leitura guiada (0,9× para todas as vozes, online e offline). */
         const val GUIDED_SPEED_DEFAULT = 0.9f
+        /** Velocidade inicial da leitura guiada com o Pocket, para quem nunca escolheu uma. */
+        const val GUIDED_SPEED_POCKET = 0.85f
+        private const val MOTOR_POCKET = "pocket"
 
         /** Pausa entre blocos da conversão (ms). */
         private const val PAUSA_MS_PADRAO = 600
@@ -695,7 +709,10 @@ class AppPrefs(context: Context) {
         private val POCKET_PASSOS_PADROES_ANTIGOS = setOf(POCKET_PASSOS_PADRAO_ANTIGO_1, 4)
         /** Temperatura do Pocket em décimos: 3 (0,3) é o valor estável no aparelho; 7 é o padrão da Kyutai. */
         /** 0,1: no uso, a expressividade baixa é a que menos suprime palavras. */
-        const val POCKET_EXPRESSIVIDADE_PADRAO = 1
+        /** Expressividade padrão do Pocket: 1,0, a máxima (antes 0,1). Quem já escolheu um valor fica com ele. */
+        const val POCKET_EXPRESSIVIDADE_PADRAO = 10
+        /** 0,1: a expressividade mais contida (o padrão antigo). */
+        const val POCKET_EXPRESSIVIDADE_CONTIDA = 1
         const val POCKET_EXPRESSIVIDADE_MIN = 1
         const val POCKET_EXPRESSIVIDADE_MAX = 10
         /** Tamanho de fonte padrão do leitor (sp). */
