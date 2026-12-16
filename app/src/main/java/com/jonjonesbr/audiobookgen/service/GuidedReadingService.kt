@@ -3,7 +3,7 @@ package com.jonjonesbr.audiobookgen.service
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.proximoPresetSonecaMin
-import com.jonjonesbr.audiobookgen.util.textosDaSoneca
+import com.jonjonesbr.audiobookgen.util.rotuloSonecaNaNotificacao
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -258,9 +258,13 @@ class GuidedReadingService : Service() {
                 )
             }.onFailure { CrashLogWriter.log(it, "GuidedReadingService.modoDeAudio") }
         }
-        // Sleep timer: atualiza a contagem na notificação e pausa a leitura guiada ao terminar.
+        // Sleep timer: atualiza a contagem na notificação e pausa a leitura guiada ao terminar. A notificação mostra
+        // os minutos e só é refeita quando eles mudam: refazê-la a cada segundo, de tela apagada, causava estalos.
         scope.launch {
-            SleepTimerManager.remainingMs.collect { refreshNotificacao() }
+            SleepTimerManager.remainingMs
+                .map { SleepTimerManager.minutosRestantes(it) }
+                .distinctUntilChanged()
+                .collect { refreshNotificacao() }
         }
         // Soneca "fim do capítulo" armada ou disparada: o texto e o botão da notificação mudam sem contagem.
         scope.launch {
@@ -539,7 +543,7 @@ class GuidedReadingService : Service() {
         val sonecaMs = SleepTimerManager.remainingMs.value
         val sonecaCapitulo = SleepTimerManager.fimDoCapitulo.value
         val contentText = if (SleepTimerManager.isActive)
-            "${getString(R.string.notif_paragrafo, index + 1)} · ${textosDaSoneca(sonecaMs, sonecaCapitulo).rotulo}"
+            "${getString(R.string.notif_paragrafo, index + 1)} · ${rotuloSonecaNaNotificacao(sonecaMs, sonecaCapitulo)}"
         else getString(R.string.notif_paragrafo, index + 1)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)

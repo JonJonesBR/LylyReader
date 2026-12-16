@@ -160,6 +160,13 @@ object SleepTimerManager {
         armedToken = null
     }
 
+    /**
+     * Minutos inteiros que faltam, arredondados para cima (0:01 conta 1 min). null = sem contagem. A notificação da
+     * leitura guiada mostra este número e só é refeita quando ele muda, uma vez por minuto: refazer a cada segundo,
+     * de tela apagada e com a voz sendo gerada, acordava o sistema todo segundo e causava estalos na narração.
+     */
+    fun minutosRestantes(ms: Long?): Long? = ms?.let { (it.coerceAtLeast(0) + MS_POR_MINUTO - 1) / MS_POR_MINUTO }
+
     /** Formata o restante como "mm:ss" (ou "h:mm:ss"). */
     fun formatRemaining(ms: Long): String {
         val totalSec = (ms / MS_POR_SEGUNDO).coerceAtLeast(0)

@@ -26,11 +26,17 @@ class TtsSynthesizerSubstitutoTest {
         null
     ) { error("o motor ONNX não entra neste teste") }
 
+    /** O real é o de pronúncia, embrulhado no que segura a CPU acordada durante a síntese. */
+    private fun assertEhOSintetizadorReal(escolhido: TtsSynthesizer) {
+        assertTrue(escolhido is SinteseComCpuAcordada)
+        assertTrue((escolhido as SinteseComCpuAcordada).inner is PronunciationSynthesizer)
+    }
+
     @Test
     fun semSubstitutoDevolveOSintetizadorReal() {
         assertNull(TtsSynthesizer.substitutoParaTestes)
 
-        assertTrue(escolher("android") is PronunciationSynthesizer)
+        assertEhOSintetizadorReal(escolher("android"))
     }
 
     @Test
@@ -53,6 +59,6 @@ class TtsSynthesizerSubstitutoTest {
         TtsSynthesizer.substitutoParaTestes = { mockk<TtsSynthesizer>() }
         TtsSynthesizer.substitutoParaTestes = null
 
-        assertTrue(escolher("android") is PronunciationSynthesizer)
+        assertEhOSintetizadorReal(escolher("android"))
     }
 }

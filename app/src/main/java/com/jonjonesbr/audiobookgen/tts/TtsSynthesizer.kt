@@ -7,6 +7,7 @@ import com.chaquo.python.android.AndroidPlatform
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.domain.SinteseResult
+import com.jonjonesbr.audiobookgen.util.SynthesisWakeLock
 import com.jonjonesbr.audiobookgen.util.TtsRate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -46,8 +47,9 @@ interface TtsSynthesizer {
             pythonUseCase: PythonEngineUseCase,
             caminhoDoLivro: String? = null,
             onnxEngine: () -> OnnxTtsEngine
-        ): TtsSynthesizer = substitutoParaTestes?.invoke(motorEfetivo) ?: PronunciationSynthesizer(
-            when (MotorTts.deId(motorEfetivo)) {
+        ): TtsSynthesizer {
+            substitutoParaTestes?.let { return it(motorEfetivo) }
+            val doMotor = when (MotorTts.deId(motorEfetivo)) {
                 MotorTts.ONNX -> OnnxTtsSynthesizer(context, onnxEngine)
                 MotorTts.KOKORO -> KokoroTtsSynthesizer(context)
                 MotorTts.POCKET -> PocketTtsSynthesizer(context)
@@ -56,10 +58,23 @@ interface TtsSynthesizer {
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(pythonUseCase, motorEfetivo, SecurePreferences.getGeminiKeys(context))
             }
-        ) {
-            com.jonjonesbr.audiobookgen.domain.DicionarioDoLivro.efetivo(
-                com.jonjonesbr.audiobookgen.data.PronunciationStore.get(context),
-                com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context).load(caminhoDoLivro.orEmpty())
+            val comPronuncia = PronunciationSynthesizer(doMotor) {
+                val doLivro = com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context)
+                com.jonjonesbr.audiobookgen.domain.DicionarioDoLivro.efetivo(
+                    com.jonjonesbr.audiobookgen.data.PronunciationStore.get(context),
+                    doLivro.load(caminhoDoLivro.orEmpty())
+                )
+            }
+            return comCpuAcordada(context, comPronuncia)
+        }
+
+        /** Segura a CPU acordada durante cada síntese (ver [SinteseComCpuAcordada]). */
+        private fun comCpuAcordada(context: Context, sintetizador: TtsSynthesizer): TtsSynthesizer {
+            val app = context.applicationContext ?: context
+            return SinteseComCpuAcordada(
+                sintetizador,
+                segurar = { SynthesisWakeLock.acquire(app) },
+                soltar = { SynthesisWakeLock.release() }
             )
         }
     }
