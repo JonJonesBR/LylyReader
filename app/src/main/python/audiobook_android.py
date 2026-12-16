@@ -438,6 +438,28 @@ class _LeitorZipSeguro:
         return dados
 
 
+_SUFIXOS_XML_EPUB = (".opf", ".ncx", ".xml", ".xhtml", ".html", ".htm")
+
+
+def verificar_epub_antes_do_ebooklib(caminho: str) -> None:
+    """Passa o EPUB inteiro pelo leitor seguro antes de entregá-lo ao ebooklib, que lê todas as
+    entradas para a memória e analisa o XML sem esses limites. Levanta ArquivoSuspeitoError se
+    alguma entrada estoura o teto (pelo tamanho declarado, que limita a leitura do zipfile) ou se
+    algum XML/HTML traz DTD ou entidades. Quem chama decide o que fazer com o livro recusado."""
+    import zipfile
+
+    with zipfile.ZipFile(caminho) as zf:
+        total = 0
+        for info in zf.infolist():
+            total += info.file_size
+            if info.file_size > _LeitorZipSeguro.LIMITE_ENTRADA or total > _LeitorZipSeguro.LIMITE_TOTAL:
+                raise ArquivoSuspeitoError(f"entrada grande demais: {info.filename}")
+        leitor = _LeitorZipSeguro(zf)
+        for nome in zf.namelist():
+            if nome.lower().endswith(_SUFIXOS_XML_EPUB):
+                leitor.ler(nome)
+
+
 def _caminho_no_zip(diretorio: str, href: str) -> str:
     """Caminho dentro do zip a partir do diretório do arquivo que referencia (OPF, NCX, nav) e
     de um href relativo. Resolve `../` e `./`: EPUB com OPF em subpasta usa isso com frequência."""

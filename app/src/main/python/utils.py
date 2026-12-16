@@ -640,7 +640,7 @@ def _textos_epub_com_ebooklib(caminho: str) -> list:
     """Texto de cada capítulo (ordem da spine) pelo ebooklib. Um item que falha é pulado."""
     import zipfile
 
-    from audiobook_android import ArquivoSuspeitoError, _LeitorZipSeguro
+    from audiobook_android import ArquivoSuspeitoError, _LeitorZipSeguro, verificar_epub_antes_do_ebooklib
 
     nomes_estruturais = [
         "cover", "toc", "nav", "copyright", "credito", "titlepage",
@@ -651,6 +651,9 @@ def _textos_epub_com_ebooklib(caminho: str) -> list:
         "todos os direitos", "isbn",
     ]
     textos = []
+    # O ebooklib lê tudo para a memória e analisa o XML sem teto: só abre EPUB que passou inteiro pelo
+    # leitor seguro. Recusado aqui, a conversão cai no extrator do leitor, que pula as entradas recusadas.
+    verificar_epub_antes_do_ebooklib(caminho)
     book = epub.read_epub(caminho)
     id_map = {item.id: item for item in book.get_items_of_type(ebooklib.ITEM_DOCUMENT)}
     itens_ordenados = []

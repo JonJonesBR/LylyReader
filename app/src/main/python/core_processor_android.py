@@ -851,13 +851,16 @@ async def _processar_nucleo(
     metricas: Optional[MetricasConversao] = None,
     tarefas_lote: Optional[list] = None,
     etiquetas: Optional[dict] = None,
+    zerar_cancelamento: bool = True,
 ) -> dict:
     """Corpo da conversão (ver `processar`). Registra tempos em `metricas`. Os lotes da junção
-    incremental entram em `tarefas_lote` (quem chama espera as que sobrarem)."""
+    incremental entram em `tarefas_lote` (quem chama espera as que sobrarem). Com
+    `zerar_cancelamento=False`, um cancelamento pedido antes (na extração do texto) vale aqui."""
     if metricas is None:
         metricas = MetricasConversao()
     zerar_diagnostico_edge()
-    _reset_cancelar()
+    if zerar_cancelamento:
+        _reset_cancelar()
     garantir_temp_dir()
 
     blacklist_list = normalize_blacklist(blacklist)
@@ -1459,6 +1462,7 @@ async def processar(
     blacklist=None,
     speaker_map_path: Optional[str] = None,
     etiquetas: Optional[dict] = None,
+    zerar_cancelamento: bool = True,
 ) -> dict:
     """
     Converte texto em audiobook MP3.
@@ -1485,7 +1489,7 @@ async def processar(
         resultado = await _processar_nucleo(
             texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
             capitulos_info, blacklist, speaker_map_path, metricas=metricas, tarefas_lote=lotes,
-            etiquetas=etiquetas,
+            etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento,
         )
     finally:
         # Lotes da junção incremental ainda em voo não podem gravar depois que a conversão terminou
@@ -1529,12 +1533,17 @@ async def processar_arquivo(
     if ext not in formatos_suportados:
         return {"ok": False, "erro": f"Formato '{ext}' não suportado. Use: {', '.join(formatos_suportados)}"}
 
+    # Zera antes da extração (e não só no começo da síntese): um Cancelar ou Pausar apertado enquanto o
+    # texto é extraído não pode ser apagado depois e deixar a conversão seguir.
+    _reset_cancelar()
     try:
         if progress_cb:
             progress_cb(0, "Extraindo o texto…")
         texto = extrair_texto_limpo(caminho_arquivo, ext)
     except Exception as e:
         return {"ok": False, "erro": f"Erro ao ler arquivo: {e}"}
+    if _cancelar_flag:
+        return {"ok": False, "erro": "Cancelado pelo usuário."}
 
     if not texto.strip():
         return {"ok": False, "erro": "O arquivo não contém texto extraível."}
@@ -1608,4 +1617,5 @@ async def processar_arquivo(
         capitulos_info=capitulos_info_final,
         blacklist=blacklist,
         etiquetas=etiquetas,
+        zerar_cancelamento=False,
     )

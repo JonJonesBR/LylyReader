@@ -717,9 +717,12 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                 ExportStatus.Erro(resultado.exportErro ?: getApplication<Application>().getString(R.string.status_export_error))
             }
         } else {
-            com.jonjonesbr.audiobookgen.service.ChapterMarksStore.salvarJson(
-                getApplication(), resultado.caminho, resultado.capitulosJson
-            )
+            // Resultados antigos ainda trazem os capítulos; os novos já foram salvos pelo worker.
+            resultado.capitulosJson?.let { json ->
+                com.jonjonesbr.audiobookgen.service.ChapterMarksStore.salvarJson(
+                    getApplication(), resultado.caminho, json
+                )
+            }
             if (resultado.livroOrigemCaminho != null) {
                 com.jonjonesbr.audiobookgen.data.LinkedBookStore.vincular(
                     getApplication(), resultado.livroOrigemCaminho, resultado.caminho

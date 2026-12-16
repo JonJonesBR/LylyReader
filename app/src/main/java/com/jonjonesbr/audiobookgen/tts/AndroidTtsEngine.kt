@@ -57,8 +57,6 @@ class AndroidTtsEngine(private val context: Context) {
         // decida você mesmo" — ver comentário em synthesize(). Não-privada: AndroidTtsEngineCache
         // usa a mesma constante ao rotular essa voz na lista exibida ao usuário.
         const val VOZ_GENERICA_PADRAO = "NOT_SET"
-        // Header RIFF fixo: "RIFF"(4) + tamanho(4) + "WAVE"(4).
-        private const val RIFF_HEADER_SIZE = 12
         private const val BUFFER_COPIA_BYTES = 8192
         // Formato WAV/RIFF: id do chunk tem 4 bytes ("RIFF"/"WAVE"/"data") e o cabeçalho de
         // cada subchunk tem 8 (id 4 + tamanho 4).
@@ -269,63 +267,16 @@ class AndroidTtsEngine(private val context: Context) {
     }
 
     /**
-     * Lê/escreve inteiros little-endian de 32 bits em um `ByteArray` — usado pelos campos de
+     * Escreve um inteiro little-endian de 32 bits em um `ByteArray`: usado pelos campos de
      * tamanho do formato RIFF/WAV. Os literais (0xFF, 8, 16, 24) são a definição do formato, não
      * números arbitrários, por isso a supressão.
      */
-    @Suppress("MagicNumber")
-    private fun leInt32(bytes: ByteArray, offset: Int): Int =
-        (bytes[offset].toInt() and 0xFF) or
-            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
-            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
-            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
-
     @Suppress("MagicNumber")
     private fun escreveLeInt32(bytes: ByteArray, offset: Int, valor: Int) {
         bytes[offset] = (valor and 0xFF).toByte()
         bytes[offset + 1] = ((valor shr 8) and 0xFF).toByte()
         bytes[offset + 2] = ((valor shr 16) and 0xFF).toByte()
         bytes[offset + 3] = ((valor shr 24) and 0xFF).toByte()
-    }
-
-    /** Offset (a partir do início do arquivo) e tamanho declarado do subchunk "data" de um WAV. */
-    private data class WavDataChunk(val dataOffset: Int, val dataSize: Int)
-
-    /**
-     * Localiza o subchunk "data" real dentro de um WAV, em vez de assumir um header fixo de 44
-     * bytes — motores TTS diferentes (ex.: alguns motores de terceiros) podem escrever chunks
-     * extras (ex.: "fact", "LIST") antes de "data", o que corrompia a concatenação quando o
-     * offset era fixo e um parágrafo real (mais longo que a amostra de preview) exigia mais de
-     * um chunk sintetizado.
-     */
-    @Suppress("ReturnCount") // early-returns de parsing: cada um é uma condição de WAV inválido
-    private fun localizarDataChunk(file: File): WavDataChunk? {
-        RandomAccessFile(file, "r").use { raf ->
-            if (raf.length() < RIFF_HEADER_SIZE) return null
-            val riffHeader = ByteArray(RIFF_HEADER_SIZE)
-            raf.readFully(riffHeader)
-            if (String(riffHeader, 0, WAV_ID_TAMANHO, Charsets.US_ASCII) != "RIFF" ||
-                String(riffHeader, RIFF_HEADER_SIZE - WAV_ID_TAMANHO, WAV_ID_TAMANHO, Charsets.US_ASCII) != "WAVE"
-            ) {
-                return null
-            }
-
-            var offset = RIFF_HEADER_SIZE
-            val chunkHeader = ByteArray(WAV_CHUNK_HEADER_TAMANHO)
-            while (offset + WAV_CHUNK_HEADER_TAMANHO <= raf.length()) {
-                raf.seek(offset.toLong())
-                raf.readFully(chunkHeader)
-                val chunkId = String(chunkHeader, 0, WAV_ID_TAMANHO, Charsets.US_ASCII)
-                val chunkSize = leInt32(chunkHeader, WAV_ID_TAMANHO)
-                val dataStart = offset + WAV_CHUNK_HEADER_TAMANHO
-                if (chunkId == "data") {
-                    return WavDataChunk(dataStart, chunkSize)
-                }
-                // Chunks têm padding de 1 byte se o tamanho for ímpar (regra do formato RIFF).
-                offset = dataStart + chunkSize + (chunkSize and 1)
-            }
-            return null
-        }
     }
 
     /**
@@ -340,16 +291,16 @@ class AndroidTtsEngine(private val context: Context) {
         }
 
         val dataChunks = arquivos.map { file ->
-            localizarDataChunk(file)
+            ChunkDataWav.localizar(file)
                 ?: throw IOException("WAV inválido (sem subchunk 'data'): ${file.name}")
         }
 
         // Header = tudo do primeiro arquivo até (exclusive) o início dos dados PCM do "data".
-        val headerBytes = ByteArray(dataChunks[0].dataOffset)
+        val headerBytes = ByteArray(dataChunks[0].dataOffset.toInt())
         RandomAccessFile(arquivos[0], "r").use { it.readFully(headerBytes) }
 
         val tamanhosPcm = arquivos.indices.map { i ->
-            minOf(dataChunks[i].dataSize.toLong(), arquivos[i].length() - dataChunks[i].dataOffset)
+            minOf(dataChunks[i].dataSize, arquivos[i].length() - dataChunks[i].dataOffset)
         }
         val totalPcmSize = tamanhosPcm.sum()
 
@@ -365,7 +316,7 @@ class AndroidTtsEngine(private val context: Context) {
             val buffer = ByteArray(BUFFER_COPIA_BYTES)
             arquivos.forEachIndexed { i, file ->
                 RandomAccessFile(file, "r").use { raf ->
-                    raf.seek(dataChunks[i].dataOffset.toLong())
+                    raf.seek(dataChunks[i].dataOffset)
                     var restante = tamanhosPcm[i]
                     while (restante > 0) {
                         val n = raf.read(buffer, 0, minOf(buffer.size.toLong(), restante).toInt())
