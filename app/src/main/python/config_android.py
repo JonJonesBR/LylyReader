@@ -61,7 +61,11 @@ TEXTO_PRONTO    = "texto_pronto.txt"
 
 # ── Chaves Gemini - injetadas pelo Kotlin via set_gemini_keys() ───────────────
 GEMINI_API_KEYS: list[str] = []
+# 3.8 primeiro: fala mais natural e aceita instrução de estilo (gemini_tts.py). Os 2.5 ficam de reserva
+# para quem só tem acesso a eles; um modelo que recuse o pedido passa a vez ao próximo da lista.
 MODELOS_GEMINI = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
     "gemini-2.5-flash-preview-tts",
     "gemini-2.5-pro-preview-tts",
 ]

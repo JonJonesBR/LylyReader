@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -183,11 +184,8 @@ private const val AMPLITUDE_MAX_16_BIT = 32767
 private const val ORT_THREADS_MIN = 2
 private const val ORT_THREADS_MAX = 4
 private const val RITMO_PORCENTO_BASE = 100f
-// Padrões oficiais do sherpa-onnx pra VITS (mesmos defaults documentados na API Kotlin) —
-// pacotes BYOM não têm como calibrar isso por ouvido como o time fez com o Kokoro (D4 do V6);
-// usar os defaults upstream é o ponto de partida seguro.
-private const val VITS_NOISE_SCALE_PADRAO = 0.667f
-private const val VITS_NOISE_SCALE_W_PADRAO = 0.8f
+// noise_scale/noise_scale_w do VITS vêm da "Variação da entonação" (VariacaoVits); o padrão segue os valores
+// documentados do sherpa-onnx. A duração fica sempre 1.0 (o ritmo é aplicado à parte).
 private const val VITS_LENGTH_SCALE_PADRAO = 1.0f
 private val REGEX_LEXICON_BYOM = Regex("^lexicon-.*\\.txt$")
 
@@ -457,7 +455,13 @@ class KokoroTtsEngine(
     @Suppress("TooGenericExceptionCaught")
     @Synchronized
     private fun byomEngine(resolved: BYOMManager.VozResolvidaByom): OfflineTts? {
-        val chave = "${resolved.arquitetura}:${resolved.dir.absolutePath}"
+        val nivelVariacao = if (resolved.arquitetura == "vits") {
+            runCatching { AppPrefs(context).vitsVariacao }.getOrDefault(VariacaoVits.PADRAO)
+        } else {
+            VariacaoVits.PADRAO
+        }
+        // A variação entra na chave: trocar o nível no Ajustes recria a sessão com as escalas novas.
+        val chave = "${resolved.arquitetura}:${resolved.dir.absolutePath}:v$nivelVariacao"
         if (byomChaveCarregada == chave) byomTts?.let { return it }
         try {
             byomTts?.release()
@@ -482,6 +486,7 @@ class KokoroTtsEngine(
             val espeakDir = File(dir, DIR_ESPEAK_DATA).takeIf { it.isDirectory }?.absolutePath ?: ""
             val modelConfig = if (resolved.arquitetura == "vits") {
                 corrigirTokensVits(dir, espeakDir)
+                val escalas = VariacaoVits.escalas(nivelVariacao)
                 OfflineTtsModelConfig(
                     vits = OfflineTtsVitsModelConfig(
                         model = File(dir, "model.onnx").absolutePath,
@@ -489,8 +494,8 @@ class KokoroTtsEngine(
                         tokens = File(dir, "tokens.txt").absolutePath,
                         dataDir = espeakDir,
                         dictDir = "",
-                        noiseScale = VITS_NOISE_SCALE_PADRAO,
-                        noiseScaleW = VITS_NOISE_SCALE_W_PADRAO,
+                        noiseScale = escalas.ruido,
+                        noiseScaleW = escalas.ruidoDuracao,
                         lengthScale = VITS_LENGTH_SCALE_PADRAO
                     ),
                     numThreads = recommendedThreadCount,

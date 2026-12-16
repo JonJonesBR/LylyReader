@@ -13,6 +13,7 @@ import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.util.AutoRewindMode
 
 /**
@@ -277,6 +278,14 @@ class AppPrefs(context: Context) {
             .putInt("pocket_expressividade", v.coerceIn(POCKET_EXPRESSIVIDADE_MIN, POCKET_EXPRESSIVIDADE_MAX)).apply()
 
     /**
+     * Variação da entonação das vozes Piper e das importadas de arquitetura VITS (ver VariacaoVits):
+     * 0 = padrão (o comportamento de antes), 1 = viva, 2 = bem viva.
+     */
+    var vitsVariacao: Int
+        get() = p.getInt("vits_variacao", VariacaoVits.PADRAO).coerceIn(VariacaoVits.PADRAO, VariacaoVits.MAX)
+        set(v) = p.edit().putInt("vits_variacao", v.coerceIn(VariacaoVits.PADRAO, VariacaoVits.MAX)).apply()
+
+    /**
      * "Pocket mais rápido (experimental)": a síntese Pocket usa mais núcleos do processador (ver
      * [com.jonjonesbr.audiobookgen.tts.PocketThreads]). Desligado por padrão: continua com 2 threads.
      */
@@ -497,6 +506,7 @@ class AppPrefs(context: Context) {
             .remove("supertonic_steps")
             .remove("pocket_passos")
             .remove("pocket_expressividade")
+            .remove("vits_variacao")
             .remove("pocket_mais_rapido")
             .remove("entonacao_continua")
             .remove("acabamento_audio")

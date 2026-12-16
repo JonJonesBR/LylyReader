@@ -18,18 +18,21 @@ import kotlin.math.sqrt
  *
  * Na geração do audiobook só o volume é igualado: sem FFmpeg no aparelho, o silêncio das bordas é o que separa
  * um bloco do outro no arquivo final.
+ *
+ * O volume não é mais achatado por completo: [ContrasteDeVolume] guarda o volume típico de cada voz, e o
+ * trecho mais alto ou mais baixo que ele mantém parte dessa diferença, para não tirar a emoção da fala.
  */
 object AcabamentoAudio {
 
     /** O que fazer com o trecho. O sufixo entra na chave do cache, para não misturar com o áudio cru. */
     enum class Modo(val sufixo: String) {
         NENHUM(""),
-        VOLUME("-vol1"),
-        COMPLETO("-acab2")
+        VOLUME("-vol2"),
+        COMPLETO("-acab3")
     }
 
     /** Volume médio alvo: cerca de -20 dBFS. */
-    private const val RMS_ALVO = 3_300.0
+    internal const val RMS_ALVO = 3_300.0
     private const val GANHO_MIN = 0.5
     private const val GANHO_MAX = 3.0
     /** O pico depois do ganho não passa de ~-0,5 dBFS. */
@@ -45,7 +48,7 @@ object AcabamentoAudio {
     private const val MARGEM_FIM_MS = 80
     /** Rampa nas bordas do corte: cortar no meio de um som deixava um estalo. */
     private const val RAMPA_MS = 5
-    private const val MS_POR_SEGUNDO = 1_000
+    internal const val MS_POR_SEGUNDO = 1_000
     private const val BYTES_POR_AMOSTRA = 2
     private const val TAMANHO_CABECALHO = 44
     private const val BITS = 16
@@ -62,13 +65,19 @@ object AcabamentoAudio {
     private fun ligado(context: Context): Boolean =
         runCatching { AppPrefs(context).acabamentoAudio }.getOrDefault(false)
 
-    /** Aplica [modo] ao [arquivo] no lugar. Falha ou formato não tratado: o arquivo fica como estava. */
-    fun aplicar(arquivo: File, modo: Modo) {
+    /**
+     * Aplica [modo] ao [arquivo] no lugar. Falha ou formato não tratado: o arquivo fica como estava.
+     * Com [voz], o trecho mantém parte do contraste de volume em relação ao volume típico dessa voz.
+     */
+    fun aplicar(arquivo: File, modo: Modo, voz: String? = null) {
         if (modo == Modo.NENHUM) return
         runCatching {
             lerPcm(arquivo)?.let { (amostras, canais, taxa) ->
                 val aparado = if (modo == Modo.COMPLETO) aparar(amostras, canais, taxa) else amostras
-                if (aparado.isNotEmpty()) gravarPcm(arquivo, igualarVolume(aparado), canais, taxa)
+                if (aparado.isNotEmpty()) {
+                    val alvo = voz?.let { ContrasteDeVolume.alvo(it, aparado, canais, taxa) } ?: RMS_ALVO
+                    gravarPcm(arquivo, igualarVolume(aparado, alvo), canais, taxa)
+                }
             }
         }
     }
@@ -106,8 +115,8 @@ object AcabamentoAudio {
         }
     }
 
-    /** Leva o volume médio ao alvo, sem passar do pico máximo e sem ganhos extremos. */
-    internal fun igualarVolume(amostras: ShortArray): ShortArray {
+    /** Leva o volume médio a [rmsAlvo], sem passar do pico máximo e sem ganhos extremos. */
+    internal fun igualarVolume(amostras: ShortArray, rmsAlvo: Double = RMS_ALVO): ShortArray {
         var soma = 0.0
         var pico = 0
         for (a in amostras) {
@@ -117,7 +126,7 @@ object AcabamentoAudio {
         }
         val rms = if (amostras.isEmpty()) 0.0 else sqrt(soma / amostras.size)
         if (rms < 1.0 || pico == 0) return amostras
-        val ganho = (RMS_ALVO / rms).coerceIn(GANHO_MIN, GANHO_MAX).coerceAtMost(PICO_MAX / pico)
+        val ganho = (rmsAlvo / rms).coerceIn(GANHO_MIN, GANHO_MAX).coerceAtMost(PICO_MAX / pico)
         return ShortArray(amostras.size) { i ->
             (amostras[i] * ganho).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
