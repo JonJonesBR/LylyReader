@@ -97,7 +97,13 @@ object PhononProcessClient {
                     }
                     continuation.invokeOnCancellation {
                         runCatching { context.unbindService(conn) }
-                        if (connection === conn) connection = null
+                        // O tempo pode esgotar logo depois de onServiceConnected: não deixa o binder desfeito em cache.
+                        synchronized(this@PhononProcessClient) {
+                            if (connection === conn) {
+                                connection = null
+                                service = null
+                            }
+                        }
                     }
                 }
             }

@@ -134,7 +134,13 @@ object SherpaProcessClient {
                     }
                     cont.invokeOnCancellation {
                         runCatching { appContext.unbindService(conn) }
-                        if (connection === conn) connection = null
+                        // O tempo pode esgotar logo depois de onServiceConnected: não deixa o binder desfeito em cache.
+                        synchronized(this@SherpaProcessClient) {
+                            if (connection === conn) {
+                                connection = null
+                                service = null
+                            }
+                        }
                     }
                 }
             }
