@@ -6,9 +6,9 @@ name: UI Tests
 # vermelho (assert) não é repetido, para não mascarar teste instável. Sem segredos e sem publicar nada; as capturas
 # ficam nos artefatos ui-capturas-parte-N por 3 dias.
 #
-# A suíte roda dividida em 3 partes, cada uma num emulador próprio e em paralelo: os mesmos testes, sem cortar nenhum,
-# mas a espera cai de ~29 min (um emulador com os 67 testes, ~20 min só de testes) para ~16 min. Cada teste cai sempre
-# na mesma parte (hash do nome). Para rodar tudo num emulador só, à mão: bash scripts/ci/testes-de-interface.sh.
+# A matriz divide a suíte inteira pelo hash dos nomes. O total vem do próprio GitHub Actions
+# para que mudar a matriz não deixe testes de fora. Para rodar tudo em um aparelho,
+# use bash scripts/ci/testes-de-interface.sh sem as variáveis de divisão.
 on:
   pull_request:
     paths:
@@ -41,7 +41,7 @@ env:
 
 jobs:
   emulador:
-    name: emulador (parte ${{ matrix.parte }} de 3)
+    name: emulador (parte ${{ matrix.parte }} de ${{ strategy.job-total }})
     runs-on: ubuntu-latest
     # 60: cada parte leva ~16 min e a 2ª tentativa por infraestrutura roda o emulador de novo.
     timeout-minutes: 60
@@ -49,10 +49,10 @@ jobs:
       # Uma parte vermelha não cancela as outras: o resultado de todas ajuda a ver o que quebrou.
       fail-fast: false
       matrix:
-        parte: [1, 2, 3]
+        parte: [1, 2, 3, 4]
     env:
       # Lidos por scripts/ci/testes-de-interface.sh.
-      UI_PARTES: "3"
+      UI_PARTES: ${{ strategy.job-total }}
       UI_PARTE_NUMERO: ${{ matrix.parte }}
     steps:
       - name: Checkout
@@ -99,8 +99,9 @@ jobs:
           echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
             || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
 
+      # O Checks grava os dois caches. Os emuladores só leem para evitar uploads simultâneos da mesma chave.
       - name: Cache Gradle
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.gradle/caches
@@ -110,7 +111,7 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Cache pip (Chaquopy)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
@@ -197,8 +198,8 @@ jobs:
             echo "::error::Testes de interface falharam (ver ui-resultado.txt e o logcat no artefato ui-capturas-parte-${{ matrix.parte }})."
             exit 1
           fi
-          if [ "$OUTCOME_EMULADOR_1" = "failure" ] && [ "$OUTCOME_EMULADOR_2" = "failure" ]; then
-            echo "::error::O emulador falhou nas duas tentativas (infraestrutura, não um teste)."
+          if [ "$OUTCOME_EMULADOR_1" != "success" ] && [ "$OUTCOME_EMULADOR_2" != "success" ]; then
+            echo "::error::Nenhuma execução do emulador terminou com sucesso."
             exit 1
           fi
-          echo "Testes de interface: sem falha (emulador: 1ª=$OUTCOME_EMULADOR_1, 2ª=$OUTCOME_EMULADOR_2)."
+          python scripts/ci/conferir-resultados-ui.py
