@@ -110,8 +110,9 @@ object AtualizacaoAppRepository {
         if (info.tamanhoBytes > 0L && apk.length() != info.tamanhoBytes) {
             throw IOException("APK com ${apk.length()} bytes, esperado ${info.tamanhoBytes}")
         }
-        val esperado = info.sha256 ?: throw IOException("Falta o SHA-256 do APK")
-        if (sha256Hex(apk) != esperado) throw IOException("SHA-256 do APK não confere com o publicado no GitHub")
+        if (info.sha256 == null || sha256Hex(apk) != info.sha256) {
+            throw IOException("SHA-256 do APK ausente ou diferente do publicado no GitHub")
+        }
     }
 
     private suspend fun copiarComProgresso(
