@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -36,6 +37,14 @@ class AudioCacheCorrupcaoTest(unittest.TestCase):
         dados = bytes(range(256)) * 2
         self.assertTrue(self.cache.put("texto", "voz", "motor", dados))
         self.assertEqual(dados, self.cache.get("texto", "voz", "motor"))
+
+    def test_falha_na_substituicao_preserva_cache_e_remove_temporario(self):
+        dados = b"a" * AudioCache.MIN_SIZE
+        self.assertTrue(self.cache.put("t", "v", "e", dados))
+        with mock.patch("audio_cache.os.replace", side_effect=OSError):
+            self.assertFalse(self.cache.put("t", "v", "e", b"b" * 300))
+        self.assertEqual(dados, self.cache.get("t", "v", "e"))
+        self.assertEqual(1, len(list(self.cache.DIR.iterdir())))
 
     def test_clear_old_tolera_arquivo_truncado(self):
         chave = self.cache._key("texto", "voz", "motor")

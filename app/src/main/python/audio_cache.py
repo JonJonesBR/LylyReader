@@ -8,6 +8,7 @@ config_android.init() reaponta CACHE.DIR para context.cacheDir após inicializar
 
 import hashlib
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -36,26 +37,36 @@ class AudioCache:
     def get(self, text: str, voice: str, engine: str) -> Optional[bytes]:
         self._ensure_dir()
         p = self.DIR / f"{self._key(text, voice, engine)}.bin"
-        if p.exists() and p.stat().st_size > self.MIN_SIZE:
-            try:
-                data = p.read_bytes()
-                try:
-                    os.utime(p, None)  # marca como usado agora (o teto remove os menos usados)
-                except Exception:
-                    pass
-                return data
-            except Exception:
+        try:
+            data = p.read_bytes()
+            if len(data) < self.MIN_SIZE:
                 return None
-        return None
+            try:
+                os.utime(p, None)
+            except OSError:
+                pass
+            return data
+        except OSError:
+            return None
 
     def put(self, text: str, voice: str, engine: str, data: bytes) -> bool:
         if not data or len(data) < self.MIN_SIZE:
             return False
         self._ensure_dir()
+        temporario = None
         try:
-            (self.DIR / f"{self._key(text, voice, engine)}.bin").write_bytes(data)
+            destino = self.DIR / f"{self._key(text, voice, engine)}.bin"
+            with tempfile.NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
+                temporario = Path(arquivo.name)
+                arquivo.write(data)
+            os.replace(temporario, destino)
             return True
-        except Exception:
+        except OSError:
+            if temporario is not None:
+                try:
+                    temporario.unlink()
+                except OSError:
+                    pass
             return False
 
     def clear_old(self, days: int = 7) -> int:

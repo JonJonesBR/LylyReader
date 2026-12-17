@@ -201,11 +201,6 @@ class AjustesMotorController(
                 if (chave.isNotBlank()) R.string.toast_key_saved else R.string.toast_key_removed,
                 Toast.LENGTH_SHORT
             ).show()
-            SecurePreferences.SaveResult.LOCAL_FALLBACK -> Toast.makeText(
-                activity,
-                if (chave.isNotBlank()) R.string.toast_key_saved_local_fallback else R.string.toast_key_removed,
-                Toast.LENGTH_LONG
-            ).show()
             SecurePreferences.SaveResult.FAILED -> activity.mostrarErro(R.string.toast_key_secure_save_failed)
         }
     }
@@ -218,11 +213,6 @@ class AjustesMotorController(
                 activity,
                 if (chave.isNotBlank()) R.string.toast_key_saved else R.string.toast_key_removed,
                 Toast.LENGTH_SHORT
-            ).show()
-            SecurePreferences.SaveResult.LOCAL_FALLBACK -> Toast.makeText(
-                activity,
-                if (chave.isNotBlank()) R.string.toast_key_saved_local_fallback else R.string.toast_key_removed,
-                Toast.LENGTH_LONG
             ).show()
             SecurePreferences.SaveResult.FAILED -> activity.mostrarErro(R.string.toast_key_secure_save_failed)
         }

@@ -13,6 +13,7 @@ internal class NativePocketTts(
     // runtime keeps chunks short because long inputs can cause skipped words.
     maxTextTokens: Int = 50
 ) : AutoCloseable {
+    private val travaCancelamento = Any()
     private var handle: Long
 
     init {
@@ -34,12 +35,12 @@ internal class NativePocketTts(
     fun synthesize(text: String, voicePath: String, outputPath: String): Boolean =
         handle != 0L && nativeSynthesize(handle, text, voicePath, outputPath)
 
-    fun stop() {
+    fun stop() = synchronized(travaCancelamento) {
         if (handle != 0L) nativeStop(handle)
     }
 
     @Synchronized
-    override fun close() {
+    override fun close() = synchronized(travaCancelamento) {
         if (handle != 0L) {
             nativeDestroy(handle)
             handle = 0L
