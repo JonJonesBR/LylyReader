@@ -386,6 +386,12 @@ object PronunciationDialog {
             androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
         ) { uri -> tratarExportado(activity, uri) }
         retornos[activity] = RetornosDeArquivo(importar, exportar)
+        // Os launchers referenciam a própria Activity, impedindo a coleta da chave fraca.
+        activity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                retornos.remove(activity)
+            }
+        })
     }
 
     /** Importa um dicionário pronto (JSON ou linhas "palavra=falada") e junta ao global. */
