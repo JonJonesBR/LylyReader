@@ -1,0 +1,27 @@
+package com.jonjonesbr.audiobookgen.ui
+
+import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
+import com.jonjonesbr.audiobookgen.tts.KittenVozes
+import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
+import com.jonjonesbr.audiobookgen.tts.TinyVocaVozes
+
+/** A ficha do livro e o painel de geração exibem o modelo específico da voz. */
+internal fun rotuloDaVozDoLivro(vozId: String, motor: String, android: String): String? = when {
+    ParadeeVozes.ehParadee(vozId) -> "Paradee"
+    TinyVocaVozes.ehTinyVoca(vozId) -> "Tiny-Voca"
+    KittenVozes.ehKitten(vozId) -> "KittenTTS 2"
+    ehVozSupertonicV3(vozId) -> "Supertonic 3"
+    else -> rotuloDoMotor(motor, android)
+}
+
+private fun rotuloDoMotor(motor: String, android: String): String? = when (motor) {
+    "pocket" -> "Pocket TTS"
+    "phonon" -> "Phonon"
+    "onnx" -> "Supertonic 2"
+    "kokoro" -> "Kokoro / Piper"
+    "edge" -> "Edge"
+    "gemini" -> "Gemini"
+    "android" -> android
+    "elevenlabs" -> "ElevenLabs"
+    else -> motor.takeIf { it.isNotBlank() }
+}

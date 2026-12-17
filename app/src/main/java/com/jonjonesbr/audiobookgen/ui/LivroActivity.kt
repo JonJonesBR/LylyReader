@@ -41,7 +41,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
 import java.io.File
 
 /**
@@ -320,8 +319,7 @@ class LivroActivity : BasePlayerActivity() {
         val (vozId, motor) = vozDoLivro()
         val opcao = VoiceCatalog.findAny(vozId)
         painelVozNome?.text = opcao?.name ?: vozId
-        val rede = if (NetworkStatus.engineRequiresNetwork(motor)) getString(R.string.livro_voz_online) else getString(R.string.livro_voz_offline)
-        painelVozDetalhe?.text = listOfNotNull(rotuloDoMotor(motor), opcao?.language, rede).joinToString(" · ")
+        painelVozDetalhe?.text = detalheDaVoz(vozId, motor, opcao?.language)
         atualizarTempoEstimado()
     }
 
@@ -458,28 +456,17 @@ class LivroActivity : BasePlayerActivity() {
         val (vozId, motor) = vozDoLivro()
         val opcao = VoiceCatalog.findAny(vozId)
         findViewById<TextView>(R.id.tvLivroVozNome).text = opcao?.name ?: vozId
-        val rede = if (NetworkStatus.engineRequiresNetwork(motor)) getString(R.string.livro_voz_online) else getString(R.string.livro_voz_offline)
-        val rotuloMotor = when {
-            ParadeeVozes.ehParadee(vozId) -> "Paradee"
-            com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(vozId) -> "Tiny-Voca"
-            com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(vozId) -> "KittenTTS 2"
-            com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3(vozId) -> "Supertonic 3"
-            else -> rotuloDoMotor(motor)
-        }
-        val partes = listOfNotNull(rotuloMotor, opcao?.language, rede)
-        findViewById<TextView>(R.id.tvLivroVozDetalhe).text = partes.joinToString(" · ")
+        findViewById<TextView>(R.id.tvLivroVozDetalhe).text = detalheDaVoz(vozId, motor, opcao?.language)
     }
 
-    private fun rotuloDoMotor(motor: String): String? = when (motor) {
-        "pocket" -> "Pocket TTS"
-        "phonon" -> "Phonon"
-        "onnx" -> "Supertonic 2"
-        "kokoro" -> "Kokoro / Piper"
-        "edge" -> "Edge"
-        "gemini" -> "Gemini"
-        "android" -> getString(R.string.livro_motor_android)
-        "elevenlabs" -> "ElevenLabs"
-        else -> motor.takeIf { it.isNotBlank() }
+    private fun detalheDaVoz(vozId: String, motor: String, idioma: String?): String {
+        val rede = if (NetworkStatus.engineRequiresNetwork(motor)) {
+            getString(R.string.livro_voz_online)
+        } else {
+            getString(R.string.livro_voz_offline)
+        }
+        val rotulo = rotuloDaVozDoLivro(vozId, motor, getString(R.string.livro_motor_android))
+        return listOfNotNull(rotulo, idioma, rede).joinToString(" · ")
     }
 
     /** Grava a voz só neste livro; a velocidade que ele já tinha é mantida. */
