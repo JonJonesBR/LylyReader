@@ -138,7 +138,10 @@ object BibliotecaStore {
 
             trava.withLock {
                 val pasta = pastaDo(ctx, id)
-                lerLivro(pasta)?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let { return@withLock it }
+                lerLivro(pasta)?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let {
+                    BackupLeitura.vincular(ctx, it)
+                    return@withLock it
+                }
 
                 pasta.deleteRecursively() // resto de importação interrompida
                 if (!pasta.mkdirs()) throw IOException("Não foi possível criar a pasta do livro.")
@@ -166,6 +169,7 @@ object BibliotecaStore {
                     temCapa = temCapa
                 )
                 gravarLivro(pasta, livro)
+                BackupLeitura.vincular(ctx, livro)
                 AppPrefs(ctx).registrarEvento(com.jonjonesbr.audiobookgen.domain.EventoAprendizado.LIVRO_IMPORTADO.id)
                 livro
             }
@@ -203,7 +207,7 @@ object BibliotecaStore {
         lerLivro(pasta)?.takeIf { it.id == pasta.name && File(pasta, it.nomeArquivo).isFile }
     }
 
-    private fun listarSincrono(ctx: Context): List<LivroBiblioteca> =
+    internal fun listarSincrono(ctx: Context): List<LivroBiblioteca> =
         dir(ctx).listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty().mapNotNull { pasta ->
             lerLivro(pasta)?.takeIf { it.id == pasta.name && File(pasta, it.nomeArquivo).isFile }
         }

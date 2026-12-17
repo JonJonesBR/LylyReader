@@ -669,11 +669,17 @@ class AppPrefs(context: Context) {
         p.getInt("reader_scroll_$caminhoLivro", padrao)
 
     /** Grava a posição de leitura e o total de parágrafos do livro (progresso = posição ÷ total na biblioteca). */
-    fun salvarPosicaoLeitura(caminhoLivro: String, posicao: Int, totalParagrafos: Int) {
+    fun salvarPosicaoLeitura(caminhoLivro: String, posicao: Int, totalParagrafos: Int) = synchronized(travaLeitura) {
         p.edit()
             .putInt("reader_scroll_$caminhoLivro", posicao)
             .putInt("reader_total_$caminhoLivro", totalParagrafos)
             .apply()
+    }
+
+    internal fun restaurarLeitura(caminho: String, posicao: Int, total: Int): Boolean = synchronized(travaLeitura) {
+        if (p.contains("reader_scroll_$caminho") || p.contains("reader_total_$caminho")) return false
+        salvarPosicaoLeitura(caminho, posicao, total)
+        true
     }
 
     /** Total de parágrafos gravado pelo leitor para o livro; 0 se nunca gravado. */
@@ -696,6 +702,7 @@ class AppPrefs(context: Context) {
     fun getPrefs(): SharedPreferences = p
 
     companion object {
+        private val travaLeitura = Any()
         /**
          * Nos processos de síntese (":supertonic", ":pocket", ":sherpa") o Android guarda as preferências lidas na
          * primeira vez e não vê o que a tela de ajustes grava depois: passos e ritmo trocados só valiam quando o

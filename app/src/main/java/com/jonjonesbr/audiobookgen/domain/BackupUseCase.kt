@@ -5,6 +5,7 @@ import android.net.Uri
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.AppPrefsBackup
+import com.jonjonesbr.audiobookgen.data.BackupLeitura
 import com.jonjonesbr.audiobookgen.data.BookmarkStore
 import com.jonjonesbr.audiobookgen.data.HighlightStore
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
@@ -23,6 +24,7 @@ import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+private const val ENTRADA_LEITURA = "leitura.json"
 private const val ENTRADA_CONFIG = "config.json"
 private const val ENTRADA_BOOKMARKS = "bookmarks.json"
 private const val ENTRADA_HIGHLIGHTS = "highlights.json"
@@ -37,7 +39,7 @@ private const val ENTRADA_VERSAO = "versao.json"
 internal const val VERSAO_BACKUP = 1
 
 private val ENTRADAS_CONTEUDO = setOf(
-    ENTRADA_CONFIG, ENTRADA_BOOKMARKS, ENTRADA_HIGHLIGHTS, ENTRADA_PROGRESSO,
+    ENTRADA_LEITURA, ENTRADA_CONFIG, ENTRADA_BOOKMARKS, ENTRADA_HIGHLIGHTS, ENTRADA_PROGRESSO,
     ENTRADA_ESTATISTICAS, ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ
 )
 
@@ -53,7 +55,7 @@ internal const val LIMITE_TOTAL_BYTES = 64L * 1024 * 1024
 
 /**
  * Backup/restauração completa (Fase 5, item 1): um ZIP com configurações, progresso de
- * audiolivros, marcadores, destaques e estatísticas. NUNCA inclui `SecurePreferences`
+ * leitura e de audiolivros, marcadores, destaques e estatísticas. NUNCA inclui `SecurePreferences`
  * (chaves de API) — cada entrada é lida do store correspondente, que já sabe seu próprio
  * formato JSON (fonte única de verdade, sem duplicar forma de dado aqui).
  *
@@ -86,6 +88,7 @@ class BackupUseCase(private val context: Context) {
                 escreverEntrada(ENTRADA_CONFIG, AppPrefsBackup.paraJson(appPrefs).toString())
                 escreverEntrada(ENTRADA_BOOKMARKS, BookmarkStore.paraJson(context))
                 escreverEntrada(ENTRADA_HIGHLIGHTS, HighlightStore.paraJson(context))
+                escreverEntrada(ENTRADA_LEITURA, BackupLeitura.exportar(context))
                 escreverEntrada(ENTRADA_PROGRESSO, progressoParaJson())
                 escreverEntrada(ENTRADA_ESTATISTICAS, StatsStore.paraJson(context))
                 escreverEntrada(ENTRADA_CAPITULOS, mapaParaJson(ChapterMarksStore.exportarTudo(context)))
@@ -146,7 +149,8 @@ class BackupUseCase(private val context: Context) {
             GuidedBookPrefsStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
         }
 
-        return ImportSummary(temConfig, bookmarksNovos, highlightsNovos, progressoNovos)
+        val leituras = entradas[ENTRADA_LEITURA]?.let { BackupLeitura.importar(context, it) } ?: 0
+        return ImportSummary(temConfig, bookmarksNovos, highlightsNovos, progressoNovos + leituras)
     }
 
     // ── ZIP I/O ───────────────────────────────────────────────────────────
@@ -292,6 +296,7 @@ internal fun secoesInvalidas(entradas: Map<String, String>): Set<String> =
                 ENTRADA_CONFIG -> JSONObject(texto).length() > 0
                 ENTRADA_ESTATISTICAS -> estatisticasValidas(JSONObject(texto))
                 ENTRADA_BOOKMARKS, ENTRADA_HIGHLIGHTS -> registrosValidos(JSONArray(texto), "id")
+                ENTRADA_LEITURA -> BackupLeitura.valido(texto)
                 ENTRADA_PROGRESSO -> progressoDeBackup(texto)?.size == JSONArray(texto).length()
                 ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ -> mapaDeBackup(texto) != null
                 else -> true
