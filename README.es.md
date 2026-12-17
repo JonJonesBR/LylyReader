@@ -51,11 +51,12 @@ https://github.com/user-attachments/assets/85d1265c-99d0-4d1c-a38f-a593696509f6
 ### Audiolibros y conversión
 - Convierte un libro completo, un capítulo o un fragmento seleccionado, con portada y marcas de capítulo.
 - La pantalla **Conversiones** muestra lo que se está generando, la cola y el resultado. Puedes pausar una conversión y continuarla después, y las muy largas se pausan solas antes de que Android las interrumpa.
+- Si falla una conversión, la del siguiente libro de la cola empieza automáticamente.
 - Los libros con voces de personajes usan esas voces también en las conversiones de la cola y de la biblioteca, no solo en la lectura guiada.
 - **Comprobar cómo se leerá el texto:** antes de convertir, mira qué cambia (números, abreviaturas, siglas y tus pronunciaciones) para la voz elegida.
 - Cada libro mantiene su voz, velocidad y tono; puedes escuchar una muestra de la voz antes de una conversión larga.
 - Las muestras de voz vienen dentro de la app: fragmentos cortos de las voces Supertonic, Kokoro y Piper suenan sin descargar el paquete de voz.
-- Exporta el audiolibro en MP3, los capítulos en .txt o el audiolibro como video MP4 (dividido en partes para YouTube).
+- Exporta el audiolibro en MP3, los capítulos en .txt o el audiolibro como video MP4 (dividido en partes para YouTube). Si el EPUB tiene portada, la app la incluye en el MP3.
 - Reproducción con continuación donde la dejaste, temporizador con desvanecimiento, retroceso automático, reproducción en segundo plano y controles en la notificación.
 - Cambio de capítulo desde la notificación, controles Bluetooth, relojes y **Android Auto**.
 
@@ -99,7 +100,8 @@ Cada paquete sin conexión mantiene su propia licencia. Consulta [THIRD_PARTY_LI
 
 - Sin cuenta y sin analítica. Libros, progreso y estadísticas se quedan en el dispositivo.
 - Las voces sin conexión leen todo en el propio dispositivo. Con una voz en línea (Edge, Gemini, ElevenLabs) o una función de IA (Gemini, OpenRouter), el texto que se lee se envía al servicio que elegiste, bajo la política de privacidad de ese servicio.
-- Una vez al día, la app consulta la página de versiones del proyecto en GitHub para avisar cuando hay una versión nueva. Se puede desactivar en Ajustes › Acerca de LylyReader, y el APK descargado solo se instala si el tamaño y el SHA-256 publicados en GitHub coinciden.
+- Una vez al día, la app consulta la página de versiones del proyecto en GitHub para avisar cuando hay una versión nueva. Se puede desactivar en Ajustes › Acerca de LylyReader.
+- Antes de instalar una actualización, la app compara el tamaño y el SHA-256 del APK con los valores publicados en GitHub. Si falta el SHA-256 o no coincide, la instalación se bloquea.
 - La clonación de voz no pide iniciar sesión en la app: entras en tu cuenta solo en el navegador, y la muestra de tu voz se queda en el dispositivo.
 - Las claves de API (Gemini, ElevenLabs, OpenRouter) se guardan en el almacenamiento cifrado del dispositivo y nunca se envían a este proyecto.
 - Las claves reales de API no se versionan en el repositorio.

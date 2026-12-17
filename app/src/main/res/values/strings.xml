@@ -794,7 +794,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Faster Supertonic 3 in guided reading: calibrated synthesis steps to reduce pauses between paragraphs and long sentences (over 2× faster), keeping Supertonic 2 unchanged.</string>
+    <string name="release_notes_corpo">• EPUB chapters open in the right place and short lines of dialogue are preserved.\n• If a conversion fails, the queue moves on to the next book.\n• Update downloads continue when you rotate the screen.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
