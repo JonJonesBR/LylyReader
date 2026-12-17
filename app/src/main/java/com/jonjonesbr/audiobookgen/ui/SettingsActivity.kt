@@ -107,7 +107,6 @@ class SettingsActivity : BasePlayerActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        PronunciationDialog.prepararRetornos(this) // importar/exportar pronúncias sobrevive a girar a tela
         setContentView(R.layout.activity_settings)
         configurarMiniPlayerBotoes()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.AJUSTES)

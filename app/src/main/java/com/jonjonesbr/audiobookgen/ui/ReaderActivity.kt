@@ -462,7 +462,6 @@ class ReaderActivity : BasePlayerActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        PronunciationDialog.prepararRetornos(this) // importar/exportar pronúncias sobrevive a girar a tela
         autoStartGuidedTriggered = savedInstanceState?.getBoolean(STATE_AUTO_START_RESOLVIDO) ?: false
         continuarGuiadaTriggered = savedInstanceState?.getBoolean(STATE_CONTINUAR_GUIADA_RESOLVIDO) ?: false
         setContentView(R.layout.activity_reader)

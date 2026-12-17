@@ -73,6 +73,8 @@ abstract class BasePlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         com.jonjonesbr.audiobookgen.util.ThemePrefs.aplicarNaActivity(this)
         super.onCreate(savedInstanceState)
+        // Importar/exportar pronúncias sobrevive a girar a tela: os retornos precisam ser registrados no onCreate.
+        PronunciationDialog.prepararRetornos(this)
         // repeatOnLifecycle já pausa/retoma a coleta conforme STARTED; registrar uma vez aqui (e não em onStart).
         observarSonecaMiniPlayer()
     }
