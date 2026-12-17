@@ -1791,4 +1791,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="atualizacao_concluida_texto">Se instaló la versión %1$s. Toca para abrir.</string>
     <string name="atualizacao_continuar_titulo">Actualización de LylyReader</string>
     <string name="atualizacao_continuar_texto">Toca para continuar instalando la actualización.</string>
+    <string name="backup_parcial">Secciones dañadas: %1$s. ¿Restaurar solo las demás?</string>
+    <string name="pron_grande">Elige un diccionario de hasta 2 MiB.</string>
+    <string name="pron_erro_leitura">No se pudo leer este diccionario.</string>
 </resources>

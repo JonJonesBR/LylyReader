@@ -23,6 +23,7 @@ import com.jonjonesbr.audiobookgen.util.ConversionWakeLock
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
 import android.content.Context
+import com.jonjonesbr.audiobookgen.R
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
@@ -136,6 +137,7 @@ class ConversionWorker(
 
         /** Pausa padrão entre blocos (ms) — default do AppPrefs.pausaMs. */
         private const val PAUSA_MS_PADRAO = 600
+        private const val MAX_TENTATIVAS_FILA = 3
         private const val SEM_VALOR = Int.MIN_VALUE
         /** Percentual mostrado durante a compressão do WAV (não regride: a conversão já está em 99). */
         private const val PCT_COMPRIMINDO = 99
@@ -169,6 +171,15 @@ class ConversionWorker(
      */
     private val nomeDaConversao: String? get() = metadados?.titulo ?: nomeDoArquivoDeSaida
 
+    private suspend fun recuperarTransicao(item: String?, token: String?): Result? {
+        val anterior = item?.let { TransicaoDaFila.recuperar(applicationContext, id.toString(), it) }
+        return anterior?.let {
+            if (it.erro != null) resultadoDeErro(it.erro, token, true) else Result.success(
+                workDataOf(KEY_RESULT_CAMINHO to it.saida, KEY_RESULT_FINALIZADO to true, KEY_RUN_TOKEN to token)
+            )
+        }
+    }
+
     @Suppress("TooGenericExceptionCaught") // fronteira do WorkManager: qualquer falha vira Result.failure
     override suspend fun doWork(): Result {
         ControleDaConversao.limpar()
@@ -184,8 +195,8 @@ class ConversionWorker(
         val filaItemId = inputData.getString(KEY_FILA_ITEM_ID)
         val runToken = tokenDaExecucao()
         return try {
-            FilaDeConversao.aoIniciarExecucao(applicationContext, filaItemId, runToken)
-            kotlinx.coroutines.coroutineScope {
+            recuperarTransicao(filaItemId, runToken) ?: kotlinx.coroutines.coroutineScope {
+                FilaDeConversao.aoIniciarExecucao(applicationContext, filaItemId, runToken)
                 // Renova a trava de energia pelo relógio, não só quando o Python manda progresso: uma etapa longa sem
                 // callback (junção, compressão) não deixa a trava vencer no meio da conversão.
                 val renovador = launch {
@@ -211,8 +222,12 @@ class ConversionWorker(
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 when (destino) {
                     DestinoDaParada.CANCELADA -> FilaDeConversao.aoTerminarExecucao(
-                        applicationContext, filaItemId, runToken, null,
-                        applicationContext.getString(com.jonjonesbr.audiobookgen.R.string.status_conversion_canceled), avancar = false
+                        applicationContext, filaItemId, runToken,
+                        FilaDeConversao.Termino(
+                            id.toString(), null,
+                            applicationContext.getString(R.string.status_conversion_canceled),
+                            avancar = false
+                        )
                     )
                     DestinoDaParada.PAUSADA, DestinoDaParada.INTERROMPIDA ->
                         PythonEngineUseCase(applicationContext).cancelar()
@@ -292,9 +307,26 @@ class ConversionWorker(
 
     /** Fecha o item da fila com erro (iniciando o próximo, se houver) e devolve o resultado para o WorkManager. */
     private suspend fun encerrarComErro(filaItemId: String?, runToken: String?, mensagem: String): Result {
-        val iniciouProximo =
-            FilaDeConversao.aoTerminarExecucao(applicationContext, filaItemId, runToken, null, mensagem)
-        return resultadoDeErro(mensagem, runToken, iniciouProximo)
+        val trabalho = id.toString()
+        if (TransicaoDaFila.registrada(applicationContext, trabalho)) {
+            return falhaDeAgendamento(mensagem, runToken)
+        }
+        return try {
+            val iniciouProximo = FilaDeConversao.aoTerminarExecucao(
+                applicationContext, filaItemId, runToken, FilaDeConversao.Termino(trabalho, null, mensagem)
+            )
+            resultadoDeErro(mensagem, runToken, iniciouProximo)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.util.concurrent.ExecutionException) {
+            falhaDeAgendamento(e.message ?: mensagem, runToken)
+        }
+    }
+
+    private fun falhaDeAgendamento(mensagem: String, token: String?): Result {
+        Log.w("ConversionWorker", "Falha ao agendar o próximo livro: $mensagem")
+        return if (runAttemptCount < MAX_TENTATIVAS_FILA) Result.retry()
+        else resultadoDeErro(mensagem, token, false)
     }
 
     /**
@@ -516,7 +548,8 @@ class ConversionWorker(
                     result.caminho, nomeDaConversao ?: TextosDeNotificacao.nomeDaConversao(result.caminho)
                 )
                 FilaDeConversao.aoTerminarExecucao(
-                    applicationContext, inputData.getString(KEY_FILA_ITEM_ID), runToken, result.caminho, null
+                    applicationContext, inputData.getString(KEY_FILA_ITEM_ID), runToken,
+                    FilaDeConversao.Termino(id.toString(), result.caminho, null)
                 )
                 // Selo da aba Audiobooks e aviso nas telas abertas (o worker roda no processo do app).
                 ConclusoesDeAudiobook.registrar(applicationContext, File(result.caminho).nameWithoutExtension)

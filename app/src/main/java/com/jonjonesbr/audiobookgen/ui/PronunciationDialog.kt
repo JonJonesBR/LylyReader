@@ -25,7 +25,9 @@ import com.jonjonesbr.audiobookgen.domain.EscopoPronuncias
 import com.jonjonesbr.audiobookgen.domain.PronunciationDictionary
 import com.jonjonesbr.audiobookgen.domain.PronunciationEntry
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
+import com.jonjonesbr.audiobookgen.util.LimiteDeLeituraExcedido
 import com.jonjonesbr.audiobookgen.util.ScrollViewAlturaLimitada
+import com.jonjonesbr.audiobookgen.util.lerTextoComLimite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -416,11 +418,18 @@ object PronunciationDialog {
     private fun tratarImportado(activity: AppCompatActivity, uri: android.net.Uri?, depois: () -> Unit) {
         if (uri == null) { depois(); return }
         activity.lifecycleScope.launch {
-            val entradas = withContext(Dispatchers.IO) {
-                val texto = runCatching {
-                    activity.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull().orEmpty()
-                com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.parse(texto)
+            val resultado = withContext(Dispatchers.IO) {
+                runCatching {
+                    val texto = activity.contentResolver.openInputStream(uri)
+                        ?.lerTextoComLimite(LIMITE_DICIONARIO) ?: error("URI")
+                    com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.parse(texto)
+                }
+            }
+            val entradas = resultado.getOrElse {
+                val aviso = if (it is LimiteDeLeituraExcedido) R.string.pron_grande else R.string.pron_erro_leitura
+                Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
+                depois()
+                return@launch
             }
             if (entradas.isEmpty()) {
                 Toast.makeText(activity, R.string.pron_import_empty, Toast.LENGTH_LONG).show()
@@ -470,3 +479,5 @@ object PronunciationDialog {
 
     private const val NOME_EXPORTACAO = "lylyreader_pronuncias.json"
 }
+
+private const val LIMITE_DICIONARIO = 2L * 1024 * 1024

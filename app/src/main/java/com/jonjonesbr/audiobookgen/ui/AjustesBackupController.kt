@@ -14,6 +14,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefsBackup
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.BackupException
 import com.jonjonesbr.audiobookgen.domain.BackupUseCase
+import com.jonjonesbr.audiobookgen.domain.BackupParcial
 import com.jonjonesbr.audiobookgen.domain.MotivoBackup
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.util.lerTextoComLimite
@@ -123,7 +124,11 @@ class AjustesBackupController(
                 Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
             }.onFailure { e ->
                 Log.w("SettingsActivity", "Erro ao exportar backup completo", e)
-                val msg = activity.getString(R.string.toast_erro_exportar_backup, activity.getString(mensagemDeErro(e)))
+                val msg = if ((e as? BackupException)?.motivo == MotivoBackup.MUITO_GRANDE) {
+                    activity.getString(R.string.backup_erro_muito_grande)
+                } else {
+                    activity.getString(R.string.toast_erro_exportar_backup, activity.getString(mensagemDeErro(e)))
+                }
                 activity.mostrarErro(msg)
             }
         }
@@ -182,11 +187,21 @@ class AjustesBackupController(
         }
     }
 
-    private fun restaurarBackupCompleto(uri: Uri) {
+    private fun restaurarBackupCompleto(uri: Uri, ignorar: Set<String> = emptySet()) {
         activity.lifecycleScope.launch {
-            val resultado = withContext(Dispatchers.IO) { backupUseCase.importar(uri) }
+            val resultado = withContext(Dispatchers.IO) { backupUseCase.importar(uri, ignorar) }
             resultado.onSuccess { resumo -> mostrarResumoBackupImportado(resumo) }
                 .onFailure { e ->
+                    if (e is BackupParcial) {
+                        AlertDialog.Builder(activity)
+                            .setMessage(activity.getString(R.string.backup_parcial, e.invalidas.joinToString()))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                restaurarBackupCompleto(uri, e.invalidas)
+                            }
+                            .let { dialogos.mostrar(it) }
+                        return@onFailure
+                    }
                     Log.w("SettingsActivity", "Erro ao importar backup completo", e)
                     val motivo = (e as? BackupException)?.motivo
                     val msg = when (motivo) {

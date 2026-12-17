@@ -2,7 +2,6 @@ package com.jonjonesbr.audiobookgen.domain
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.AppPrefsBackup
@@ -17,13 +16,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-private const val TAG = "BackupUseCase"
 private const val ENTRADA_CONFIG = "config.json"
 private const val ENTRADA_BOOKMARKS = "bookmarks.json"
 private const val ENTRADA_HIGHLIGHTS = "highlights.json"
@@ -72,25 +71,51 @@ class BackupUseCase(private val context: Context) {
 
     fun exportar(destino: Uri): Result<Unit> = runCatching {
         val appPrefs = AppPrefs(context)
-        val out = context.contentResolver.openOutputStream(destino) ?: error(context.getString(R.string.backup_destino_indisponivel))
-        out.use {
-            ZipOutputStream(it).use { zip ->
-                escreverEntrada(zip, ENTRADA_VERSAO, VERSAO_BACKUP.toString())
-                escreverEntrada(zip, ENTRADA_CONFIG, AppPrefsBackup.paraJson(appPrefs).toString())
-                escreverEntrada(zip, ENTRADA_BOOKMARKS, BookmarkStore.paraJson(context))
-                escreverEntrada(zip, ENTRADA_HIGHLIGHTS, HighlightStore.paraJson(context))
-                escreverEntrada(zip, ENTRADA_PROGRESSO, progressoParaJson())
-                escreverEntrada(zip, ENTRADA_ESTATISTICAS, StatsStore.paraJson(context))
-                escreverEntrada(zip, ENTRADA_CAPITULOS, mapaParaJson(ChapterMarksStore.exportarTudo(context)))
-                escreverEntrada(zip, ENTRADA_VINCULOS, mapaParaJson(LinkedBookStore.exportarTudo(context)))
-                escreverEntrada(zip, ENTRADA_PERFIS_VOZ, mapaParaJson(GuidedBookPrefsStore.exportarTudo(context)))
+        val temporario = File.createTempFile("backup-", ".zip", context.cacheDir)
+        try {
+            ZipOutputStream(temporario.outputStream().buffered()).use { zip ->
+                val limites = LimitesDoBackup()
+                fun escreverEntrada(nome: String, conteudo: String) {
+                    val bytes = conteudo.toByteArray(Charsets.UTF_8)
+                    limites.contar(bytes.size)
+                    zip.putNextEntry(ZipEntry(nome))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+                escreverEntrada(ENTRADA_VERSAO, VERSAO_BACKUP.toString())
+                escreverEntrada(ENTRADA_CONFIG, AppPrefsBackup.paraJson(appPrefs).toString())
+                escreverEntrada(ENTRADA_BOOKMARKS, BookmarkStore.paraJson(context))
+                escreverEntrada(ENTRADA_HIGHLIGHTS, HighlightStore.paraJson(context))
+                escreverEntrada(ENTRADA_PROGRESSO, progressoParaJson())
+                escreverEntrada(ENTRADA_ESTATISTICAS, StatsStore.paraJson(context))
+                escreverEntrada(ENTRADA_CAPITULOS, mapaParaJson(ChapterMarksStore.exportarTudo(context)))
+                escreverEntrada(ENTRADA_VINCULOS, mapaParaJson(LinkedBookStore.exportarTudo(context)))
+                escreverEntrada(ENTRADA_PERFIS_VOZ, mapaParaJson(GuidedBookPrefsStore.exportarTudo(context)))
             }
+            val out = context.contentResolver.openOutputStream(destino, "wt")
+                ?: error(context.getString(R.string.backup_destino_indisponivel))
+            out.use { destinoZip -> temporario.inputStream().use { it.copyTo(destinoZip) } }
+            Unit
+        } finally {
+            temporario.delete()
         }
     }
 
-    fun importar(origem: Uri): Result<ImportSummary> = runCatching {
-        val entradas = lerEntradas(origem)
+    fun importar(origem: Uri, ignorar: Set<String> = emptySet()): Result<ImportSummary> = runCatching {
+        val lidas = lerEntradas(origem)
+        validarBackup(lidas)
+        val invalidas = secoesInvalidas(lidas)
+        val entradas = lidas - invalidas
+        validarBackup(entradas)
+        if (invalidas.isNotEmpty() && invalidas != ignorar) throw BackupParcial(invalidas)
+        aplicar(entradas)
+    }
+
+    private fun validarBackup(entradas: Map<String, String>) {
         motivoRejeicaoBackup(entradas)?.let { throw BackupException(it) }
+    }
+
+    private fun aplicar(entradas: Map<String, String>): ImportSummary {
         val appPrefs = AppPrefs(context)
 
         val temConfig = entradas[ENTRADA_CONFIG]?.also { AppPrefsBackup.aplicar(appPrefs, JSONObject(it)) } != null
@@ -104,25 +129,27 @@ class BackupUseCase(private val context: Context) {
         val highlightsNovos = HighlightStore.loadAll(context).size - highlightsAntes
 
         val progressoAntes = PlaybackProgressStore.exportarTudo(context).size
-        entradas[ENTRADA_PROGRESSO]?.let { progressoImportarJson(it) }
+        entradas[ENTRADA_PROGRESSO]?.let {
+            PlaybackProgressStore.importarMerge(context, requireNotNull(progressoDeBackup(it)))
+        }
         val progressoNovos = PlaybackProgressStore.exportarTudo(context).size - progressoAntes
 
         entradas[ENTRADA_ESTATISTICAS]?.let { StatsStore.importarMerge(context, it) }
 
-        entradas[ENTRADA_CAPITULOS]?.let { ChapterMarksStore.importarMerge(context, mapaImportarJson(it, ENTRADA_CAPITULOS)) }
-        entradas[ENTRADA_VINCULOS]?.let { LinkedBookStore.importarMerge(context, mapaImportarJson(it, ENTRADA_VINCULOS)) }
-        entradas[ENTRADA_PERFIS_VOZ]?.let { GuidedBookPrefsStore.importarMerge(context, mapaImportarJson(it, ENTRADA_PERFIS_VOZ)) }
+        entradas[ENTRADA_CAPITULOS]?.let {
+            ChapterMarksStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
+        entradas[ENTRADA_VINCULOS]?.let {
+            LinkedBookStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
+        entradas[ENTRADA_PERFIS_VOZ]?.let {
+            GuidedBookPrefsStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
 
-        ImportSummary(temConfig, bookmarksNovos, highlightsNovos, progressoNovos)
+        return ImportSummary(temConfig, bookmarksNovos, highlightsNovos, progressoNovos)
     }
 
     // ── ZIP I/O ───────────────────────────────────────────────────────────
-
-    private fun escreverEntrada(zip: ZipOutputStream, nome: String, conteudo: String) {
-        zip.putNextEntry(ZipEntry(nome))
-        zip.write(conteudo.toByteArray(Charsets.UTF_8))
-        zip.closeEntry()
-    }
 
     private fun lerEntradas(origem: Uri): Map<String, String> {
         val input = context.contentResolver.openInputStream(origem) ?: return emptyMap()
@@ -141,27 +168,12 @@ class BackupUseCase(private val context: Context) {
         return arr.toString()
     }
 
-    private fun progressoImportarJson(json: String) {
-        val entradas = progressoDeBackup(json) ?: run {
-            Log.w(TAG, "Backup: progresso.json corrompido; progresso ignorado")
-            return
-        }
-        PlaybackProgressStore.importarMerge(context, entradas)
-    }
-
-    // ── Serialização genérica de Map<String, String>, usada por Capítulos/Vínculos/Perfis ──
-
     private fun mapaParaJson(mapa: Map<String, String>): String {
         val obj = JSONObject()
         mapa.forEach { (chave, valor) -> obj.put(chave, valor) }
         return obj.toString()
     }
 
-    private fun mapaImportarJson(json: String, entrada: String): Map<String, String> =
-        mapaDeBackup(json) ?: run {
-            Log.w(TAG, "Backup: $entrada corrompido; entrada ignorada")
-            emptyMap()
-        }
 }
 
 /** Por que um backup não pode ser importado. A tela traduz o motivo em texto amigável. */
@@ -198,15 +210,14 @@ internal fun lerEntradasZip(
     limiteTotal: Long = LIMITE_TOTAL_BYTES,
 ): Map<String, String> {
     val resultado = mutableMapOf<String, String>()
-    var lidoTotal = 0L
+    val limites = LimitesDoBackup(limiteEntrada, limiteTotal)
     try {
         ZipInputStream(stream).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (entry.name in ENTRADAS_LIDAS) {
                     val bytes = lerAteLimite(zip, limiteEntrada)
-                    lidoTotal += bytes.size
-                    if (lidoTotal > limiteTotal) throw BackupException(MotivoBackup.MUITO_GRANDE)
+                    limites.contar(bytes.size)
                     resultado[entry.name] = bytes.toString(Charsets.UTF_8)
                 }
                 zip.closeEntry()
@@ -252,7 +263,46 @@ internal fun progressoDeBackup(json: String): Map<String, PlaybackProgressStore.
 /** Decodifica um mapa String→String de backup. JSON corrompido ou valor não-texto → null. */
 internal fun mapaDeBackup(json: String): Map<String, String>? = try {
     val obj = JSONObject(json)
-    obj.keys().asSequence().associateWith { obj.getString(it) }
+    obj.keys().asSequence().associateWith { obj.get(it) as String }
 } catch (_: Exception) {
     null
+}
+
+internal class BackupParcial(val invalidas: Set<String>) : Exception()
+
+internal class LimitesDoBackup(
+    private val entrada: Long = LIMITE_ENTRADA_BYTES,
+    private val total: Long = LIMITE_TOTAL_BYTES
+) {
+    private var usados = 0L
+
+    fun contar(bytes: Int) {
+        if (bytes > entrada || usados + bytes > total) throw BackupException(MotivoBackup.MUITO_GRANDE)
+        usados += bytes
+    }
+}
+
+internal fun secoesInvalidas(entradas: Map<String, String>): Set<String> =
+    entradas.filterNot { (nome, texto) ->
+        try {
+            when (nome) {
+                ENTRADA_CONFIG -> JSONObject(texto).length() > 0
+                ENTRADA_ESTATISTICAS -> estatisticasValidas(JSONObject(texto))
+                ENTRADA_BOOKMARKS, ENTRADA_HIGHLIGHTS -> registrosValidos(JSONArray(texto), "id")
+                ENTRADA_PROGRESSO -> progressoDeBackup(texto)?.size == JSONArray(texto).length()
+                ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ -> mapaDeBackup(texto) != null
+                else -> true
+            }
+        } catch (_: org.json.JSONException) {
+            false
+        }
+    }.keys
+
+private fun registrosValidos(lista: JSONArray, chave: String): Boolean =
+    (0 until lista.length()).all { lista.getJSONObject(it).optString(chave).isNotBlank() }
+
+private fun estatisticasValidas(obj: JSONObject): Boolean {
+    val livros = obj.getJSONArray("livrosConcluidos")
+    return registrosValidos(obj.getJSONArray("dias"), "data") &&
+        (0 until livros.length()).all { livros.get(it) is String }
 }

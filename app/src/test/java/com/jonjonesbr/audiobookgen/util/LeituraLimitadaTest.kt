@@ -6,7 +6,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
-import java.io.IOException
 
 class LeituraLimitadaTest {
 
@@ -45,7 +44,7 @@ class LeituraLimitadaTest {
             }
         }
 
-        assertThrows(IOException::class.java) {
+        assertThrows(LimiteDeLeituraExcedido::class.java) {
             fluxo.lerTextoComLimite(limiteBytes = 1024L)
         }
         assertTrue(fechado)

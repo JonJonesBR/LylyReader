@@ -482,16 +482,7 @@ class GuidedPlayerManager(
     // O estado/UI (índice, destaque, "N de M") continuam por PARÁGRAFO; o callback de
     // fim de áudio é roteado para o loop de orações enquanto uma sequência está ativa.
     @Volatile private var modoOracoes = false
-    // Pausa pedida pelo usuário. Com vozes mais lentas que a fala (Kokoro) o laço espera a síntese
-    // entre uma unidade e outra; se o usuário pausava nessa espera, o player já estava parado e a
-    // unidade seguinte começava a tocar assim que ficava pronta, como se a pausa não existisse.
-    @Volatile private var pausadoPeloUsuario = false
-    // A pausa aconteceu sem áudio tocando (esperando síntese): retomar não deve chamar o player,
-    // que reiniciaria a unidade anterior já terminada.
-    @Volatile private var pausadoSemAudio = false
-    // Progresso do parágrafo no instante da pausa: stopProgressPolling() zera o estado, e a tela precisa saber
-    // qual linha estava sendo narrada para levar a página até ela (rb-26b).
-    @Volatile private var progressoAoPausar = 0f
+    private val pausaDaLeitura = PausaDaLeitura()
     // O player avisou erro no trecho atual (arquivo inválido, falha do decodificador): o laço não espera um fim
     // que não vem, a tela não volta a mostrar "tocando" e "tocar" recomeça o parágrafo em vez de retomar.
     @Volatile private var trechoFalhou = false
@@ -767,8 +758,7 @@ class GuidedPlayerManager(
         fila.cancelarTroca()
         currentIndex = index
         textoAncora = paragraphs[index].texto
-        pausadoPeloUsuario = false
-        pausadoSemAudio = false
+        pausaDaLeitura.limpar()
         trechoFalhou = false
         geracaoDeReproducao++
         // Zera já o estado da sequência anterior: a nova assume o controle agora.
@@ -1068,14 +1058,14 @@ class GuidedPlayerManager(
     }
 
     /** Pausado pelo usuário, pela soneca, pelo fone ou pelo foco de áudio (o laço está segurado). */
-    val estaPausado: Boolean get() = pausadoPeloUsuario
+    val estaPausado: Boolean get() = pausaDaLeitura.ativa
 
     /**
      * Progresso (0 a 1) do parágrafo que está sendo narrado. Com a guiada pausada, o estado já voltou a 0
      * (stopProgressPolling), então devolve o valor guardado na pausa.
      */
     val progressoDoNarrado: Float
-        get() = if (pausadoPeloUsuario) progressoAoPausar else _state.value.progressPct
+        get() = pausaDaLeitura.progresso ?: _state.value.progressPct
 
     /**
      * Conta tocar, pausar, retomar e parar, venham de onde vierem (tela, notificação, soneca, foco, chamada).
@@ -1086,14 +1076,10 @@ class GuidedPlayerManager(
 
     fun pause() {
         comandosDeReproducao++
-        // Já pausado: uma segunda pausa (soneca, fone, foco de áudio) leria o player parado, marcaria
-        // "pausado sem áudio", e o próximo "tocar" não retomaria o som.
-        if (pausadoPeloUsuario) return
-        progressoAoPausar = _state.value.progressPct
-        // Trecho com erro não toca: não pergunta ao motor (ver publicarTrecho).
-        pausadoSemAudio = trechoFalhou || playerEngine?.isPlaying() != true
-        // Antes do stopProgressPolling, que publica progresso 0: quem observa o estado já vê a pausa.
-        pausadoPeloUsuario = true
+        val iniciou = pausaDaLeitura.pausar(_state.value.progressPct) {
+            !trechoFalhou && playerEngine?.isPlaying() == true
+        }
+        if (!iniciou) return
         stopProgressPolling()
         playerEngine?.pause()
         publicarTrecho(tocando = false)
@@ -1105,8 +1091,7 @@ class GuidedPlayerManager(
         // Troca de livro em andamento: a pessoa tocou em "tocar" enquanto o próximo livro carrega. Não há o que
         // tocar ainda; a troca segue sozinha quando o livro abrir.
         if (trocandoDeLivro) {
-            pausadoPeloUsuario = false
-            pausadoSemAudio = false
+            pausaDaLeitura.limpar()
             _state.update { it.copy(isPlaying = false, isLoading = true, error = null) }
             return
         }
@@ -1123,11 +1108,9 @@ class GuidedPlayerManager(
             return
         }
         if (currentIndex >= 0 && currentIndex < paragraphs.size) {
-            val estavaSemAudio = pausadoSemAudio
-            pausadoPeloUsuario = false
-            pausadoSemAudio = false
-            if (!estavaSemAudio) playerEngine?.resume()
-            publicarTrecho(tocando = !estavaSemAudio)
+            val retomarPlayer = pausaDaLeitura.retomarPlayer()
+            if (retomarPlayer) playerEngine?.resume()
+            publicarTrecho(tocando = retomarPlayer)
             AudioPlayerService.fecharSeAberto()
             _state.update { it.copy(isPlaying = true, error = null) }
             startProgressPolling()
@@ -1136,7 +1119,7 @@ class GuidedPlayerManager(
 
     /** Segura o laço de reprodução enquanto o usuário mantém a pausa (não inicia a próxima unidade). */
     private suspend fun aguardarRetomada() {
-        while (pausadoPeloUsuario) {
+        while (pausaDaLeitura.ativa) {
             currentCoroutineContext().ensureActive()
             delay(ESPERA_PAUSA_MS)
         }
@@ -1144,8 +1127,7 @@ class GuidedPlayerManager(
 
     /** Para o áudio e os laços de síntese, sem mexer na sessão (bridge, estado, serviço). */
     private fun interromperAudio() {
-        pausadoPeloUsuario = false
-        pausadoSemAudio = false
+        pausaDaLeitura.limpar()
         stopProgressPolling()
         playJob?.cancel()
         prefetchParagrafos.cancelar()

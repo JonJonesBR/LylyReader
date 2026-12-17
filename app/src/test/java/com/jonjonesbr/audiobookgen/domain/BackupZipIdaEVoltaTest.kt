@@ -13,7 +13,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /**
  * O .zip de backup feito pelo app volta a ser lido pelo app: exportar, mudar os ajustes e importar o arquivo
@@ -66,6 +68,25 @@ class BackupZipIdaEVoltaTest {
         val resultado = BackupUseCase(contexto).importar(Uri.fromFile(falso))
 
         assertTrue(resultado.isFailure)
+        assertEquals(RITMO, AppPrefs(contexto).ritmo)
+    }
+
+    @Test
+    fun restauracaoParcialExigeConfirmacaoAntesDeAlterarAjustes() {
+        val arquivo = pasta.newFile("parcial.zip")
+        ZipOutputStream(arquivo.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("config.json"))
+            zip.write("""{"ritmo":$RITMO}""".toByteArray())
+            zip.putNextEntry(ZipEntry("progresso.json"))
+            zip.write("invalido".toByteArray())
+        }
+        val uri = Uri.fromFile(arquivo)
+        val backup = BackupUseCase(contexto)
+        AppPrefs(contexto).ritmo = AppPrefs.RITMO_DEFAULT
+        val aviso = backup.importar(uri).exceptionOrNull() as BackupParcial
+        assertEquals(setOf("progresso.json"), aviso.invalidas)
+        assertEquals(AppPrefs.RITMO_DEFAULT, AppPrefs(contexto).ritmo)
+        backup.importar(uri, aviso.invalidas).getOrThrow()
         assertEquals(RITMO, AppPrefs(contexto).ritmo)
     }
 

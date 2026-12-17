@@ -1,10 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.ERRO_FILA_INTERROMPIDA
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueRepository
@@ -22,7 +18,7 @@ import java.io.File
  */
 object FilaDeConversao {
 
-    private const val PREFS = "audiobookgen_prefs"
+    internal const val PREFS = "audiobookgen_prefs"
 
     /** [proximo] é o item que passou a PROCESSANDO (já com o runToken novo), ou null se a fila acabou. */
     class Fechamento(val proximo: QueueStart?)
@@ -60,6 +56,8 @@ object FilaDeConversao {
         return Fechamento(inicio)
     }
 
+    data class Termino(val trabalho: String, val caminhoSaida: String?, val erro: String?, val avancar: Boolean = true)
+
     /**
      * Chamado pelo worker ao fim de cada execução que veio da fila. Toda mexida na fila acontece na thread principal, a mesma
      * da tela, para não disputar a lista. Devolve true se já enfileirou o próximo item da fila.
@@ -68,17 +66,16 @@ object FilaDeConversao {
         context: Context,
         itemId: String?,
         runToken: String?,
-        caminhoSaida: String?,
-        erro: String?,
-        avancar: Boolean = true
+        termino: Termino
     ): Boolean {
         if (itemId == null) return false
         val app = context.applicationContext
         return try {
-            fecharEIniciarProximo(app, itemId, runToken, caminhoSaida, erro, avancar)
+            fecharEIniciarProximo(app, itemId, runToken, termino)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (TransicaoDaFila.registrada(app, termino.trabalho)) throw e
             android.util.Log.w("FilaDeConversao", "Falha ao atualizar a fila: ${e.message}", e)
             false
         }
@@ -198,41 +195,39 @@ object FilaDeConversao {
         app: Context,
         itemId: String,
         runToken: String?,
-        caminhoSaida: String?,
-        erro: String?,
-        avancar: Boolean
+        termino: Termino
     ): Boolean =
         withContext(Dispatchers.Main) {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             QueueManager.garantirCarregada(app, prefs)
             var ajustesDoProximo: AjustesDaConversao? = null
-            val fechamento = fecharItem(QueueManager.items, itemId, runToken, caminhoSaida, erro, avancar) { proximo ->
+            val fechamento = fecharItem(
+                QueueManager.items, itemId, runToken, termino.caminhoSaida, termino.erro, termino.avancar
+            ) { proximo ->
                 AjustesDoLivro.resolver(app, proximo.caminhoLocal).also { ajustesDoProximo = it }.motor
             } ?: return@withContext false
-            QueueManager.salvar(prefs)
-            val snapshot = QueueManager.items.toList()
-            withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
             val inicio = fechamento.proximo
             val ajustes = ajustesDoProximo
-            if (inicio != null && ajustes != null) {
-                // Livro com vozes de personagens: converte o texto reconstruído do mapa (fora da thread principal).
-                val comMapa = withContext(Dispatchers.IO) { ArquivoComPersonagens.preparar(app, inicio.item.caminhoLocal) }
-                enfileirar(app, inicio, ajustes, comMapa)
-                true
-            } else {
-                false
-            }
+            val proximo = if (inicio != null && ajustes != null) {
+                val dados = parametros(app, inicio, ajustes)
+                withContext(Dispatchers.IO) {
+                    TransicaoDaFila.gravar(app, termino.trabalho, dados, termino.caminhoSaida, termino.erro)
+                }
+                dados
+            } else null
+            TransicaoDaFila.persistir(app)
+            if (proximo != null) TransicaoDaFila.agendar(app, proximo)
+            proximo != null
         }
 
-    private fun enfileirar(
+    private fun parametros(
         context: Context,
         inicio: QueueStart,
         ajustes: AjustesDaConversao,
-        comMapa: Pair<String, String>?,
-    ) {
+    ): ParametrosConversao {
         val item = inicio.item
-        val parametros = ParametrosConversao(
-            arquivoEntrada = comMapa?.first ?: item.caminhoLocal,
+        return ParametrosConversao(
+            arquivoEntrada = item.caminhoLocal,
             voz = ajustes.voz,
             velocidade = TtsRate.fromRitmo(ajustes.ritmo),
             estilo = ESTILO_PADRAO,
@@ -240,21 +235,11 @@ object FilaDeConversao {
             motor = ajustes.motor,
             runToken = inicio.runToken,
             livroOrigemCaminho = item.caminhoLocal,
-            speakerMapPath = comMapa?.second,
             tomMeiosTons = ajustes.tomMeiosTons,
             agudosDb = ajustes.agudosDb,
             filaItemId = item.id,
             livroDicionarioCaminho = item.caminhoLocal
         )
-        ParametrosConversao.salvarUltimo(context, parametros)
-        val pedido = OneTimeWorkRequestBuilder<ConversionWorker>()
-            .setInputData(parametros.toInputData(AppPrefs(context).pausaMs))
-            .build()
-        // O worker atual ainda está rodando: o próximo entra depois dele. Por isso o worker que iniciou o próximo
-        // não pode terminar com Result.failure (o WorkManager falharia o próximo junto); ver
-        // ConversionWorker.resultadoDeErro.
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(ConversionWorker.WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, pedido)
     }
 
     private const val ESTILO_PADRAO = "padrao"
