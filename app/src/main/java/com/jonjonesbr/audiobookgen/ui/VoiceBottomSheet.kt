@@ -102,6 +102,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     }
 
     private var voices: List<VoiceOption> = emptyList()
+    private var confirmacaoDeExclusao: AlertDialog? = null
     private var selectedVoiceId: String? = null
     private var onVoiceSelected: ((VoiceOption) -> Unit)? = null
     // aoMudar deve ser chamado pelo caller com a fase da amostra (rb-29): GERANDO, TOCANDO e, no fim (sozinha,
@@ -333,7 +334,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
 
     private fun confirmarExclusaoClonada(voice: VoiceOption) {
         val nome = voice.nomeExibido(requireContext())
-        AlertDialog.Builder(requireContext())
+        confirmacaoDeExclusao?.dismiss()
+        confirmacaoDeExclusao = AlertDialog.Builder(requireContext())
             .setTitle(R.string.voice_excluir_clonada_titulo)
             .setMessage(getString(R.string.voice_excluir_clonada_msg, nome))
             .setPositiveButton(R.string.voice_excluir_clonada_confirmar) { _, _ ->
@@ -375,6 +377,9 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         // Fechar a lista para a amostra (rb-29): dismiss, escolha de voz e giro de tela passam por aqui.
         pedirParada()
+        // A confirmação de excluir voz é uma janela à parte: fecha junto com a lista (girar a tela), sem vazar.
+        confirmacaoDeExclusao?.dismiss()
+        confirmacaoDeExclusao = null
         super.onDestroyView()
         adapterDasVozes = null
         tvVazio = null

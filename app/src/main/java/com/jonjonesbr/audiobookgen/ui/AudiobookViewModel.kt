@@ -628,7 +628,10 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                         WorkInfo.State.SUCCEEDED -> {
                             handled = true
                             setProcessando(false)
-                            if (info.outputData.getBoolean(ConversionWorker.KEY_RESULT_PAUSADA, false)) {
+                            if (info.outputData.getBoolean(ConversionWorker.KEY_RESULT_ERRO, false)) {
+                                // Erro de item da fila que já iniciou o próximo (ConversionWorker.resultadoDeErro).
+                                mostrarErroDaConversao(info.outputData)
+                            } else if (info.outputData.getBoolean(ConversionWorker.KEY_RESULT_PAUSADA, false)) {
                                 val token = info.outputData.getString(ConversionWorker.KEY_RUN_TOKEN)
                                     ?: _uiState.value.progressoRunToken
                                 _uiState.update {
@@ -644,16 +647,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                         WorkInfo.State.FAILED -> {
                             handled = true
                             setProcessando(false)
-                            val msg = info.outputData.getString(ConversionWorker.KEY_ERROR_MSG) ?: getApplication<Application>().getString(R.string.erro_desconhecido)
-                            val token = info.outputData.getString(ConversionWorker.KEY_RUN_TOKEN)
-                                ?: _uiState.value.progressoRunToken
-                            conversionNotif.cancelar()
-                            _uiState.update {
-                                it.copy(
-                                    statusMessage  = getApplication<Application>().getString(R.string.status_conversion_error, msg),
-                                    conversionDone = ConversionDoneEvent.Erro(msg, token)
-                                )
-                            }
+                            mostrarErroDaConversao(info.outputData)
                         }
                         WorkInfo.State.CANCELLED -> {
                             handled = true
@@ -671,6 +665,19 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                         else -> { /* ENQUEUED / BLOCKED - aguarda */ }
                     }
                 }
+        }
+    }
+
+    private fun mostrarErroDaConversao(saida: androidx.work.Data) {
+        val msg = saida.getString(ConversionWorker.KEY_ERROR_MSG)
+            ?: getApplication<Application>().getString(R.string.erro_desconhecido)
+        val token = saida.getString(ConversionWorker.KEY_RUN_TOKEN) ?: _uiState.value.progressoRunToken
+        conversionNotif.cancelar()
+        _uiState.update {
+            it.copy(
+                statusMessage  = getApplication<Application>().getString(R.string.status_conversion_error, msg),
+                conversionDone = ConversionDoneEvent.Erro(msg, token)
+            )
         }
     }
 

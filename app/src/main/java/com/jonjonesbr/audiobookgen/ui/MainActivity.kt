@@ -32,12 +32,32 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private val dialogos = DialogosAbertos(this)
+
+    /** Audiobook (caminho e nome) cuja pergunta do player ainda está na tela. */
+    private var audiobookPendente: Pair<String, String>? = null
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.jonjonesbr.audiobookgen.util.ThemePrefs.aplicarNaActivity(this)
         super.onCreate(savedInstanceState)
+        // Girar a tela recria a activity com a pergunta do player ainda sem resposta: mostra a mesma pergunta de novo
+        // (o pedido já saiu do intent na primeira vez).
+        val caminhoPendente = savedInstanceState?.getString(ESTADO_AUDIOBOOK_CAMINHO)
+        if (caminhoPendente != null) {
+            val nome = savedInstanceState?.getString(ESTADO_AUDIOBOOK_NOME)
+                ?: File(caminhoPendente).nameWithoutExtension
+            if (!abrirAudiobook(caminhoPendente, nome)) finish()
+            return
+        }
         if (!rotear(intent)) finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        audiobookPendente?.let { (caminho, nome) ->
+            outState.putString(ESTADO_AUDIOBOOK_CAMINHO, caminho)
+            outState.putString(ESTADO_AUDIOBOOK_NOME, nome)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -130,6 +150,7 @@ class MainActivity : AppCompatActivity() {
             "app" -> { tocarNoApp(caminho, nome); false }
             "sistema" -> { abrirComAppExterno(caminho); false }
             else -> {
+                audiobookPendente = caminho to nome
                 AlertDialog.Builder(this)
                     .setTitle(R.string.dialog_escolher_player_title)
                     .setMessage(R.string.dialog_escolher_player_msg)
@@ -142,7 +163,13 @@ class MainActivity : AppCompatActivity() {
                         abrirComAppExterno(caminho)
                     }
                     .setCancelable(false)
-                    .setOnDismissListener { finish() }
+                    .setOnDismissListener {
+                        // Na rotação o diálogo é fechado junto com a activity antiga; a nova pergunta de novo.
+                        if (!isChangingConfigurations) {
+                            audiobookPendente = null
+                            finish()
+                        }
+                    }
                     .exibir()
                 true
             }
@@ -182,6 +209,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val ESTADO_AUDIOBOOK_CAMINHO = "estado_audiobook_caminho"
+        private const val ESTADO_AUDIOBOOK_NOME = "estado_audiobook_nome"
+
         /** Pedido para iniciar a fila de conversão (o processamento roda na tela Conversões). */
         const val EXTRA_INICIAR_FILA = "extra_iniciar_fila"
 

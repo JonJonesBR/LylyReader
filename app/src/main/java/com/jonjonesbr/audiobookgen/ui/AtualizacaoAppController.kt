@@ -4,14 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.view.View
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.AtualizacaoAppRepository
@@ -20,9 +21,66 @@ import com.jonjonesbr.audiobookgen.domain.InfoAtualizacao
 import com.jonjonesbr.audiobookgen.domain.VerificadorDeAtualizacao
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+
+/** Etapa do download do APK, que vive fora da tela para sobreviver a girar a tela. */
+internal sealed class EstadoDoDownload {
+    data class Baixando(val versao: String, val pct: Int) : EstadoDoDownload()
+    data class Pronto(val apk: File) : EstadoDoDownload()
+    object Falhou : EstadoDoDownload()
+}
+
+/**
+ * Download do APK no escopo do processo: girar a tela recria a activity, mas não cancela o download; a tela
+ * nova volta a mostrar o progresso e instala ao terminar. Também guarda o APK que espera a permissão de instalar.
+ */
+internal object DownloadDaAtualizacao {
+    private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _estado = MutableStateFlow<EstadoDoDownload?>(null)
+    val estado: StateFlow<EstadoDoDownload?> get() = _estado
+    private var job: Job? = null
+
+    /** APK baixado que espera o usuário liberar "instalar apps desconhecidos" nos Ajustes do Android. */
+    @Volatile
+    var apkAguardandoPermissao: File? = null
+
+    fun iniciar(context: android.content.Context, info: InfoAtualizacao) {
+        if (job?.isActive == true) return
+        val app = context.applicationContext
+        _estado.value = EstadoDoDownload.Baixando(info.versao, 0)
+        job = escopo.launch {
+            try {
+                val res = AtualizacaoAppRepository.baixarApk(app, info) { pct ->
+                    if (_estado.value is EstadoDoDownload.Baixando) {
+                        _estado.value = EstadoDoDownload.Baixando(info.versao, pct)
+                    }
+                }
+                _estado.value = res.fold({ EstadoDoDownload.Pronto(it) }, { EstadoDoDownload.Falhou })
+            } catch (e: CancellationException) {
+                _estado.value = null
+                throw e
+            }
+        }
+    }
+
+    fun cancelar() {
+        job?.cancel()
+        job = null
+        _estado.value = null
+    }
+
+    /** A tela já tratou o resultado (instalar ou avisar a falha): limpa para não repetir. */
+    fun consumir(estado: EstadoDoDownload) {
+        _estado.compareAndSet(estado, null)
+    }
+}
 
 /**
  * Coordena a verificação de novas versões no GitHub Releases, download do APK e disparo do instalador.
@@ -32,19 +90,31 @@ class AtualizacaoAppController(
     appPrefsFornecido: AppPrefs? = null,
 ) {
     private val appPrefs: AppPrefs by lazy { appPrefsFornecido ?: AppPrefs(activity) }
-    private var apkPendente: File? = null
-    private var downloadJob: Job? = null
+
+    // Todos os diálogos daqui fecham junto com a activity (girar a tela), sem vazar a janela.
+    private val dialogos = DialogosAbertos(activity)
+    private var dialogoDownload: AlertDialog? = null
+    private var barraDownload: ProgressBar? = null
+    private var textoDownload: TextView? = null
 
     private val launcherPermissaoInstalar = activity.registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        val apk = apkPendente ?: return@registerForActivityResult
+        // O APK fica fora da activity: ela pode ter sido recriada enquanto o usuário estava nos Ajustes.
+        val apk = DownloadDaAtualizacao.apkAguardandoPermissao ?: return@registerForActivityResult
+        DownloadDaAtualizacao.apkAguardandoPermissao = null
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls()) {
-            apkPendente = null
             instalar(apk)
         } else {
-            apkPendente = null
             Toast.makeText(activity, R.string.atualizacao_permissao_negada, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    init {
+        activity.lifecycleScope.launch {
+            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                DownloadDaAtualizacao.estado.collect { mostrarEstadoDoDownload(it) }
+            }
         }
     }
 
@@ -86,11 +156,11 @@ class AtualizacaoAppController(
             Toast.makeText(activity, R.string.erro_tts_sem_conexao, Toast.LENGTH_SHORT).show()
             return
         }
-        val aguarde = AlertDialog.Builder(activity)
-            .setMessage(R.string.atualizacao_verificando)
-            .setCancelable(true)
-            .create()
-        aguarde.show()
+        val aguarde = dialogos.mostrar(
+            AlertDialog.Builder(activity)
+                .setMessage(R.string.atualizacao_verificando)
+                .setCancelable(true)
+        )
 
         activity.lifecycleScope.launch {
             val resultado = AtualizacaoAppRepository.buscarUltimaRelease()
@@ -128,17 +198,47 @@ class AtualizacaoAppController(
         val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.atualizacao_disponivel_titulo)
             .setMessage(corpo)
-            .setPositiveButton(R.string.atualizacao_baixar_instalar) { _, _ -> iniciarDownload(info) }
+            .setPositiveButton(R.string.atualizacao_baixar_instalar) { _, _ ->
+                DownloadDaAtualizacao.iniciar(activity, info)
+            }
             .setNegativeButton(R.string.atualizacao_depois, null)
         if (permitirIgnorar) {
             builder.setNeutralButton(R.string.atualizacao_ignorar_versao) { _, _ ->
                 appPrefs.versaoAtualizacaoIgnorada = info.versao
             }
         }
-        builder.show()
+        dialogos.mostrar(builder)
     }
 
-    private fun iniciarDownload(info: InfoAtualizacao) {
+    private fun mostrarEstadoDoDownload(estado: EstadoDoDownload?) {
+        when (estado) {
+            null -> fecharDialogoDownload()
+            is EstadoDoDownload.Baixando -> {
+                if (dialogoDownload?.isShowing != true) abrirDialogoDownload(estado.versao)
+                barraDownload?.progress = estado.pct
+                textoDownload?.text = activity.getString(R.string.atualizacao_baixando_pct, estado.pct)
+            }
+            is EstadoDoDownload.Pronto -> {
+                fecharDialogoDownload()
+                DownloadDaAtualizacao.consumir(estado)
+                instalarApk(estado.apk)
+            }
+            EstadoDoDownload.Falhou -> {
+                fecharDialogoDownload()
+                DownloadDaAtualizacao.consumir(estado)
+                Toast.makeText(activity, R.string.atualizacao_erro_baixar, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun fecharDialogoDownload() {
+        dialogoDownload?.takeIf { it.isShowing }?.dismiss()
+        dialogoDownload = null
+        barraDownload = null
+        textoDownload = null
+    }
+
+    private fun abrirDialogoDownload(versao: String) {
         val dp = activity.resources.displayMetrics.density
         val pad = (PAD_DP * dp).toInt()
         val barra = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -156,42 +256,20 @@ class AtualizacaoAppController(
             addView(barra)
         }
 
-        val dialogo = AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.atualizacao_baixando_titulo, info.versao))
-            .setView(container)
-            .setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                downloadJob?.cancel()
-            }
-            .create()
-        dialogo.show()
-
-        downloadJob = activity.lifecycleScope.launch {
-            try {
-                val res = AtualizacaoAppRepository.baixarApk(activity, info) { pct ->
-                    activity.runOnUiThread {
-                        if (barra.visibility == View.VISIBLE) {
-                            barra.progress = pct
-                            texto.text = activity.getString(R.string.atualizacao_baixando_pct, pct)
-                        }
-                    }
-                }
-                if (activity.isFinishing || activity.isDestroyed) return@launch
-                dialogo.dismiss()
-                res.onSuccess { apk ->
-                    instalarApk(apk)
-                }.onFailure {
-                    Toast.makeText(activity, R.string.atualizacao_erro_baixar, Toast.LENGTH_LONG).show()
-                }
-            } catch (_: CancellationException) {
-                if (!activity.isFinishing && !activity.isDestroyed) dialogo.dismiss()
-            }
-        }
+        barraDownload = barra
+        textoDownload = texto
+        dialogoDownload = dialogos.mostrar(
+            AlertDialog.Builder(activity)
+                .setTitle(activity.getString(R.string.atualizacao_baixando_titulo, versao))
+                .setView(container)
+                .setCancelable(false)
+                .setNegativeButton(android.R.string.cancel) { _, _ -> DownloadDaAtualizacao.cancelar() }
+        )
     }
 
     private fun instalarApk(apk: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
-            apkPendente = apk
+            DownloadDaAtualizacao.apkAguardandoPermissao = apk
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}"),

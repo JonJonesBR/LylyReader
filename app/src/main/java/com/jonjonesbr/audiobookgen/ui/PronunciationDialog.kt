@@ -355,57 +355,112 @@ object PronunciationDialog {
         if (dialogo.isShowing) (onOuvir as? OuvirNoFluxo)?.aoMostrar?.invoke(dialogo)
     }
 
+    /** Launchers de importar/exportar registrados pela tela, com chave fixa: o resultado sobrevive a recriá-la. */
+    private class RetornosDeArquivo(
+        val importar: androidx.activity.result.ActivityResultLauncher<Array<String>>,
+        val exportar: androidx.activity.result.ActivityResultLauncher<String>,
+    ) {
+        /** O que fazer depois de importar (reabrir o gerenciador). Se a tela foi recriada no seletor, fica null. */
+        var depoisDoImport: (() -> Unit)? = null
+    }
+
+    private val retornos = java.util.WeakHashMap<AppCompatActivity, RetornosDeArquivo>()
+
+    private val TIPOS_IMPORTAVEIS =
+        arrayOf("application/json", "text/plain", "text/csv", "text/comma-separated-values", "application/octet-stream")
+
+    /**
+     * Chamar no onCreate das telas que abrem o gerenciador de pronúncias. Com isso, girar a tela (ou o Android recriar
+     * a tela) enquanto o seletor de arquivos está aberto não perde o arquivo escolhido.
+     */
+    fun prepararRetornos(activity: AppCompatActivity) {
+        val importar = activity.registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            val registro = retornos[activity]
+            val depois = registro?.depoisDoImport ?: {}
+            registro?.depoisDoImport = null
+            tratarImportado(activity, uri, depois)
+        }
+        val exportar = activity.registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+        ) { uri -> tratarExportado(activity, uri) }
+        retornos[activity] = RetornosDeArquivo(importar, exportar)
+    }
+
     /** Importa um dicionário pronto (JSON ou linhas "palavra=falada") e junta ao global. */
     private fun importar(activity: AppCompatActivity, depois: () -> Unit) {
+        retornos[activity]?.let { registro ->
+            registro.depoisDoImport = depois
+            registro.importar.launch(TIPOS_IMPORTAVEIS)
+            return
+        }
+        // Tela que não chamou prepararRetornos: registro avulso (perde o resultado se a tela for recriada).
         val chave = "pron_import_" + System.nanoTime()
         lateinit var launcher: androidx.activity.result.ActivityResultLauncher<Array<String>>
         launcher = activity.activityResultRegistry.register(
             chave, androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
         ) { uri ->
             launcher.unregister()
-            if (uri == null) { depois(); return@register }
-            activity.lifecycleScope.launch {
-                val entradas = withContext(Dispatchers.IO) {
-                    val texto = runCatching {
-                        activity.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    }.getOrNull().orEmpty()
-                    com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.parse(texto)
-                }
-                if (entradas.isEmpty()) {
-                    Toast.makeText(activity, R.string.pron_import_empty, Toast.LENGTH_LONG).show()
-                } else {
-                    salvarNoEscopo(
-                        activity, null, EscopoPronuncia.TODOS,
-                        withContext(Dispatchers.IO) {
-                            com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.merge(PronunciationStore.get(activity), entradas)
-                        }
-                    ) {
-                        Toast.makeText(activity, activity.getString(R.string.pron_import_done, entradas.size), Toast.LENGTH_LONG).show()
-                        depois()
-                    }
-                    return@launch
-                }
-                depois()
-            }
+            tratarImportado(activity, uri, depois)
         }
-        launcher.launch(arrayOf("application/json", "text/plain", "text/csv", "text/comma-separated-values", "application/octet-stream"))
+        launcher.launch(TIPOS_IMPORTAVEIS)
+    }
+
+    private fun tratarImportado(activity: AppCompatActivity, uri: android.net.Uri?, depois: () -> Unit) {
+        if (uri == null) { depois(); return }
+        activity.lifecycleScope.launch {
+            val entradas = withContext(Dispatchers.IO) {
+                val texto = runCatching {
+                    activity.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull().orEmpty()
+                com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.parse(texto)
+            }
+            if (entradas.isEmpty()) {
+                Toast.makeText(activity, R.string.pron_import_empty, Toast.LENGTH_LONG).show()
+            } else {
+                salvarNoEscopo(
+                    activity, null, EscopoPronuncia.TODOS,
+                    withContext(Dispatchers.IO) {
+                        com.jonjonesbr.audiobookgen.domain.PronunciationTransfer
+                            .merge(PronunciationStore.get(activity), entradas)
+                    }
+                ) {
+                    val aviso = activity.getString(R.string.pron_import_done, entradas.size)
+                    Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
+                    depois()
+                }
+                return@launch
+            }
+            depois()
+        }
     }
 
     private fun exportar(activity: AppCompatActivity) {
+        retornos[activity]?.let { registro ->
+            registro.exportar.launch(NOME_EXPORTACAO)
+            return
+        }
         val chave = "pron_export_" + System.nanoTime()
         lateinit var launcher: androidx.activity.result.ActivityResultLauncher<String>
         launcher = activity.activityResultRegistry.register(
             chave, androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
         ) { uri ->
             launcher.unregister()
-            if (uri == null) return@register
-            val ok = runCatching {
-                activity.contentResolver.openOutputStream(uri)?.use {
-                    it.write(com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.export(PronunciationStore.get(activity)).toByteArray(Charsets.UTF_8))
-                } != null
-            }.getOrDefault(false)
-            Toast.makeText(activity, if (ok) R.string.pron_export_done else R.string.pron_export_failed, Toast.LENGTH_LONG).show()
+            tratarExportado(activity, uri)
         }
-        launcher.launch("lylyreader_pronuncias.json")
+        launcher.launch(NOME_EXPORTACAO)
     }
+
+    private fun tratarExportado(activity: AppCompatActivity, uri: android.net.Uri?) {
+        if (uri == null) return
+        val ok = runCatching {
+            val json = com.jonjonesbr.audiobookgen.domain.PronunciationTransfer.export(PronunciationStore.get(activity))
+            activity.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+        }.getOrDefault(false)
+        val aviso = if (ok) R.string.pron_export_done else R.string.pron_export_failed
+        Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
+    }
+
+    private const val NOME_EXPORTACAO = "lylyreader_pronuncias.json"
 }

@@ -97,6 +97,8 @@ class AtualizacaoInstalacaoTest {
     fun `falha depois do commit cai no instalador do sistema com o mesmo apk`() {
         val pasta = File(contexto.cacheDir, InstaladorDeApk.PASTA_ATUALIZACOES).apply { mkdirs() }
         val apk = File(pasta, "LylyReader-9.9.9.apk").apply { writeText("apk") }
+        val marca = System.currentTimeMillis()
+        AppPrefs(contexto).atualizacaoIniciadaMs = marca
         val status = Intent(InstaladorDeApk.ACAO_STATUS)
             .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             .putExtra(InstaladorDeApk.EXTRA_APK, apk.absolutePath)
@@ -107,6 +109,8 @@ class AtualizacaoInstalacaoTest {
         assertNotNull("o instalador do sistema deveria abrir", aberta)
         assertEquals(Intent.ACTION_VIEW, aberta.action)
         assertEquals("application/vnd.android.package-archive", aberta.type)
+        // O plano B ainda pode instalar: a marca fica para o aviso de "app atualizado" depois da troca.
+        assertEquals(marca, AppPrefs(contexto).atualizacaoIniciadaMs)
     }
 
     @Test

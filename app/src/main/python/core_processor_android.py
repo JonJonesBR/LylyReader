@@ -852,6 +852,7 @@ async def _processar_nucleo(
     tarefas_lote: Optional[list] = None,
     etiquetas: Optional[dict] = None,
     zerar_cancelamento: bool = True,
+    caminho_epub_capa: Optional[str] = None,  # EPUB de onde tirar a capa do MP3 (None = capa gerada)
 ) -> dict:
     """Corpo da conversão (ver `processar`). Registra tempos em `metricas`. Os lotes da junção
     incremental entram em `tarefas_lote` (quem chama espera as que sobrarem). Com
@@ -1360,7 +1361,7 @@ async def _processar_nucleo(
         return _cancelado_pos_juncao()
     capa_bytes = None
     try:
-        capa_bytes = obter_capa(None, titulo)
+        capa_bytes = obter_capa(caminho_epub_capa, titulo)
     except Exception:
         pass
 
@@ -1463,6 +1464,7 @@ async def processar(
     speaker_map_path: Optional[str] = None,
     etiquetas: Optional[dict] = None,
     zerar_cancelamento: bool = True,
+    caminho_epub_capa: Optional[str] = None,
 ) -> dict:
     """
     Converte texto em audiobook MP3.
@@ -1489,7 +1491,7 @@ async def processar(
         resultado = await _processar_nucleo(
             texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
             capitulos_info, blacklist, speaker_map_path, metricas=metricas, tarefas_lote=lotes,
-            etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento,
+            etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
         )
     finally:
         # Lotes da junção incremental ainda em voo não podem gravar depois que a conversão terminou
@@ -1618,4 +1620,6 @@ async def processar_arquivo(
         blacklist=blacklist,
         etiquetas=etiquetas,
         zerar_cancelamento=False,
+        # A capa do MP3 sai do próprio EPUB quando ele tem uma (antes era sempre a capa gerada).
+        caminho_epub_capa=caminho_arquivo if ext == ".epub" else None,
     )

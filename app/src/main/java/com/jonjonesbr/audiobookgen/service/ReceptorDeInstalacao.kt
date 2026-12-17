@@ -49,7 +49,8 @@ class ReceptorDeInstalacao : BroadcastReceiver() {
             DesfechoDaInstalacao.CONCLUIDA -> Unit
             DesfechoDaInstalacao.CANCELADA -> AppPrefs(context).atualizacaoIniciadaMs = 0L
             DesfechoDaInstalacao.FALHOU -> {
-                AppPrefs(context).atualizacaoIniciadaMs = 0L
+                // A marca de "atualização iniciada" fica: o plano B (instalador do sistema) ainda pode instalar, e o
+                // aviso de "app atualizado" depende dela. usarInstaladorDoSistema zera se não houver plano B.
                 val mensagem = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 Log.w(TAG, "Atualização não instalada: status $status, $mensagem")
                 usarInstaladorDoSistema(context, intent)
