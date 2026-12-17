@@ -1,9 +1,6 @@
 name: Recompilar Supertonic
 on:
   workflow_dispatch:
-  push:
-    branches: [trabalho/supertonic-onnx]
-    paths: ["rust/**", ".github/workflows/supertonic.yml"]
 
 permissions:
   contents: read
