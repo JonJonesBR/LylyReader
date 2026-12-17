@@ -77,9 +77,8 @@ internal object DownloadDaAtualizacao {
     }
 
     /** A tela já tratou o resultado (instalar ou avisar a falha): limpa para não repetir. */
-    fun consumir(estado: EstadoDoDownload) {
-        _estado.compareAndSet(estado, null)
-    }
+    /** Retorna true só para quem de fato tirou o estado da fila (evita instalar duas vezes). */
+    fun consumir(estado: EstadoDoDownload): Boolean = _estado.compareAndSet(estado, null)
 }
 
 /**
@@ -220,13 +219,13 @@ class AtualizacaoAppController(
             }
             is EstadoDoDownload.Pronto -> {
                 fecharDialogoDownload()
-                DownloadDaAtualizacao.consumir(estado)
-                instalarApk(estado.apk)
+                if (DownloadDaAtualizacao.consumir(estado)) instalarApk(estado.apk)
             }
             EstadoDoDownload.Falhou -> {
                 fecharDialogoDownload()
-                DownloadDaAtualizacao.consumir(estado)
-                Toast.makeText(activity, R.string.atualizacao_erro_baixar, Toast.LENGTH_LONG).show()
+                if (DownloadDaAtualizacao.consumir(estado)) {
+                    Toast.makeText(activity, R.string.atualizacao_erro_baixar, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
