@@ -243,6 +243,19 @@ def _dica_erro_elevenlabs() -> str:
 
 # ── Helpers de progresso/job ──────────────────────────────────────────────────
 
+def _atualizar_hash_lista(resumo, itens: list, compacto: bool = False) -> None:
+    """Mesmos bytes de json.dumps da lista inteira, limitando as cópias de texto a um lote."""
+    separadores = (",", ":") if compacto else (", ", ": ")
+    tamanho = 128
+    resumo.update(b"[")
+    for inicio in range(0, len(itens), tamanho):
+        if inicio:
+            resumo.update(separadores[0].encode())
+        lote = json.dumps(itens[inicio:inicio + tamanho], ensure_ascii=False, separators=separadores)
+        resumo.update(lote[1:-1].encode())
+    resumo.update(b"]")
+
+
 def _job_hash(
     chunks: list, voz: str, estilo: str, voice_plan: Optional[list] = None,
     velocidade: str = "", tom: str = "",
@@ -250,21 +263,22 @@ def _job_hash(
     """Identifica o job pelo conteúdo real dos blocos e pelos ajustes que mudam o áudio.
     Mudar bloco, voz, estilo, velocidade, tom, plano de vozes ou dicionário de pronúncia gera outro job.
     Jobs criados antes desta regra deixam de ser retomados (uma vez só)."""
-    conteudo = hashlib.sha256(json.dumps(list(chunks), ensure_ascii=False).encode()).hexdigest()
-    mapping = json.dumps(voice_plan, ensure_ascii=False, separators=(",", ":")) if voice_plan else ""
-    # A assinatura do dicionário de pronúncia entra no hash: mudá-lo não reaproveita áudio de um job antigo.
-    pronuncias = pronunciation_dict.assinatura()
-    material = f"{conteudo}:{voz}:{estilo}:{velocidade}:{tom}:{mapping}:{pronuncias}"
+    conteudo = hashlib.sha256()
+    _atualizar_hash_lista(conteudo, chunks)
+    resumo = hashlib.sha256(f"{conteudo.hexdigest()}:{voz}:{estilo}:{velocidade}:{tom}:".encode())
+    if voice_plan:
+        _atualizar_hash_lista(resumo, voice_plan, compacto=True)
+    resumo.update(f":{pronunciation_dict.assinatura()}".encode())
     # Job com Paradee (vozes kokoro-pf-dora/kokoro-pm-alex) não retoma blocos de outro motor, mesmo com o mesmo id.
     if voz in VOZES_PARADEE or any(voz_do_bloco in VOZES_PARADEE for _, voz_do_bloco in (voice_plan or [])):
-        material += ":paradee-ptbr-1.2"
+        resumo.update(b":paradee-ptbr-1.2")
     # Tiny-Voca: job de outro motor não é retomado (cada pacote tem seu fonemizador e revisão).
     if voz.startswith("tinyvoca-") or any(str(v).startswith("tinyvoca-") for _, v in (voice_plan or [])):
-        material += ":tinyvoca-1"
+        resumo.update(b":tinyvoca-1")
     # KittenTTS 2: job de outro motor não é retomado.
     if voz.startswith("kitten-") or any(str(v).startswith("kitten-") for _, v in (voice_plan or [])):
-        material += ":kitten-2"
-    return hashlib.sha256(material.encode()).hexdigest()[:16]
+        resumo.update(b":kitten-2")
+    return resumo.hexdigest()[:16]
 
 # Motores cujos ajustes (passos, folga, expressividade) mudam o áudio sem entrar no _job_hash.
 _MOTORES_COM_AJUSTES = ("onnx", "pocket")
@@ -762,7 +776,15 @@ def _pausas_reais(temp_files: list, indices_validos: list, pausas_blocos: list) 
     if not indices_validos:
         return {}
     modelo = temp_files[indices_validos[0]]
-    return {temp_files[i]: duracao_real_silencio_ms(modelo, pausas_blocos[i]) for i in indices_validos}
+    # O formato é o mesmo para todos os blocos. Leia o cabeçalho só uma vez por duração pedida.
+    duracoes = {}
+    pausas = {}
+    for i in indices_validos:
+        ms = pausas_blocos[i]
+        if ms not in duracoes:
+            duracoes[ms] = duracao_real_silencio_ms(modelo, ms)
+        pausas[temp_files[i]] = duracoes[ms]
+    return pausas
 
 
 def _trechos_para_sincronia(chunks: list, temp_files: list, chunk_start_times: dict) -> list:

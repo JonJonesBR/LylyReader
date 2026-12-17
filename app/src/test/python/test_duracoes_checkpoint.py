@@ -73,6 +73,13 @@ class DuracoesNoCheckpointTest(unittest.TestCase):
         inicios = core._inicios_dos_chunks(blocos, blocos, os.path.join(self.pasta, "x.mp3"), None, None)
         self.assertEqual(10, inicios[0][blocos[1]])
 
+    def test_livro_longo_calcula_cada_pausa_distinta_uma_vez(self):
+        blocos = [f"parte-{i}" for i in range(10000)]
+        with patch.object(core, "duracao_real_silencio_ms", side_effect=lambda _, ms: ms - 12) as medir:
+            pausas = core._pausas_reais(blocos, list(range(len(blocos))), [300, 1500] * 5000)
+        self.assertEqual(2, medir.call_count)
+        self.assertEqual([288, 1488] * 5000, [pausas[b] for b in blocos])
+
     def test_pausa_real_do_mp3_entra_na_linha_do_tempo(self):
         # Edge 24 kHz (quadro de 24 ms): pausa pedida de 300 ms vira 12 quadros = 288 ms gravados
         quadro_edge = bytes([0xFF, 0xF3, 0x64, 0xC4]) + bytes(140)

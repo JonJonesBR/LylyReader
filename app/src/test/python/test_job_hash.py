@@ -38,6 +38,26 @@ class JobHashTest(unittest.TestCase):
             "pt-BR-Thalita", "padrao", None, velocidade, tom,
         )
 
+    def test_livro_longo_mantem_hash_sem_serializar_tudo_de_uma_vez(self):
+        chunks = [f'“Ação” 🐈\n"{i}"' for i in range(10001)]
+        plano = [(texto, f"voz-{i % 3}") for i, texto in enumerate(chunks)]
+        conteudo = hashlib.sha256(json.dumps(chunks, ensure_ascii=False).encode()).hexdigest()
+        mapa = json.dumps(plano, ensure_ascii=False, separators=(",", ":"))
+        antigo = f"{conteudo}:voz:padrao:+0%:+0Hz:{mapa}:pronuncias"
+        serializar = json.dumps
+        maior_lote = 0
+
+        def medir(itens, **kwargs):
+            nonlocal maior_lote
+            maior_lote = max(maior_lote, len(itens))
+            return serializar(itens, **kwargs)
+
+        with patch.object(core.pronunciation_dict, "assinatura", return_value="pronuncias"), \
+                patch.object(core.json, "dumps", side_effect=medir):
+            novo = core._job_hash(chunks, "voz", "padrao", plano, "+0%", "+0Hz")
+        self.assertEqual(hashlib.sha256(antigo.encode()).hexdigest()[:16], novo)
+        self.assertLessEqual(maior_lote, 128)
+
     def test_hash_muda_com_velocidade(self):
         self.assertNotEqual(self._hash(velocidade="+0%"), self._hash(velocidade="+20%"))
 
