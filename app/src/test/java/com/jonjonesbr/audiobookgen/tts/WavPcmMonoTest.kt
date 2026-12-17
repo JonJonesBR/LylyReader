@@ -1,0 +1,48 @@
+package com.jonjonesbr.audiobookgen.tts
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class WavPcmMonoTest {
+    @get:Rule val pasta = TemporaryFolder()
+
+    @Test fun `preserva PCM16 nativo inclusive extremos e nao acrescenta silencio final`() {
+        val arquivo = pasta.newFile()
+        val pcm = byteArrayOf(0, -128, -1, 127, -1, -1, 1, 0)
+        assertEquals(4, escreverWavSupertonic(listOf(pcm), 44100, arquivo))
+        val wav = arquivo.readBytes()
+        assertArrayEquals(pcm, wav.copyOfRange(44, wav.size))
+        val header = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(wav.size - 8, header.getInt(4))
+        assertEquals(44100, header.getInt(24))
+        assertEquals(88200, header.getInt(28))
+        assertEquals(pcm.size, header.getInt(40))
+    }
+
+    @Test fun `conta amostras e insere cem milissegundos apenas entre trechos`() {
+        val arquivo = pasta.newFile()
+        val trecho = byteArrayOf(1, 2)
+        assertEquals(4412, escreverWavSupertonic(listOf(trecho, trecho), 44100, arquivo))
+        val wav = arquivo.readBytes()
+        val dados = wav.copyOfRange(44, wav.size)
+        assertArrayEquals(trecho + ByteArray(8820) + trecho, dados)
+        assertEquals(4412f / 44100, dados.segundosPcm16(44100), 0f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `rejeita amostra incompleta`() {
+        escreverWavSupertonic(listOf(byteArrayOf(1)), 44100, pasta.newFile())
+    }
+
+    @Test fun `diagnostico direto em PCM coincide com o normalizado`() {
+        val pcm = ByteArray(2000)
+        for (i in 200 until 800) pcm[2 * i + 1] = -128
+        val floats = FloatArray(1000) { if (it in 200 until 800) -1f else 0f }
+        assertEquals(AnaliseDeBorda.analisar(floats, 1000), AnaliseDeBorda.analisar(pcm, 1000))
+    }
+}
