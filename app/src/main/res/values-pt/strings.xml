@@ -797,7 +797,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Os capítulos de EPUB abrem no lugar certo e as falas curtas são preservadas.\n• Se uma conversão falhar, a fila segue para o próximo livro.\n• O download da atualização continua ao girar a tela.</string>
+    <string name="release_notes_corpo">• O backup completo agora guarda o parágrafo em que você parou de ler.\n• A leitura guiada com Supertonic 3 começa a preparar o próximo parágrafo mais cedo.\n• A tela de geração de audiobooks mostra a versão correta da voz escolhida.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
