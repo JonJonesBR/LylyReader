@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.BibliotecaStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -88,6 +90,52 @@ class BackupZipIdaEVoltaTest {
         assertEquals(AppPrefs.RITMO_DEFAULT, AppPrefs(contexto).ritmo)
         backup.importar(uri, aviso.invalidas).getOrThrow()
         assertEquals(RITMO, AppPrefs(contexto).ritmo)
+    }
+
+    @Test
+    fun progressoSegueConteudoMesmoComNomeDiferenteESemSobrescreverLocal() = runBlocking {
+        val arquivo = pasta.newFile("texto.txt").apply { writeText("Um livro de teste.") }
+        suspend fun importar(nome: String) = BibliotecaStore.importarArquivo(
+            contexto, arquivo, nome, OrigemLivro.ARQUIVO, null
+        )
+        val livro = importar("original.txt")
+        val app = AppPrefs(contexto)
+        app.salvarPosicaoLeitura(BibliotecaStore.arquivoDo(contexto, livro).absolutePath, 5, 20)
+        val backup = BackupUseCase(contexto)
+        val uri = Uri.fromFile(pasta.newFile("livros.zip"))
+        backup.exportar(uri).getOrThrow()
+        BibliotecaStore.apagar(contexto, livro)
+        arquivo.writeText("Outra obra.")
+        val outro = importar("original.txt")
+        arquivo.writeText("Um livro de teste.")
+        val novo = importar("novo.txt")
+        val caminho = BibliotecaStore.arquivoDo(contexto, novo).absolutePath
+        assertEquals(1, backup.importar(uri).getOrThrow().progresso)
+        assertEquals(5, app.posicaoLeitura(caminho, -1))
+        assertEquals(20, app.totalParagrafosLeitura(caminho))
+        assertEquals(-1, app.posicaoLeitura(BibliotecaStore.arquivoDo(contexto, outro).absolutePath, -1))
+        app.salvarPosicaoLeitura(caminho, 0, 19)
+        assertEquals(0, backup.importar(uri).getOrThrow().progresso)
+        assertEquals(0, app.posicaoLeitura(caminho, -1))
+        assertEquals(19, app.totalParagrafosLeitura(caminho))
+
+        BibliotecaStore.apagar(contexto, novo)
+        assertEquals(1, backup.importar(uri).getOrThrow().progresso)
+        assertEquals(0, backup.importar(uri).getOrThrow().progresso)
+        val terceira = importar("terceira.txt")
+        assertEquals(5, app.posicaoLeitura(BibliotecaStore.arquivoDo(contexto, terceira).absolutePath, -1))
+    }
+
+    @Test
+    fun rejeitaLeituraComIdInseguroPosicaoInvalidaOuDuplicada() {
+        val item = """{"id":"0123456789abcdef","posicao":0,"total":1}"""
+        val invalidas = listOf(
+            "[$item,$item]", "[${item.replace("0123456789abcdef", "../outro")}]",
+            "[${item.replace(":0", ":1")}]", "[${item.replace(":0", ":0.2")}]"
+        )
+        invalidas.forEach {
+            assertEquals(setOf("leitura.json"), secoesInvalidas(mapOf("leitura.json" to it)))
+        }
     }
 
     private companion object {
