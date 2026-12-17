@@ -41,11 +41,14 @@ class SherpaSynthService : Service() {
     // Primeiro plano do processo (rb-36). Até 2 sínteses concorrentes (SherpaProcessClient usa
     // Semaphore(2)): o motor conta as chamadas em voo e só sai depois da última e da espera.
     private val motor = PrimeiroPlanoDoMotor(this, NOTIF_ID)
+    private val modelo = ModeloOcioso { engine.releaseAll() }
 
     // Fronteira com nativo: exceção ampla intencional (mesmo motivo do KokoroTtsEngine).
     @Suppress("TooGenericExceptionCaught")
     private val binder = object : ISherpaSynthService.Stub() {
         override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String {
+            val cancelarVigia = vigiarSintese(this@SherpaSynthService)
+            modelo.iniciar()
             motor.comecar(paraReproducao)
             try {
                 val out = File(outPath)
@@ -63,6 +66,8 @@ class SherpaSynthService : Service() {
                 Log.e(TAG, "Synthesis failed in isolated process (voice=$voiceId): ${t.message}", t)
                 return t.message ?: t.javaClass.simpleName
             } finally {
+                modelo.terminar()
+                cancelarVigia()
                 motor.terminar()
             }
         }
@@ -77,6 +82,7 @@ class SherpaSynthService : Service() {
     }
 
     override fun onDestroy() {
+        modelo.encerrar()
         motor.encerrar()
         super.onDestroy()
     }

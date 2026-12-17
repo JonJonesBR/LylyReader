@@ -69,6 +69,9 @@ object AtualizacaoAppRepository {
         info: InfoAtualizacao,
         onProgresso: (Int) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
+        if (info.sha256 == null) {
+            return@withContext Result.failure(IOException("A publicação não informa um SHA-256 válido para o APK"))
+        }
         val pasta = File(context.cacheDir, PASTA_ATUALIZACOES).apply {
             if (exists()) listFiles()?.forEach { it.delete() } else mkdirs()
         }
@@ -102,16 +105,14 @@ object AtualizacaoAppRepository {
         }
     }
 
-    /**
-     * Antes de entregar ao instalador: o tamanho tem de bater com o que o GitHub informa e, quando a release publica o
-     * SHA-256 do asset (`digest`), o hash também. Qualquer diferença descarta o arquivo.
-     */
-    private fun conferirApkBaixado(apk: File, info: InfoAtualizacao) {
+    /** Só entrega ao instalador após conferir o SHA-256 publicado e, se informado, o tamanho. */
+    internal fun conferirApkBaixado(apk: File, info: InfoAtualizacao) {
         if (info.tamanhoBytes > 0L && apk.length() != info.tamanhoBytes) {
             throw IOException("APK com ${apk.length()} bytes, esperado ${info.tamanhoBytes}")
         }
-        val esperado = info.sha256 ?: return
-        if (sha256Hex(apk) != esperado) throw IOException("SHA-256 do APK não confere com o publicado no GitHub")
+        if (info.sha256 == null || sha256Hex(apk) != info.sha256) {
+            throw IOException("SHA-256 do APK ausente ou diferente do publicado no GitHub")
+        }
     }
 
     private suspend fun copiarComProgresso(

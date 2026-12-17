@@ -25,6 +25,7 @@ from typing import Callable, Optional
 from mutagen.mp3 import MP3 as _MutagenMP3
 
 import config_android as _config
+from fila_de_trechos import processar_trechos
 import pronunciation_dict
 from config_android import (
     TEMP_DIR, CHUNK_LIMITE, logger, bot_state, CONFIG, TEXTO_PRONTO
@@ -1181,7 +1182,11 @@ async def _processar_nucleo(
     inicio_sintese = time.perf_counter()
     tempo_sintese_ms = 0.0  # parede da síntese desta execução (rodada inicial + retries globais)
     try:
-        await asyncio.gather(*[_converter_um(i, chunks[i], limitador, controle=limitador) for i in pending])
+        await processar_trechos(
+            pending, _config.TTS_WORKERS_TETO if adaptativo else workers_inicial,
+            lambda i: _converter_um(i, chunks[i], limitador, controle=limitador),
+            lambda: _cancelar_flag or chave_recusada[0],
+        )
     finally:
         await _parar_batimento(batimento)
         _persistir_progresso(forcado=True)
@@ -1226,13 +1231,14 @@ async def _processar_nucleo(
         async def _reprocessar(falhos=falhos, sem_retry=sem_retry, ultima_rodada=ultima_rodada):
             await asyncio.sleep(espera)
             with com_orcamento_retry(orcamento_retry):
-                await asyncio.gather(*[
-                    _converter_um(
+                await processar_trechos(
+                    falhos, workers_retry,
+                    lambda i: _converter_um(
                         i, chunks[i], sem_retry,
                         sanitizar_trecho_para_tts(chunks[i]) if ultima_rodada else None,
-                    )
-                    for i in falhos
-                ])
+                    ),
+                    lambda: _cancelar_flag or chave_recusada[0],
+                )
 
         inicio_retry = time.perf_counter()
         orcamento_esgotou = False

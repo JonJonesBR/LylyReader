@@ -7,6 +7,8 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.marcarComoBotao
@@ -201,14 +203,11 @@ class ReaderRetornoController(
     /** Devolve o texto editado como `<nome>_editado` (ACAO_MANTER_EDICOES), que vira um novo livro da biblioteca. */
     private fun salvarEdicoesComoNovoLivro(texto: TextoExtraido) {
         val nomeBase = File(callbacks.obterCaminhoArquivo()).nameWithoutExtension.removeSuffix("_editado")
-        salvandoEdicoes = true
-        val salvou = salvarTextoTemporario(
+        salvarTextoTemporario(
             texto.paragrafos.joinToString("\n\n") { it.texto },
             ReaderActivity.ACAO_MANTER_EDICOES,
             "${nomeBase}_editado.txt"
         )
-        // Se a gravação falhou, o leitor continua aberto: libera o "voltar" de novo.
-        if (!salvou) salvandoEdicoes = false
     }
 
     /** Fecha o leitor sem devolver nada (RESULT_CANCELED). */
@@ -414,22 +413,25 @@ class ReaderRetornoController(
             .exibir()
     }
 
-    /** Grava [texto] em cache e devolve o resultado. Retorna `false` se a gravação falhou (aviso já mostrado). */
+    /** Só devolve o resultado após a gravação completa. Bloqueia cliques repetidos enquanto salva. */
     private fun salvarTextoTemporario(
         texto: String,
         acaoRetorno: String,
         nomeExibicao: String = "reader_selection.txt"
-    ): Boolean {
-        return try {
+    ) {
+        if (salvandoEdicoes) return
+        salvandoEdicoes = true
+        activity.lifecycleScope.launch {
             val arquivo = File(activity.cacheDir, "reader_selection_${System.currentTimeMillis()}.txt")
-            arquivo.writeText(texto, Charsets.UTF_8)
-            callbacks.onRegistrarTrechoTemp(arquivo)
-            finalizarComResultado(arquivo.absolutePath, nomeExibicao, acaoRetorno)
-            true
-        } catch (e: Exception) {
-            Log.w("ReaderActivity", "Erro ao salvar seleção", e)
-            Toast.makeText(activity, R.string.toast_save_selection_error, Toast.LENGTH_SHORT).show()
-            false
+            try {
+                withContext(Dispatchers.IO) { arquivo.writeText(texto, Charsets.UTF_8) }
+                callbacks.onRegistrarTrechoTemp(arquivo)
+                finalizarComResultado(arquivo.absolutePath, nomeExibicao, acaoRetorno)
+            } catch (e: java.io.IOException) {
+                salvandoEdicoes = false
+                Log.w("ReaderActivity", "Erro ao salvar seleção", e)
+                Toast.makeText(activity, R.string.toast_save_selection_error, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -478,7 +480,7 @@ class ReaderRetornoController(
                 if (livro != null) activity.getString(R.string.toast_edicoes_salvas, livro.titulo) else activity.getString(R.string.toast_save_selection_error),
                 Toast.LENGTH_LONG
             ).show()
-            activity.finish()
+            if (livro != null) activity.finish() else salvandoEdicoes = false
         }
     }
 

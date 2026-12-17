@@ -80,11 +80,7 @@ object RecentReadingsStore {
 
     private fun loadRaw(ctx: Context): List<Entry> {
         val raw = prefs(ctx).getString(KEY, "[]") ?: "[]"
-        return try {
-            cache.obter(raw)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        return lerListaProtegida(prefs(ctx), KEY, raw, cache::obter)
     }
 
     private fun save(ctx: Context, list: List<Entry>) {
