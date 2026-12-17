@@ -785,7 +785,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Los capítulos de los EPUB se abren en el lugar correcto y se conservan los diálogos breves.\n• Si falla una conversión, la cola pasa al siguiente libro.\n• La descarga de la actualización continúa al girar la pantalla.</string>
+    <string name="release_notes_corpo">• La copia de seguridad completa ahora guarda el párrafo donde dejaste de leer.\n• La lectura guiada con Supertonic 3 empieza a preparar antes el siguiente párrafo.\n• Al crear un audiolibro, verás la versión correcta de la voz elegida.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
