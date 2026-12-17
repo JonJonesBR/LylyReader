@@ -51,11 +51,12 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 ### Audiobooks and conversion
 - Convert a whole book, a chapter or a selected excerpt, with cover art and chapter marks.
 - The **Conversions** screen shows what is being generated, with the queue and the result. You can pause a conversion and continue it later, and very long ones pause by themselves before Android would stop them.
+- If a conversion fails, the next book in the queue starts automatically.
 - Books with character voices use them in queue and library conversions too, not only in guided reading.
 - **Check how the text will be spoken:** before converting, see what changes (numbers, abbreviations, acronyms and your pronunciation entries) for the selected voice.
 - Each book keeps its voice, speed and tone; you can preview voices before a long conversion.
 - Voice previews ship inside the app: short samples of the Supertonic, Kokoro and Piper voices play without downloading the voice pack.
-- Export audiobooks as MP3, chapters as .txt, or the audiobook as an MP4 video (split into parts for YouTube).
+- Export audiobooks as MP3, chapters as .txt, or the audiobook as an MP4 video (split into parts for YouTube). When an EPUB includes cover art, the app embeds it in the MP3.
 - Playback with resume, sleep timer with fade-out, auto-rewind, background playback and notification controls.
 - Chapter skipping from the notification, Bluetooth controls, wearables and **Android Auto**.
 
@@ -103,7 +104,8 @@ LylyReader stands on the work of many open-source projects and communities. The 
 
 - No account and no analytics. Books, progress and statistics stay on the device.
 - Offline voices read everything on the device. With an online voice (Edge, Gemini, ElevenLabs) or an AI feature (Gemini, OpenRouter), the text being read is sent to the service you chose, under that service's own privacy policy.
-- Once a day, the app checks the project's GitHub releases page to tell you about a new version. You can turn this off in Settings › About LylyReader, and the downloaded APK is only installed if its size and the SHA-256 published on GitHub match.
+- Once a day, the app checks the project's GitHub releases page to tell you about a new version. You can turn this off in Settings › About LylyReader.
+- Before installing an update, the app checks the APK size and SHA-256 against the values on GitHub. If the checksum is missing or does not match, installation stops.
 - Voice cloning needs no login in the app: you sign in only in your browser, and your voice sample stays on the device.
 - API keys (Gemini, ElevenLabs, OpenRouter) are stored in the device's encrypted storage and are never sent to this project.
 - Real API keys are not committed to the repository.
