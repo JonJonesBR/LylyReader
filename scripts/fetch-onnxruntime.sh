@@ -7,8 +7,20 @@ VERSION="${ORT_SUPERTONIC_VERSION:-1.26.0}"
 SHA256="${ORT_SUPERTONIC_SHA256:-09c0780ae8d734ef2774bdf498b624729a855e6f9a8e488a0e7398a4e7396032}"
 cd "$(dirname "$0")/.."
 mkdir -p .ortdl
-curl -fsSL -o .ortdl/ort.aar \
-  "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/${VERSION}/onnxruntime-android-${VERSION}.aar"
+aar="com/microsoft/onnxruntime/onnxruntime-android/${VERSION}/onnxruntime-android-${VERSION}.aar"
+baixar() {
+  curl -fsSL --connect-timeout 15 --max-time 180 --retry "$2" --retry-max-time 300 \
+    -o .ortdl/ort.aar "$1/$aar"
+}
+# O Maven Central às vezes limita o IP dos runners compartilhados (HTTP 429).
+if ! baixar https://repo1.maven.org/maven2 1; then
+  echo "Falha no Maven Central. Tentando o espelho do Google." >&2
+  baixar https://maven-central.storage-download.googleapis.com/maven2 4
+  # Os downloads seguintes do Gradle podem sofrer o mesmo limite de IP.
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    echo "LYLY_ESPELHO_MAVEN=true" >> "$GITHUB_ENV"
+  fi
+fi
 if command -v sha256sum >/dev/null 2>&1; then
   echo "${SHA256}  .ortdl/ort.aar" | sha256sum -c - >/dev/null
 else

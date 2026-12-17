@@ -1,0 +1,44 @@
+name: Recompilar Supertonic
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bibliotecas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compilar e conferir as duas ABIs
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android x86_64-linux-android
+          bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          # Rodar da raiz ignora a configuração de vendor local em rust/.cargo.
+          cargo build --manifest-path rust/Cargo.toml --lib --release --locked \
+            --target aarch64-linux-android --target x86_64-linux-android
+          for abi in arm64-v8a x86_64; do
+            arch=x86_64
+            if [[ "$abi" == arm64-v8a ]]; then arch=aarch64; fi
+            mkdir -p "saida/$abi"
+            so="$abi/libsupertonic_tts.so"
+            "$bin/llvm-strip" --strip-unneeded "rust/target/$arch-linux-android/release/libsupertonic_tts.so" -o "saida/$so"
+            simbolos() { "$bin/llvm-nm" -D --defined-only "$1" | awk '/ Java_/ {print $NF}' | sort; }
+            simbolos "app/src/main/jniLibs/$so" > antigo
+            simbolos "saida/$so" > novo
+            test -s novo
+            diff -u antigo novo
+            readelf -Wl "saida/$so" | awk '/ LOAD / {n++; if ($NF != "0x4000") exit 1} END {if (!n) exit 1}'
+            sha256sum "saida/$so"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: supertonic-android
+          path: saida/
+          retention-days: 3
