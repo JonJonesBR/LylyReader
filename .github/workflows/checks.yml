@@ -140,25 +140,28 @@ jobs:
           restore-keys: |
             robolectric-${{ runner.os }}-
 
-      - name: Run unit tests (compila o app)
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-
-      - name: Confere o R8 da variante publicada
-        # O APK que chega aos usuários é o da variante publicada (R8 + shrinkResources). Sem este passo, uma regra de
-        # keep faltando (ponte Python, AIDL, JNA) só aparecia no release.yml. Roda só o R8, sem empacotar nem assinar,
-        # então não precisa da chave fixa nem de segredos.
-        run: ./gradlew :app:minifyPublicadaWithR8 --stacktrace
-
-      - name: Compila os testes de interface
-        # Erro de compilação de um teste do emulador (androidTest) aparece aqui, e não só no UI Tests.
-        run: ./gradlew :app:compileDebugAndroidTestKotlin --stacktrace
-
+      # Erros de análise estática aparecem antes da compilação e dos testes mais demorados.
       - name: Run detekt
         # Achados antigos estão no detekt-baseline.xml (regenerado no rb-28 pelo disparo manual). Código novo não pode
         # criar achado: o detekt barra o Checks. Só no disparo manual de regenerar o baseline (gerar_baseline_detekt)
         # o detekt não barra, para o passo de gerar o baseline ainda rodar.
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.gerar_baseline_detekt }}
         run: ./gradlew :app:detekt --stacktrace
+
+      - name: Run unit tests (compila o app)
+        # Evita reter o runner por horas se o worker do Robolectric travar. O timeout reprova o job.
+        timeout-minutes: 20
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Compila os testes de interface
+        # Erro de compilação de um teste do emulador (androidTest) aparece aqui, e não só no UI Tests.
+        run: ./gradlew :app:compileDebugAndroidTestKotlin --stacktrace
+
+      - name: Confere o R8 da variante publicada
+        # O APK que chega aos usuários é o da variante publicada (R8 + shrinkResources). Sem este passo, uma regra de
+        # keep faltando (ponte Python, AIDL, JNA) só aparecia no release.yml. Roda só o R8, sem empacotar nem assinar,
+        # então não precisa da chave fixa nem de segredos.
+        run: ./gradlew :app:minifyPublicadaWithR8 --stacktrace
 
       - name: Gera o baseline do detekt (manual, rb-28)
         # Só no disparo manual com gerar_baseline_detekt=true. Regenera o detekt-baseline.xml na raiz, para publicar.
