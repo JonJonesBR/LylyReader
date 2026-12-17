@@ -120,9 +120,8 @@ class OnnxTtsEngine(
             val textoParaTrechos = if (voiceId.startsWith("supertonic-")) TextoSupertonic.preparar(texto) else texto
             val chunks   = splitIntoChunks(textoParaTrechos, voiceId)
             Log.d(TAG, "Texto dividido em ${chunks.size} chunks.")
-            val wavParts = mutableListOf<ByteArray>()
-
-            for ((i, chunk) in chunks.withIndex()) {
+            val amostras = escreverWavSupertonic(chunks.size, SUPERTONIC_SR, outputFile) { i ->
+                val chunk = chunks[i]
                 Log.d(TAG, "Sintetizando chunk $i/${chunks.size} (${chunk.length} chars) via $voiceId")
                 val result = when {
                     // Supertonic via native backend C++/Rust (JNI)
@@ -143,10 +142,8 @@ class OnnxTtsEngine(
                     return@withContext Result.failure(RuntimeException("Falha na síntese do chunk $i: $motivo"))
                 }
                 lastChunkErrorReason = null
-                wavParts.add(result)
+                result
             }
-
-            val amostras = escreverWavSupertonic(wavParts, SUPERTONIC_SR, outputFile)
 
             if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                 Log.e(TAG, "WAV inválido: size=${outputFile.length()}, samples=$amostras")
