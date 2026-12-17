@@ -263,4 +263,24 @@ class BackupUseCaseTest {
 
         assertEquals(MotivoBackup.ARQUIVO_INVALIDO, motivo)
     }
+
+    @Test
+    fun limitesContamBytesUtf8NaEntradaENoTotal() {
+        val limites = LimitesDoBackup(2, 4)
+        repeat(2) { limites.contar("á".toByteArray().size) }
+        assertEquals(MotivoBackup.MUITO_GRANDE, motivoDe { limites.contar(1) })
+        assertEquals(MotivoBackup.MUITO_GRANDE, motivoDe { LimitesDoBackup(2, 4).contar(3) })
+    }
+
+    @Test
+    fun detectaSecoesDanificadasAntesDeAplicar() {
+        val dados = mapOf(
+            "config.json" to """{"ritmo":140}""",
+            "progresso.json" to "[{}]",
+            "vinculos.json" to """{"livro":false}""",
+            "bookmarks.json" to "[]",
+            "highlights.json" to "invalido"
+        )
+        assertEquals(setOf("progresso.json", "vinculos.json", "highlights.json"), secoesInvalidas(dados))
+    }
 }

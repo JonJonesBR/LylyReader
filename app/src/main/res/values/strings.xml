@@ -1797,4 +1797,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="atualizacao_concluida_texto">Version %1$s is installed. Tap to open.</string>
     <string name="atualizacao_continuar_titulo">LylyReader update</string>
     <string name="atualizacao_continuar_texto">Tap to continue installing the update.</string>
+    <string name="backup_parcial">Damaged sections: %1$s. Restore only the remaining sections?</string>
+    <string name="pron_grande">Choose a dictionary of up to 2 MiB.</string>
+    <string name="pron_erro_leitura">Could not read this dictionary.</string>
 </resources>
