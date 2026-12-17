@@ -348,64 +348,69 @@ class OnnxTtsEngine(
         val styleFile = styleCandidates
             .map { File(voiceStylesDir, "$it.json") }
             .firstOrNull { it.length() > 0 }
-        if (styleFile == null) {
-            return logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")
+        return if (styleFile == null) {
+            logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")
+        } else {
+            // Passos do flow-matching (vector_estimator roda 'steps' vezes — é o custo dominante).
+            // Configurável pelo usuário (Configurações): menos passos = mais rápido, menos qualidade.
+            val supertonicSteps = passosSupertonicEfetivos(
+                voiceId,
+                com.jonjonesbr.audiobookgen.data.AppPrefs(context).supertonicSteps
+            ).coerceIn(1, com.jonjonesbr.audiobookgen.data.AppPrefs.SUPERTONIC_STEPS_MAX)
+
+            val voz = VozNativa(modelPath, styleFile, idiomaNativoSupertonic(voiceId, texto, version), supertonicSteps)
+            gerarPcm(voz, texto, speed)
         }
-
-        // Passos do flow-matching (vector_estimator roda 'steps' vezes — é o custo dominante).
-        // Configurável pelo usuário (Configurações): menos passos = mais rápido, menos qualidade.
-        val supertonicSteps = passosSupertonicEfetivos(
-            voiceId,
-            com.jonjonesbr.audiobookgen.data.AppPrefs(context).supertonicSteps
-        ).coerceIn(1, com.jonjonesbr.audiobookgen.data.AppPrefs.SUPERTONIC_STEPS_MAX)
-
-        val voz = VozNativa(modelPath, styleFile, idiomaNativoSupertonic(voiceId, texto, version), supertonicSteps)
-        return gerarPcm(voz, texto, speed)
     }
 
     private data class VozNativa(val modelo: String, val estilo: File, val idioma: String, val passos: Int)
 
     private fun gerarPcm(voz: VozNativa, texto: String, speed: Float): ByteArray? {
-        val (modelPath, styleFile, lang, supertonicSteps) = voz
         if (!com.brahmadeo.supertonic.tts.SupertonicTTS.isNativeLoaded()) {
             return logSynthFailure("Supertonic: lib nativa não carregada")
         }
         // Init e generate no mesmo bloco de lock: com paralelismo, outra thread não pode trocar o
         // modelo (v1 ↔ v2) entre o init desta chamada e o generate.
         val pcmBytes = synchronized(LOCK_MODELO_SUPERTONIC) {
-            if (!com.brahmadeo.supertonic.tts.SupertonicTTS.isInitialized(modelPath)) {
-                val libDir = context.applicationInfo.nativeLibraryDir
-                // Usa a cópia 1.26.0 dedicada ao Supertonic (ver SupertonicTTS.init e build.gradle.kts).
-                // ORT_DYLIB_PATH aponta para ela; o dlocate por soname reaproveita a já carregada.
-                val libFile = File(libDir, "libonnxruntime_supertonic.so")
-                val libPath = if (libFile.exists()) libFile.absolutePath else "libonnxruntime_supertonic.so"
-                // xnnThreads = recommendedThreadCount (dinâmico): o XNNPACK executa o grosso
-                // do vector_estimator e com menos threads deixaria núcleos rápidos ociosos.
-                val initSuccess = try {
-                    com.brahmadeo.supertonic.tts.SupertonicTTS
-                        .initialize(modelPath, libPath, recommendedThreadCount, recommendedThreadCount)
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Supertonic init threw: ${e.message}", e)
-                    lastChunkErrorReason = "init Supertonic lançou: ${e.message ?: e.javaClass.simpleName}"; false
-                }
-                if (!initSuccess) {
-                    return null.also { if (lastChunkErrorReason == null) lastChunkErrorReason = "falha ao inicializar" }
-                }
+            if (inicializarSeNecessario(voz.modelo)) {
+                com.brahmadeo.supertonic.tts.SupertonicTTS.generateAudio(
+                    text = texto,
+                    lang = voz.idioma,
+                    stylePath = voz.estilo.absolutePath,
+                    speed = speed,
+                    bufferDuration = 0.0f,
+                    steps = voz.passos,
+                    gain = 1.0f
+                ) ?: logSynthFailure("Supertonic: generateAudio nativo retornou null (lang=${voz.idioma})")
+            } else {
+                null
             }
-            com.brahmadeo.supertonic.tts.SupertonicTTS.generateAudio(
-                text = texto,
-                lang = lang,
-                stylePath = styleFile.absolutePath,
-                speed = speed,
-                bufferDuration = 0.0f,
-                steps = supertonicSteps,
-                gain = 1.0f
-            ) ?: logSynthFailure("Supertonic: generateAudio nativo retornou null (lang=$lang)")
         }
 
         return pcmBytes?.let { pcm ->
             pcm.takeIf { it.size % Short.SIZE_BYTES == 0 } ?: logSynthFailure("Supertonic: PCM16 incompleto")
         }
+    }
+
+    private fun inicializarSeNecessario(modelPath: String): Boolean {
+        if (com.brahmadeo.supertonic.tts.SupertonicTTS.isInitialized(modelPath)) return true
+        val libDir = context.applicationInfo.nativeLibraryDir
+        // Usa a cópia 1.26.0 dedicada ao Supertonic (ver SupertonicTTS.init e build.gradle.kts).
+        // ORT_DYLIB_PATH aponta para ela; o dlocate por soname reaproveita a já carregada.
+        val libFile = File(libDir, "libonnxruntime_supertonic.so")
+        val libPath = if (libFile.exists()) libFile.absolutePath else "libonnxruntime_supertonic.so"
+        // xnnThreads = recommendedThreadCount (dinâmico): o XNNPACK executa o grosso
+        // do vector_estimator e com menos threads deixaria núcleos rápidos ociosos.
+        val initSuccess = try {
+            com.brahmadeo.supertonic.tts.SupertonicTTS
+                .initialize(modelPath, libPath, recommendedThreadCount, recommendedThreadCount)
+        } catch (e: Throwable) {
+            Log.e(TAG, "Supertonic init threw: ${e.message}", e)
+            lastChunkErrorReason = "init Supertonic lançou: ${e.message ?: e.javaClass.simpleName}"
+            false
+        }
+        if (!initSuccess && lastChunkErrorReason == null) lastChunkErrorReason = "falha ao inicializar"
+        return initSuccess
     }
 
     // ──────────────────────────────────────────────────────────────────────────
