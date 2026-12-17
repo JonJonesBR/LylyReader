@@ -297,7 +297,6 @@
     <string name="toast_key_saved">Key saved</string>
     <string name="toast_key_removed">Key removed</string>
     <string name="toast_key_secure_save_failed">Could not save the key securely</string>
-    <string name="toast_key_saved_local_fallback">Key saved only on this device. Secure storage is unavailable.</string>
     <string name="cache_empty">Nothing saved</string>
     <string name="cache_cleaning">Freeing up…</string>
     <string name="cache_clean_error">Error freeing up space</string>

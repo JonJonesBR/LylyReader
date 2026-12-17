@@ -83,7 +83,7 @@ object SupertonicProcessClient {
             service?.let { return@withLock it }
             withTimeoutOrNull(BIND_TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
-                    val conn = object : ServiceConnection {
+                    val conn = object : ConexaoDeSintese {
                         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                             val s = ISupertonicSynthService.Stub.asInterface(binder)
                             service = s
@@ -92,6 +92,7 @@ object SupertonicProcessClient {
                         override fun onServiceDisconnected(name: ComponentName?) {
                             // Processo filho morreu — invalida para forçar rebind na próxima chamada.
                             aoDesconectar(appContext, this)
+                            if (cont.isActive) cont.resume(null)
                         }
                     }
                     connection = conn

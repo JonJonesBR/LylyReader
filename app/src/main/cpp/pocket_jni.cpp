@@ -1,7 +1,6 @@
 #include <jni.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -23,7 +22,8 @@ void ptt_free_audio(float*);
 namespace {
 struct Engine {
     void* tts = nullptr;
-    std::atomic<void*> stream{nullptr};
+    void* stream = nullptr;
+    std::mutex streamMutex;
     std::mutex synthMutex;
 };
 
@@ -148,7 +148,8 @@ Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeSynthesize(
     if (success) {
         stream = ptt_stream_start(engine->tts, utf8Text, utf8Voice);
         success = stream != nullptr;
-        engine->stream.store(stream);
+        std::lock_guard<std::mutex> lock(engine->streamMutex);
+        engine->stream = stream;
     }
 
     while (success) {
@@ -164,7 +165,11 @@ Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeSynthesize(
         ptt_free_audio(samples);
     }
 
-    engine->stream.store(nullptr);
+    {
+        // Espera um cancelamento em curso antes de liberar o stream.
+        std::lock_guard<std::mutex> lock(engine->streamMutex);
+        engine->stream = nullptr;
+    }
     if (stream) ptt_stream_end(stream);
     if (output) {
         if (success && dataBytes > 0) success = writeWavHeader(output, static_cast<std::uint32_t>(dataBytes));
@@ -188,7 +193,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeStop(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
     if (engine) {
-        if (void* stream = engine->stream.load()) ptt_stream_cancel(stream);
+        std::lock_guard<std::mutex> lock(engine->streamMutex);
+        if (engine->stream) ptt_stream_cancel(engine->stream);
     }
 }
 
@@ -196,8 +202,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeDestroy(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
     if (!engine) return;
-    if (void* stream = engine->stream.load()) ptt_stream_cancel(stream);
-    std::lock_guard<std::mutex> guard(engine->synthMutex);
+    // close() exclui synthesize() e stop() no wrapper Kotlin.
     ptt_destroy(engine->tts);
     delete engine;
 }

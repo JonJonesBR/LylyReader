@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,14 +41,9 @@ object SherpaProcessClient {
     // rodadas independentes (ver HISTORICO_MELHORIAS.md, ciclo V6). O bind/reconexão em si
     // segue serializado por [bindMutex] — só a chamada AIDL de síntese em si roda concorrente.
     //
-    // Duas instâncias FIXAS (nunca mutadas/recriadas — um Semaphore não suporta trocar o
-    // número de permits em uso sem risco de vazar permit) — a escolhida por chamada depende
-    // de AppPrefs.paralelismoKokoroReduzido (Ajustes › Buffering da leitura guiada), lido a
-    // cada synthesize(). 1 é o único outro valor oferecido ao usuário porque é o único, além
-    // do padrão 2, sem risco de concorrência (execução puramente sequencial); nada acima de
-    // 2 é exposto por nunca ter sido validado em device.
-    private val synthSemaphoreDuplo = Semaphore(2)
-    private val synthSemaphoreUnico = Semaphore(1)
+    // A entrada serializada permite reservar as duas vagas juntas no modo reduzido.
+    private val entrada = Mutex()
+    private val vagas = Semaphore(2)
     private val bindMutex = Mutex()
 
     @Volatile private var service: ISherpaSynthService? = null
@@ -68,9 +62,8 @@ object SherpaProcessClient {
             return "não foi possível conectar ao processo isolado (:sherpa)"
         }
         val reduzido = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext).paralelismoKokoroReduzido
-        val semaphore = if (reduzido) synthSemaphoreUnico else synthSemaphoreDuplo
         return try {
-            semaphore.withPermit {
+            comVagas(reduzido) {
                 withContext(Dispatchers.IO) {
                     // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
                     val paraReproducao = GuidedReadingService.ativo
@@ -87,6 +80,24 @@ object SherpaProcessClient {
         }
     }
 
+    private suspend fun comVagas(reduzido: Boolean, sintetizar: suspend () -> String?): String? {
+        entrada.withLock {
+            vagas.acquire()
+            try {
+                if (reduzido) vagas.acquire()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                vagas.release()
+                throw e
+            }
+        }
+        return try {
+            sintetizar()
+        } finally {
+            vagas.release()
+            if (reduzido) vagas.release()
+        }
+    }
+
     // Serializado à parte da síntese em si: com até 2 chamadas concorrentes, duas poderiam
     // ver `service == null` ao mesmo tempo (ex.: as 2 primeiras orações do primeiro parágrafo
     // guiado) e disparar bindService() em duplicidade sem essa exclusão. Dupla checagem:
@@ -98,7 +109,7 @@ object SherpaProcessClient {
             service?.let { return@withLock it }
             withTimeoutOrNull(BIND_TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
-                    val conn = object : ServiceConnection {
+                    val conn = object : ConexaoDeSintese {
                         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                             val s = ISherpaSynthService.Stub.asInterface(binder)
                             service = s
@@ -108,6 +119,7 @@ object SherpaProcessClient {
                         override fun onServiceDisconnected(name: ComponentName?) {
                             // Processo filho morreu — invalida para forçar rebind na próxima chamada.
                             aoDesconectar(appContext, this)
+                            if (cont.isActive) cont.resume(null)
                         }
                     }
                     connection = conn

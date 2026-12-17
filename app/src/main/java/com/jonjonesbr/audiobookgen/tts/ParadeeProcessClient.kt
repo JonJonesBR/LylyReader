@@ -73,7 +73,7 @@ object ParadeeProcessClient {
             service?.let { return@withLock it }
             withTimeoutOrNull(BIND_TIMEOUT_MS) {
                 suspendCancellableCoroutine { continuation ->
-                    val conn = object : ServiceConnection {
+                    val conn = object : ConexaoDeSintese {
                         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                             val connected = IParadeeSynthService.Stub.asInterface(binder)
                             service = connected
@@ -82,6 +82,7 @@ object ParadeeProcessClient {
 
                         override fun onServiceDisconnected(name: ComponentName?) {
                             aoDesconectar(context, this)
+                            if (continuation.isActive) continuation.resume(null)
                         }
                     }
                     connection = conn

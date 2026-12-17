@@ -621,6 +621,7 @@ class AudioPlayerService : MediaLibraryService() {
         if (exoPlayer.isPlaying) marcarPausa()
         tickJob?.cancel()
         fileObserver?.stopWatching()
+        audioFocusController.abandonar()
         mediaLibrarySession.release()
         agudos.liberar()
         exoPlayer.removeListener(playerListener)
