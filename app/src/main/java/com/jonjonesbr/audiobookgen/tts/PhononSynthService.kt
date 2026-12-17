@@ -35,6 +35,7 @@ class PhononSynthService : Service() {
             paraReproducao: Boolean
         ): String {
             activeCalls.incrementAndGet()
+            val cancelarVigia = vigiarSintese(this@PhononSynthService)
             motor.comecar(paraReproducao)
             return try {
                 trava.withLock { sintetizarNoMotor(text, voiceId, outPath) }
@@ -47,6 +48,7 @@ class PhononSynthService : Service() {
                 trava.withLock { descartarModelo() }
                 error.message ?: error.javaClass.simpleName
             } finally {
+                cancelarVigia()
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {

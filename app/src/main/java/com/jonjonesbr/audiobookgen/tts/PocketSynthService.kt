@@ -39,6 +39,7 @@ class PocketSynthService : Service() {
             paraReproducao: Boolean
         ): String {
             activeCalls.incrementAndGet()
+            val cancelarVigia = vigiarSintese(this@PocketSynthService)
             motor.comecar(paraReproducao)
             try {
                 engineLock.withLock {
@@ -77,6 +78,7 @@ class PocketSynthService : Service() {
                 Log.e(TAG, "Pocket synthesis failed (voice=$voiceId): ${error.message}", error)
                 return error.message ?: error.javaClass.simpleName
             } finally {
+                cancelarVigia()
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     engineLock.withLock {

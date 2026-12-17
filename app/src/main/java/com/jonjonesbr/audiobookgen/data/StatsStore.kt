@@ -131,10 +131,8 @@ private fun diasDeJsonArray(arr: JSONArray): List<StatsStore.DiaStats> =
 
 private fun carregarDias(ctx: Context): List<StatsStore.DiaStats> {
     val raw = prefsDe(ctx).getString(KEY_DIAS, "[]") ?: "[]"
-    return try {
+    return lerListaProtegida(prefsDe(ctx), KEY_DIAS, raw) {
         diasDeJsonArray(JSONArray(raw))
-    } catch (_: Exception) {
-        emptyList()
     }
 }
 
@@ -144,11 +142,9 @@ private fun salvarDias(ctx: Context, dias: List<StatsStore.DiaStats>) {
 
 private fun carregarLivrosConcluidos(ctx: Context): List<String> {
     val raw = prefsDe(ctx).getString(KEY_LIVROS_CONCLUIDOS, "[]") ?: "[]"
-    return try {
+    return lerListaProtegida(prefsDe(ctx), KEY_LIVROS_CONCLUIDOS, raw) {
         val arr = JSONArray(raw)
         (0 until arr.length()).mapNotNull { arr.optString(it, "").takeIf { s -> s.isNotBlank() } }
-    } catch (_: Exception) {
-        emptyList()
     }
 }
 

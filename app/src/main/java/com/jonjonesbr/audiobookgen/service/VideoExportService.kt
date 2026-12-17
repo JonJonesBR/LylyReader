@@ -98,17 +98,20 @@ class VideoExportService : Service() {
         cancelarDesteServico = cancelarAqui
         VideoExportBridge.cancelar = cancelarAqui
         publicar(EstadoVideoExport(pedido.nome))
-        val pasta = File(cacheDir, "export_video_${System.currentTimeMillis()}").apply { mkdirs() }
+        val pasta = File(cacheDir, "export_video_${System.currentTimeMillis()}")
         var desfecho: EstadoVideoExport
         try {
-            desfecho = gerar(pedido, pasta).fold(
+            desfecho = withContext(Dispatchers.IO) {
+                pasta.mkdirs()
+                gerar(pedido, pasta)
+            }.fold(
                 onSuccess = { EstadoVideoExport(pedido.nome, partesExportadas = it) },
                 onFailure = { e -> estadoDeFalha(pedido, e) }
             )
         } catch (e: CancellationException) {
             desfecho = EstadoVideoExport(pedido.nome, cancelado = true)
         } finally {
-            withContext(NonCancellable) { pasta.deleteRecursively() }
+            withContext(NonCancellable + Dispatchers.IO) { pasta.deleteRecursively() }
         }
         VideoExportBridge.cancelar = null
         VideoExportBridge.pedido = null
@@ -123,7 +126,7 @@ class VideoExportService : Service() {
 
     private suspend fun gerar(pedido: PedidoVideo, pasta: File): Result<Int> {
         val audioTemp = File(pasta, "origem.mp3")
-        val copiado = withContext(Dispatchers.IO) { copiarAudioParaTemp(pedido, audioTemp) }
+        val copiado = copiarAudioParaTemp(pedido, audioTemp)
         if (!copiado) {
             return Result.failure(IllegalStateException(getString(R.string.erro_audio_origem_indisponivel)))
         }

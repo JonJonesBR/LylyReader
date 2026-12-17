@@ -184,7 +184,7 @@ class LylyApplication : Application() {
         }
     )
 
-    private fun currentProcessName(): String {
+    internal fun currentProcessName(): String {
         // API 28+: API direta; abaixo disso, varre a lista de processos pelo PID.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             return getProcessName()

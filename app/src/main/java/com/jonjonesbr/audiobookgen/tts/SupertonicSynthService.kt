@@ -41,6 +41,8 @@ class SupertonicSynthService : Service() {
 
     private val binder = object : ISupertonicSynthService.Stub() {
         override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String {
+            val cancelarVigia = vigiarSintese(this@SupertonicSynthService)
+            modelo.iniciar()
             motor.comecar(paraReproducao)
             try {
                 val out = File(outPath)
@@ -55,6 +57,8 @@ class SupertonicSynthService : Service() {
                 Log.e(TAG, "Synthesis failed in isolated process (voice=$voiceId): ${t.message}", t)
                 return t.message ?: t.javaClass.simpleName
             } finally {
+                modelo.terminar()
+                cancelarVigia()
                 motor.terminar()
             }
         }
@@ -69,11 +73,13 @@ class SupertonicSynthService : Service() {
     }
 
     override fun onDestroy() {
+        modelo.encerrar()
         motor.encerrar()
         super.onDestroy()
     }
 
     private companion object {
+        val modelo = ModeloOcioso { com.brahmadeo.supertonic.tts.SupertonicTTS.release() }
         const val TAMANHO_MIN_ARQUIVO_VALIDO = 500
         const val NOTIF_ID = 2002
     }

@@ -64,11 +64,7 @@ object BookmarkStore {
 
     fun loadAll(ctx: Context): List<Bookmark> {
         val raw = prefs(ctx).getString(KEY, "[]") ?: "[]"
-        return try {
-            cache.obter(raw)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        return lerListaProtegida(prefs(ctx), KEY, raw, cache::obter)
     }
 
     /** JSON com todos os marcadores, para backup completo (Fase 5). */

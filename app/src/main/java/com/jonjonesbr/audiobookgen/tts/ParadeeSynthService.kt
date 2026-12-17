@@ -35,6 +35,7 @@ class ParadeeSynthService : Service() {
             paraReproducao: Boolean
         ): String {
             activeCalls.incrementAndGet()
+            val cancelarVigia = vigiarSintese(this@ParadeeSynthService)
             motor.comecar(paraReproducao)
             return try {
                 trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
@@ -45,6 +46,7 @@ class ParadeeSynthService : Service() {
                 Log.e(TAG, "Paradee synthesis failed (voice=$voiceId): ${error.message}", error)
                 error.message ?: error.javaClass.simpleName
             } finally {
+                cancelarVigia()
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {

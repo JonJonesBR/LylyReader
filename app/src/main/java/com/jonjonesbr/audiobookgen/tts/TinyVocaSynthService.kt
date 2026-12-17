@@ -46,6 +46,7 @@ class TinyVocaSynthService : Service() {
             paraReproducao: Boolean
         ): String {
             activeCalls.incrementAndGet()
+            val cancelarVigia = vigiarSintese(this@TinyVocaSynthService)
             motor.comecar(paraReproducao)
             return try {
                 trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
@@ -56,6 +57,7 @@ class TinyVocaSynthService : Service() {
                 Log.e(TAG, "Tiny-Voca synthesis failed (voice=$voiceId): ${error.message}", error)
                 error.message ?: error.javaClass.simpleName
             } finally {
+                cancelarVigia()
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {

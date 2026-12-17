@@ -102,11 +102,7 @@ object HighlightStore {
 
     fun loadAll(ctx: Context): List<Highlight> {
         val raw = prefs(ctx).getString(KEY, "[]") ?: "[]"
-        return try {
-            cache.obter(raw)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        return lerListaProtegida(prefs(ctx), KEY, raw, cache::obter)
     }
 
     /** JSON com todos os destaques, para backup completo (Fase 5). */

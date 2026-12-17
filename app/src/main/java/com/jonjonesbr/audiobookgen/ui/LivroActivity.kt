@@ -89,6 +89,9 @@ class LivroActivity : BasePlayerActivity() {
             if (encontrado == null) {
                 finish()
             } else {
+                medicoes = withContext(Dispatchers.IO) {
+                    EstimativaDeGeracao.lerDoArquivo(File(filesDir, EstimativaDeGeracao.ARQUIVO))
+                }
                 livro = encontrado
                 mostrar(encontrado)
                 // O próximo passo provável é ler: adianta a extração do texto para o leitor abrir rápido.
@@ -190,6 +193,7 @@ class LivroActivity : BasePlayerActivity() {
     private var painelTempo: TextView? = null
     /** Medidas do texto completo do livro: a extração é cara, então calcula uma vez e reaproveita. */
     private data class TamanhoDoLivro(val caminho: String, val totalChars: Int, val capitulos: Int, val palavras: Int)
+    private var medicoes = EstimativaDeGeracao(emptyMap())
     private var tamanhoDoLivro: TamanhoDoLivro? = null
     private var calculandoTotalChars = false
     private var painelLivroInteiro: TextView? = null
@@ -359,7 +363,7 @@ class LivroActivity : BasePlayerActivity() {
             return
         }
         val estimativa = motor?.let {
-            EstimativaDeGeracao.lerDoArquivo(File(filesDir, EstimativaDeGeracao.ARQUIVO)).estimativa(total, it)
+            medicoes.estimativa(total, it)
         }
         val frase = estimativa?.let {
             val tempo = rotuloDeTempo(it.duracao)
