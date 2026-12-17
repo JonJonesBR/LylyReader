@@ -1,10 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.ERRO_FILA_INTERROMPIDA
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueRepository
@@ -220,7 +216,7 @@ object FilaDeConversao {
                 dados
             } else null
             TransicaoDaFila.persistir(app)
-            if (proximo != null) agendar(app, proximo)
+            if (proximo != null) TransicaoDaFila.agendar(app, proximo)
             proximo != null
         }
 
@@ -244,31 +240,6 @@ object FilaDeConversao {
             filaItemId = item.id,
             livroDicionarioCaminho = item.caminhoLocal
         )
-    }
-
-    internal suspend fun agendar(context: Context, parametros: ParametrosConversao) = withContext(Dispatchers.IO) {
-        val gerenciador = WorkManager.getInstance(context)
-        val id = java.util.UUID.fromString(requireNotNull(parametros.runToken))
-        if (gerenciador.getWorkInfoById(id).get() != null) return@withContext
-        // O mapa pode levar tempo. O registro já está durável e permite reconstruí-lo na retomada.
-        val mapa = ArquivoComPersonagens.preparar(context, parametros.arquivoEntrada)
-        val dados = mapa?.let { parametros.copy(arquivoEntrada = it.first, speakerMapPath = it.second) } ?: parametros
-        val ativo = withContext(Dispatchers.Main) {
-            val item = QueueManager.items.find { it.id == dados.filaItemId }
-            item?.status == QueueStatus.PROCESSANDO && item.runToken == dados.runToken
-        }
-        if (!ativo) return@withContext
-        ParametrosConversao.salvarUltimo(context, dados)
-        val pedido = OneTimeWorkRequestBuilder<ConversionWorker>()
-            .setId(id)
-            .setInputData(dados.toInputData(AppPrefs(context).pausaMs))
-            .build()
-        // O worker atual ainda está rodando: o próximo entra depois dele. Por isso o worker que iniciou o próximo
-        // não pode terminar com Result.failure (o WorkManager falharia o próximo junto); ver
-        // ConversionWorker.resultadoDeErro.
-        gerenciador.enqueueUniqueWork(ConversionWorker.WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, pedido)
-            .result.get()
-        Unit
     }
 
     private const val ESTILO_PADRAO = "padrao"
