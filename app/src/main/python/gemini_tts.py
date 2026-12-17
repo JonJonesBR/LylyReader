@@ -45,7 +45,7 @@ _ESTILO_PORTUGUES = " Brazilian Portuguese accent."
 _LETRAS_DO_PORTUGUES = set("ãõçÃÕÇ")
 
 
-# Modelos que recusaram o pedido (HTTP 400/404 que não é de chave) nesta sessão do app. Cada trecho cria
+# Modelos indisponíveis nesta sessão do app. Cada trecho cria
 # um cliente novo; sem esta memória, quem não tem acesso ao 3.8 esperaria as duas recusas em todo trecho.
 _MODELOS_RECUSADOS: set = set()
 
@@ -217,17 +217,15 @@ class GeminiTTSClient:
         Usa cache - se já existir, não chama a API.
         Rotaciona modelos automaticamente em caso de erro de API.
         """
-        # Verificar cache primeiro
-        cached = CACHE.get(text, voice, MOTOR_CACHE_GEMINI)
+        text_input = self._text_to_ssml(text) if self.enable_ssml else text
+        motor_cache = MOTOR_CACHE_GEMINI + ("-ssml" if self.enable_ssml else "")
+        cached = CACHE.get(text_input, voice, motor_cache)
         if cached:
             try:
                 Path(out).write_bytes(cached)
                 return True
             except Exception:
                 pass
-
-        # Converter para SSML se habilitado
-        text_input = self._text_to_ssml(text) if self.enable_ssml else text
 
         modelos = modelos_a_tentar(self._models)
         model_idx = 0
@@ -247,7 +245,7 @@ class GeminiTTSClient:
                     if resp.status == 200:
                         data = await resp.json()
                         parts = (
-                            data.get("candidates", [{}])[0]
+                            (data.get("candidates") or [{}])[0]
                                 .get("content", {})
                                 .get("parts", [])
                         )
@@ -259,7 +257,7 @@ class GeminiTTSClient:
                             continue
                         wav = self._audio_para_wav(base64.b64decode(b64))
                         Path(out).write_bytes(wav)
-                        CACHE.put(text, voice, MOTOR_CACHE_GEMINI, wav)
+                        CACHE.put(text_input, voice, motor_cache, wav)
                         return True
 
                     elif resp.status == 429:
@@ -286,11 +284,12 @@ class GeminiTTSClient:
                         await asyncio.sleep(2)
 
                     elif resp.status in (400, 404):
-                        body = await resp.text()
-                        _MODELOS_RECUSADOS.add(model)
+                        motivo = (await resp.text()).lower()
+                        if "model" in motivo and ("not found" in motivo or "not supported for generatecontent" in motivo):
+                            _MODELOS_RECUSADOS.add(model)
                         model_idx += 1
                         proximo = modelos[model_idx % len(modelos)]
-                        logger.warning(f"HTTP {resp.status} no modelo '{model}', tentando '{proximo}'... Body: {body[:500]}")
+                        logger.warning(f"HTTP {resp.status} no modelo '{model}', tentando '{proximo}'...")
                         await asyncio.sleep(2)
 
                     else:

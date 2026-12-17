@@ -123,6 +123,29 @@ class GeminiModeloRecusadoTest(unittest.TestCase):
         self.assertEqual(3, len(sess.urls))
         self.assertIn("gemini-2.5", sess.urls[-1])
 
+    def test_pedido_invalido_e_resposta_vazia_nao_bloqueiam_modelo(self):
+        invalido = _Resp(400)
+        invalido.text = mock.AsyncMock(return_value="invalid argument")
+        sess = _Sess()
+        ok = sess.post("ok")
+        sess.post = mock.Mock(side_effect=[invalido, _Resp(200, {"candidates": []}), ok])
+        client = gemini_tts.GeminiTTSClient(gemini_tts.KeyManager(["AAA"]), ["a", "b"])
+        client._sess = sess
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gemini_tts.asyncio, "sleep") as pausa:
+            self.assertTrue(asyncio.run(client.synth_chunk("Olá", "Kore", str(Path(tmp) / "a.wav"))))
+        pausa.assert_awaited_once()
+        self.assertFalse(gemini_tts._MODELOS_RECUSADOS)
+
+    def test_cache_separa_velocidades_e_modo_sem_ssml(self):
+        gemini_tts.CACHE.get.return_value = b"audio"
+        with tempfile.TemporaryDirectory() as tmp:
+            for taxa, ssml in [(1.0, True), (1.2, True), (1.0, False)]:
+                client = gemini_tts.GeminiTTSClient(
+                    gemini_tts.KeyManager(["AAA"]), ["a"], speaking_rate=taxa, enable_ssml=ssml
+                )
+                asyncio.run(client.synth_chunk("Olá", "Kore", str(Path(tmp) / "a.wav")))
+        self.assertEqual(3, len({chamada.args for chamada in gemini_tts.CACHE.get.call_args_list}))
+
     def test_se_todos_recusaram_tenta_a_lista_inteira(self):
         gemini_tts._MODELOS_RECUSADOS.update({"a", "b"})
         self.assertEqual(["a", "b"], gemini_tts.modelos_a_tentar(["a", "b"]))

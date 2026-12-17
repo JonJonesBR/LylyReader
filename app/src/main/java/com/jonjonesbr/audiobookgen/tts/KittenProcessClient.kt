@@ -75,7 +75,7 @@ internal object KittenProcessClient {
         }
 
         if (shouldBind) {
-            val connection = object : ServiceConnection {
+            val connection = object : ConexaoDeSintese {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val stub = IKittenSynthService.Stub.asInterface(binder)
                     synchronized(connectionLock) {

@@ -9,7 +9,6 @@ import androidx.security.crypto.MasterKey
 object SecurePreferences {
     enum class SaveResult {
         SECURE,
-        LOCAL_FALLBACK,
         FAILED
     }
 
@@ -138,14 +137,9 @@ object SecurePreferences {
             return SaveResult.SECURE
         }
 
-        val local = localPrefs(context)
-        val savedLocally = if (value.isBlank()) {
-            local.edit().remove(prefKey).commit()
-        } else {
-            local.edit().putString(prefKey, value).commit() &&
-                local.getString(prefKey, null) == value
-        }
-        return if (savedLocally) SaveResult.LOCAL_FALLBACK else SaveResult.FAILED
+        // Nunca criar uma cópia em texto plano se o cofre falhar.
+        if (value.isBlank()) localPrefs(context).edit().remove(prefKey).commit()
+        return SaveResult.FAILED
     }
 
     private fun writeAndVerify(prefs: SharedPreferences, prefKey: String, value: String): Boolean =
