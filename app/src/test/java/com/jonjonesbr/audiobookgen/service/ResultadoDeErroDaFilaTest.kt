@@ -6,8 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Um item da fila que falha depois de enfileirar o próximo não pode devolver Result.failure: o próximo foi encadeado com
- * APPEND_OR_REPLACE e o WorkManager o falharia junto, deixando-o parado em "processando".
+ * Um item da fila que falha depois de enfileirar o próximo não pode devolver Result.failure:
+ * o próximo foi encadeado com APPEND_OR_REPLACE e o WorkManager o falharia junto,
+ * deixando-o parado em "processando".
  */
 class ResultadoDeErroDaFilaTest {
 
