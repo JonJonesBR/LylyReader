@@ -168,7 +168,7 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_synthesiz
         // Check for cancellation
         let is_cancelled = match env.call_method(&instance, "isCancelled", "()Z", &[]) {
             Ok(v) => v.z().unwrap_or(false),
-            Err(_) => return false,
+            Err(_) => false,
         };
         if is_cancelled {
             return false;
@@ -183,39 +183,31 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_synthesiz
                 pcm_data.extend_from_slice(&val.to_le_bytes());
             }
             
-            let Ok(output) = env.byte_array_from_slice(&pcm_data) else {
-                return false;
-            };
-            let result = env.call_method(
-                &instance,
-                "notifyAudioChunk",
-                "([B)V",
-                &[JValue::Object(&output)],
-            );
-            let _ = env.delete_local_ref(output);
-            if result.is_err() {
-                return false;
+            if let Ok(output) = env.new_byte_array(pcm_data.len() as i32) {
+                let i8_data: Vec<i8> = pcm_data.iter().map(|&b| b as i8).collect();
+                let _ = env.set_byte_array_region(&output, 0, &i8_data);
+                let _ = env.call_method(
+                    &instance,
+                    "notifyAudioChunk",
+                    "([B)V",
+                    &[JValue::Object(&output)],
+                );
             }
         }
 
         // Only call Progress JNI every 100ms or at start/end/chunk
         if curr == 0 || curr == total || audio_chunk.is_some() || last_progress_call.elapsed().as_millis() > 100 {
-            if env.call_method(
+            let _ = env.call_method(
                 &instance,
                 "notifyProgress",
                 "(II)V",
                 &[JValue::Int(curr as i32), JValue::Int(total as i32)],
-            ).is_err() {
-                return false;
-            }
+            );
             last_progress_call = Instant::now();
         }
         true
     });
 
-    if env.exception_check().unwrap_or(true) {
-        return std::ptr::null_mut();
-    }
     match synthesis_result {
         Ok((wav_data, duration)) => {
             let elapsed = start.elapsed().as_secs_f32();
@@ -231,8 +223,15 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_synthesiz
                 pcm_data.extend_from_slice(&val.to_le_bytes());
             }
 
-            match env.byte_array_from_slice(&pcm_data) {
-                Ok(output) => output.into_raw(),
+            match env.new_byte_array(pcm_data.len() as i32) {
+                Ok(output) => {
+                    let i8_data: Vec<i8> = pcm_data.iter().map(|&b| b as i8).collect();
+                    if env.set_byte_array_region(&output, 0, &i8_data).is_ok() {
+                        output.into_raw()
+                    } else {
+                        std::ptr::null_mut()
+                    }
+                }
                 Err(_) => std::ptr::null_mut()
             }
         }
@@ -288,8 +287,15 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_reset(
 pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_isXnnpackEnabled(
     _env: JNIEnv,
     _class: JClass,
-) -> jni::sys::jboolean {
-    cfg!(feature = "xnnpack") as jni::sys::jboolean
+) -> bool {
+    #[cfg(feature = "xnnpack")]
+    {
+        true
+    }
+    #[cfg(not(feature = "xnnpack"))]
+    {
+        false
+    }
 }
 
 #[no_mangle]
