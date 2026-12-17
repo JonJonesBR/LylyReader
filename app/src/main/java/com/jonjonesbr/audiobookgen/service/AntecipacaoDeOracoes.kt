@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,7 +25,6 @@ private const val TAG = "AntecipacaoDeOracoes"
 private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
 private const val MS_POR_SEGUNDO_DIAGNOSTICO = 1_000L
 private const val BITS_POR_BYTE_DIAGNOSTICO = 8
-private const val ESPERA_PAUSA_MS = 100L
 private const val VELOCIDADE_MINIMA_ANTECIPACAO = 0.5f
 private const val RITMO_BASE = 100f
 
@@ -70,7 +68,7 @@ internal class AntecipacaoDeOracoes(
         val multiplicadorVelocidade: () -> Float,
         val oracoesDoParagrafo: (texto: String, voz: String) -> List<OracaoGuia>,
         val temFalasDeOutraVoz: (indice: Int, voz: String) -> Boolean,
-        val temOracoesPendentesAtivas: () -> Boolean,
+        val aguardarOracoesPendentes: suspend () -> Unit,
         val obterParagrafoPrefetch: (indice: Int) -> PrefetchedAudio?,
         val registrarParagrafoPrefetch: (indice: Int, audio: PrefetchedAudio) -> Unit,
         val removerParagrafosPrefetchOnde: ((Int, PrefetchedAudio) -> Boolean) -> Unit
@@ -236,7 +234,7 @@ internal class AntecipacaoDeOracoes(
         val preparo = preparoPorParagrafo[i]?.takeIf { it.voz == voz && it.ritmo == ritmo } ?: run {
             // Preparo antigo deste índice, de outra voz ou ritmo: não pode haver dois em voo para ele.
             preparoPorParagrafo[i]?.job?.cancel()
-            while (callbacks.temOracoesPendentesAtivas()) delay(ESPERA_PAUSA_MS)
+            callbacks.aguardarOracoesPendentes()
             lancarPreparoDeParagrafo(AlvoDePreparo(i, voz, ritmo), synthesizer, situacao)
         }
         preparo.job.join()

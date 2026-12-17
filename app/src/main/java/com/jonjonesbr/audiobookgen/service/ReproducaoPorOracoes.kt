@@ -173,11 +173,16 @@ internal class ReproducaoPorOracoes(
         val totalDasOracoes = pedido.oracoes.lastOrNull()
             ?.let { it.charsAcumulados + it.texto.length }
             ?.coerceAtLeast(1) ?: 1
+        val gatilho = if (ehVozSupertonicV3(pedido.voz)) {
+            JanelaSupertonic.gatilhoDoProximo(pedido.oracoes, pedido.speedVal)
+        } else {
+            (pedido.oracoes.lastIndex - LEAD_ORACOES_PROXIMO_PARAGRAFO).coerceAtLeast(0)
+        }
         var concluiu = true
         try {
             for (posicao in pedido.oracoes.indices) {
                 currentCoroutineContext().ensureActive()
-                if (!reproduzirPosicao(posicao, pedido, partesDasFalas, totalDasOracoes)) {
+                if (!reproduzirPosicao(posicao, pedido, partesDasFalas, totalDasOracoes, gatilho)) {
                     concluiu = false
                     break
                 }
@@ -215,7 +220,7 @@ internal class ReproducaoPorOracoes(
 
     fun temPendentes(): Boolean = estado.pendingJobs.isNotEmpty()
 
-    fun temPendentesAtivos(): Boolean = estado.pendingJobs.values.any { it.isActive }
+    suspend fun aguardarPendentes() = aguardarFilaDeOracoes(estado.pendingJobs)
 
     fun zerarAtraso() {
         estado.atrasoDoPlayer.zerar()
@@ -225,16 +230,14 @@ internal class ReproducaoPorOracoes(
         posicao: Int,
         pedido: PedidoPorOracoes,
         partesDasFalas: List<OfflineSpeakerAttributor.ParagraphPart>?,
-        totalDasOracoes: Int
+        totalDasOracoes: Int,
+        gatilhoProximoParagrafo: Int
     ): Boolean {
         val oracao = pedido.oracoes[posicao]
         val resolvido = resolverAudio(ambiente, posicao, pedido)
         var tocou = false
         if (resolvido != null) {
             garantirPrefetchOracoes(posicao, pedido)
-            // Paragrafos curtos (poucas orações) disparam já na primeira posição (coerce a 0).
-            val gatilhoProximoParagrafo = (pedido.oracoes.lastIndex - LEAD_ORACOES_PROXIMO_PARAGRAFO)
-                .coerceAtLeast(0)
             if (posicao == gatilhoProximoParagrafo) {
                 callbacks.agendarProximoParagrafo(pedido.voz, pedido.ritmo, pedido.synthesizer)
             }
@@ -280,6 +283,15 @@ internal class ReproducaoPorOracoes(
                 estado.pendingJobs[alvo] = lancarPrefetchOracao(ambiente, alvo, oracao, pedido)
             }
         }
+    }
+}
+
+/** A fila da Main pode mudar enquanto o join está suspenso. Uma nova tentativa também tem prioridade. */
+internal suspend fun aguardarFilaDeOracoes(fila: Map<Int, Job>) {
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val pendente = fila.values.firstOrNull { it.isActive } ?: return
+        pendente.join()
     }
 }
 

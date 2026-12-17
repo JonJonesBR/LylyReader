@@ -503,7 +503,7 @@ class GuidedPlayerManager(
             multiplicadorVelocidade = { speedMultiplier },
             oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz) },
             temFalasDeOutraVoz = { indice, voz -> reproducaoPorFalantes.temFalasDeOutraVoz(indice, voz) },
-            temOracoesPendentesAtivas = { reproducaoPorOracoes.temPendentesAtivos() },
+            aguardarOracoesPendentes = { reproducaoPorOracoes.aguardarPendentes() },
             obterParagrafoPrefetch = { indice -> prefetchParagrafos.obter(indice) },
             registrarParagrafoPrefetch = { indice, audio -> prefetchParagrafos.registrar(indice, audio) },
             removerParagrafosPrefetchOnde = { descartar -> prefetchParagrafos.removerOnde(descartar) }
