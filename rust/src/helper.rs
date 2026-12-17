@@ -509,7 +509,7 @@ impl TextToSpeech {
         };
 
         let text_ids_value = Value::from_array(text_ids_array)?;
-        let text_mask_value = Value::from_array(text_mask.clone())?;
+        let text_mask_value = Value::from_array(text_mask)?;
         let style_dp_value = Value::from_array(style.dp.clone())?;
 
         // Predict duration
@@ -535,15 +535,10 @@ impl TextToSpeech {
             "text_mask" => &text_mask_value
         })?;
 
-        let text_emb_data = text_enc_outputs["text_emb"].try_extract_tensor::<f32>()?;
-        let text_emb_shape = text_emb_data.0;
-        let text_emb = Array3::from_shape_vec(
-            (text_emb_shape[0] as usize, text_emb_shape[1] as usize, text_emb_shape[2] as usize),
-            text_emb_data.1.to_vec()
-        )?;
+        let text_emb_value = &text_enc_outputs["text_emb"];
 
         // Sample noisy latent
-        let (mut xt, latent_mask) = sample_noisy_latent(
+        let (xt, latent_mask) = sample_noisy_latent(
             &duration,
             self.sample_rate,
             self.cfgs.ae.base_chunk_size,
@@ -551,42 +546,29 @@ impl TextToSpeech {
             self.cfgs.ttl.latent_dim,
         );
 
-        // Prepare constant arrays
-        let total_step_array = Array::from_elem(bsz, total_step as f32);
-
-        // Denoising loop
+        // Reutiliza entradas fixas e passa a saída de cada passo diretamente
+        // ao seguinte, mantendo os tensores sob controle do ONNX Runtime.
+        let latent_mask_value = Value::from_array(latent_mask)?;
+        let total_step_value = Value::from_array(Array::from_elem(bsz, total_step as f32))?;
+        let mut latent = Value::from_array(xt)?.into_dyn();
         for step in 0..total_step {
-            let current_step_array = Array::from_elem(bsz, step as f32);
-
-            let xt_value = Value::from_array(xt.clone())?;
-            let text_emb_value = Value::from_array(text_emb.clone())?;
-            let latent_mask_value = Value::from_array(latent_mask.clone())?;
-            let text_mask_value2 = Value::from_array(text_mask.clone())?;
-            let current_step_value = Value::from_array(current_step_array)?;
-            let total_step_value = Value::from_array(total_step_array.clone())?;
-
-            let vector_est_outputs = self.vector_est_ort.run(ort::inputs!{
-                "noisy_latent" => &xt_value,
-                "text_emb" => &text_emb_value,
+            let current_step_value = Value::from_array(Array::from_elem(bsz, step as f32))?;
+            let mut vector_est_outputs = self.vector_est_ort.run(ort::inputs!{
+                "noisy_latent" => &latent,
+                "text_emb" => text_emb_value,
                 "style_ttl" => &style_ttl_value,
                 "latent_mask" => &latent_mask_value,
-                "text_mask" => &text_mask_value2,
+                "text_mask" => &text_mask_value,
                 "current_step" => &current_step_value,
                 "total_step" => &total_step_value
             })?;
 
-            let denoised_data = vector_est_outputs["denoised_latent"].try_extract_tensor::<f32>()?;
-            let denoised_shape = denoised_data.0;
-            xt = Array3::from_shape_vec(
-                (denoised_shape[0] as usize, denoised_shape[1] as usize, denoised_shape[2] as usize),
-                denoised_data.1.to_vec()
-            )?;
+            latent = vector_est_outputs.remove("denoised_latent")
+                .context("Estimador sem saída denoised_latent")?;
         }
 
-        // Generate waveform
-        let final_latent_value = Value::from_array(xt)?;
         let vocoder_outputs = self.vocoder_ort.run(ort::inputs!{
-            "latent" => &final_latent_value
+            "latent" => &latent
         })?;
 
         let wav_data = vocoder_outputs["wav_tts"].try_extract_tensor::<f32>()?;

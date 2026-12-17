@@ -10,6 +10,14 @@ internal object JanelaSupertonic {
     private const val MAXIMO = 4
     private const val RESERVA_S = 15f
 
+    /** Primeiro ponto em que todas as orações restantes já cabem na fila serial. */
+    fun gatilhoDoProximo(oracoes: List<OracaoGuia>, velocidade: Float): Int {
+        val inicio = (oracoes.lastIndex - MAXIMO).coerceAtLeast(0)
+        return (inicio..oracoes.lastIndex).firstOrNull { atual ->
+            atual + profundidade(oracoes, atual, velocidade) == oracoes.lastIndex
+        } ?: oracoes.lastIndex
+    }
+
     fun profundidade(oracoes: List<OracaoGuia>, atual: Int, velocidade: Float): Int {
         var segundos = 0f
         var quantidade = 0
