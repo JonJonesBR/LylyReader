@@ -7,10 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecuperacaoSupertonicTest {
-    private val texto = "A menina chegou cedo na praça, o menino voltou tarde para casa."
+    private val partes = listOf("A menina chegou cedo na praça central,", "o menino voltou tarde para a casa azul.")
+    private val texto = partes.joinToString(" ")
     private val chamadas = mutableListOf<String>()
     private val curto = ByteArray(200)
-    private val longo = ByteArray(2_000)
+    private val longo = ByteArray(3_000)
 
     private fun verificar(vararg respostas: ByteArray?, v3: Boolean = true): FalaVerificada {
         val motor = RecuperacaoSupertonic(100, 4, 10f, v3) { parte, _ ->
@@ -32,10 +33,10 @@ class RecuperacaoSupertonicTest {
 
     @Test fun duasMetadesValidasPoupamSegundaFraseInteira() {
         val resultado = verificar(curto, longo, longo)
-        assertEquals(listOf(texto) + TrechosSupertonic.metades(texto)!!, chamadas)
+        assertEquals(listOf(texto) + partes, chamadas)
         assertTrue(resultado.dividido)
         assertFalse(resultado.rapido)
-        assertEquals(4_008, resultado.audio.size)
+        assertEquals(6_008, resultado.audio.size)
     }
 
     @Test fun metadeComprimidaPreservaSegundaTentativaEReaproveitaPartes() {
@@ -43,7 +44,7 @@ class RecuperacaoSupertonicTest {
         assertEquals(4, chamadas.size)
         assertEquals(texto, chamadas.last())
         assertTrue(resultado.rapido)
-        assertEquals(2_208, resultado.audio.size)
+        assertEquals(3_208, resultado.audio.size)
     }
 
     @Test fun metadeAusenteNuncaSubstituiFraseInteira() {
@@ -52,8 +53,18 @@ class RecuperacaoSupertonicTest {
         assertFalse(resultado.dividido)
     }
 
+    @Test fun semCortePossivelMantemFraseInteira() {
+        val indivisivel = "a".repeat(60)
+        val motor = RecuperacaoSupertonic(100, 4, 10f, true) { parte, _ ->
+            chamadas += parte
+            curto
+        }
+        assertSame(curto, motor.verificar(indivisivel, curto, 1f).audio)
+        assertEquals(listOf(indivisivel, indivisivel), chamadas)
+    }
+
     @Test fun outrasVersoesMantemOrdemAnterior() {
         verificar(curto, curto, longo, longo, v3 = false)
-        assertEquals(listOf(texto, texto) + TrechosSupertonic.metades(texto)!!, chamadas)
+        assertEquals(listOf(texto, texto) + partes, chamadas)
     }
 }
