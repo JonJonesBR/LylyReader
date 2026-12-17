@@ -67,7 +67,7 @@ object PausasNaturais {
     }
 
     private fun faixaDoFinal(texto: String): Faixa {
-        val semFechamentos = texto.trimEnd { it in FECHAMENTOS }
+        val semFechamentos = texto.trimEnd { it.isWhitespace() || it in FECHAMENTOS }
         return when {
             semFechamentos.endsWith("…") || semFechamentos.endsWith("...") -> RETICENCIAS
             semFechamentos.endsWith("?") || semFechamentos.endsWith("!") -> PERGUNTA_OU_EXCLAMACAO

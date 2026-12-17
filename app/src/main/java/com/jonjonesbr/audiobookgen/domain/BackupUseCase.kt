@@ -216,14 +216,17 @@ internal fun lerEntradasZip(
             var entry = zip.nextEntry
             while (entry != null) {
                 if (entry.name in ENTRADAS_LIDAS) {
+                    if (entry.name in resultado) throw BackupException(MotivoBackup.ARQUIVO_INVALIDO)
                     val bytes = lerAteLimite(zip, limiteEntrada)
                     limites.contar(bytes.size)
-                    resultado[entry.name] = bytes.toString(Charsets.UTF_8)
+                    resultado[entry.name] = bytes.decodeToString(throwOnInvalidSequence = true)
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
             }
         }
+    } catch (e: java.nio.charset.CharacterCodingException) {
+        throw BackupException(MotivoBackup.ARQUIVO_INVALIDO).also { it.initCause(e) }
     } catch (e: ZipException) {
         throw BackupException(MotivoBackup.ARQUIVO_INVALIDO).also { it.initCause(e) }
     } catch (e: EOFException) {

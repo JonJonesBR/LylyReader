@@ -29,9 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,7 +65,6 @@ class GuidedPlayerManager(
         private const val MS_POR_MINUTO = 60_000L
 
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
-        private const val ESPERA_PAUSA_MS = 100L
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
         private const val RITMO_BASE = 100f
         // Texto mínimo e descartável só para forçar o carregamento da sessão ORT do kokoro
@@ -758,6 +755,7 @@ class GuidedPlayerManager(
         fila.cancelarTroca()
         currentIndex = index
         textoAncora = paragraphs[index].texto
+        playJob?.cancel()
         pausaDaLeitura.limpar()
         trechoFalhou = false
         geracaoDeReproducao++
@@ -802,7 +800,6 @@ class GuidedPlayerManager(
         prefetchParagrafos.cancelar()
         reproducaoPorOracoes.cancelarPendentes()
 
-        playJob?.cancel()
         playJob = coroutineScope.launch {
             inicioDoPlayNs = System.nanoTime()
             val ritmo = appPrefs.ritmo
@@ -1119,17 +1116,14 @@ class GuidedPlayerManager(
 
     /** Segura o laço de reprodução enquanto o usuário mantém a pausa (não inicia a próxima unidade). */
     private suspend fun aguardarRetomada() {
-        while (pausaDaLeitura.ativa) {
-            currentCoroutineContext().ensureActive()
-            delay(ESPERA_PAUSA_MS)
-        }
+        pausaDaLeitura.aguardarRetomada()
     }
 
     /** Para o áudio e os laços de síntese, sem mexer na sessão (bridge, estado, serviço). */
     private fun interromperAudio() {
+        playJob?.cancel()
         pausaDaLeitura.limpar()
         stopProgressPolling()
-        playJob?.cancel()
         prefetchParagrafos.cancelar()
         reproducaoPorOracoes.cancelarPendentes()
         antecipacao.limpar()

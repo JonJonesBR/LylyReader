@@ -30,6 +30,13 @@ class DuracoesNoCheckpointTest(unittest.TestCase):
     def _pf(self) -> str:
         return os.path.join(self.pasta, f"job_{JH}", "progress.json")
 
+    def test_retomada_longa_preserva_blocos_validos_apos_interrupcao(self):
+        indices = list(range(0, 20000, 2))
+        with open(self._pf(), "w") as f:
+            json.dump({"completed": indices + [-1, "3", True, None, [], 5.5]}, f)
+        Path(self._pf() + ".tmp").write_text('{"completed": [')
+        self.assertEqual(set(indices), core._carregar_progresso(JH))
+
     def test_duracoes_vao_para_o_checkpoint_e_voltam(self):
         core._salvar_progresso(JH, {0, 1}, {0: 1000, 1: 2000})
         self.assertEqual({0, 1}, core._carregar_progresso(JH))

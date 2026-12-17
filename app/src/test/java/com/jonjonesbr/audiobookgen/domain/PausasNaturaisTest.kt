@@ -7,6 +7,13 @@ import kotlin.random.Random
 
 class PausasNaturaisTest {
 
+    @Test fun pontuacaoAntesDeQuebraDeLinhaMantemPausa() {
+        assertEquals(
+            PausasNaturais.aposTrecho("Sério?", aleatorio = Random(42)),
+            PausasNaturais.aposTrecho("Sério?”\u00a0\r\n", aleatorio = Random(42))
+        )
+    }
+
     private fun amostras(n: Int = 200, f: (Random) -> Int): List<Int> {
         val aleatorio = Random(42)
         return List(n) { f(aleatorio) }
