@@ -4,27 +4,67 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 private const val PAUSAS_POR_SEGUNDO = 10
 
 internal fun ByteArray.segundosPcm16(taxa: Int): Float = (size / Short.SIZE_BYTES).toFloat() / taxa
 
-/** O JNI já entrega PCM16 mono little-endian. Grava cada trecho sem reconverter nem copiar o áudio completo. */
-internal fun escreverWavSupertonic(partes: List<ByteArray>, sampleRate: Int, output: File): Int {
-    require(partes.all { it.size % Short.SIZE_BYTES == 0 })
+/** O cliente mantém o temporário sob seu controle mesmo se o processo nativo morrer no meio do WAV. */
+internal fun publicarWavSupertonic(output: File, sintetizar: (File) -> String?): String? {
+    val temp = File.createTempFile(".supertonic-", ".tmp", output.absoluteFile.parentFile)
+    var publicado = false
+    try {
+        val erro = sintetizar(temp)
+        if (erro == null) {
+            Files.move(
+                temp.toPath(), output.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+            )
+            publicado = true
+        }
+        return erro
+    } finally {
+        if (!publicado) temp.delete()
+    }
+}
+
+/** Consome cada PCM16 antes de pedir o próximo. Só o cabeçalho depende do tamanho total. */
+internal inline fun escreverWavSupertonic(
+    trechos: Int,
+    sampleRate: Int,
+    output: File,
+    sintetizar: (Int) -> ByteArray
+): Int {
+    require(trechos > 0)
+    // Caminho comum da leitura guiada: uma frase, sem pausa nem reposicionamento do arquivo.
+    if (trechos == 1) {
+        val pcm = sintetizar(0)
+        require(pcm.size % Short.SIZE_BYTES == 0 && pcm.size <= Int.MAX_VALUE - WAV_TAMANHO_FIXO_SEM_DADOS)
+        FileOutputStream(output).use { fos ->
+            fos.write(cabecalhoPcmMono(sampleRate, pcm.size))
+            fos.write(pcm)
+        }
+        return pcm.size / Short.SIZE_BYTES
+    }
     // O motor corta o silêncio final. Repor 0,1 s apenas entre as frases evita colá-las.
-    val pausa = ByteArray(if (partes.size > 1) sampleRate / PAUSAS_POR_SEGUNDO * Short.SIZE_BYTES else 0)
-    val total = partes.sumOf { it.size.toLong() } + pausa.size.toLong() * (partes.size - 1)
-    require(total <= Int.MAX_VALUE - WAV_TAMANHO_FIXO_SEM_DADOS)
-    val dataSize = total.toInt()
+    val pausa = ByteArray(sampleRate / PAUSAS_POR_SEGUNDO * Short.SIZE_BYTES)
+    var total = 0L
     FileOutputStream(output).use { fos ->
-        fos.write(cabecalhoPcmMono(sampleRate, dataSize))
-        partes.forEachIndexed { indice, pcm ->
+        fos.channel.position(HEADER_WAV_BYTES.toLong())
+        for (indice in 0 until trechos) {
+            val pcm = sintetizar(indice)
+            require(pcm.size % Short.SIZE_BYTES == 0)
+            total += pcm.size.toLong() + if (indice > 0) pausa.size else 0
+            require(total <= Int.MAX_VALUE - WAV_TAMANHO_FIXO_SEM_DADOS)
             if (indice > 0) fos.write(pausa)
             fos.write(pcm)
         }
+        fos.channel.position(0)
+        fos.write(cabecalhoPcmMono(sampleRate, total.toInt()))
     }
-    return dataSize / Short.SIZE_BYTES
+    return total.toInt() / Short.SIZE_BYTES
 }
 
 private const val HEADER_WAV_BYTES = 44

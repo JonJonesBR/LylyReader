@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeAtraso
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
+import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
@@ -129,11 +130,7 @@ internal class ReproducaoPorOracoes(
 ) {
     private companion object {
         const val TAG = "ReproducaoPorOracoes"
-        // Profundidade da janela de prefetch de orações (kokoro e onnx/Supertonic) — casada
-        // com o limite de concorrência do SherpaProcessClient (Semaphore(2)) no kokoro; no
-        // onnx, o SupertonicProcessClient serializa por mutex (backend nativo nunca validado
-        // pra chamadas concorrentes), então a 2ª posição só fica na fila — sem ganho de
-        // paralelismo, mas sem risco, e o RTF do Supertonic (~0,57) já sobra folga.
+        // Duas vagas no Sherpa. Na Supertonic 3 a fila é serial e pode crescer para frases curtas.
         const val PROFUNDIDADE_PREFETCH_ORACOES = 2
         // Quantas orações ANTES da última o handoff pro próximo parágrafo é disparado — 2 dá ~2
         // orações de folga extra de parede pro kokoro/onnx/Pocket sintetizarem a virada antes do
@@ -269,7 +266,12 @@ internal class ReproducaoPorOracoes(
      * estejam cacheadas ou com síntese já em andamento. Nunca relança um job já em voo pra mesma posição.
      */
     private fun garantirPrefetchOracoes(posicaoAtual: Int, pedido: PedidoPorOracoes) {
-        val ultimoAlvo = posicaoAtual + callbacks.profundidadePrefetch(PROFUNDIDADE_PREFETCH_ORACOES)
+        val profundidade = if (ehVozSupertonicV3(pedido.voz)) {
+            JanelaSupertonic.profundidade(pedido.oracoes, posicaoAtual, pedido.speedVal)
+        } else {
+            callbacks.profundidadePrefetch(PROFUNDIDADE_PREFETCH_ORACOES)
+        }
+        val ultimoAlvo = posicaoAtual + profundidade
         val alvosPendentes = (posicaoAtual + 1..ultimoAlvo)
             .filter { it < pedido.oracoes.size && !estado.pendingJobs.containsKey(it) }
         for (alvo in alvosPendentes) {

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.jonjonesbr.audiobookgen.service.GuidedReadingService
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.resume
 
 /**
@@ -61,9 +62,14 @@ object SupertonicProcessClient {
                 withContext(Dispatchers.IO) {
                     // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
                     val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, outputFile.absolutePath, paraReproducao).ifBlank { null }
+                    publicarWavSupertonic(outputFile) { temp ->
+                        svc.synthesize(text, voiceId, temp.absolutePath, paraReproducao).ifBlank { null }
+                    }
                 }
             }
+        } catch (e: IOException) {
+            Log.e(TAG, "Falha ao gravar WAV do Supertonic", e)
+            "falha ao gravar WAV do Supertonic: ${e.message}"
         } catch (e: DeadObjectException) {
             Log.e(TAG, "Isolated Supertonic process died during synthesis (contained — app safe)", e)
             soltarConexao(appContext, svc)

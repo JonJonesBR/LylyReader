@@ -108,8 +108,11 @@ class TrechosSupertonicTest {
 
     @Test fun `emendar junta os audios com a pausa entre eles`() {
         val inicio = byteArrayOf(1, 2, 3, 4)
-        val junto = TrechosSupertonic.emendar(listOf(inicio, byteArrayOf(5, 6)), 2)
+        val partes = listOf(inicio, byteArrayOf(5, 6))
+        val junto = TrechosSupertonic.emendarSeMaior(partes, 2, 8)
+        assertNull(TrechosSupertonic.emendarSeMaior(partes, 2, 10))
+        assertNull(TrechosSupertonic.emendarSeMaior(partes, 2, 12))
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 0, 0, 0, 0, 5, 6), junto)
-        assertArrayEquals(inicio, TrechosSupertonic.emendar(listOf(inicio), 2))
+        assertArrayEquals(inicio, TrechosSupertonic.emendarSeMaior(listOf(inicio), 2, 0))
     }
 }

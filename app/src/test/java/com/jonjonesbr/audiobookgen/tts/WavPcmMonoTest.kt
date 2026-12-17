@@ -14,7 +14,7 @@ class WavPcmMonoTest {
     @Test fun `preserva PCM16 nativo inclusive extremos e nao acrescenta silencio final`() {
         val arquivo = pasta.newFile()
         val pcm = byteArrayOf(0, -128, -1, 127, -1, -1, 1, 0)
-        assertEquals(4, escreverWavSupertonic(listOf(pcm), 44100, arquivo))
+        assertEquals(4, escreverWavSupertonic(1, 44100, arquivo) { pcm })
         val wav = arquivo.readBytes()
         assertArrayEquals(pcm, wav.copyOfRange(44, wav.size))
         val header = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
@@ -27,7 +27,7 @@ class WavPcmMonoTest {
     @Test fun `conta amostras e insere cem milissegundos apenas entre trechos`() {
         val arquivo = pasta.newFile()
         val trecho = byteArrayOf(1, 2)
-        assertEquals(4412, escreverWavSupertonic(listOf(trecho, trecho), 44100, arquivo))
+        assertEquals(4412, escreverWavSupertonic(2, 44100, arquivo) { trecho })
         val wav = arquivo.readBytes()
         val dados = wav.copyOfRange(44, wav.size)
         assertArrayEquals(trecho + ByteArray(8820) + trecho, dados)
@@ -36,7 +36,37 @@ class WavPcmMonoTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun `rejeita amostra incompleta`() {
-        escreverWavSupertonic(listOf(byteArrayOf(1)), 44100, pasta.newFile())
+        escreverWavSupertonic(1, 44100, pasta.newFile()) { byteArrayOf(1) }
+    }
+
+    @Test fun `grava antes de pedir o proximo trecho mesmo reutilizando o buffer`() {
+        val arquivo = pasta.newFile()
+        val pcm = ByteArray(2)
+        val erro = publicarWavSupertonic(arquivo) { temp ->
+            escreverWavSupertonic(100, 100, temp) { i ->
+                if (i > 0) assertEquals(44L + 2 * i + 20 * (i - 1), temp.length())
+                pcm[0] = i.toByte()
+                pcm
+            }
+            null
+        }
+        assertEquals(null, erro)
+        val wav = arquivo.readBytes()
+        val esperado = ByteArray(100 * 2 + 99 * 20)
+        repeat(100) { esperado[it * 22] = it.toByte() }
+        assertArrayEquals(cabecalhoPcmMono(100, esperado.size) + esperado, wav)
+    }
+
+    @Test fun `falha no meio preserva o destino e descarta o temporario`() {
+        val arquivo = pasta.newFile()
+        arquivo.writeText("anterior")
+        val erro = publicarWavSupertonic(arquivo) { temp ->
+            temp.writeText("parcial")
+            "falha"
+        }
+        assertEquals("falha", erro)
+        assertEquals("anterior", arquivo.readText())
+        assertEquals(listOf(arquivo), pasta.root.listFiles()?.toList())
     }
 
     @Test fun `diagnostico direto em PCM coincide com o normalizado`() {

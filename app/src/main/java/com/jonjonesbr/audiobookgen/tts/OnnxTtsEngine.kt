@@ -53,8 +53,6 @@ class OnnxTtsEngine(
         private const val TAMANHO_MIN_ARQUIVO_VALIDO = 500
         private const val MAX_CHARS_PER_CHUNK = 450
         private const val SUPERTONIC_SR       = 44100
-        /** Quantas vezes um trecho Supertonic com fala comprimida (palavras puladas) é refeito. */
-        private const val REFAZER_SUPERTONIC_MAX = 2
         /** Pausa entre as duas metades de um trecho que precisou ser sintetizado em partes. */
         private const val PAUSA_ENTRE_METADES_S = 0.04f
         private const val NS_POR_MS = 1_000_000L
@@ -120,9 +118,8 @@ class OnnxTtsEngine(
             val textoParaTrechos = if (voiceId.startsWith("supertonic-")) TextoSupertonic.preparar(texto) else texto
             val chunks   = splitIntoChunks(textoParaTrechos, voiceId)
             Log.d(TAG, "Texto dividido em ${chunks.size} chunks.")
-            val wavParts = mutableListOf<ByteArray>()
-
-            for ((i, chunk) in chunks.withIndex()) {
+            val amostras = escreverWavSupertonic(chunks.size, SUPERTONIC_SR, outputFile) { i ->
+                val chunk = chunks[i]
                 Log.d(TAG, "Sintetizando chunk $i/${chunks.size} (${chunk.length} chars) via $voiceId")
                 val result = when {
                     // Supertonic via native backend C++/Rust (JNI)
@@ -143,10 +140,8 @@ class OnnxTtsEngine(
                     return@withContext Result.failure(RuntimeException("Falha na síntese do chunk $i: $motivo"))
                 }
                 lastChunkErrorReason = null
-                wavParts.add(result)
+                result
             }
-
-            val amostras = escreverWavSupertonic(wavParts, SUPERTONIC_SR, outputFile)
 
             if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                 Log.e(TAG, "WAV inválido: size=${outputFile.length()}, samples=$amostras")
@@ -212,7 +207,7 @@ class OnnxTtsEngine(
 
     /**
      * Sintetiza um trecho Supertonic e, se o áudio saiu rápido demais para o texto (o modelo comprimiu a fala
-     * e pulou palavras), refaz com mais tempo, até [REFAZER_SUPERTONIC_MAX] vezes. "Rápido demais" é medido
+     * e pulou palavras), refaz com mais tempo, em até duas tentativas. "Rápido demais" é medido
      * contra o ritmo habitual da voz ([RitmoDaVoz]) quando já há amostras. Ver [TrechosSupertonic].
      */
     private fun sintetizarSupertonicSemPularPalavras(
@@ -223,32 +218,18 @@ class OnnxTtsEngine(
     ): ByteArray? {
         val tipico = RitmoDaVoz.tipico(voiceId)
         val inicioNs = System.nanoTime()
-        var audio = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
+        val inicial = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
         val primeiraMs = (System.nanoTime() - inicioNs) / NS_POR_MS
-        val primeiroRitmo = TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), speed)
-        var velocidade = speed
-        fun refazerCom(a: ByteArray, v: Float) =
-            TrechosSupertonic.velocidadeParaRefazer(texto, a.segundosPcm16(SUPERTONIC_SR), v, tipico)
-        var nova = refazerCom(audio, velocidade)
-        var tentativas = 0
-        while (nova != null && tentativas < REFAZER_SUPERTONIC_MAX) {
-            tentativas++
-            Log.w(TAG, "Supertonic: áudio rápido demais (${texto.length} chars em " +
-                "${"%.1f".format(audio.segundosPcm16(SUPERTONIC_SR))}s, típico ${tipico ?: "-"} letras/s); " +
-                "refazendo com velocidade $nova em vez de $velocidade")
-            val refeito = synthesizeSupertonicNative(texto, voiceId, nova, version)?.takeIf { it.isNotEmpty() }
-            if (refeito == null) {
-                tentativas = REFAZER_SUPERTONIC_MAX
-            } else {
-                audio = refeito
-                velocidade = nova
-                nova = refazerCom(audio, velocidade)
-            }
+        val primeiroRitmo = TrechosSupertonic.ritmo(texto, inicial.segundosPcm16(SUPERTONIC_SR), speed)
+        val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
+        val recuperacao = RecuperacaoSupertonic(SUPERTONIC_SR, pausa, tipico, ehVozSupertonicV3(voiceId)) { parte, v ->
+            synthesizeSupertonicNative(parte, voiceId, v, version)
         }
-        // Ainda rápido depois de refazer: as duas metades separadas erram menos a duração e recuperam a fala.
-        if (nova != null) sintetizarEmMetades(texto, voiceId, velocidade, version, audio)?.let { audio = it }
-        // Só o trecho com ritmo plausível entra na medida do ritmo habitual da voz.
-        if (nova == null) {
+        val resultado = recuperacao.verificar(texto, inicial, speed)
+        val audio = resultado.audio
+        val velocidade = resultado.velocidade
+        // A pausa da emenda não deve alterar a mediana da voz.
+        if (!resultado.rapido && !resultado.dividido) {
             TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), velocidade)
                 ?.let { RitmoDaVoz.registrar(voiceId, it) }
         }
@@ -261,38 +242,14 @@ class OnnxTtsEngine(
             "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
             "vel" to speed, "audio_s" to segundos,
             "ritmo1" to primeiroRitmo, "ritmoFim" to TrechosSupertonic.ritmo(texto, segundos, velocidade),
-            "tipico" to tipico, "refeito" to tentativas, "velFim" to velocidade,
+            "tipico" to tipico, "refeito" to resultado.tentativas, "velFim" to velocidade,
             "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
-            "ainda_rapido" to (nova != null), "texto" to texto,
+            "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
+            "texto" to texto,
             "ini_ms" to borda?.inicioMs, "fim_ms" to borda?.fimMs, "vales_ini" to borda?.valesNoInicio,
             "primeiro_vale_ms" to borda?.primeiroValeMs, "suspeita_dup" to borda?.suspeitaDeInicioDuplicado
         )
         return audio
-    }
-
-    /**
-     * O trecho continua rápido demais mesmo refeito (o modelo segue pulando palavras): sintetiza as duas
-     * metades separadas e emenda com uma pausa curta. Só vale se o resultado ficar mais longo que o áudio que
-     * já se tinha, isto é, se recuperou fala; senão fica o áudio de antes.
-     */
-    private fun sintetizarEmMetades(
-        texto: String,
-        voiceId: String,
-        velocidade: Float,
-        version: String,
-        atual: ByteArray
-    ): ByteArray? {
-        val metades = TrechosSupertonic.metades(texto) ?: return null
-        Log.w(TAG, "Supertonic: trecho de ${texto.length} chars ainda rápido; sintetizando em duas metades")
-        val partes = metades.mapNotNull { metade ->
-            synthesizeSupertonicNative(metade, voiceId, velocidade, version)?.takeIf { it.isNotEmpty() }
-        }
-        val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
-        return if (partes.size == metades.size) {
-            TrechosSupertonic.emendar(partes, pausa).takeIf { it.size > atual.size }
-        } else {
-            null
-        }
     }
 
     /** Diagnóstico (só no APK de teste): a borda do trecho final. Nos outros APKs não roda e devolve null. */
@@ -301,6 +258,7 @@ class OnnxTtsEngine(
 
     /** Versão efetiva (v1 só se instalado; senão v2), com log quando o v1 foi pedido e não está pronto. */
     private fun versaoSupertonicEfetiva(voiceId: String, texto: String): String {
+        if (ehVozSupertonicV3(voiceId)) return versaoSupertonic(voiceId, texto)
         val v1Pronto = SupertonicAssetManager.isV1Ready(context)
         val efetiva = versaoEfetivaSupertonic(voiceId, texto, v1Pronto)
         if (efetiva == "v2" && versaoSupertonic(voiceId, texto) == "v1") {
@@ -327,11 +285,6 @@ class OnnxTtsEngine(
         }
         val modelPath = onnxDir.absolutePath
 
-        // Garante os estilos embutidos no APK em filesDir (idempotente; cobre o processo
-        // isolado :supertonic, que pula o startup pesado da Application). Para o V1 é no-op:
-        // os estilos dele vêm do download.
-        SupertonicAssetManager.copyBundledVoiceStyles(context, version)
-
         // Resolve estilo (HF distribui como M1.json/F1.json — maiúsculo).
         // Aceita também variantes minúsculas para compatibilidade.
         val rawStyleName = voiceId
@@ -345,9 +298,15 @@ class OnnxTtsEngine(
             rawStyleName.lowercase()
         ).distinct()
         val voiceStylesDir = File(context.filesDir, "$version/voice_styles")
-        val styleFile = styleCandidates
+        fun buscarEstilo() = styleCandidates.asSequence()
             .map { File(voiceStylesDir, "$it.json") }
             .firstOrNull { it.length() > 0 }
+        // Só consulta os assets quando falta o estilo principal no processo isolado.
+        val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
+        val styleFile = if (preferido.length() > 0) preferido else {
+            SupertonicAssetManager.copyBundledVoiceStyles(context, version)
+            buscarEstilo()
+        }
         return if (styleFile == null) {
             logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")
         } else {
