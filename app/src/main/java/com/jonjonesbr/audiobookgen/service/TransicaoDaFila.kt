@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.data.QueueRepository
 import com.jonjonesbr.audiobookgen.data.ERRO_FILA_INTERROMPIDA
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueStatus
@@ -27,16 +28,22 @@ internal object TransicaoDaFila {
         check(salvo) { "Falha ao persistir a transição da fila" }
     }
 
+    suspend fun persistir(app: Context) {
+        QueueManager.salvar(app.getSharedPreferences(FilaDeConversao.PREFS, Context.MODE_PRIVATE))
+        val snapshot = QueueManager.items.map { it.copy() }
+        withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+    }
+
     suspend fun recuperar(app: Context, trabalho: String, anteriorId: String): Anterior? =
         withContext(Dispatchers.Main) {
             val registro = app.getSharedPreferences(ARQUIVO, Context.MODE_PRIVATE)
             if (registro.getString("pai", null) != trabalho) return@withContext null
             val proximo = ParametrosConversao.fromJson(registro.getString("proximo", null)) ?: return@withContext null
             val anterior = Anterior(registro.getString("saida", null), registro.getString("erro", null))
-            val prefs = app.getSharedPreferences("audiobookgen_prefs", Context.MODE_PRIVATE)
+            val prefs = app.getSharedPreferences(FilaDeConversao.PREFS, Context.MODE_PRIVATE)
             QueueManager.garantirCarregada(app, prefs)
             val retomar = reconciliar(QueueManager.items, anteriorId, anterior.erro, proximo)
-            FilaDeConversao.persistir(app)
+            persistir(app)
             if (retomar) FilaDeConversao.agendar(app, proximo)
             anterior
         }
@@ -57,12 +64,14 @@ internal object TransicaoDaFila {
         val item = itens.firstOrNull { it.id == proximo.filaItemId } ?: return false
         val mesmaExecucao = item.runToken == null || item.runToken == proximo.runToken
         val retomavel = item.status == QueueStatus.PENDENTE || item.emTransicao()
-        if (!mesmaExecucao || !retomavel) return false
-        item.status = QueueStatus.PROCESSANDO
-        item.erro = null
-        item.motor = proximo.motor
-        item.runToken = proximo.runToken
-        return true
+        val retomar = mesmaExecucao && retomavel
+        if (retomar) {
+            item.status = QueueStatus.PROCESSANDO
+            item.erro = null
+            item.motor = proximo.motor
+            item.runToken = proximo.runToken
+        }
+        return retomar
     }
 
     private fun QueueItem.emTransicao() = status == QueueStatus.PROCESSANDO ||

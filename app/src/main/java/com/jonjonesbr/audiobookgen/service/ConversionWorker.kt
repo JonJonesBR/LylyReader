@@ -195,9 +195,8 @@ class ConversionWorker(
         val filaItemId = inputData.getString(KEY_FILA_ITEM_ID)
         val runToken = tokenDaExecucao()
         return try {
-            recuperarTransicao(filaItemId, runToken)?.let { return it }
-            FilaDeConversao.aoIniciarExecucao(applicationContext, filaItemId, runToken)
-            kotlinx.coroutines.coroutineScope {
+            recuperarTransicao(filaItemId, runToken) ?: kotlinx.coroutines.coroutineScope {
+                FilaDeConversao.aoIniciarExecucao(applicationContext, filaItemId, runToken)
                 // Renova a trava de energia pelo relógio, não só quando o Python manda progresso: uma etapa longa sem
                 // callback (junção, compressão) não deixa a trava vencer no meio da conversão.
                 val renovador = launch {

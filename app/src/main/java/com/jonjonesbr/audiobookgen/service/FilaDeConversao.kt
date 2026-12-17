@@ -22,7 +22,7 @@ import java.io.File
  */
 object FilaDeConversao {
 
-    private const val PREFS = "audiobookgen_prefs"
+    internal const val PREFS = "audiobookgen_prefs"
 
     /** [proximo] é o item que passou a PROCESSANDO (já com o runToken novo), ou null se a fila acabou. */
     class Fechamento(val proximo: QueueStart?)
@@ -219,16 +219,10 @@ object FilaDeConversao {
                 }
                 dados
             } else null
-            persistir(app)
+            TransicaoDaFila.persistir(app)
             if (proximo != null) agendar(app, proximo)
             proximo != null
         }
-
-    internal suspend fun persistir(app: Context) {
-        QueueManager.salvar(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
-        val snapshot = QueueManager.items.map { it.copy() }
-        withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
-    }
 
     private fun parametros(
         context: Context,
