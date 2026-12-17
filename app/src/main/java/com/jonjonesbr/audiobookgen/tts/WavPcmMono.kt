@@ -18,7 +18,10 @@ internal fun publicarWavSupertonic(output: File, sintetizar: (File) -> String?):
     try {
         val erro = sintetizar(temp)
         if (erro == null) {
-            Files.move(temp.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(
+                temp.toPath(), output.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+            )
             publicado = true
         }
         return erro

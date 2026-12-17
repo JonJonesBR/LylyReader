@@ -243,7 +243,7 @@ class OnnxTtsEngine(
             }
         }
         // Ainda rápido depois de refazer: as duas metades separadas erram menos a duração e recuperam a fala.
-        if (nova != null) sintetizarEmMetades(texto, voiceId, velocidade, version, audio)?.let { audio = it }
+        if (nova != null) sintetizarEmMetades(texto, voiceId, velocidade, version, audio.size)?.let { audio = it }
         // Só o trecho com ritmo plausível entra na medida do ritmo habitual da voz.
         if (nova == null) {
             TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), velocidade)
@@ -277,7 +277,7 @@ class OnnxTtsEngine(
         voiceId: String,
         velocidade: Float,
         version: String,
-        atual: ByteArray
+        tamanhoAtual: Int
     ): ByteArray? {
         val metades = TrechosSupertonic.metades(texto) ?: return null
         Log.w(TAG, "Supertonic: trecho de ${texto.length} chars ainda rápido; sintetizando em duas metades")
@@ -286,7 +286,7 @@ class OnnxTtsEngine(
         }
         val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
         return if (partes.size == metades.size) {
-            TrechosSupertonic.emendar(partes, pausa).takeIf { it.size > atual.size }
+            TrechosSupertonic.emendarSeMaior(partes, pausa, tamanhoAtual)
         } else {
             null
         }
@@ -298,6 +298,7 @@ class OnnxTtsEngine(
 
     /** Versão efetiva (v1 só se instalado; senão v2), com log quando o v1 foi pedido e não está pronto. */
     private fun versaoSupertonicEfetiva(voiceId: String, texto: String): String {
+        if (ehVozSupertonicV3(voiceId)) return versaoSupertonic(voiceId, texto)
         val v1Pronto = SupertonicAssetManager.isV1Ready(context)
         val efetiva = versaoEfetivaSupertonic(voiceId, texto, v1Pronto)
         if (efetiva == "v2" && versaoSupertonic(voiceId, texto) == "v1") {
@@ -324,11 +325,6 @@ class OnnxTtsEngine(
         }
         val modelPath = onnxDir.absolutePath
 
-        // Garante os estilos embutidos no APK em filesDir (idempotente; cobre o processo
-        // isolado :supertonic, que pula o startup pesado da Application). Para o V1 é no-op:
-        // os estilos dele vêm do download.
-        SupertonicAssetManager.copyBundledVoiceStyles(context, version)
-
         // Resolve estilo (HF distribui como M1.json/F1.json — maiúsculo).
         // Aceita também variantes minúsculas para compatibilidade.
         val rawStyleName = voiceId
@@ -342,9 +338,15 @@ class OnnxTtsEngine(
             rawStyleName.lowercase()
         ).distinct()
         val voiceStylesDir = File(context.filesDir, "$version/voice_styles")
-        val styleFile = styleCandidates
+        fun buscarEstilo() = styleCandidates.asSequence()
             .map { File(voiceStylesDir, "$it.json") }
             .firstOrNull { it.length() > 0 }
+        // Só consulta os assets quando falta o estilo principal no processo isolado.
+        val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
+        val styleFile = if (preferido.length() > 0) preferido else {
+            SupertonicAssetManager.copyBundledVoiceStyles(context, version)
+            buscarEstilo()
+        }
         return if (styleFile == null) {
             logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")
         } else {

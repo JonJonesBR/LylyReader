@@ -81,8 +81,8 @@ object SupertonicAssetManager {
         val specs = SupertonicArquivos.specsDa(version)
         // Só o tamanho aqui (é chamado a cada trecho); o SHA-256 é conferido no download.
         return files.all {
-            val f = File(baseDir, it)
-            f.exists() && f.length() > 0 && specs[it]?.let { spec -> f.length() == spec.bytes } != false
+            val tamanho = File(baseDir, it).length()
+            tamanho > 0 && specs[it]?.let { spec -> tamanho == spec.bytes } != false
         }
     }
 

@@ -103,10 +103,12 @@ object TrechosSupertonic {
         return partes.takeIf { it.size == 2 }
     }
 
-    /** Junta os áudios na ordem, com [pausaAmostras] de silêncio entre um e outro. */
-    fun emendar(partes: List<ByteArray>, pausaAmostras: Int): ByteArray {
+    /** Só aloca a emenda se o áudio com pausas superar o tamanho do trecho que já temos. */
+    fun emendarSeMaior(partes: List<ByteArray>, pausaAmostras: Int, tamanhoAtual: Int): ByteArray? {
         val pausa = pausaAmostras.coerceAtLeast(0) * Short.SIZE_BYTES
-        val saida = ByteArray(partes.sumOf { it.size } + pausa * (partes.size - 1).coerceAtLeast(0))
+        val tamanho = partes.sumOf { it.size } + pausa * (partes.size - 1).coerceAtLeast(0)
+        if (tamanho <= tamanhoAtual) return null
+        val saida = ByteArray(tamanho)
         var pos = 0
         partes.forEachIndexed { i, parte ->
             if (i > 0) pos += pausa
