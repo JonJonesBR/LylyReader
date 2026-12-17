@@ -19,7 +19,11 @@ internal class RecuperacaoSupertonic(
     fun verificar(texto: String, inicial: ByteArray, velocidade: Float): FalaVerificada {
         val original = FalaVerificada(inicial, velocidade)
         val ajuste = corrigir(texto, original) ?: return original
-        val primeira = repetir(texto, original, ajuste) ?: return ultimoRecurso(texto, original)
+        val primeira = repetir(texto, original, ajuste)
+        return primeira?.let { verificarPrimeiraCorrecao(texto, it) } ?: ultimoRecurso(texto, original)
+    }
+
+    private fun verificarPrimeiraCorrecao(texto: String, primeira: FalaVerificada): FalaVerificada {
         val segundoAjuste = corrigir(texto, primeira)
         return if (segundoAjuste == null) primeira else tentarSegundaCorrecao(texto, primeira, segundoAjuste)
     }
@@ -30,8 +34,9 @@ internal class RecuperacaoSupertonic(
         val partes = if (anteciparDivisao) dividir(texto, ajuste) else null
         val antecipada = partes?.juntarSeValidas(primeira.audio.size)
         if (antecipada != null) return FalaVerificada(antecipada, ajuste, primeira.tentativas, dividido = true)
-        val segunda = repetir(texto, primeira, ajuste) ?: return ultimoRecurso(texto, primeira)
+        val segunda = repetir(texto, primeira, ajuste)
         return when {
+            segunda == null -> ultimoRecurso(texto, primeira)
             corrigir(texto, segunda) == null -> segunda
             anteciparDivisao -> aproveitar(segunda, partes)
             else -> ultimoRecurso(texto, segunda)
@@ -62,12 +67,13 @@ internal class RecuperacaoSupertonic(
     private fun dividir(texto: String, velocidade: Float): Metades? {
         val metades = TrechosSupertonic.metades(texto) ?: return null
         val audios = metades.mapNotNull { parte -> sintetizar(parte, velocidade)?.takeIf { it.isNotEmpty() } }
-        if (audios.size != metades.size) return null
-        val validas = metades.indices.all { i ->
+        return if (audios.size == metades.size) Metades(audios, validar(metades, audios, velocidade)) else null
+    }
+
+    private fun validar(metades: List<String>, audios: List<ByteArray>, velocidade: Float): Boolean =
+        metades.indices.all { i ->
             val segundos = audios[i].segundosPcm16(taxa)
             TrechosSupertonic.ritmo(metades[i], segundos, velocidade) != null &&
                 TrechosSupertonic.velocidadeParaRefazer(metades[i], segundos, velocidade, tipico) == null
         }
-        return Metades(audios, validas)
-    }
 }
