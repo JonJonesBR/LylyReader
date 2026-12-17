@@ -62,7 +62,7 @@ object FilaDeConversao {
 
     /**
      * Chamado pelo worker ao fim de cada execução que veio da fila. Toda mexida na fila acontece na thread principal, a mesma
-     * da tela, para não disputar a lista.
+     * da tela, para não disputar a lista. Devolve true se já enfileirou o próximo item da fila.
      */
     suspend fun aoTerminarExecucao(
         context: Context,
@@ -71,15 +71,16 @@ object FilaDeConversao {
         caminhoSaida: String?,
         erro: String?,
         avancar: Boolean = true
-    ) {
-        if (itemId == null) return
+    ): Boolean {
+        if (itemId == null) return false
         val app = context.applicationContext
-        try {
+        return try {
             fecharEIniciarProximo(app, itemId, runToken, caminhoSaida, erro, avancar)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("FilaDeConversao", "Falha ao atualizar a fila: ${e.message}", e)
+            false
         }
     }
 
@@ -200,14 +201,14 @@ object FilaDeConversao {
         caminhoSaida: String?,
         erro: String?,
         avancar: Boolean
-    ) {
+    ): Boolean =
         withContext(Dispatchers.Main) {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             QueueManager.garantirCarregada(app, prefs)
             var ajustesDoProximo: AjustesDaConversao? = null
             val fechamento = fecharItem(QueueManager.items, itemId, runToken, caminhoSaida, erro, avancar) { proximo ->
                 AjustesDoLivro.resolver(app, proximo.caminhoLocal).also { ajustesDoProximo = it }.motor
-            } ?: return@withContext
+            } ?: return@withContext false
             QueueManager.salvar(prefs)
             val snapshot = QueueManager.items.toList()
             withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
@@ -217,9 +218,11 @@ object FilaDeConversao {
                 // Livro com vozes de personagens: converte o texto reconstruído do mapa (fora da thread principal).
                 val comMapa = withContext(Dispatchers.IO) { ArquivoComPersonagens.preparar(app, inicio.item.caminhoLocal) }
                 enfileirar(app, inicio, ajustes, comMapa)
+                true
+            } else {
+                false
             }
         }
-    }
 
     private fun enfileirar(
         context: Context,
@@ -247,7 +250,9 @@ object FilaDeConversao {
         val pedido = OneTimeWorkRequestBuilder<ConversionWorker>()
             .setInputData(parametros.toInputData(AppPrefs(context).pausaMs))
             .build()
-        // O worker atual ainda está rodando: o próximo entra depois dele, mesmo que ele termine com erro.
+        // O worker atual ainda está rodando: o próximo entra depois dele. Por isso o worker que iniciou o próximo
+        // não pode terminar com Result.failure (o WorkManager falharia o próximo junto); ver
+        // ConversionWorker.resultadoDeErro.
         WorkManager.getInstance(context)
             .enqueueUniqueWork(ConversionWorker.WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, pedido)
     }

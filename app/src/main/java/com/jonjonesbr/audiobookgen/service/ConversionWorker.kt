@@ -29,6 +29,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
+import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -111,9 +112,27 @@ class ConversionWorker(
 
         // Chave de OutputData (erro)
         const val KEY_ERROR_MSG = "error_msg"
+        /**
+         * Erro de um item da fila que já iniciou o próximo: o trabalho termina como sucesso marcado com esta
+         * chave, porque um Result.failure faria o WorkManager falhar também o próximo, encadeado depois deste.
+         */
+        const val KEY_RESULT_ERRO = "result_erro"
 
         /** Nome único do trabalho - garante apenas uma conversão ativa por vez. */
         const val WORK_NAME = "lyly_conversion"
+
+        /**
+         * Resultado de uma conversão que terminou com erro. Se a fila já enfileirou o próximo item
+         * ([proximoNaFila]), devolve sucesso com [KEY_RESULT_ERRO], para o WorkManager não falhar o próximo junto.
+         */
+        fun resultadoDeErro(mensagem: String, runToken: String?, proximoNaFila: Boolean): ListenableWorker.Result {
+            if (!proximoNaFila) {
+                return ListenableWorker.Result.failure(workDataOf(KEY_ERROR_MSG to mensagem, KEY_RUN_TOKEN to runToken))
+            }
+            return ListenableWorker.Result.success(
+                workDataOf(KEY_RESULT_ERRO to true, KEY_ERROR_MSG to mensagem, KEY_RUN_TOKEN to runToken)
+            )
+        }
 
         /** Pausa padrão entre blocos (ms) — default do AppPrefs.pausaMs. */
         private const val PAUSA_MS_PADRAO = 600
@@ -202,14 +221,12 @@ class ConversionWorker(
             throw e
         } catch (e: Exception) {
             val mensagem = e.message ?: e.javaClass.simpleName
-            FilaDeConversao.aoTerminarExecucao(applicationContext, filaItemId, runToken, null, mensagem)
-            Result.failure(workDataOf(KEY_ERROR_MSG to mensagem, KEY_RUN_TOKEN to runToken))
+            encerrarComErro(filaItemId, runToken, mensagem)
         } catch (t: Throwable) {
             // Error (ex.: OutOfMemoryError com livro muito grande): antes o item ficava em PROCESSANDO.
             CrashLogWriter.log(t, "conversionWorker", "Erro grave na conversão")
             val mensagem = applicationContext.getString(com.jonjonesbr.audiobookgen.R.string.erro_conversao_memoria)
-            FilaDeConversao.aoTerminarExecucao(applicationContext, filaItemId, runToken, null, mensagem)
-            Result.failure(workDataOf(KEY_ERROR_MSG to mensagem, KEY_RUN_TOKEN to runToken))
+            encerrarComErro(filaItemId, runToken, mensagem)
         } finally {
             ConversionWakeLock.release()
             // O pedido não pode sobreviver ao worker: a próxima execução começa sem pausa/cancelamento pendente.
@@ -273,6 +290,13 @@ class ConversionWorker(
     private fun devePausar(): Boolean =
         RegraDaParada.destino(ControleDaConversao.pedido, canceladoPeloApp = false) == DestinoDaParada.PAUSADA
 
+    /** Fecha o item da fila com erro (iniciando o próximo, se houver) e devolve o resultado para o WorkManager. */
+    private suspend fun encerrarComErro(filaItemId: String?, runToken: String?, mensagem: String): Result {
+        val iniciouProximo =
+            FilaDeConversao.aoTerminarExecucao(applicationContext, filaItemId, runToken, null, mensagem)
+        return resultadoDeErro(mensagem, runToken, iniciouProximo)
+    }
+
     /**
      * Pausa de verdade: o motor já parou (job dir do Python preservado, ele só limpa em sucesso). Guarda o [inputData]
      * exato para retomar, avisa a fila e a notificação, e devolve sucesso marcado com [KEY_RESULT_PAUSADA].
@@ -286,8 +310,7 @@ class ConversionWorker(
         if (!ConversaoPausadaStore.salvar(applicationContext, inputData, titulo, pct, job)) {
             // Sem o job guardado não há como retomar: trata como erro, pelo mesmo caminho do erro comum.
             val mensagem = applicationContext.getString(com.jonjonesbr.audiobookgen.R.string.conv_pausada_falha_salvar)
-            FilaDeConversao.aoTerminarExecucao(applicationContext, inputData.getString(KEY_FILA_ITEM_ID), runToken, null, mensagem)
-            return Result.failure(workDataOf(KEY_ERROR_MSG to mensagem, KEY_RUN_TOKEN to runToken))
+            return encerrarComErro(inputData.getString(KEY_FILA_ITEM_ID), runToken, mensagem)
         }
         FilaDeConversao.aoPausarExecucao(applicationContext, inputData.getString(KEY_FILA_ITEM_ID), runToken)
         notif.mostrarPausada(titulo)
@@ -516,15 +539,7 @@ class ConversionWorker(
                 // Pausa pedida pelo app interrompe o motor e chega aqui como erro ("Cancelado pelo usuário."): não é erro.
                 if (devePausar()) return pausar(notif, arquivo, ultimoPct.get(), runToken, result.job)
                 notif.cancelar()
-                FilaDeConversao.aoTerminarExecucao(
-                    applicationContext, inputData.getString(KEY_FILA_ITEM_ID), runToken, null, result.mensagem
-                )
-                Result.failure(
-                    workDataOf(
-                        KEY_ERROR_MSG to result.mensagem,
-                        KEY_RUN_TOKEN to runToken
-                    )
-                )
+                encerrarComErro(inputData.getString(KEY_FILA_ITEM_ID), runToken, result.mensagem)
             }
         }
     }

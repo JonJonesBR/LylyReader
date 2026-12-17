@@ -96,6 +96,13 @@ data class AudiobookUiState(
         val amostraGerando: Boolean = false
 )
 
+/**
+ * Um item da fila que falha depois de iniciar o próximo termina como SUCCEEDED com [ConversionWorker.KEY_RESULT_ERRO]
+ * (ver ConversionWorker.resultadoDeErro). Para a tela, isso é um erro como qualquer FAILED.
+ */
+private val WorkInfo.estadoEfetivo: WorkInfo.State
+    get() = if (outputData.getBoolean(ConversionWorker.KEY_RESULT_ERRO, false)) WorkInfo.State.FAILED else state
+
 class AudiobookViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
@@ -615,7 +622,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                 .filterNotNull()
                 .collect { info ->
                     if (handled) return@collect
-                    when (info.state) {
+                    when (info.estadoEfetivo) {
                         WorkInfo.State.RUNNING -> {
                             val pct = info.progress.getInt(ConversionWorker.KEY_PROGRESS_PCT, 0)
                             val msg = info.progress.getString(ConversionWorker.KEY_PROGRESS_MSG) ?: ""

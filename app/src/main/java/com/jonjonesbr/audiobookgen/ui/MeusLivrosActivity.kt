@@ -68,6 +68,10 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private val dialogos = DialogosAbertos(this)
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
 
+    /** Aviso de cofre recriado ainda sem resposta (sobrevive a girar a tela). */
+    private var avisoCofrePendente = false
+    private var dialogoCofre: AlertDialog? = null
+
     private lateinit var adapter: BibliotecaAdapter
     private lateinit var recycler: RecyclerView
     private lateinit var layoutVazio: View
@@ -128,6 +132,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        avisoCofrePendente = savedInstanceState?.getBoolean(ESTADO_AVISO_COFRE, false) ?: false
         setContentView(R.layout.activity_meus_livros)
         configurarMiniPlayerBotoes()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.BIBLIOTECA)
@@ -260,22 +265,39 @@ class MeusLivrosActivity : BasePlayerActivity() {
         setIntent(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ESTADO_AVISO_COFRE, avisoCofrePendente)
+    }
+
+    /**
+     * O aviso de cofre recriado sai das preferências na primeira leitura; girar a tela com ele aberto o fecharia para
+     * sempre. Por isso fica pendente (e salvo no estado da tela) até o usuário responder.
+     */
+    private fun mostrarAvisoCofreRecriadoSePreciso() {
+        if (dialogoCofre?.isShowing == true) return
+        if (!avisoCofrePendente &&
+            !com.jonjonesbr.audiobookgen.data.SecurePreferences.consumirAvisoCofreRecriado(this)
+        ) return
+        avisoCofrePendente = true
+        dialogoCofre = AlertDialog.Builder(this)
+            .setTitle(R.string.cofre_recriado_titulo)
+            .setMessage(R.string.cofre_recriado_msg)
+            .setPositiveButton(R.string.cofre_recriado_abrir_ajustes) { _, _ ->
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
+            .setNegativeButton(R.string.dialog_ok, null)
+            .setOnDismissListener { if (!isChangingConfigurations) avisoCofrePendente = false }
+            .exibir()
+    }
+
     override fun abaPrincipal() = AbaPrincipal.BIBLIOTECA
     override fun abasInternas(): com.google.android.material.tabs.TabLayout? = findViewById(R.id.tabsBib)
 
     override fun onResume() {
         super.onResume()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.BIBLIOTECA) // volta de outra tela: realça de novo a aba certa
-        if (com.jonjonesbr.audiobookgen.data.SecurePreferences.consumirAvisoCofreRecriado(this)) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.cofre_recriado_titulo)
-                .setMessage(R.string.cofre_recriado_msg)
-                .setPositiveButton(R.string.cofre_recriado_abrir_ajustes) { _, _ ->
-                    startActivity(Intent(this, SettingsActivity::class.java))
-                }
-                .setNegativeButton(R.string.dialog_ok, null)
-                .show()
-        }
+        mostrarAvisoCofreRecriadoSePreciso()
         // Vindo da central "Aprender o app" (lição "Adicionar um livro").
         if (intent.getBooleanExtra(EXTRA_ABRIR_ADICIONAR, false)) {
             intent.removeExtra(EXTRA_ABRIR_ADICIONAR)
@@ -711,6 +733,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
     }
 
     private companion object {
+        const val ESTADO_AVISO_COFRE = "estado_aviso_cofre"
         const val POR_MIL = 1000L
         const val ACAO_LER = 1
         const val ACAO_AUDIOBOOK = 2

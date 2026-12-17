@@ -570,6 +570,87 @@ def _blocos_de_texto_do_body(body) -> list:
     return blocos
 
 
+_RE_ROMANO_SOLTO = re.compile(r"[IVXLCDM]{1,7}[.)]?")
+
+
+def _eh_texto_narravel(texto: str) -> bool:
+    """Parágrafo que vale narrar. Antes era só `len > 3`, que descartava falas curtas reais ("Oi.", "Ah!", "Não",
+    "É."). Agora basta ter letra; continuam fora os separadores sem letra ("***", "—") e o numeral romano solto
+    ("II", "IV."), que é marca de seção e não fala."""
+    if len(texto) > 3:
+        return True
+    if not any(c.isalpha() for c in texto):
+        return False
+    return not _RE_ROMANO_SOLTO.fullmatch(texto)
+
+
+def _abrir_capitulo_epub(capitulos_raw: list, paragrafos_raw: list, titulo: str) -> int:
+    """Abre um capítulo no parágrafo atual e devolve o índice dele. Se o capítulo anterior ainda não tem nenhum
+    parágrafo (ex.: "Parte 1" seguido de "Capítulo 1", ou duas âncoras antes do mesmo parágrafo), junta os dois
+    títulos em vez de deixar um capítulo vazio na navegação."""
+    inicio = len(paragrafos_raw)
+    if capitulos_raw:
+        ultimo = capitulos_raw[-1]
+        ultimo_idx = len(capitulos_raw) - 1
+        sem_paragrafo = ultimo["inicio"] == inicio and (
+            not paragrafos_raw or paragrafos_raw[-1].get("capitulo_idx") != ultimo_idx
+        )
+        if sem_paragrafo:
+            if titulo and titulo != ultimo["titulo"]:
+                ultimo["titulo"] = f"{ultimo['titulo']}: {titulo}"
+            return ultimo_idx
+    capitulos_raw.append({"titulo": titulo, "inicio": inicio, "fim": inicio})
+    return len(capitulos_raw) - 1
+
+
+def _posicoes_no_documento(soup) -> dict:
+    """Posição de cada tag na ordem do documento (id do objeto -> índice)."""
+    from bs4 import Tag
+    posicoes = {}
+    for i, el in enumerate(soup.descendants):
+        if isinstance(el, Tag):
+            posicoes[id(el)] = i
+    return posicoes
+
+
+def _fim_no_documento(bloco, posicoes: dict):
+    """Posição da última tag dentro de [bloco] (ou dele mesmo), ou None se o bloco não é uma tag da árvore."""
+    from bs4 import Tag
+    if not isinstance(bloco, Tag) or id(bloco) not in posicoes:
+        return None
+    ultimo = bloco
+    for el in bloco.descendants:
+        if isinstance(el, Tag):
+            ultimo = el
+    return posicoes.get(id(ultimo), posicoes[id(bloco)])
+
+
+def _headings_em_ordem(headings, posicoes: dict) -> list:
+    """[(posição, chave, título)] dos headings com texto, no mesmo formato de _ancoras_em_ordem."""
+    marcas = []
+    for h in headings:
+        titulo = " ".join(h.get_text().split())
+        if titulo and id(h) in posicoes:
+            marcas.append((posicoes[id(h)], f"heading:{id(h)}", titulo))
+    return marcas
+
+
+def _ancoras_em_ordem(soup, anchors_to_titles: dict) -> list:
+    """[(posição, chave, título)] das âncoras do TOC achadas no arquivo (por `id` em qualquer tag, ou `name` em <a>), na
+    ordem do documento. Cada âncora conta uma vez."""
+    from bs4 import Tag
+    achadas = []
+    vistas = set()
+    for i, el in enumerate(soup.descendants):
+        if not isinstance(el, Tag):
+            continue
+        for chave in (el.get("id"), el.get("name") if el.name == "a" else None):
+            if chave and chave in anchors_to_titles and chave not in vistas:
+                vistas.add(chave)
+                achadas.append((i, chave, anchors_to_titles[chave]))
+    return achadas
+
+
 def _extrair_epub(caminho: str) -> dict:
     from bs4 import BeautifulSoup
     from narration_normalizer import eh_apenas_numeros, remover_digitos_isolados
@@ -694,12 +775,7 @@ def _extrair_epub(caminho: str) -> dict:
             )
 
             if start_title:
-                capitulos_raw.append({
-                    "titulo": start_title,
-                    "inicio": len(paragrafos_raw),
-                    "fim": len(paragrafos_raw)
-                })
-                cap_idx = len(capitulos_raw) - 1
+                cap_idx = _abrir_capitulo_epub(capitulos_raw, paragrafos_raw, start_title)
 
             # Só sintetiza capítulo a partir de heading (h1/h2/h3) quando o livro INTEIRO não
             # tem TOC curado (NCX/nav.xhtml) — nunca pra preencher arquivos fora do TOC de um
@@ -707,17 +783,9 @@ def _extrair_epub(caminho: str) -> dict:
             # capítulos (ex.: anúncio de "outros títulos" da editora, com <h2> pro nome de CADA
             # livro anunciado) — tratar heading nelas como capítulo novo quebra a navegação com
             # entradas falsas. Sem TOC nenhum, headings continuam sendo a única fonte disponível.
-            if not toc_chapters:
-                headings = soup.find_all(["h1", "h2", "h3"])
-                for h in headings:
-                    titulo = h.get_text().strip()
-                    if titulo:
-                        capitulos_raw.append({
-                            "titulo": titulo,
-                            "inicio": len(paragrafos_raw),
-                            "fim": len(paragrafos_raw)
-                        })
-                        cap_idx = len(capitulos_raw) - 1
+            # Os headings entram como marcas na ordem do documento (abaixo, junto com as âncoras): cada um abre o capítulo
+            # no parágrafo que vem depois dele, e não todos no início do arquivo.
+            headings = soup.find_all(["h1", "h2", "h3"]) if not toc_chapters else []
 
             # Parse blockquotes too, since calibre sometimes uses blockquote for standard paragraphs
             paras = soup.find_all(["p", "blockquote"])
@@ -726,25 +794,37 @@ def _extrair_epub(caminho: str) -> dict:
                 if body:
                     paras = _blocos_de_texto_do_body(body)
 
+            # Âncoras do TOC em qualquer elemento (h1/h2/div/section/span, não só <p> ou <a> dentro dele), na ordem do
+            # documento: cada uma abre o capítulo no primeiro parágrafo que termina depois dela.
+            ancoras = _ancoras_em_ordem(soup, anchors_to_titles) if anchors_to_titles else []
+            posicoes = _posicoes_no_documento(soup) if (ancoras or headings) else {}
+            if headings:
+                ancoras = sorted(ancoras + _headings_em_ordem(headings, posicoes))
+            proxima_ancora = 0
+            usadas = set()
+
             for p in paras:
-                matched_title = None
-                p_id = p.get("id")
-                if p_id in anchors_to_titles:
-                    matched_title = anchors_to_titles[p_id]
-                else:
-                    for a in p.find_all("a"):
-                        a_id = a.get("id") or a.get("name")
-                        if a_id in anchors_to_titles:
-                            matched_title = anchors_to_titles[a_id]
-                            break
-                
-                if matched_title:
-                    capitulos_raw.append({
-                        "titulo": matched_title,
-                        "inicio": len(paragrafos_raw),
-                        "fim": len(paragrafos_raw)
-                    })
-                    cap_idx = len(capitulos_raw) - 1
+                if ancoras:
+                    fim_do_p = _fim_no_documento(p, posicoes)
+                    if fim_do_p is not None:
+                        while proxima_ancora < len(ancoras) and ancoras[proxima_ancora][0] <= fim_do_p:
+                            _, chave, titulo = ancoras[proxima_ancora]
+                            proxima_ancora += 1
+                            if chave in usadas:
+                                continue
+                            usadas.add(chave)
+                            cap_idx = _abrir_capitulo_epub(capitulos_raw, paragrafos_raw, titulo)
+                    else:
+                        # Linha de texto solto (body sem <p>): não está na árvore. Headings entram no início do arquivo
+                        # (como antes) e as âncoras casam pelo id herdado do bloco.
+                        for _, chave, titulo in ancoras:
+                            if chave.startswith("heading:") and chave not in usadas:
+                                usadas.add(chave)
+                                cap_idx = _abrir_capitulo_epub(capitulos_raw, paragrafos_raw, titulo)
+                        p_id = p.get("id")
+                        if p_id in anchors_to_titles and p_id not in usadas:
+                            usadas.add(p_id)
+                            cap_idx = _abrir_capitulo_epub(capitulos_raw, paragrafos_raw, anchors_to_titles[p_id])
 
                 texto = " ".join(p.get_text().split()).strip()
                 # Ruído numérico (número de página solto ou separador decorativo remanescente
@@ -754,7 +834,7 @@ def _extrair_epub(caminho: str) -> dict:
                 # <p> (remover_digitos_isolados, ex.: "...exclamou, 6 9 6 elevando a voz...") —
                 # remove o segundo caso ANTES de decidir se o que sobrou ainda é narração.
                 texto = " ".join(remover_digitos_isolados(texto).split())
-                if len(texto) > 3 and not eh_apenas_numeros(texto):
+                if _eh_texto_narravel(texto) and not eh_apenas_numeros(texto):
                     paragrafos_raw.append({"texto": texto, "capitulo_idx": cap_idx})
                     if capitulos_raw:
                         capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
