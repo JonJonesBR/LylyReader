@@ -130,29 +130,13 @@ internal fun dividirParaByom(texto: String): List<String> {
     }
 }
 
-/** Grava [samples] (float [-1,1]) como WAV PCM 16-bit mono. Mesmo writer do OnnxTtsEngine. */
+/** Grava [samples] (float [-1,1]) como WAV PCM 16-bit mono. */
 internal fun escreverWav16BitMono(samples: FloatArray, sampleRate: Int, output: File) {
     val numSamples = samples.size
-    val dataSize = numSamples * WAV_BYTES_POR_AMOSTRA
+    val dataSize = numSamples * Short.SIZE_BYTES
 
     FileOutputStream(output).use { fos ->
-        val header = ByteBuffer.allocate(HEADER_WAV_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray())
-            putInt(dataSize + WAV_TAMANHO_FIXO_SEM_DADOS)
-            put("WAVE".toByteArray())
-            put("fmt ".toByteArray())
-            putInt(WAV_FMT_CHUNK_BYTES)
-            putShort(WAV_AUDIO_FORMAT_PCM.toShort())
-            putShort(WAV_CANAIS_MONO.toShort())
-            putInt(sampleRate)
-            putInt(sampleRate * WAV_BYTES_POR_AMOSTRA)
-            putShort(WAV_BLOCK_ALIGN.toShort())
-            putShort(WAV_BITS_POR_AMOSTRA.toShort())
-            put("data".toByteArray())
-            putInt(dataSize)
-        }
-        fos.write(header.array())
-
+        fos.write(cabecalhoPcmMono(sampleRate, dataSize))
         val pcmBuf = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
         for (s in samples) {
             val clamped = s.coerceIn(-1.0f, 1.0f)
@@ -169,15 +153,7 @@ private const val MAX_TENTATIVAS_PROCESSO_ISOLADO = 3
 // memória do sistema (ex.: ExtM do MIUI) terminar de liberar páginas da rajada de alocação que
 // provavelmente causou a morte (ver comentário em sintetizarViaProcessoIsoladoComRetry).
 private const val ESPERA_ENTRE_TENTATIVAS_MS = 2_500L
-private const val HEADER_WAV_BYTES = 44
 private const val GAP_SEGUNDOS_ENTRE_CHUNKS = 0.1f
-private const val WAV_FMT_CHUNK_BYTES = 16
-private const val WAV_BITS_POR_AMOSTRA = 16
-private const val WAV_TAMANHO_FIXO_SEM_DADOS = 36
-private const val WAV_AUDIO_FORMAT_PCM = 1
-private const val WAV_CANAIS_MONO = 1
-private const val WAV_BYTES_POR_AMOSTRA = 2
-private const val WAV_BLOCK_ALIGN = 2
 private const val AMPLITUDE_MAX_16_BIT = 32767
 // Medido em device (Redmi, fp32): RTF ~1,6-2,3 tanto com 4 quanto com 8 threads — o modelo
 // não escala além de ~4 neste hardware; mais threads só aquecem. Mantido em 4.

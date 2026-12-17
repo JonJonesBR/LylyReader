@@ -104,9 +104,9 @@ object TrechosSupertonic {
     }
 
     /** Junta os áudios na ordem, com [pausaAmostras] de silêncio entre um e outro. */
-    fun emendar(partes: List<FloatArray>, pausaAmostras: Int): FloatArray {
-        val pausa = pausaAmostras.coerceAtLeast(0)
-        val saida = FloatArray(partes.sumOf { it.size } + pausa * (partes.size - 1).coerceAtLeast(0))
+    fun emendar(partes: List<ByteArray>, pausaAmostras: Int): ByteArray {
+        val pausa = pausaAmostras.coerceAtLeast(0) * Short.SIZE_BYTES
+        val saida = ByteArray(partes.sumOf { it.size } + pausa * (partes.size - 1).coerceAtLeast(0))
         var pos = 0
         partes.forEachIndexed { i, parte ->
             if (i > 0) pos += pausa

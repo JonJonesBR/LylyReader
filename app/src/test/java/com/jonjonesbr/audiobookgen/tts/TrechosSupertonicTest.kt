@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -106,8 +107,9 @@ class TrechosSupertonicTest {
     }
 
     @Test fun `emendar junta os audios com a pausa entre eles`() {
-        val junto = TrechosSupertonic.emendar(listOf(floatArrayOf(1f, 2f), floatArrayOf(3f)), 2)
-        assertEquals(listOf(1f, 2f, 0f, 0f, 3f), junto.toList())
-        assertEquals(listOf(5f), TrechosSupertonic.emendar(listOf(floatArrayOf(5f)), 2).toList())
+        val inicio = byteArrayOf(1, 2, 3, 4)
+        val junto = TrechosSupertonic.emendar(listOf(inicio, byteArrayOf(5, 6)), 2)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 0, 0, 0, 0, 5, 6), junto)
+        assertArrayEquals(inicio, TrechosSupertonic.emendar(listOf(inicio), 2))
     }
 }

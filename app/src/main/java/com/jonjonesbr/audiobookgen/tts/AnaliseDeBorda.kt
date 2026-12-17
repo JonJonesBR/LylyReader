@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 /**
@@ -44,7 +46,16 @@ object AnaliseDeBorda {
 
     /** [audio] em amostras mono (-1..1) à taxa [taxa]. Áudio vazio ou mudo devolve tudo zerado. */
     fun analisar(audio: FloatArray, taxa: Int): ResultadoDeBorda {
-        val rms = rmsPorQuadro(audio, taxa)
+        return analisarQuadros(rmsPorQuadro(audio.size, taxa) { audio[it] })
+    }
+
+    /** Lê diretamente o PCM16 do motor, sem criar outra cópia do trecho. */
+    fun analisar(audio: ByteArray, taxa: Int): ResultadoDeBorda {
+        val pcm = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return analisarQuadros(rmsPorQuadro(pcm.remaining(), taxa) { pcm.get(it).toFloat() / -Short.MIN_VALUE })
+    }
+
+    private fun analisarQuadros(rms: FloatArray): ResultadoDeBorda {
         val pico = rms.maxOrNull()?.takeIf { it > 0f } ?: return ZERO
         val limiar = pico * LIMIAR_FALA
         val onset = rms.indexOfFirst { it >= limiar }
@@ -63,12 +74,15 @@ object AnaliseDeBorda {
     }
 
     /** RMS de cada quadro de 10 ms. O último quadro incompleto é descartado. */
-    private fun rmsPorQuadro(audio: FloatArray, taxa: Int): FloatArray {
+    private inline fun rmsPorQuadro(amostras: Int, taxa: Int, ler: (Int) -> Float): FloatArray {
         val tamanho = taxa * QUADRO_MS / MS_POR_SEGUNDO
         if (tamanho <= 0) return FloatArray(0)
-        return FloatArray(audio.size / tamanho) { q ->
+        return FloatArray(amostras / tamanho) { q ->
             var soma = 0.0
-            for (k in q * tamanho until (q + 1) * tamanho) soma += audio[k] * audio[k]
+            for (k in q * tamanho until (q + 1) * tamanho) {
+                val valor = ler(k)
+                soma += valor * valor
+            }
             sqrt(soma / tamanho).toFloat()
         }
     }
