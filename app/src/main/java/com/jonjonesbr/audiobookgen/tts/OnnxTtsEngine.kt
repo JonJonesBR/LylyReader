@@ -53,8 +53,6 @@ class OnnxTtsEngine(
         private const val TAMANHO_MIN_ARQUIVO_VALIDO = 500
         private const val MAX_CHARS_PER_CHUNK = 450
         private const val SUPERTONIC_SR       = 44100
-        /** Quantas vezes um trecho Supertonic com fala comprimida (palavras puladas) é refeito. */
-        private const val REFAZER_SUPERTONIC_MAX = 2
         /** Pausa entre as duas metades de um trecho que precisou ser sintetizado em partes. */
         private const val PAUSA_ENTRE_METADES_S = 0.04f
         private const val NS_POR_MS = 1_000_000L
@@ -209,7 +207,7 @@ class OnnxTtsEngine(
 
     /**
      * Sintetiza um trecho Supertonic e, se o áudio saiu rápido demais para o texto (o modelo comprimiu a fala
-     * e pulou palavras), refaz com mais tempo, até [REFAZER_SUPERTONIC_MAX] vezes. "Rápido demais" é medido
+     * e pulou palavras), refaz com mais tempo, em até duas tentativas. "Rápido demais" é medido
      * contra o ritmo habitual da voz ([RitmoDaVoz]) quando já há amostras. Ver [TrechosSupertonic].
      */
     private fun sintetizarSupertonicSemPularPalavras(
@@ -220,32 +218,18 @@ class OnnxTtsEngine(
     ): ByteArray? {
         val tipico = RitmoDaVoz.tipico(voiceId)
         val inicioNs = System.nanoTime()
-        var audio = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
+        val inicial = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
         val primeiraMs = (System.nanoTime() - inicioNs) / NS_POR_MS
-        val primeiroRitmo = TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), speed)
-        var velocidade = speed
-        fun refazerCom(a: ByteArray, v: Float) =
-            TrechosSupertonic.velocidadeParaRefazer(texto, a.segundosPcm16(SUPERTONIC_SR), v, tipico)
-        var nova = refazerCom(audio, velocidade)
-        var tentativas = 0
-        while (nova != null && tentativas < REFAZER_SUPERTONIC_MAX) {
-            tentativas++
-            Log.w(TAG, "Supertonic: áudio rápido demais (${texto.length} chars em " +
-                "${"%.1f".format(audio.segundosPcm16(SUPERTONIC_SR))}s, típico ${tipico ?: "-"} letras/s); " +
-                "refazendo com velocidade $nova em vez de $velocidade")
-            val refeito = synthesizeSupertonicNative(texto, voiceId, nova, version)?.takeIf { it.isNotEmpty() }
-            if (refeito == null) {
-                tentativas = REFAZER_SUPERTONIC_MAX
-            } else {
-                audio = refeito
-                velocidade = nova
-                nova = refazerCom(audio, velocidade)
-            }
+        val primeiroRitmo = TrechosSupertonic.ritmo(texto, inicial.segundosPcm16(SUPERTONIC_SR), speed)
+        val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
+        val recuperacao = RecuperacaoSupertonic(SUPERTONIC_SR, pausa, tipico, ehVozSupertonicV3(voiceId)) { parte, v ->
+            synthesizeSupertonicNative(parte, voiceId, v, version)
         }
-        // Ainda rápido depois de refazer: as duas metades separadas erram menos a duração e recuperam a fala.
-        if (nova != null) sintetizarEmMetades(texto, voiceId, velocidade, version, audio.size)?.let { audio = it }
-        // Só o trecho com ritmo plausível entra na medida do ritmo habitual da voz.
-        if (nova == null) {
+        val resultado = recuperacao.verificar(texto, inicial, speed)
+        val audio = resultado.audio
+        val velocidade = resultado.velocidade
+        // A pausa da emenda não deve alterar a mediana da voz.
+        if (!resultado.rapido && !resultado.dividido) {
             TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), velocidade)
                 ?.let { RitmoDaVoz.registrar(voiceId, it) }
         }
@@ -258,38 +242,14 @@ class OnnxTtsEngine(
             "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
             "vel" to speed, "audio_s" to segundos,
             "ritmo1" to primeiroRitmo, "ritmoFim" to TrechosSupertonic.ritmo(texto, segundos, velocidade),
-            "tipico" to tipico, "refeito" to tentativas, "velFim" to velocidade,
+            "tipico" to tipico, "refeito" to resultado.tentativas, "velFim" to velocidade,
             "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
-            "ainda_rapido" to (nova != null), "texto" to texto,
+            "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
+            "texto" to texto,
             "ini_ms" to borda?.inicioMs, "fim_ms" to borda?.fimMs, "vales_ini" to borda?.valesNoInicio,
             "primeiro_vale_ms" to borda?.primeiroValeMs, "suspeita_dup" to borda?.suspeitaDeInicioDuplicado
         )
         return audio
-    }
-
-    /**
-     * O trecho continua rápido demais mesmo refeito (o modelo segue pulando palavras): sintetiza as duas
-     * metades separadas e emenda com uma pausa curta. Só vale se o resultado ficar mais longo que o áudio que
-     * já se tinha, isto é, se recuperou fala; senão fica o áudio de antes.
-     */
-    private fun sintetizarEmMetades(
-        texto: String,
-        voiceId: String,
-        velocidade: Float,
-        version: String,
-        tamanhoAtual: Int
-    ): ByteArray? {
-        val metades = TrechosSupertonic.metades(texto) ?: return null
-        Log.w(TAG, "Supertonic: trecho de ${texto.length} chars ainda rápido; sintetizando em duas metades")
-        val partes = metades.mapNotNull { metade ->
-            synthesizeSupertonicNative(metade, voiceId, velocidade, version)?.takeIf { it.isNotEmpty() }
-        }
-        val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
-        return if (partes.size == metades.size) {
-            TrechosSupertonic.emendarSeMaior(partes, pausa, tamanhoAtual)
-        } else {
-            null
-        }
     }
 
     /** Diagnóstico (só no APK de teste): a borda do trecho final. Nos outros APKs não roda e devolve null. */
