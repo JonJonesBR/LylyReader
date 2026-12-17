@@ -304,7 +304,10 @@ def _carregar_progresso(jh: str) -> set:
     if os.path.exists(pf):
         try:
             with open(pf) as f:
-                return set(json.load(f).get("completed", []))
+                indices = json.load(f).get("completed", [])
+            # Um índice negativo apontaria para o fim do livro. Preserve os demais blocos válidos.
+            if isinstance(indices, list):
+                return {i for i in indices if type(i) is int and i >= 0}
         except Exception:
             pass
     return set()
@@ -977,6 +980,7 @@ async def _processar_nucleo(
     # Retomada de progresso
     plan_for_hash = list(zip(chunks, chunk_voices)) if speaker_plan else None
     jh        = _job_hash(chunks, voz, estilo, plan_for_hash, velocidade, tom)
+    del plan_for_hash
     _job_ativo.update(jh=jh, total=total)
     limpar_jobs_antigos(manter=jh)
     job_directory = _job_dir(jh)

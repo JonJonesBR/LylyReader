@@ -221,6 +221,18 @@ class BackupUseCaseTest {
     }
 
     @Test
+    fun secaoDuplicadaNaoSobrescreveAOriginal() {
+        val zip = zipCom("config.json" to "{}", "config.jsoX" to "[]")
+        val nome = "config.jsoX".toByteArray()
+        for (i in 0..zip.size - nome.size) {
+            if (zip.copyOfRange(i, i + nome.size).contentEquals(nome)) {
+                zip[i + nome.lastIndex] = 'n'.code.toByte()
+            }
+        }
+        assertEquals(MotivoBackup.ARQUIVO_INVALIDO, motivoDe { lerZip(zip) })
+    }
+
+    @Test
     fun entradaConhecidaMaiorQueOLimiteEhRecusadaComoMuitoGrande() {
         val zip = zipCom("config.json" to "x".repeat(2_000))
 

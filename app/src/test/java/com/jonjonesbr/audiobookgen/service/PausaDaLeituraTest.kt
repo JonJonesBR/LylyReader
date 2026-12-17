@@ -1,5 +1,9 @@
 package com.jonjonesbr.audiobookgen.service
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +11,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PausaDaLeituraTest {
+    @Test
+    fun retomadaLiberaSomenteALeituraAindaAtiva() = runBlocking {
+        val pausa = PausaDaLeitura()
+        pausa.pausar(0f) { false }
+        val antiga = launch(start = CoroutineStart.UNDISPATCHED) {
+            pausa.aguardarRetomada()
+            error("leitura cancelada avançou")
+        }
+        antiga.cancel()
+        val nova = launch(start = CoroutineStart.UNDISPATCHED) { pausa.aguardarRetomada() }
+        assertTrue(nova.isActive)
+        assertFalse(pausa.retomarPlayer())
+        withTimeout(1000L) { nova.join() }
+        assertFalse(nova.isCancelled)
+    }
+
     @Test
     fun sonecaDepoisDaPausaMantemProgressoEAudio() {
         val pausa = PausaDaLeitura()
