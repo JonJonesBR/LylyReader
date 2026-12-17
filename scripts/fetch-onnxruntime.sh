@@ -16,6 +16,10 @@ baixar() {
 if ! baixar https://repo1.maven.org/maven2 1; then
   echo "Falha no Maven Central. Tentando o espelho do Google." >&2
   baixar https://maven-central.storage-download.googleapis.com/maven2 4
+  # Os downloads seguintes do Gradle podem sofrer o mesmo limite de IP.
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    echo "LYLY_ESPELHO_MAVEN=true" >> "$GITHUB_ENV"
+  fi
 fi
 if command -v sha256sum >/dev/null 2>&1; then
   echo "${SHA256}  .ortdl/ort.aar" | sha256sum -c - >/dev/null
