@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import com.jonjonesbr.audiobookgen.util.LanguageDetector
+
 /** Contexto em caracteres e silêncio máximo por emenda, repartido entre as duas bordas. */
 data class NarracaoV3(
     val brasileira: Boolean = true,
@@ -14,8 +16,9 @@ data class NarracaoV3(
         pausaMs = pausaMs.coerceIn(PAUSA_MIN, PAUSA_MAX)
     )
 
+    // O sufixo -pt força o idioma do motor mesmo em passagens espanholas. O preset segue o texto.
     fun para(voz: String, texto: String): NarracaoV3? =
-        if (brasileira && ehVozSupertonicV3(voz) && idiomaNativoSupertonic(voz, texto, "v3") == "pt") {
+        if (brasileira && ehVozSupertonicV3(voz) && LanguageDetector.detectLanguageOrNull(texto) == "pt-BR") {
             this
         } else null
 

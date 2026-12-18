@@ -48,6 +48,17 @@ class PortuguesV3Test {
         }
     }
 
+    @Test fun vozComIdiomaFixoNaoForcaPronunciaEmOutrasLinguas() {
+        val fixa = "supertonic-v3-f2-pt"
+        val espanhol = "La gente de la ciudad llegó por la tarde."
+        val texto = "A gente chegou à cidade no fim da tarde."
+        val original = PlanoSupertonic(espanhol, fixa, perfil)
+        assertEquals(espanhol, original.chave)
+        assertEquals(espanhol, original.partes().single().textoParaSintese)
+        assertEquals("A gênti chegou à cidádi no fim da tárdi.",
+            PlanoSupertonic(texto, fixa, perfil).partes().single().textoParaSintese)
+    }
+
     @Test fun contextoEPausaAlteramAsUnidadesEAsChaves() {
         val curto = perfil.copy(contexto = 70, pausaMs = 40)
         val texto = "No fim da tarde a gente decidiu voltar para casa pela ponte antiga assim que a chuva parou."
