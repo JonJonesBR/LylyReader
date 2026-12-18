@@ -274,12 +274,10 @@ internal class AntecipacaoDeOracoes(
         val unidades = callbacks.oracoesDoParagrafo(texto, alvo.voz)
         return when {
             unidades.isEmpty() -> null
-            unidades.size == 1 -> sintetizarParagrafoInteiro(alvo, unidades.single().paraParagrafo(texto), synthesizer)
+            unidades.size == 1 -> sintetizarParagrafoInteiro(alvo, unidades.single(), synthesizer)
             else -> sintetizarPrimeirasOracoes(alvo, unidades, synthesizer)
         }
     }
-
-    private fun OracaoGuia.paraParagrafo(texto: String) = if (perfilV3 == null) OracaoGuia(texto, 0) else this
 
     private suspend fun sintetizarParagrafoInteiro(
         alvo: AlvoDePreparo,
@@ -378,7 +376,7 @@ internal class AntecipacaoDeOracoes(
         val unidades = callbacks.oracoesDoParagrafo(texto, voz)
         if (unidades.isEmpty()) return null
         val pronta = if (unidades.size == 1) {
-            val chave = unidades.single().paraParagrafo(texto).chaveDeAudio
+            val chave = unidades.single().chaveDeAudio
             callbacks.obterParagrafoPrefetch(indice)?.takeIf { it.textHash == chave.hashCode() }
         } else {
             primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].chaveDeAudio.hashCode() }

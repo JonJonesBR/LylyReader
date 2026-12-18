@@ -1239,13 +1239,14 @@ class GuidedPlayerManager(
         val texto = paragraphs[index].texto
         if (texto.none { it.isLetterOrDigit() }) return emptyList()
         val plano = reproducaoPorFalantes.planoMultiVoz(index, voz)
-        if (plano != null) return plano.map { OracaoGuia(it.text, 0) to it.voiceId }
-        if (usaPipelineDeOracoes(motorEfetivo)) {
-            // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
-            val oracoes = oracoesDoParagrafo(texto, voz, appPrefs)
-            if (oracoes.size > 1 || oracoes.firstOrNull()?.perfilV3 != null) return oracoes.map { it to voz }
+        return when {
+            plano != null -> plano.map { OracaoGuia(it.text, 0) to it.voiceId }
+            usaPipelineDeOracoes(motorEfetivo) -> {
+                // Mesma divisão de play(), inclusive para a chave do parágrafo de unidade única.
+                oracoesDoParagrafo(texto, voz, appPrefs).map { it to voz }
+            }
+            else -> listOf(OracaoGuia(texto, 0) to voz)
         }
-        return listOf(OracaoGuia(texto, 0) to voz)
     }
 
     /** Quantas unidades o preparo de [desde]..[ate] sintetizaria (para estimar e confirmar com o usuário). */
