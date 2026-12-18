@@ -62,9 +62,8 @@ class LivroActivity : BasePlayerActivity() {
         onVoicePreview = ::ouvirAmostra,
         onVoiceStop = { audiobookViewModel.pararPreview() },
         obterVozAtualId = { vozDoLivro().first },
-        obterCaminhoDoLivro = { caminho() },
         onCloneVoiceRequested = { cloneVoiceFlow.iniciar() }
-    )
+    ).paraLivro { caminho() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

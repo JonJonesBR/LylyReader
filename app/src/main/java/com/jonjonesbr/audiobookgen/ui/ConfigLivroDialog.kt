@@ -102,10 +102,9 @@ object ConfigLivroDialog {
             onVoicePreview = { _, aoMudar -> aoMudar(FaseDaAmostra.PARADA) },
             onVoiceStop = {},
             obterVozAtualId = { efetivo.voz },
-            obterCaminhoDoLivro = { caminhoArquivo },
             restorable = false,
             onCloneVoiceRequested = { onClonarVoz(aoEscolherVoz) }
-        ).abrirSeletorVozes()
+        ).paraLivro { caminhoArquivo }.abrirSeletorVozes()
     }
 
     /**

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.TextoExtraidoJson
+import com.jonjonesbr.audiobookgen.util.LanguageDetector.TAMANHO_AMOSTRA
 import java.io.File
 import java.security.MessageDigest
 
@@ -68,22 +69,21 @@ object CacheDeTextoDoLivro {
 
     /** Lê apenas os primeiros parágrafos do cache bruto para identificar o idioma. */
     fun amostraBruta(context: Context, caminho: String): String? {
-        val chave = chaveBruto(context, caminho) ?: return null
-        val arquivo = arquivoDa(context, chave)
-        if (!arquivo.isFile) return null
+        val arquivo = chaveBruto(context, caminho)?.let { arquivoDa(context, it) }
+        if (arquivo == null || !arquivo.isFile) return null
         return runCatching {
             android.util.JsonReader(arquivo.reader(Charsets.UTF_8)).use { leitor ->
                 val amostra = StringBuilder()
                 leitor.beginObject()
-                while (leitor.hasNext() && amostra.length < 500) {
+                while (leitor.hasNext() && amostra.length < TAMANHO_AMOSTRA) {
                     if (leitor.nextName() != "p") {
                         leitor.skipValue()
                     } else {
                         leitor.beginArray()
-                        while (leitor.hasNext() && amostra.length < 500) {
+                        while (leitor.hasNext() && amostra.length < TAMANHO_AMOSTRA) {
                             leitor.beginArray()
                             if (leitor.hasNext()) {
-                                amostra.append(leitor.nextString().take(500 - amostra.length)).append(' ')
+                                amostra.append(leitor.nextString().take(TAMANHO_AMOSTRA - amostra.length)).append(' ')
                             }
                             while (leitor.hasNext()) leitor.skipValue()
                             leitor.endArray()
@@ -91,7 +91,7 @@ object CacheDeTextoDoLivro {
                         break
                     }
                 }
-                amostra.toString().take(500)
+                amostra.toString().take(TAMANHO_AMOSTRA)
             }
         }.getOrNull()
     }

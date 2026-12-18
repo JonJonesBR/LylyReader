@@ -126,9 +126,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         onVoiceStop: (() -> Unit)? = null,
         onAndroidVoiceRequested: (() -> Unit)? = null,
         onCloneVoiceRequested: (() -> Unit)? = null,
-        restorable: Boolean = true,
-        idiomaLivro: String? = null,
-        idiomaVozDoLivro: String? = null
+        restorable: Boolean = true
     ) {
         this.voices = voices
         this.selectedVoiceId = selectedVoiceId
@@ -140,8 +138,6 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         arguments = Bundle().apply {
             putParcelableArrayList(ARG_VOICES, ArrayList(voices.map(::voiceToBundle)))
             putString(ARG_SELECTED_VOICE, selectedVoiceId)
-            putString(ARG_BOOK_LANGUAGE, idiomaLivro)
-            putString(ARG_BOOK_VOICE_LANGUAGE, idiomaVozDoLivro)
             putBoolean(ARG_HAS_ANDROID_ACTION, onAndroidVoiceRequested != null)
             putBoolean(ARG_HAS_CLONE_ACTION, onCloneVoiceRequested != null)
             putBoolean(ARG_HAS_PREVIEW, onVoicePreview != null)
@@ -250,6 +246,13 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
         }
         configurarBuscaEChips(view, savedInstanceState, adapter)
+    }
+
+    internal fun definirIdiomas(livro: String?, voz: String?) {
+        requireArguments().apply {
+            putString(ARG_BOOK_LANGUAGE, livro)
+            putString(ARG_BOOK_VOICE_LANGUAGE, voz)
+        }
     }
 
     private fun agruparVozesAtuais(): com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma {

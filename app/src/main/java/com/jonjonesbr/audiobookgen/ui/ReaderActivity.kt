@@ -996,6 +996,5 @@ class ReaderActivity : BasePlayerActivity() {
                 ?: appPrefs.vozSelecionada.orEmpty()
         },
         onCloneVoiceRequested = { cloneVoiceFlow.iniciar() },
-        obterCaminhoDoLivro = { caminhoArquivo },
-    )
+    ).paraLivro { caminhoArquivo }
 }

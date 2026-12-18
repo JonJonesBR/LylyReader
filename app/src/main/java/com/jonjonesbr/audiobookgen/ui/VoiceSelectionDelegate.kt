@@ -23,8 +23,16 @@ class VoiceSelectionDelegate(
     private val obterVozAtualId: () -> String,
     private val restorable: Boolean = true,
     private val onCloneVoiceRequested: (() -> Unit)? = null,
-    private val obterCaminhoDoLivro: (() -> String?)? = null,
 ) {
+
+    private var obterCaminhoDoLivro: (() -> String?)? = null
+
+    fun paraLivro(caminho: () -> String?) = apply { obterCaminhoDoLivro = caminho }
+
+    private fun idiomaDaVoz(vozes: List<VoiceOption>, id: String): String? {
+        if (obterCaminhoDoLivro == null) return null
+        return vozes.firstOrNull { it.id == id }?.language ?: VoiceCatalog.findAny(id)?.language
+    }
 
     private val voiceDownloadFlow by lazy { VoiceDownloadFlow(activity) }
 
@@ -70,8 +78,9 @@ class VoiceSelectionDelegate(
     private fun idiomaDoLivro(): String? {
         val caminho = obterCaminhoDoLivro?.invoke() ?: return null
         val cache = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
-        val amostra = cache.amostraBruta(activity, caminho) ?: return null
-        return com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(amostra)
+        return cache.amostraBruta(activity, caminho)?.let {
+            com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(it)
+        }
     }
 
     fun abrirSeletorVozes() {
@@ -96,10 +105,6 @@ class VoiceSelectionDelegate(
                 configure(
                     voices = combinedVoices,
                     selectedVoiceId = vozAtual,
-                    idiomaLivro = idiomaLivro,
-                    idiomaVozDoLivro = if (obterCaminhoDoLivro != null) {
-                        combinedVoices.firstOrNull { it.id == vozAtual }?.language ?: VoiceCatalog.findAny(vozAtual)?.language
-                    } else null,
                     onVoiceSelected = { voice ->
                         voiceDownloadFlow.verificarEBaixarSeNecessario(voice) {
                             onVoiceSelected(voice)
@@ -111,6 +116,7 @@ class VoiceSelectionDelegate(
                     onCloneVoiceRequested = onCloneVoiceRequested,
                     restorable = restorable
                 )
+                definirIdiomas(idiomaLivro, idiomaDaVoz(combinedVoices, vozAtual))
             }.show(fm, "voice_bottom_sheet")
         }
     }
@@ -152,10 +158,6 @@ class VoiceSelectionDelegate(
                 configure(
                     voices = vozesAndroid,
                     selectedVoiceId = vozAtual,
-                    idiomaLivro = idiomaLivro,
-                    idiomaVozDoLivro = if (obterCaminhoDoLivro != null) {
-                        vozesAndroid.firstOrNull { it.id == vozAtual }?.language ?: VoiceCatalog.findAny(vozAtual)?.language
-                    } else null,
                     onVoiceSelected = { voice ->
                         voiceDownloadFlow.verificarEBaixarSeNecessario(voice) {
                             onVoiceSelected(voice)
@@ -166,6 +168,7 @@ class VoiceSelectionDelegate(
                     onVoiceStop = onVoiceStop,
                     restorable = restorable
                 )
+                definirIdiomas(idiomaLivro, idiomaDaVoz(vozesAndroid, vozAtual))
             }.show(fm, "voice_bottom_sheet_android")
         }
     }
