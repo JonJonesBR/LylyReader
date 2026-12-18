@@ -854,12 +854,12 @@ class GuidedPlayerManager(
                     // Consome a 1ª oração pré-sintetizada durante o parágrafo ANTERIOR (se a
                     // voz/ritmo/texto ainda conferem) — a virada de parágrafo não espera síntese.
                     val primeiro = oracoes.first()
-                    antecipacao.consumirPrimeiraOracao(index, voz, ritmo, primeiro.texto)?.let {
+                    antecipacao.consumirPrimeiraOracao(index, voz, ritmo, primeiro.textoParaSintese)?.let {
                         reproducaoPorOracoes.registrarCache(0, it)
                         Log.d(TAG, "Usando 1ª oração pré-sintetizada do parágrafo $index")
                     }
                     val segundo = oracoes.getOrNull(1)
-                    antecipacao.consumirSegundaOracao(index, voz, ritmo, segundo?.texto)?.let {
+                    antecipacao.consumirSegundaOracao(index, voz, ritmo, segundo?.textoParaSintese)?.let {
                         reproducaoPorOracoes.registrarCache(1, it)
                         Log.d(TAG, "Usando 2ª oração pré-sintetizada do parágrafo $index")
                     }
@@ -1239,7 +1239,7 @@ class GuidedPlayerManager(
         if (usaPipelineDeOracoes(motorEfetivo)) {
             // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
             val oracoes = oracoesDoParagrafo(texto, voz)
-            if (oracoes.size > 1) return oracoes.map { it.texto to voz }
+            if (oracoes.size > 1) return oracoes.map { it.textoParaSintese to voz }
         }
         return listOf(texto to voz)
     }

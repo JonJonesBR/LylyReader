@@ -39,6 +39,26 @@ class RecuperacaoSupertonicTest {
         assertEquals(6_008, resultado.audio.size)
     }
 
+    @Test fun metadesNaoHerdamDesaceleracaoDaFraseInteira() {
+        val motor = RecuperacaoSupertonic(100, 4, 10f, true) { parte, velocidade ->
+            if (parte == texto) {
+                curto
+            } else {
+                assertEquals(1.2f, velocidade, 0f)
+                longo
+            }
+        }
+        val resultado = motor.verificar(texto, curto, 1.2f)
+        assertTrue(resultado.dividido)
+        assertEquals(1.2f, resultado.velocidade, 0f)
+    }
+
+    @Test fun falhaDaSegundaCorrecaoNaoRepeteAsMetades() {
+        val resultado = verificar(curto, curto, longo, null)
+        assertEquals(listOf(texto) + partes + texto, chamadas)
+        assertTrue(resultado.dividido)
+    }
+
     @Test fun metadeComprimidaPreservaSegundaTentativaEReaproveitaPartes() {
         val resultado = verificar(curto, curto, longo, curto)
         assertEquals(4, chamadas.size)
@@ -61,6 +81,56 @@ class RecuperacaoSupertonicTest {
         }
         assertSame(curto, motor.verificar(indivisivel, curto, 1f).audio)
         assertEquals(listOf(indivisivel, indivisivel), chamadas)
+    }
+
+    @Test fun duracaoInversamenteProporcionalAVelocidadeBastaUmaCorrecao() {
+        val frase = texto.replace(",", "")
+        for (pedida in listOf(0.8f, 1f, 1.5f)) {
+            fun pcm(velocidade: Float) = ByteArray(2 * (4_000 / velocidade).toInt())
+            val motor = RecuperacaoSupertonic(1_000, 40, 10f, true) { parte, v ->
+                assertEquals(frase, parte)
+                pcm(v)
+            }
+            val fala = motor.verificar(frase, pcm(pedida), pedida)
+            assertEquals(1, fala.tentativas)
+            assertFalse(fala.dividido)
+            assertFalse(fala.rapido)
+            assertEquals(TrechosSupertonic.letras(frase) / (10f * pedida), fala.audio.segundosPcm16(1_000), 0.002f)
+        }
+    }
+
+    @Test fun segundaCorrecaoParteDaVelocidadeJaReduzida() {
+        val frase = "a".repeat(60)
+        val motor = RecuperacaoSupertonic(1_000, 40, 10f, true) { _, v ->
+            ByteArray(2 * (2_400 / v).toInt())
+        }
+        val fala = motor.verificar(frase, ByteArray(4_800), 1f)
+        assertEquals(2, fala.tentativas)
+        assertEquals(0.4f, fala.velocidade, 0.001f)
+        assertFalse(fala.rapido)
+    }
+
+    @Test fun semVirgulaTentaFraseInteiraAntesDeCortar() {
+        val frase = texto.replace(",", "")
+        val completa = ByteArray(6_000)
+        val motor = RecuperacaoSupertonic(100, 4, 10f, true) { parte, _ ->
+            chamadas += parte
+            if (chamadas.size == 1) curto else completa
+        }
+        assertSame(completa, motor.verificar(frase, curto, 1f).audio)
+        assertEquals(listOf(frase, frase), chamadas)
+    }
+
+    @Test fun corteInevitavelSemVirgulaNaoAcrescentaSilencio() {
+        val frase = texto.replace(",", "")
+        val motor = RecuperacaoSupertonic(100, 4, 10f, true) { parte, _ ->
+            chamadas += parte
+            if (parte == frase) curto else longo
+        }
+        val resultado = motor.verificar(frase, curto, 1f)
+        assertEquals(listOf(frase, frase) + partes, chamadas)
+        assertTrue(resultado.dividido)
+        assertEquals(2 * longo.size, resultado.audio.size)
     }
 
     @Test fun outrasVersoesMantemOrdemAnterior() {

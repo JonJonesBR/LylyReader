@@ -34,6 +34,17 @@ class WavPcmMonoTest {
         assertEquals(4412f / 44100, dados.segundosPcm16(44100), 0f)
     }
 
+    @Test fun pausaSoDepoisDaPontuacaoOriginal() {
+        val arquivo = pasta.newFile()
+        val partes = listOf("a menina", "voltou.”", "Depois saiu.")
+        val amostras = escreverWavSupertonic(
+            partes.size, 100, arquivo, pausarApos = { TrechosSupertonic.terminaComPausa(partes[it]) }
+        ) { byteArrayOf(it.toByte(), 1) }
+        val pcm = byteArrayOf(0, 1, 1, 1) + ByteArray(20) + byteArrayOf(2, 1)
+        assertEquals(13, amostras)
+        assertArrayEquals(cabecalhoPcmMono(100, pcm.size) + pcm, arquivo.readBytes())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `rejeita amostra incompleta`() {
         escreverWavSupertonic(1, 44100, pasta.newFile()) { byteArrayOf(1) }

@@ -132,6 +132,8 @@ object TtsChunkCache {
     internal fun revisaoComPassos(base: String, voice: String, passos: Int): String = when {
         // "-ritmo1": trechos refeitos quando a fala sai comprimida contra o ritmo habitual da voz (RitmoDaVoz).
         // "-ritmo2": detecção mais sensível e, se ainda faltar fala, o trecho é sintetizado em duas metades.
+        // "-ritmo3": a V3 mede o áudio corrigido contra o pedido e preserva a entonação de continuação.
+        voice.startsWith("supertonic-v3-") -> "$base-passos$passos-ritmo3"
         voice.startsWith("supertonic-") -> "$base-passos$passos-ritmo2"
         voice.startsWith("pocket-") && passos != POCKET_PASSOS_DO_CACHE_SEM_SUFIXO ->
             "$base-passos$passos"

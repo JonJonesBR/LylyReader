@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,6 +28,20 @@ class TrechosSupertonicTest {
 
     @Test fun `texto curto fica num trecho so`() {
         assertEquals(listOf("Olá. Tudo bem?"), TrechosSupertonic.dividir("Olá. Tudo bem?"))
+    }
+
+    @Test fun marcaApenasCortesSemPontuacaoEPreservaOTextoDoLivro() {
+        val frase = "palavra ".repeat(30) + "final"
+        val texto = "$frase. Mais uma frase"
+        val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
+        val partes = DivisorDeOracoes.partirLongas(oracoes, TrechosSupertonic.MAX_CHARS)
+        val marcadas = TrechosSupertonic.marcarContinuacoes(partes)
+        assertEquals(texto, marcadas.joinToString(" ") { it.texto })
+        assertEquals(partes.map { it.charsAcumulados }, marcadas.map { it.charsAcumulados })
+        assertTrue(marcadas.size > 2)
+        assertTrue(marcadas.dropLast(2).all { it.textoParaSintese == it.texto + "," })
+        assertEquals(partes.takeLast(2), marcadas.takeLast(2))
+        assertEquals("Perto,", TrechosSupertonic.paraContinuar("Perto,"))
     }
 
     @Test fun `ritmo natural nao refaz`() {

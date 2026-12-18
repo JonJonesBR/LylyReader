@@ -69,7 +69,8 @@ internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     // Supertonic: frase longa vira partes de até MAX_CHARS, para a síntese à frente não esperar a frase toda.
     // A V3 cortava em 90, o que punha pausas no meio de frases sem vírgula; agora usa o mesmo teto da V2.
     return if (voz.startsWith("supertonic-")) {
-        DivisorDeOracoes.partirLongas(agrupadas, TrechosSupertonic.MAX_CHARS)
+        val partes = DivisorDeOracoes.partirLongas(agrupadas, TrechosSupertonic.MAX_CHARS)
+        if (ehVozSupertonicV3(voz)) TrechosSupertonic.marcarContinuacoes(partes) else partes
     } else {
         agrupadas
     }
@@ -323,7 +324,7 @@ private suspend fun sintetizarPrefetch(
     }
     val inicioNs = System.nanoTime()
     val path = withContext(Dispatchers.IO) {
-        pedido.synthesizer.synthesize(oracao.texto, pedido.voz, pedido.ritmo)
+        pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
     }
     DiagnosticoSintese.registrar(
         ambiente.context, "guiada.prefetch",
@@ -332,7 +333,8 @@ private suspend fun sintetizarPrefetch(
         "fila" to ambiente.estado.pendingJobs.size
     )
     if (path != null) {
-        ambiente.estado.cache[alvo] = PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.texto.hashCode())
+        ambiente.estado.cache[alvo] =
+            PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.textoParaSintese.hashCode())
         Log.d(ambiente.tag, "Prefetch oração $alvo pronta: $path")
     } else {
         val motivo = pedido.synthesizer.ultimoErro() ?: "motivo desconhecido"
@@ -360,7 +362,7 @@ private suspend fun resolverAudio(
     }
     if (audioPath == null) {
         audioPath = withContext(Dispatchers.IO) {
-            pedido.synthesizer.synthesize(oracao.texto, pedido.voz, pedido.ritmo)
+            pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
         }
         origem = "direta"
     }
@@ -377,7 +379,7 @@ private fun audioEmCache(
     val cached = cache[posicao] ?: return null
     val valido = cached.voice == pedido.voz &&
         cached.speedPct == pedido.ritmo &&
-        cached.textHash == oracao.texto.hashCode()
+        cached.textHash == oracao.textoParaSintese.hashCode()
     return if (valido) cached.path else null
 }
 
