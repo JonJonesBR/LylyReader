@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
+import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
 import com.jonjonesbr.audiobookgen.util.MapeadorPalavraEdge
 import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
@@ -15,6 +16,7 @@ import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.tts.narrar
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import android.content.Context
@@ -501,7 +503,7 @@ class GuidedPlayerManager(
             indiceAtual = { currentIndex },
             progressoAtual = { _state.value.progressPct },
             multiplicadorVelocidade = { speedMultiplier },
-            oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz) },
+            oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz, appPrefs) },
             temFalasDeOutraVoz = { indice, voz -> reproducaoPorFalantes.temFalasDeOutraVoz(indice, voz) },
             aguardarOracoesPendentes = { reproducaoPorOracoes.aguardarPendentes() },
             obterParagrafoPrefetch = { indice -> prefetchParagrafos.obter(indice) },
@@ -846,7 +848,7 @@ class GuidedPlayerManager(
                 // na seguinte (rajada de unidades minúsculas deixava o pipeline sem áudio
                 // pronto — silêncio a cada ponto final).
                 val oracoes = if (usaPipelineDeOracoes(motorEfetivo)) {
-                    oracoesDoParagrafo(paragraphText, voz)
+                    oracoesDoParagrafo(paragraphText, voz, appPrefs)
                 } else {
                     emptyList()
                 }
@@ -854,12 +856,12 @@ class GuidedPlayerManager(
                     // Consome a 1ª oração pré-sintetizada durante o parágrafo ANTERIOR (se a
                     // voz/ritmo/texto ainda conferem) — a virada de parágrafo não espera síntese.
                     val primeiro = oracoes.first()
-                    antecipacao.consumirPrimeiraOracao(index, voz, ritmo, primeiro.textoParaSintese)?.let {
+                    antecipacao.consumirPrimeiraOracao(index, voz, ritmo, primeiro.chaveDeAudio)?.let {
                         reproducaoPorOracoes.registrarCache(0, it)
                         Log.d(TAG, "Usando 1ª oração pré-sintetizada do parágrafo $index")
                     }
                     val segundo = oracoes.getOrNull(1)
-                    antecipacao.consumirSegundaOracao(index, voz, ritmo, segundo?.textoParaSintese)?.let {
+                    antecipacao.consumirSegundaOracao(index, voz, ritmo, segundo?.chaveDeAudio)?.let {
                         reproducaoPorOracoes.registrarCache(1, it)
                         Log.d(TAG, "Usando 2ª oração pré-sintetizada do parágrafo $index")
                     }
@@ -876,7 +878,8 @@ class GuidedPlayerManager(
                     return@launch
                 }
 
-                val textHash = paragraphText.hashCode()
+                val unica = oracoes.singleOrNull()?.takeIf { it.perfilV3 != null }
+                val textHash = (unica?.chaveDeAudio ?: paragraphText).hashCode()
                 val cachedPrefetch = prefetchParagrafos.buscar(index, voz, ritmo, textHash)?.path
 
                 val divisaoInicioRapido = if (motorEfetivo == MotorTts.EDGE.id && cachedPrefetch == null) {
@@ -894,7 +897,8 @@ class GuidedPlayerManager(
                 }
 
                 val audioPath = cachedPrefetch ?: withContext(Dispatchers.IO) {
-                    synthesizer.synthesize(paragraphText, voz, ritmo)
+                    if (unica != null) synthesizer.narrar(unica, voz, ritmo)
+                    else synthesizer.synthesize(paragraphText, voz, ritmo)
                 }
 
                 if (audioPath != null) {
@@ -1231,17 +1235,17 @@ class GuidedPlayerManager(
         set(valor) { preparo.liberarAoFim = valor }
 
     /** Unidades (texto, voz) que [play] sintetizaria para o parágrafo [index] com a voz [voz]. */
-    private fun unidadesDoParagrafo(index: Int, voz: String, motorEfetivo: String): List<Pair<String, String>> {
+    private fun unidadesDoParagrafo(index: Int, voz: String, motorEfetivo: String): List<Pair<OracaoGuia, String>> {
         val texto = paragraphs[index].texto
         if (texto.none { it.isLetterOrDigit() }) return emptyList()
         val plano = reproducaoPorFalantes.planoMultiVoz(index, voz)
-        if (plano != null) return plano.map { it.text to it.voiceId }
+        if (plano != null) return plano.map { OracaoGuia(it.text, 0) to it.voiceId }
         if (usaPipelineDeOracoes(motorEfetivo)) {
             // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
-            val oracoes = oracoesDoParagrafo(texto, voz)
-            if (oracoes.size > 1) return oracoes.map { it.textoParaSintese to voz }
+            val oracoes = oracoesDoParagrafo(texto, voz, appPrefs)
+            if (oracoes.size > 1 || oracoes.firstOrNull()?.perfilV3 != null) return oracoes.map { it to voz }
         }
-        return listOf(texto to voz)
+        return listOf(OracaoGuia(texto, 0) to voz)
     }
 
     /** Quantas unidades o preparo de [desde]..[ate] sintetizaria (para estimar e confirmar com o usuário). */

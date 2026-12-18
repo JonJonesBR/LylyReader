@@ -4,9 +4,11 @@ import android.content.Context
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.domain.SinteseResult
+import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import com.jonjonesbr.audiobookgen.util.SynthesisWakeLock
 import com.jonjonesbr.audiobookgen.util.TtsRate
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,9 @@ import kotlinx.coroutines.withContext
 interface TtsSynthesizer {
     /** Sintetiza (ou reaproveita do cache) e retorna o caminho do áudio, ou null em falha. */
     suspend fun synthesize(texto: String, voz: String, ritmo: Int): String?
+
+    suspend fun sintetizarOracao(oracao: OracaoGuia, voz: String, ritmo: Int): String? =
+        synthesize(oracao.textoParaSintese, voz, ritmo)
 
     /** Motivo da última falha (diagnóstico) — null se a última tentativa teve sucesso. */
     fun ultimoErro(): String? = null
@@ -79,6 +84,11 @@ interface TtsSynthesizer {
         }
     }
 }
+
+/** Só a V3 precisa transportar as margens e o perfil da divisão junto com o texto falado. */
+internal suspend fun TtsSynthesizer.narrar(oracao: OracaoGuia, voz: String, ritmo: Int): String? =
+    if (oracao.perfilV3 != null) sintetizarOracao(oracao, voz, ritmo)
+    else synthesize(oracao.textoParaSintese, voz, ritmo)
 
 /** Síntese Kokoro on-device (Sherpa-ONNX, processo isolado :sherpa), com cache compartilhado. */
 class KokoroTtsSynthesizer(private val context: Context) : TtsSynthesizer {
@@ -249,6 +259,11 @@ class OnnxTtsSynthesizer(
     override fun ultimoErro(): String? = ultimoErro
 
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        return sintetizarOracao(OracaoGuia(texto, 0), voz, ritmo)
+    }
+
+    override suspend fun sintetizarOracao(oracao: OracaoGuia, voz: String, ritmo: Int): String? {
+        val texto = oracao.textoParaSintese
         var mensagemErro: String? = null
         // O Supertonic também lê mal dígitos ("99", "500", "10h30"): escreve os números por extenso,
         // no idioma do texto, antes de sintetizar (mesmo normalizador do Pocket).
@@ -258,9 +273,10 @@ class OnnxTtsSynthesizer(
             val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = true, semTravessoes = false)
             if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
         }
-        val acabamento = AcabamentoAudio.modoNaLeitura()
-        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado, acabamento) { temporary ->
-            engine().synthesize(textoFalado, voz, temporary).fold(
+        val plano = PlanoSupertonic(textoFalado, voz, oracao.perfilV3 ?: AppPrefs(context).narracaoV3)
+        val acabamento = AcabamentoAudio.modoNaLeitura(oracao.margens)
+        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, plano.chave, acabamento) { temporary ->
+            plano.sintetizar(engine(), temporary).fold(
                 onSuccess = { true },
                 onFailure = { erro -> mensagemErro = erro.message; false }
             )

@@ -21,6 +21,10 @@ object OnnxSynthBridge {
         // então a parte "folga" fica sempre em 0.
         return "st=${prefs.supertonicSteps};folga=0"
     }
+    @JvmStatic fun assinaturaV3(): String {
+        val ctx = appContext ?: return ""
+        return com.jonjonesbr.audiobookgen.data.AppPrefs(ctx).narracaoV3.assinatura
+    }
     @Synchronized private fun engine(): OnnxTtsEngine? {
         val ctx = appContext ?: return null
         return engine ?: OnnxTtsEngine(ctx).also { engine = it }
@@ -39,9 +43,10 @@ object OnnxSynthBridge {
         val ctx = appContext ?: return false
         val eng = engine() ?: return false
         return try {
-            val speed = com.jonjonesbr.audiobookgen.data.AppPrefs(ctx).ritmo
-            TtsChunkCache.synthesizeSync(ctx, voiceId, speed, text, File(outPath)) { temporary ->
-                eng.synthesizeSync(text, voiceId, temporary)
+            val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(ctx)
+            val plano = PlanoSupertonic(text, voiceId, prefs.narracaoV3)
+            TtsChunkCache.synthesizeSync(ctx, voiceId, prefs.ritmo, plano.chave, File(outPath)) { temporary ->
+                kotlinx.coroutines.runBlocking { plano.sintetizar(eng, temporary).isSuccess }
             }.also { if (!it) Log.w(TAG, "Síntese ONNX falhou para voz=$voiceId") }
         } catch (t: Throwable) {
             Log.e(TAG, "Erro na síntese ($voiceId): " + t.message, t)

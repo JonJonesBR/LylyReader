@@ -4,11 +4,14 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeAtraso
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
+import com.jonjonesbr.audiobookgen.tts.PortuguesV3
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.tts.narrar
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
@@ -58,7 +61,16 @@ internal data class ResultadoDaUnidade(
  * que a fala: unidades maiores atrasariam).
  * O agrupamento é decidido quando o parágrafo é preparado: uma troca de estilo vale só para os não preparados.
  */
-internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
+internal fun oracoesDoParagrafo(texto: String, voz: String, prefs: AppPrefs): List<OracaoGuia> {
+    val perfil = if (ehVozSupertonicV3(voz)) prefs.narracaoV3 else null
+    val partes = perfil?.para(voz, texto)?.let { PortuguesV3.dividir(texto, it) } ?: divisaoOriginal(texto, voz)
+    if (perfil == null) return partes
+    // O parágrafo de unidade única usa o texto integral, inclusive os espaços, no cache e no preparo.
+    return if (partes.size == 1) listOf(OracaoGuia(texto, 0, perfilV3 = perfil))
+    else partes.map { it.copy(perfilV3 = perfil) }
+}
+
+private fun divisaoOriginal(texto: String, voz: String): List<OracaoGuia> {
     val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
     val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")
     val agrupadas = if (continua) {
@@ -324,7 +336,7 @@ private suspend fun sintetizarPrefetch(
     }
     val inicioNs = System.nanoTime()
     val path = withContext(Dispatchers.IO) {
-        pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
+        pedido.synthesizer.narrar(oracao, pedido.voz, pedido.ritmo)
     }
     DiagnosticoSintese.registrar(
         ambiente.context, "guiada.prefetch",
@@ -334,7 +346,7 @@ private suspend fun sintetizarPrefetch(
     )
     if (path != null) {
         ambiente.estado.cache[alvo] =
-            PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.textoParaSintese.hashCode())
+            PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.chaveDeAudio.hashCode())
         Log.d(ambiente.tag, "Prefetch oração $alvo pronta: $path")
     } else {
         val motivo = pedido.synthesizer.ultimoErro() ?: "motivo desconhecido"
@@ -362,7 +374,7 @@ private suspend fun resolverAudio(
     }
     if (audioPath == null) {
         audioPath = withContext(Dispatchers.IO) {
-            pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
+            pedido.synthesizer.narrar(oracao, pedido.voz, pedido.ritmo)
         }
         origem = "direta"
     }
@@ -379,7 +391,7 @@ private fun audioEmCache(
     val cached = cache[posicao] ?: return null
     val valido = cached.voice == pedido.voz &&
         cached.speedPct == pedido.ritmo &&
-        cached.textHash == oracao.textoParaSintese.hashCode()
+        cached.textHash == oracao.chaveDeAudio.hashCode()
     return if (valido) cached.path else null
 }
 
