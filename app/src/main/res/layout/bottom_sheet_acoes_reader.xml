@@ -37,6 +37,24 @@
             style="@style/TituloSecaoAcoes"
             android:text="@string/sheet_section_reading"/>
 
+        <TextView
+            android:id="@+id/itemAcaoIniciarGuiada"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_player_play"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/guia_iniciar_atual"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:visibility="gone"
+            android:clickable="true"
+            android:focusable="true"/>
+
         <!-- Marcadores e destaques, numa lista só -->
         <LinearLayout
             android:id="@+id/itemAcaoMarcacoes"

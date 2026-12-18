@@ -54,6 +54,7 @@ class ReaderRetornoController(
         val onOuvirAudiobook: () -> Unit,
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
+        val onIniciarGuiada: () -> Unit,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
@@ -303,8 +304,19 @@ class ReaderRetornoController(
             )
         }
 
+        val iniciarGuiada = view.findViewById<View>(R.id.itemAcaoIniciarGuiada)
+        iniciarGuiada.visibility = if (somenteLeitura) View.VISIBLE else View.GONE
         if (somenteLeitura) {
-            // "Ler sem áudio": some tudo que converte, toca ou configura voz.
+            iniciarGuiada.marcarComoBotao()
+            view.item(R.id.itemAcaoIniciarGuiada, dialog) {
+                aplicarEdicoesPendentes()
+                if (viewModel.uiState.value.temEdicoes) {
+                    Toast.makeText(activity, R.string.guia_edicoes_pendentes, Toast.LENGTH_LONG).show()
+                } else {
+                    callbacks.onIniciarGuiada()
+                }
+            }
+            // Ações que exigem o leitor com áudio ficam ocultas até a transição.
             listOf(R.id.grupoAcoesVoz, R.id.grupoAcoesAudiobook, R.id.itemAcaoSleepTimer)
                 .forEach { view.findViewById<android.view.View>(it).visibility = View.GONE }
         }

@@ -69,6 +69,7 @@ class ReaderActivity : BasePlayerActivity() {
          * aparência e posição de leitura continuam iguais.
          */
         const val EXTRA_SOMENTE_LEITURA = "extra_somente_leitura"
+        private const val EXTRA_INICIO_EXPLICITO = "extra_inicio_explicito"
         /** Caminhos (ArrayList<String>) dos PRÓXIMOS arquivos a ler em sequência, em ordem,
          *  NÃO incluindo o arquivo atual — usado pelo botão "Ler tudo" da fila de conversão
          *  (tela Conversões). Quem avança é o GuidedPlayerManager: ele guarda a fila e troca de
@@ -325,6 +326,15 @@ class ReaderActivity : BasePlayerActivity() {
             viewModel = viewModel,
             somenteLeitura = somenteLeitura,
             callbacks = ReaderRetornoController.Callbacks(
+                onIniciarGuiada = {
+                    val indice = rolagemController.primeiroParagrafoNaTela()
+                    if (indice != null) {
+                        startActivity(android.content.Intent(this, ReaderActivity::class.java)
+                            .putExtra(EXTRA_CAMINHO, caminhoArquivo)
+                            .putExtra(EXTRA_INICIO_EXPLICITO, indice))
+                        finish()
+                    }
+                },
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterCapitulosSelecionados = { capitulosSelecionados },
                 consumirEdicoesAdapter = { adapter.consumirEdicoes() },
@@ -873,10 +883,11 @@ class ReaderActivity : BasePlayerActivity() {
             somenteLeitura = somenteLeitura, estado = estado,
             pedidos = InicioDaGuiada(
                 abrirDialogo = intent.getBooleanExtra(EXTRA_AUTO_START_GUIDED, false),
-                continuar = intent.getBooleanExtra(EXTRA_CONTINUAR_GUIADA, false),
+                continuar = intent.getBooleanExtra(EXTRA_CONTINUAR_GUIADA, false) ||
+                    intent.hasExtra(EXTRA_INICIO_EXPLICITO),
             ),
             jaResolvidos = InicioDaGuiada(autoStartGuidedTriggered, continuarGuiadaTriggered),
-            reconectando = reconectandoGuided,
+            reconectando = reconectandoGuided && !intent.hasExtra(EXTRA_INICIO_EXPLICITO),
         )
         if (decisao.abrirDialogo) {
             autoStartGuidedTriggered = true
@@ -886,7 +897,11 @@ class ReaderActivity : BasePlayerActivity() {
         // "Continuar lendo": inicia a guiada direto na posição salva (sem diálogo).
         if (decisao.continuar) {
             continuarGuiadaTriggered = true
-            val salvo = appPrefs.posicaoLeitura(caminhoArquivo, -1)
+            val salvo = com.jonjonesbr.audiobookgen.domain.InicioGuiadoExplicito.indice(
+                intent.getIntExtra(EXTRA_INICIO_EXPLICITO, -1), texto.paragrafos.size
+            )
+                ?: appPrefs.posicaoLeitura(caminhoArquivo, -1)
+            intent.removeExtra(EXTRA_INICIO_EXPLICITO)
             // Primeiro livro da fila "Ler tudo": a mesma regra dos seguintes (um livro já lido até o fim recomeça).
             val inicio = if (intent.hasExtra(EXTRA_FILA_SEQUENCIA)) {
                 ReadingStartDetector.indiceParaFilaSequencia(salvo, texto.paragrafos.size, texto.capitulos)
