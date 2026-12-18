@@ -37,8 +37,9 @@ class ReaderRetornoController(
             .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
             .putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
             .putExtra(EXTRA_INICIO_EXPLICITO, indice)
-        activity.startActivity(pedido)
+        // ReaderActivity é singleTop. Encerra a instância silenciosa antes de abrir a guiada.
         activity.finish()
+        activity.startActivity(pedido)
     }
 
     private val dialogos = DialogosAbertos(activity)
