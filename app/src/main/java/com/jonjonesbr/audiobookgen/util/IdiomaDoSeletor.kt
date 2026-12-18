@@ -5,9 +5,11 @@ object IdiomaDoSeletor {
     fun resolver(
         voices: List<VoiceOption>, idiomaLivro: String?, idiomaVozDoLivro: String?, idiomaInterface: String
     ): String {
-        val candidatos = listOf(idiomaLivro, idiomaVozDoLivro, idiomaInterface)
+        // O detector identifica a língua, mas não distingue variantes regionais.
+        val idiomaBase = idiomaLivro?.substringBefore('-')
+        val candidatos = listOfNotNull(idiomaLivro, idiomaBase, idiomaVozDoLivro).distinct()
         return candidatos.firstOrNull { idioma ->
-            idioma != null && VoiceCatalog.agruparPorIdiomaPreferido(voices, idioma).recomendadas.isNotEmpty()
+            VoiceCatalog.agruparPorIdiomaPreferido(voices, idioma).recomendadas.isNotEmpty()
         } ?: idiomaInterface
     }
 }

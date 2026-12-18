@@ -4,6 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class IdiomaDoSeletorTest {
+    @Test fun consideraOutrasRegioesAntesDeTrocarDeIdioma() {
+        val vozes = listOf(voz("es-MX"), voz("en-GB"), voz("pt-BR"))
+        for ((idioma, variante) in listOf("es-ES" to "es-MX", "en-US" to "en-GB")) {
+            val escolhido = IdiomaDoSeletor.resolver(vozes, idioma, "pt-BR", "pt-BR")
+            val grupo = VoiceCatalog.agruparPorIdiomaPreferido(vozes, escolhido)
+            assertEquals(listOf(variante), grupo.recomendadas.map { it.language })
+        }
+    }
+
     @Test fun recomendaIdiomaDoTextoMesmoComInterfaceEmIngles() {
         val vozes = listOf(voz("pt-BR"), voz("en-US"), voz("es-ES"))
         fun recomendar(texto: String) = IdiomaDoSeletor.resolver(
