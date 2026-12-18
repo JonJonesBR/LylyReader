@@ -32,6 +32,15 @@ class ReaderRetornoController(
     /** "Ler sem áudio": o menu de ações esconde tudo que converte, toca ou configura voz. */
     private val somenteLeitura: Boolean = false,
 ) {
+    private fun iniciarGuiadaAqui(indice: Int) {
+        val pedido = android.content.Intent(activity, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
+            .putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
+            .putExtra(EXTRA_INICIO_EXPLICITO, indice)
+        activity.startActivity(pedido)
+        activity.finish()
+    }
+
     private val dialogos = DialogosAbertos(activity)
     private fun androidx.appcompat.app.AlertDialog.Builder.exibir(): androidx.appcompat.app.AlertDialog = dialogos.mostrar(this)
 
@@ -54,7 +63,7 @@ class ReaderRetornoController(
         val onOuvirAudiobook: () -> Unit,
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
-        val onIniciarGuiada: () -> Unit,
+        val primeiroVisivel: () -> Int?,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
@@ -313,7 +322,7 @@ class ReaderRetornoController(
                 if (viewModel.uiState.value.temEdicoes) {
                     Toast.makeText(activity, R.string.guia_edicoes_pendentes, Toast.LENGTH_LONG).show()
                 } else {
-                    callbacks.onIniciarGuiada()
+                    callbacks.primeiroVisivel()?.let { iniciarGuiadaAqui(it) }
                 }
             }
             // Ações que exigem o leitor com áudio ficam ocultas até a transição.
