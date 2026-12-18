@@ -11,6 +11,7 @@ import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
+import com.jonjonesbr.audiobookgen.domain.NarracaoV3
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 import com.jonjonesbr.audiobookgen.domain.VariacaoVits
@@ -33,6 +34,19 @@ class AppPrefs(context: Context) {
 
     private val p: SharedPreferences =
         context.applicationContext.getSharedPreferences(NAME, modoDoProcesso)
+
+    var narracaoV3: NarracaoV3
+        get() = NarracaoV3(
+            p.getBoolean("st3_br", true),
+            p.getInt("st3_contexto", NarracaoV3.CONTEXTO_MAX),
+            p.getInt("st3_pausa", NarracaoV3.PAUSA_PADRAO)
+        ).limitada()
+        set(valor) {
+            val ajuste = valor.limitada()
+            p.edit().putBoolean("st3_br", ajuste.brasileira)
+                .putInt("st3_contexto", ajuste.contexto)
+                .putInt("st3_pausa", ajuste.pausaMs).apply()
+        }
 
     var ritmo: Int
         get() = p.getInt("ritmo", RITMO_DEFAULT)
@@ -549,6 +563,9 @@ class AppPrefs(context: Context) {
             .remove("pausa_ms")
             .remove("bitrate") // chave antiga: o controle de bitrate saiu (não tinha efeito)
             .remove("supertonic_steps")
+            .remove("st3_br")
+            .remove("st3_contexto")
+            .remove("st3_pausa")
             .remove("pocket_passos")
             .remove("pocket_expressividade")
             .remove("vits_variacao")

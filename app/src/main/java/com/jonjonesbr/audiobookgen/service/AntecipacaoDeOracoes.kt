@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PlanoDeAntecipacao
 import com.jonjonesbr.audiobookgen.domain.lerCabecalhoWav
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.tts.narrar
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import kotlinx.coroutines.CoroutineScope
@@ -273,21 +274,21 @@ internal class AntecipacaoDeOracoes(
         val unidades = callbacks.oracoesDoParagrafo(texto, alvo.voz)
         return when {
             unidades.isEmpty() -> null
-            unidades.size == 1 -> sintetizarParagrafoInteiro(alvo, texto, synthesizer)
+            unidades.size == 1 -> sintetizarParagrafoInteiro(alvo, unidades.single(), synthesizer)
             else -> sintetizarPrimeirasOracoes(alvo, unidades, synthesizer)
         }
     }
 
     private suspend fun sintetizarParagrafoInteiro(
         alvo: AlvoDePreparo,
-        texto: String,
+        oracao: OracaoGuia,
         synthesizer: TtsSynthesizer
     ): String? {
-        val path = withContext(Dispatchers.IO) { synthesizer.synthesize(texto, alvo.voz, alvo.ritmo) }
+        val path = withContext(Dispatchers.IO) { synthesizer.narrar(oracao, alvo.voz, alvo.ritmo) }
         if (path != null) {
             callbacks.registrarParagrafoPrefetch(
                 alvo.indice,
-                PrefetchedAudio(path, alvo.voz, alvo.ritmo, texto.hashCode())
+                PrefetchedAudio(path, alvo.voz, alvo.ritmo, oracao.chaveDeAudio.hashCode())
             )
             Log.d(TAG, "Parágrafo ${alvo.indice} (unidade única) pré-sintetizado: $path")
         }
@@ -309,21 +310,21 @@ internal class AntecipacaoDeOracoes(
                     alvo.voz.startsWith("phonon-")
             }
         val jobPrimeiro = async(Dispatchers.IO) {
-            synthesizer.synthesize(primeiro.textoParaSintese, alvo.voz, alvo.ritmo)
+            synthesizer.narrar(primeiro, alvo.voz, alvo.ritmo)
         }
         val jobSegundo = segundo?.let {
-            async(Dispatchers.IO) { synthesizer.synthesize(it.textoParaSintese, alvo.voz, alvo.ritmo) }
+            async(Dispatchers.IO) { synthesizer.narrar(it, alvo.voz, alvo.ritmo) }
         }
         val pathPrimeiro = jobPrimeiro.await()
         if (pathPrimeiro != null) {
             primeiraOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathPrimeiro, alvo.voz, alvo.ritmo, primeiro.textoParaSintese.hashCode())
+                PrefetchedAudio(pathPrimeiro, alvo.voz, alvo.ritmo, primeiro.chaveDeAudio.hashCode())
             Log.d(TAG, "1ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathPrimeiro")
         }
         val pathSegundo = jobSegundo?.await()
         if (segundo != null && pathSegundo != null) {
             segundaOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathSegundo, alvo.voz, alvo.ritmo, segundo.textoParaSintese.hashCode())
+                PrefetchedAudio(pathSegundo, alvo.voz, alvo.ritmo, segundo.chaveDeAudio.hashCode())
             Log.d(TAG, "2ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathSegundo")
         }
         return pathPrimeiro
@@ -375,9 +376,10 @@ internal class AntecipacaoDeOracoes(
         val unidades = callbacks.oracoesDoParagrafo(texto, voz)
         if (unidades.isEmpty()) return null
         val pronta = if (unidades.size == 1) {
-            callbacks.obterParagrafoPrefetch(indice)?.takeIf { it.textHash == texto.hashCode() }
+            val chave = unidades.single().chaveDeAudio
+            callbacks.obterParagrafoPrefetch(indice)?.takeIf { it.textHash == chave.hashCode() }
         } else {
-            primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].textoParaSintese.hashCode() }
+            primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].chaveDeAudio.hashCode() }
         }
         return pronta?.takeIf { it.voice == voz && it.speedPct == ritmo && File(it.path).exists() }
     }

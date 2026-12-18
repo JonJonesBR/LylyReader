@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.QualidadeDaVoz
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
@@ -75,6 +76,13 @@ object GuidedVoiceOptionsDialog {
         // Ritmo e qualidade são globais: valem para todos os livros, então não entram no perfil do livro.
         secaoRitmo(activity, conteudo, prefs, aoMudar)
         if (motor == "onnx" || motor == "pocket") secaoQualidade(activity, conteudo, motor, prefs, aoMudar)
+
+        if (ehVozSupertonicV3(voz)) {
+            conteudo.addView(android.widget.Button(activity).apply {
+                setText(R.string.st3_titulo)
+                setOnClickListener { DialogoNarracaoV3(activity).abrir(aoMudar) }
+            })
+        }
 
         // Pré-carregar o capítulo: também no ⋮ do leitor (rb-25); aqui fica junto dos ajustes de voz.
         if (prepararCapitulo != null) {

@@ -1,5 +1,8 @@
 package com.jonjonesbr.audiobookgen.util
 
+import com.jonjonesbr.audiobookgen.domain.MargensV3
+import com.jonjonesbr.audiobookgen.domain.NarracaoV3
+
 /**
  * Unidade de fala da leitura guiada: um trecho do parágrafo que termina em pontuação
  * de frase (`.`, `!`, `?`, `…`), ou uma parte de frase longa (ver [partirLongas]).
@@ -18,8 +21,13 @@ data class OracaoGuia(
      */
     val continuacao: Boolean = false,
     /** A síntese pode sinalizar uma continuação sem mudar o comprimento do texto no livro. */
-    val textoParaSintese: String = texto
-)
+    val textoParaSintese: String = texto,
+    val margens: MargensV3? = null,
+    val perfilV3: NarracaoV3? = null
+) {
+    val chaveDeAudio: String
+        get() = textoParaSintese + perfilV3?.assinatura.orEmpty() + margens?.assinatura.orEmpty()
+}
 
 /**
  * Divide um parágrafo em orações para síntese incremental da leitura guiada.
@@ -139,13 +147,13 @@ object DivisorDeOracoes {
      * sintetiza cada parte numa unidade própria, e a 2ª só começava depois que a 1ª tocava. Orações até
      * [maxChars] ficam como estão. As partes depois da 1ª saem com `continuacao = true`.
      */
-    fun partirLongas(oracoes: List<OracaoGuia>, maxChars: Int): List<OracaoGuia> {
+    fun partirLongas(oracoes: List<OracaoGuia>, maxChars: Int, contextual: Boolean = false): List<OracaoGuia> {
         val resultado = mutableListOf<OracaoGuia>()
         for (oracao in oracoes) {
             if (oracao.texto.length <= maxChars) {
                 resultado += oracao
             } else {
-                resultado += localizarPartes(oracao, partirFrase(oracao.texto, maxChars))
+                resultado += localizarPartes(oracao, CorteDeFrase.partir(oracao.texto, maxChars, contextual))
             }
         }
         return resultado

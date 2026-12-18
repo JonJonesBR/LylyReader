@@ -785,7 +785,15 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• La copia de seguridad completa ahora guarda el párrafo donde dejaste de leer.\n• La lectura guiada con Supertonic 3 empieza a preparar antes el siguiente párrafo.\n• Al crear un audiolibro, verás la versión correcta de la voz elegida.</string>
+    <string name="release_notes_corpo">• Supertonic 3 ahora usa la pronunciación brasileña por defecto y mantiene las expresiones juntas.\n• En Ajustes o en Voz y motor, elige el modo original o ajusta el contexto y las pausas.</string>
+    <string name="st3_titulo">Narración de Supertonic 3</string>
+    <string name="st3_br">Portugués de Brasil (predeterminado)</string>
+    <string name="st3_original">Motor original</string>
+    <string name="st3_escopo">Se aplica a todos los libros en portugués. El modo original desactiva los ajustes de pronunciación, contexto y pausas.</string>
+    <string name="st3_contexto">Contexto de hasta %1$d caracteres</string>
+    <string name="st3_pausa">Pausa de hasta %1$d ms</string>
+    <string name="st3_dica">Los fragmentos largos mantienen más palabras juntas. La pausa limita el silencio en los cortes sin puntuación. La respiración y el tiempo de preparación pueden alargarla.</string>
+    <string name="st3_restaurar">Restaurar valores de PT-BR</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>

@@ -797,7 +797,15 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• O backup completo agora guarda o parágrafo em que você parou de ler.\n• A leitura guiada com Supertonic 3 começa a preparar o próximo parágrafo mais cedo.\n• A tela de geração de audiobooks mostra a versão correta da voz escolhida.</string>
+    <string name="release_notes_corpo">• O Supertonic 3 agora usa a pronúncia brasileira por padrão e mantém expressões juntas na leitura.\n• Em Ajustes ou em Voz e motor, escolha o modo original ou ajuste o contexto e as pausas.</string>
+    <string name="st3_titulo">Narração do Supertonic 3</string>
+    <string name="st3_br">Português do Brasil (padrão)</string>
+    <string name="st3_original">Original do motor</string>
+    <string name="st3_escopo">Vale para todos os livros em português. O modo original desativa os ajustes de pronúncia, contexto e pausas.</string>
+    <string name="st3_contexto">Contexto de até %1$d caracteres</string>
+    <string name="st3_pausa">Pausa de até %1$d ms</string>
+    <string name="st3_dica">Trechos maiores mantêm mais palavras juntas. A pausa limita o silêncio nas divisões sem pontuação. Respirações e o tempo de preparo podem prolongá-la.</string>
+    <string name="st3_restaurar">Restaurar padrão PT-BR</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>

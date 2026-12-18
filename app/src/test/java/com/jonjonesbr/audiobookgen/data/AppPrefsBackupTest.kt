@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import com.jonjonesbr.audiobookgen.domain.NarracaoV3
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +24,21 @@ class AppPrefsBackupTest {
         val ctx = PrefsEmMemoria.contexto(raiz)
         val gravado = ctx.getSharedPreferences(AppPrefs.NAME, 0) as PrefsEmMemoria
         return AppPrefs(ctx) to gravado
+    }
+
+    @Test
+    fun guardaPerfilSupertonicERestauraPadrao() {
+        val (prefs, _) = prefs()
+        assertEquals(NarracaoV3(), prefs.narracaoV3)
+        val original = NarracaoV3(false, 85, 60)
+        prefs.narracaoV3 = original
+        val copia = AppPrefsBackup.paraJson(prefs)
+        prefs.restaurarPadroesDeSom()
+        assertEquals(NarracaoV3(), prefs.narracaoV3)
+        AppPrefsBackup.aplicar(prefs, copia)
+        assertEquals(original, prefs.narracaoV3)
+        AppPrefsBackup.aplicar(prefs, JSONObject().put("st3_contexto", -1).put("st3_pausa", 9000))
+        assertEquals(NarracaoV3(false, 70, 800), prefs.narracaoV3)
     }
 
     @Test
