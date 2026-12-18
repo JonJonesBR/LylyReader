@@ -35,6 +35,7 @@ internal inline fun escreverWavSupertonic(
     trechos: Int,
     sampleRate: Int,
     output: File,
+    pausarApos: (Int) -> Boolean = { true },
     sintetizar: (Int) -> ByteArray
 ): Int {
     require(trechos > 0)
@@ -56,9 +57,10 @@ internal inline fun escreverWavSupertonic(
         for (indice in 0 until trechos) {
             val pcm = sintetizar(indice)
             require(pcm.size % Short.SIZE_BYTES == 0)
-            total += pcm.size.toLong() + if (indice > 0) pausa.size else 0
+            val pausar = indice > 0 && pausarApos(indice - 1)
+            total += pcm.size.toLong() + if (pausar) pausa.size else 0
             require(total <= Int.MAX_VALUE - WAV_TAMANHO_FIXO_SEM_DADOS)
-            if (indice > 0) fos.write(pausa)
+            if (pausar) fos.write(pausa)
             fos.write(pcm)
         }
         fos.channel.position(0)

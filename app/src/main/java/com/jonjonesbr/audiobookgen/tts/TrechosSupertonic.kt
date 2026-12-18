@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
+import com.jonjonesbr.audiobookgen.util.OracaoGuia
 
 /**
  * Regras puras da síntese Supertonic contra palavras e frases puladas.
@@ -45,6 +46,24 @@ object TrechosSupertonic {
         return trechos
     }
 
+    /** O normalizador nativo acrescenta ponto final a uma palavra solta no fim da entrada.
+     * Na V3, sinaliza a continuação com vírgula apenas no texto enviado ao motor.
+     */
+    internal fun paraContinuar(texto: String): String =
+        if (texto.lastOrNull()?.isLetterOrDigit() == true) "$texto," else texto
+
+    internal fun terminaComPausa(texto: String): Boolean =
+        texto.trimEnd('"', '”', '’', '\'', ')', '»', '›').lastOrNull()?.let { it in ",;:—–.!?…" } == true
+
+    internal fun marcarContinuacoes(partes: List<OracaoGuia>): List<OracaoGuia> =
+        partes.mapIndexed { i, parte ->
+            if (partes.getOrNull(i + 1)?.continuacao == true) {
+                parte.copy(textoParaSintese = paraContinuar(parte.texto))
+            } else {
+                parte
+            }
+        }
+
     /** Letras (e dígitos) do texto: a medida de quanto há para falar. */
     fun letras(texto: String): Int = texto.count { it.isLetterOrDigit() }
 
@@ -67,9 +86,12 @@ object TrechosSupertonic {
         texto: String,
         segundos: Float,
         velocidade: Float,
-        ritmoTipico: Float? = null
+        ritmoTipico: Float? = null,
+        velocidadePedida: Float = velocidade
     ): Float? {
-        val ritmo = ritmo(texto, segundos, velocidade) ?: return null
+        // O motor prevê duração inversamente proporcional à velocidade. Na V3, mede a fala
+        // corrigida contra o pedido original e aplica o novo fator à velocidade já ajustada.
+        val ritmo = ritmo(texto, segundos, velocidadePedida) ?: return null
         val limite = ritmoTipico?.let { (it * FOLGA_SOBRE_O_TIPICO).coerceAtMost(LETRAS_POR_SEGUNDO_MAX) }
             ?: LETRAS_POR_SEGUNDO_MAX
         val alvo = ritmoTipico ?: LETRAS_POR_SEGUNDO_ALVO

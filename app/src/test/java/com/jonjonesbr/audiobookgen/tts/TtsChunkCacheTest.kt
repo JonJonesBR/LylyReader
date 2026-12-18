@@ -184,6 +184,7 @@ class TtsChunkCacheTest {
         assertEquals("rev-passos3", TtsChunkCache.revisaoComPassos(base, "pocket-ptbr-rafael", 3))
         assertEquals("rev-passos5-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 5))
         assertEquals("rev-passos12-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 12))
+        assertEquals("rev-passos4-ritmo3", TtsChunkCache.revisaoComPassos(base, "supertonic-v3-f4-pt", 4))
         assertEquals("rev-passos4-ritmo2", TtsChunkCache.revisaoComPassos(base, "supertonic-f4-pt", 4))
         assertEquals("rev", TtsChunkCache.revisaoComPassos(base, "kokoro-pf-dora", 3))
         assertEquals("rev", TtsChunkCache.revisaoComPassos(base, "piper-ptbr-cadu::main-pt", 4))

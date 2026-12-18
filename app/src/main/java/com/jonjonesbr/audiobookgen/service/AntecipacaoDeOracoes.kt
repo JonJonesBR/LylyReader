@@ -308,20 +308,22 @@ internal class AntecipacaoDeOracoes(
                 alvo.voz.startsWith("supertonic-") || alvo.voz.startsWith("pocket-") ||
                     alvo.voz.startsWith("phonon-")
             }
-        val jobPrimeiro = async(Dispatchers.IO) { synthesizer.synthesize(primeiro.texto, alvo.voz, alvo.ritmo) }
+        val jobPrimeiro = async(Dispatchers.IO) {
+            synthesizer.synthesize(primeiro.textoParaSintese, alvo.voz, alvo.ritmo)
+        }
         val jobSegundo = segundo?.let {
-            async(Dispatchers.IO) { synthesizer.synthesize(it.texto, alvo.voz, alvo.ritmo) }
+            async(Dispatchers.IO) { synthesizer.synthesize(it.textoParaSintese, alvo.voz, alvo.ritmo) }
         }
         val pathPrimeiro = jobPrimeiro.await()
         if (pathPrimeiro != null) {
             primeiraOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathPrimeiro, alvo.voz, alvo.ritmo, primeiro.texto.hashCode())
+                PrefetchedAudio(pathPrimeiro, alvo.voz, alvo.ritmo, primeiro.textoParaSintese.hashCode())
             Log.d(TAG, "1ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathPrimeiro")
         }
         val pathSegundo = jobSegundo?.await()
         if (segundo != null && pathSegundo != null) {
             segundaOracaoPorParagrafo[alvo.indice] =
-                PrefetchedAudio(pathSegundo, alvo.voz, alvo.ritmo, segundo.texto.hashCode())
+                PrefetchedAudio(pathSegundo, alvo.voz, alvo.ritmo, segundo.textoParaSintese.hashCode())
             Log.d(TAG, "2ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathSegundo")
         }
         return pathPrimeiro
@@ -375,7 +377,7 @@ internal class AntecipacaoDeOracoes(
         val pronta = if (unidades.size == 1) {
             callbacks.obterParagrafoPrefetch(indice)?.takeIf { it.textHash == texto.hashCode() }
         } else {
-            primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].texto.hashCode() }
+            primeiraOracaoPorParagrafo[indice]?.takeIf { it.textHash == unidades[0].textoParaSintese.hashCode() }
         }
         return pronta?.takeIf { it.voice == voz && it.speedPct == ritmo && File(it.path).exists() }
     }

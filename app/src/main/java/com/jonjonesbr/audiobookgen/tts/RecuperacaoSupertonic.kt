@@ -13,61 +13,81 @@ internal class RecuperacaoSupertonic(
     private val taxa: Int,
     private val pausaAmostras: Int,
     private val tipico: Float?,
-    private val anteciparDivisao: Boolean,
+    private val v3: Boolean,
     private val sintetizar: (String, Float) -> ByteArray?
 ) {
     fun verificar(texto: String, inicial: ByteArray, velocidade: Float): FalaVerificada {
         val original = FalaVerificada(inicial, velocidade)
         val ajuste = corrigir(texto, original) ?: return original
         val primeira = repetir(texto, original, ajuste)
-        return primeira?.let { verificarPrimeiraCorrecao(texto, it) } ?: ultimoRecurso(texto, original)
+        return primeira?.let { verificarPrimeiraCorrecao(texto, it, velocidade) }
+            ?: ultimoRecurso(texto, original, velocidade)
     }
 
-    private fun verificarPrimeiraCorrecao(texto: String, primeira: FalaVerificada): FalaVerificada {
-        val segundoAjuste = corrigir(texto, primeira)
-        return if (segundoAjuste == null) primeira else tentarSegundaCorrecao(texto, primeira, segundoAjuste)
+    private fun verificarPrimeiraCorrecao(texto: String, primeira: FalaVerificada, pedida: Float): FalaVerificada {
+        val ajuste = corrigir(texto, primeira, pedida) ?: return primeira
+        return tentarSegundaCorrecao(texto, primeira, ajuste, pedida)
     }
 
-    // Se a primeira correção também falhou, a V3 tenta as metades na velocidade da segunda.
-    // Só poupa a segunda frase inteira se AMBAS passarem, sem contar a pausa como fala.
-    private fun tentarSegundaCorrecao(texto: String, primeira: FalaVerificada, ajuste: Float): FalaVerificada {
-        val partes = if (anteciparDivisao) dividir(texto, ajuste) else null
+    // Cada metade tem uma previsão de duração própria. A V3 começa de novo no ritmo pedido
+    // para não aplicar a desaceleração da frase inteira a duas partes que já sairiam naturais.
+    private fun tentarSegundaCorrecao(
+        texto: String,
+        primeira: FalaVerificada,
+        ajuste: Float,
+        pedida: Float
+    ): FalaVerificada {
+        // Sem pontuação, dê à frase inteira a chance de manter a prosódia.
+        val corte = if (v3) TrechosSupertonic.metades(texto) else null
+        val antecipar = corte != null && TrechosSupertonic.terminaComPausa(corte.first())
+        val partes = if (antecipar) dividir(corte, pedida) else null
         val antecipada = partes?.juntarSeValidas(primeira.audio.size)
-        if (antecipada != null) return FalaVerificada(antecipada, ajuste, primeira.tentativas, dividido = true)
+        if (antecipada != null) return FalaVerificada(antecipada, pedida, primeira.tentativas, dividido = true)
         val segunda = repetir(texto, primeira, ajuste)
         return when {
-            segunda == null -> ultimoRecurso(texto, primeira)
-            corrigir(texto, segunda) == null -> segunda
-            anteciparDivisao -> aproveitar(segunda, partes)
-            else -> ultimoRecurso(texto, segunda)
+            segunda != null && corrigir(texto, segunda, pedida) == null -> segunda
+            antecipar -> aproveitar(segunda ?: primeira, partes, pedida)
+            else -> ultimoRecurso(texto, segunda ?: primeira, pedida)
         }
     }
 
-    private fun corrigir(texto: String, fala: FalaVerificada) =
-        TrechosSupertonic.velocidadeParaRefazer(texto, fala.audio.segundosPcm16(taxa), fala.velocidade, tipico)
+    private fun corrigir(texto: String, fala: FalaVerificada, pedida: Float = fala.velocidade) =
+        TrechosSupertonic.velocidadeParaRefazer(
+            texto, fala.audio.segundosPcm16(taxa), fala.velocidade, tipico, if (v3) pedida else fala.velocidade
+        )
 
     private fun repetir(texto: String, anterior: FalaVerificada, ajuste: Float): FalaVerificada? =
         sintetizar(texto, ajuste)?.takeIf { it.isNotEmpty() }?.let {
             FalaVerificada(it, ajuste, anterior.tentativas + 1)
         }
 
-    private fun ultimoRecurso(texto: String, fala: FalaVerificada) =
-        aproveitar(fala, dividir(texto, fala.velocidade))
-
-    private fun aproveitar(fala: FalaVerificada, partes: Metades?): FalaVerificada {
-        val maior = partes?.juntar(fala.audio.size)
-        return fala.copy(audio = maior ?: fala.audio, rapido = true, dividido = maior != null)
+    private fun ultimoRecurso(texto: String, fala: FalaVerificada, pedida: Float): FalaVerificada {
+        val velocidade = if (v3) pedida else fala.velocidade
+        return aproveitar(fala, dividir(TrechosSupertonic.metades(texto), velocidade), velocidade)
     }
 
-    private inner class Metades(val audios: List<ByteArray>, val validas: Boolean) {
-        fun juntar(tamanho: Int) = TrechosSupertonic.emendarSeMaior(audios, pausaAmostras, tamanho)
+    private fun aproveitar(fala: FalaVerificada, partes: Metades?, velocidade: Float): FalaVerificada {
+        val maior = partes?.juntar(fala.audio.size) ?: return fala.copy(rapido = true)
+        return fala.copy(audio = maior, velocidade = velocidade, rapido = true, dividido = true)
+    }
+
+    private inner class Metades(val audios: List<ByteArray>, val validas: Boolean, val pausa: Int) {
+        fun juntar(tamanho: Int) = TrechosSupertonic.emendarSeMaior(audios, pausa, tamanho)
         fun juntarSeValidas(tamanho: Int) = if (validas && audios.sumOf { it.size } > tamanho) juntar(tamanho) else null
     }
 
-    private fun dividir(texto: String, velocidade: Float): Metades? {
-        val metades = TrechosSupertonic.metades(texto) ?: return null
-        val audios = metades.mapNotNull { parte -> sintetizar(parte, velocidade)?.takeIf { it.isNotEmpty() } }
-        return if (audios.size == metades.size) Metades(audios, validar(metades, audios, velocidade)) else null
+    private fun dividir(metades: List<String>?, velocidade: Float): Metades? {
+        if (metades == null) return null
+        val continua = v3 && !TrechosSupertonic.terminaComPausa(metades.first())
+        val audios = metades.mapIndexedNotNull { i, parte ->
+            val entrada = if (continua && i == 0) TrechosSupertonic.paraContinuar(parte) else parte
+            sintetizar(entrada, velocidade)?.takeIf { it.isNotEmpty() }
+        }
+        return if (audios.size == metades.size) {
+            Metades(audios, validar(metades, audios, velocidade), if (continua) 0 else pausaAmostras)
+        } else {
+            null
+        }
     }
 
     private fun validar(metades: List<String>, audios: List<ByteArray>, velocidade: Float): Boolean =

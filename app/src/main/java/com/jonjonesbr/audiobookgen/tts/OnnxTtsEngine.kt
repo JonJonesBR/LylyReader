@@ -118,8 +118,12 @@ class OnnxTtsEngine(
             val textoParaTrechos = if (voiceId.startsWith("supertonic-")) TextoSupertonic.preparar(texto) else texto
             val chunks   = splitIntoChunks(textoParaTrechos, voiceId)
             Log.d(TAG, "Texto dividido em ${chunks.size} chunks.")
-            val amostras = escreverWavSupertonic(chunks.size, SUPERTONIC_SR, outputFile) { i ->
-                val chunk = chunks[i]
+            val v3 = ehVozSupertonicV3(voiceId)
+            val amostras = escreverWavSupertonic(
+                chunks.size, SUPERTONIC_SR, outputFile,
+                pausarApos = { !v3 || TrechosSupertonic.terminaComPausa(chunks[it]) }
+            ) { i ->
+                val chunk = if (v3 && i < chunks.lastIndex) TrechosSupertonic.paraContinuar(chunks[i]) else chunks[i]
                 Log.d(TAG, "Sintetizando chunk $i/${chunks.size} (${chunk.length} chars) via $voiceId")
                 val result = when {
                     // Supertonic via native backend C++/Rust (JNI)
@@ -228,20 +232,22 @@ class OnnxTtsEngine(
         val resultado = recuperacao.verificar(texto, inicial, speed)
         val audio = resultado.audio
         val velocidade = resultado.velocidade
-        // A pausa da emenda não deve alterar a mediana da voz.
-        if (!resultado.rapido && !resultado.dividido) {
+        // A mediana não deve aprender com emendas nem com a duração corrigida da V3.
+        val corrigida = ehVozSupertonicV3(voiceId) && resultado.tentativas > 0
+        if (!resultado.rapido && !resultado.dividido && !corrigida) {
             TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), velocidade)
                 ?.let { RitmoDaVoz.registrar(voiceId, it) }
         }
         // Diagnóstico (só no APK de teste): o trecho, o ritmo antes e depois do refazer e quanto custou.
         val segundos = audio.segundosPcm16(SUPERTONIC_SR)
+        val ritmoFinal = TrechosSupertonic.ritmo(texto, segundos, if (corrigida) speed else velocidade)
         val borda = bordaParaDiagnostico(audio)
         DiagnosticoSintese.registrar(
             context, "supertonic.trecho",
             "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, AppPrefs(context).supertonicSteps),
             "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
             "vel" to speed, "audio_s" to segundos,
-            "ritmo1" to primeiroRitmo, "ritmoFim" to TrechosSupertonic.ritmo(texto, segundos, velocidade),
+            "ritmo1" to primeiroRitmo, "ritmoFim" to ritmoFinal,
             "tipico" to tipico, "refeito" to resultado.tentativas, "velFim" to velocidade,
             "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
             "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
@@ -379,7 +385,10 @@ class OnnxTtsEngine(
     private fun splitIntoChunks(texto: String, voiceId: String): List<String> {
         val trimmed = texto.trim()
         if (trimmed.isEmpty()) return emptyList()
-        // Supertonic: trechos curtos por frase (ver TrechosSupertonic); o 0,1s entre eles faz a pausa entre frases.
+        // A vírgula de continuação não deve causar outro corte numa unidade que já cabia no limite.
+        if (ehVozSupertonicV3(voiceId) && trimmed.length == TrechosSupertonic.MAX_CHARS + 1 && trimmed.endsWith(',')) {
+            return listOf(trimmed)
+        }
         if (voiceId.startsWith("supertonic-")) return TrechosSupertonic.dividir(trimmed)
         return splitByChars(trimmed, MAX_CHARS_PER_CHUNK)
     }

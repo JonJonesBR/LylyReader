@@ -8,7 +8,7 @@ package com.jonjonesbr.audiobookgen.util
  * sintetizada enquanto a atual toca).
  */
 data class OracaoGuia(
-    /** Texto da oração (sem espaços das bordas) — o que vai para o sintetizador. */
+    /** Texto da oração (sem espaços das bordas) usado no destaque e no progresso. */
     val texto: String,
     /** Posição (em chars) onde a oração começa no parágrafo, com os espaços entre as frases — base do progresso. */
     val charsAcumulados: Int,
@@ -16,7 +16,9 @@ data class OracaoGuia(
      * Verdadeiro quando este trecho é a continuação de uma frase longa dividida por [DivisorDeOracoes.partirLongas]
      * (a anterior termina no meio da frase). Entre elas a pausa é curta, não a de fim de frase.
      */
-    val continuacao: Boolean = false
+    val continuacao: Boolean = false,
+    /** A síntese pode sinalizar uma continuação sem mudar o comprimento do texto no livro. */
+    val textoParaSintese: String = texto
 )
 
 /**
