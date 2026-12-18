@@ -23,6 +23,7 @@ class VoiceSelectionDelegate(
     private val obterVozAtualId: () -> String,
     private val restorable: Boolean = true,
     private val onCloneVoiceRequested: (() -> Unit)? = null,
+    private val obterCaminhoDoLivro: (() -> String?)? = null,
 ) {
 
     private val voiceDownloadFlow by lazy { VoiceDownloadFlow(activity) }
@@ -65,16 +66,24 @@ class VoiceSelectionDelegate(
         }
     }
 
+    // O texto bruto é preparado no cache. A leitura ocorre fora da UI.
+    private fun idiomaDoLivro(): String? {
+        val caminho = obterCaminhoDoLivro?.invoke() ?: return null
+        val cache = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
+        val amostra = cache.amostraBruta(activity, caminho) ?: return null
+        return com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(amostra)
+    }
+
     fun abrirSeletorVozes() {
         // Montar a lista lê arquivos e pode esperar a reidratação do catálogo (até 5 s): isso roda
         // fora da thread principal, com o aviso "Carregando vozes…" enquanto termina.
         if (abrindoSeletor) return
         abrindoSeletor = true
         activity.lifecycleScope.launch {
-            val combinedVoices = try {
+            val (combinedVoices, idiomaLivro) = try {
                 activity.comAguardeCarregamento(R.string.toast_carregando_vozes_android) {
                     withContext(Dispatchers.IO) {
-                        VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), activity)
+                        VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), activity) to idiomaDoLivro()
                     }
                 }
             } finally {
@@ -82,10 +91,15 @@ class VoiceSelectionDelegate(
             }
             val fm = activity.supportFragmentManager
             if (fm.isStateSaved) return@launch
+            val vozAtual = obterVozAtualId()
             VoiceBottomSheet().apply {
                 configure(
                     voices = combinedVoices,
-                    selectedVoiceId = obterVozAtualId(),
+                    selectedVoiceId = vozAtual,
+                    idiomaLivro = idiomaLivro,
+                    idiomaVozDoLivro = if (obterCaminhoDoLivro != null) {
+                        combinedVoices.firstOrNull { it.id == vozAtual }?.language ?: VoiceCatalog.findAny(vozAtual)?.language
+                    } else null,
                     onVoiceSelected = { voice ->
                         voiceDownloadFlow.verificarEBaixarSeNecessario(voice) {
                             onVoiceSelected(voice)
@@ -131,10 +145,17 @@ class VoiceSelectionDelegate(
                 Toast.makeText(act, R.string.erro_nenhuma_voz_motor, Toast.LENGTH_SHORT).show()
                 return@launch
             }
+            val idiomaLivro = withContext(Dispatchers.IO) { idiomaDoLivro() }
+            if (fm.isStateSaved) return@launch
+            val vozAtual = obterVozAtualId()
             VoiceBottomSheet().apply {
                 configure(
                     voices = vozesAndroid,
-                    selectedVoiceId = obterVozAtualId(),
+                    selectedVoiceId = vozAtual,
+                    idiomaLivro = idiomaLivro,
+                    idiomaVozDoLivro = if (obterCaminhoDoLivro != null) {
+                        vozesAndroid.firstOrNull { it.id == vozAtual }?.language ?: VoiceCatalog.findAny(vozAtual)?.language
+                    } else null,
                     onVoiceSelected = { voice ->
                         voiceDownloadFlow.verificarEBaixarSeNecessario(voice) {
                             onVoiceSelected(voice)

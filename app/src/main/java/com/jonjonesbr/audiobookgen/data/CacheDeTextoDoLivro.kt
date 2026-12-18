@@ -66,6 +66,36 @@ object CacheDeTextoDoLivro {
         }
     }
 
+    /** Lê apenas os primeiros parágrafos do cache bruto para identificar o idioma. */
+    fun amostraBruta(context: Context, caminho: String): String? {
+        val chave = chaveBruto(context, caminho) ?: return null
+        val arquivo = arquivoDa(context, chave)
+        if (!arquivo.isFile) return null
+        return runCatching {
+            android.util.JsonReader(arquivo.reader(Charsets.UTF_8)).use { leitor ->
+                val amostra = StringBuilder()
+                leitor.beginObject()
+                while (leitor.hasNext() && amostra.length < 500) {
+                    if (leitor.nextName() != "p") {
+                        leitor.skipValue()
+                    } else {
+                        leitor.beginArray()
+                        while (leitor.hasNext() && amostra.length < 500) {
+                            leitor.beginArray()
+                            if (leitor.hasNext()) {
+                                amostra.append(leitor.nextString().take(500 - amostra.length)).append(' ')
+                            }
+                            while (leitor.hasNext()) leitor.skipValue()
+                            leitor.endArray()
+                        }
+                        break
+                    }
+                }
+                amostra.toString().take(500)
+            }
+        }.getOrNull()
+    }
+
     private fun podar(pasta: File?) {
         val arquivos = pasta?.listFiles { f -> f.name.endsWith(".json") } ?: return
         arquivos.sortedByDescending { it.lastModified() }.drop(MAX_ARQUIVOS).forEach { it.delete() }

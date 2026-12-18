@@ -432,7 +432,7 @@
     <string name="voice_excluir_clonada_msg">Remove \"%1$s\" from this device? This cannot be undone.</string>
     <string name="voice_excluir_clonada_confirmar">Delete</string>
     <string name="voice_clonada_excluida">Voice \"%1$s\" deleted</string>
-    <string name="voice_recommended_for_language">For your app language: %1$s</string>
+    <string name="voice_recommended_for_language">Recommended language: %1$s</string>
     <string name="voice_no_recommended_for_language">No voices are specifically tagged for %1$s yet. Available alternatives:</string>
     <string name="voice_other_languages_count">Other languages and multilingual (%1$d)</string>
     <string name="voice_section_suas">Your voices</string>

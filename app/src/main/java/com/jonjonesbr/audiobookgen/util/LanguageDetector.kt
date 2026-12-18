@@ -30,7 +30,13 @@ object LanguageDetector {
     // Unicode-aware por definição, sem depender de nenhuma flag, e funcionam nos dois.
     private val REGEX_QUEBRA_PALAVRAS = Regex("[^\\p{L}\\p{N}]+")
 
-    fun detectLanguage(text: String, sampleSize: Int = 500): String {
+    fun detectLanguage(text: String, sampleSize: Int = 500): String =
+        identificar(text, sampleSize, exigirVencedor = false) ?: "pt-BR"
+
+    /** No seletor, um empate não deve substituir o idioma da voz do livro. */
+    fun idiomaParaVoz(text: String): String? = identificar(text, 500, exigirVencedor = true)
+
+    private fun identificar(text: String, sampleSize: Int, exigirVencedor: Boolean): String? {
         val sample = text.take(sampleSize).lowercase()
         val words = sample.split(REGEX_QUEBRA_PALAVRAS)
             .filter { it.isNotBlank() }
@@ -45,7 +51,11 @@ object LanguageDetector {
             if (word in ES_WORDS) esScore++
         }
 
-        return when (maxOf(ptScore, enScore, esScore)) {
+        val maior = maxOf(ptScore, enScore, esScore)
+        if (exigirVencedor && (maior < 2 || listOf(ptScore, enScore, esScore).count { it == maior } != 1)) {
+            return null
+        }
+        return when (maior) {
             ptScore -> "pt-BR"
             enScore -> "en-US"
             esScore -> "es-ES"
