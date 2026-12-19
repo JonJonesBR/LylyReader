@@ -188,7 +188,7 @@ class VoiceCatalogTest {
 
     @Test fun forEngineEdge() {
         val voices = VoiceCatalog.forEngine("edge")
-        assertEquals(15, voices.size)
+        assertEquals(14, voices.size)
         assertEquals("edge", voices.first().engine)
     }
 
@@ -722,5 +722,10 @@ class VoiceCatalogTest {
             "it-IT-GiuseppeMultilingualNeural"
         )
         assertTrue(removidas.none { it in ids })
+        assertEquals("pt-BR-FranciscaNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-BR-ThalitaMultilingualNeural"))
+        assertEquals("pt-PT-RaquelNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-PT-FernandaNeural"))
+        assertEquals("es-MX-DaliaNeural", VoiceCatalog.migrarVozEdgeRemovida("es-MX-DaliaMultilingualNeural"))
+        assertEquals("fr-FR-YvetteNeural", VoiceCatalog.migrarVozEdgeRemovida("fr-FR-VivienneMultilingualNeural"))
+        assertEquals("pt-BR-AntonioNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-BR-AntonioNeural"))
     }
 }

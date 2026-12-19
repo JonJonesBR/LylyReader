@@ -148,6 +148,22 @@ object VoiceCatalog {
     //  Catálogos fixos (nuvem — não têm download)
     // ──────────────────────────────────────────────────────────────────────────
 
+    // IDs removidos pela Microsoft do catálogo público do Edge (fallback silencioso ou close code 1007).
+    private val vozesEdgeMigradas = mapOf(
+        "pt-BR-ThalitaMultilingualNeural" to "pt-BR-FranciscaNeural",
+        "pt-PT-FernandaNeural" to "pt-PT-RaquelNeural",
+        "es-MX-DaliaMultilingualNeural" to "es-MX-DaliaNeural",
+        "es-MX-JorgeMultilingualNeural" to "es-MX-JorgeNeural",
+        "fr-FR-VivienneMultilingualNeural" to "fr-FR-YvetteNeural",
+        "fr-FR-RemyMultilingualNeural" to "fr-FR-YvesNeural",
+        "de-DE-SeraphinaMultilingualNeural" to "de-DE-TanjaNeural",
+        "de-DE-FlorianMultilingualNeural" to "de-DE-ChristophNeural",
+        "it-IT-GiuseppeMultilingualNeural" to "it-IT-DiegoNeural"
+    )
+
+    /** Converte IDs Edge descontinuados pela Microsoft salvos em preferências para os equivalentes ativos. */
+    fun migrarVozEdgeRemovida(voiceId: String): String = vozesEdgeMigradas[voiceId] ?: voiceId
+
     // Edge TTS (online, sem download)
     private val edgeVoices = listOf(
         VoiceOption("pt-BR-FranciscaNeural",           "Francisca", "pt-BR", false, "edge"),
