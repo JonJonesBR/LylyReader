@@ -797,7 +797,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• O backup completo agora guarda o parágrafo em que você parou de ler.\n• A leitura guiada com Supertonic 3 começa a preparar o próximo parágrafo mais cedo.\n• A tela de geração de audiobooks mostra a versão correta da voz escolhida.</string>
+    <string name="release_notes_corpo">• Alterne entre leitura silenciosa e narrada no parágrafo escolhido.\n• Compare vozes usando um trecho editável do próprio livro e reutilize perfis entre livros.\n• Biblioteca organizada com detalhes da retomada e resumo completo antes de gerar o audiobook.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
