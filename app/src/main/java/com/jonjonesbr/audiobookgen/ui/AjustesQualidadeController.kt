@@ -37,9 +37,6 @@ class AjustesQualidadeController(private val activity: AppCompatActivity) {
     }
 
     fun configurar() {
-        activity.findViewById<View>(R.id.btnNarracaoV3).setOnClickListener {
-            DialogoNarracaoV3(activity).abrir()
-        }
         chips.setOnCheckedStateChangeListener { _, ids ->
             if (carregando) return@setOnCheckedStateChangeListener
             val qualidade = ids.firstOrNull()?.let { porChip[it] } ?: return@setOnCheckedStateChangeListener

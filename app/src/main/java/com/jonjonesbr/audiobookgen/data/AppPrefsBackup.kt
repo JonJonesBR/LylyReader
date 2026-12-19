@@ -16,10 +16,6 @@ object AppPrefsBackup {
             put("voz_selecionada", appPrefs.vozSelecionada ?: "")
             put("pausa_ms", appPrefs.pausaMs)
             put("supertonic_steps", appPrefs.supertonicSteps)
-            val perfilV3 = appPrefs.narracaoV3
-            put("st3_br", perfilV3.brasileira)
-            put("st3_contexto", perfilV3.contexto)
-            put("st3_pausa", perfilV3.pausaMs)
             put("pocket_passos", appPrefs.pocketPassos)
             put("pocket_expressividade", appPrefs.pocketExpressividade)
             put("vits_variacao", appPrefs.vitsVariacao)
@@ -88,14 +84,6 @@ object AppPrefsBackup {
         }
         if (json.has("timbre_tom_falas")) {
             appPrefs.tomNasFalasMeiosTons = json.optInt("timbre_tom_falas", appPrefs.tomNasFalasMeiosTons)
-        }
-        if (json.has("st3_br") || json.has("st3_contexto") || json.has("st3_pausa")) {
-            val perfilV3 = appPrefs.narracaoV3
-            appPrefs.narracaoV3 = perfilV3.copy(
-                brasileira = json.optBoolean("st3_br", perfilV3.brasileira),
-                contexto = json.optInt("st3_contexto", perfilV3.contexto),
-                pausaMs = json.optInt("st3_pausa", perfilV3.pausaMs)
-            )
         }
         if (json.has("pocket_passos")) {
             appPrefs.pocketPassos = json.optInt("pocket_passos", appPrefs.pocketPassos)

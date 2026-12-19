@@ -794,15 +794,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Supertonic 3 now uses Brazilian pronunciation by default and keeps expressions together.\n• In Settings or Voice and engine, switch to original mode or adjust context and pauses.</string>
-    <string name="st3_titulo">Supertonic 3 narration</string>
-    <string name="st3_br">Brazilian Portuguese (default)</string>
-    <string name="st3_original">Original engine</string>
-    <string name="st3_escopo">Applies to all books in Portuguese. Original mode turns off pronunciation, context and pause adjustments.</string>
-    <string name="st3_contexto">Context up to %1$d characters</string>
-    <string name="st3_pausa">Pause up to %1$d ms</string>
-    <string name="st3_dica">Longer passages keep more words together. The pause limits silence at breaks without punctuation. Breathing and processing time can extend it.</string>
-    <string name="st3_restaurar">Restore PT-BR defaults</string>
+    <string name="release_notes_corpo">• Full backups now save the paragraph where you stopped reading.\n• Guided reading with Supertonic 3 starts preparing the next paragraph earlier.\n• The audiobook creation screen shows the correct version of the selected voice.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>

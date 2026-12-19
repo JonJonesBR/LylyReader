@@ -49,10 +49,6 @@ class AssinaturaAjustesTest(unittest.TestCase):
             def assinaturaAjustes():
                 return "st=8;folga=0"
 
-            @staticmethod
-            def assinaturaV3():
-                return "-br1-120-280"
-
         class FakePocket:
             @staticmethod
             def assinaturaAjustes():
@@ -61,7 +57,6 @@ class AssinaturaAjustesTest(unittest.TestCase):
         modulo = mock.MagicMock(OnnxSynthBridge=FakeOnnx, PocketSynthBridge=FakePocket)
         with mock.patch.dict(sys.modules, {"com.jonjonesbr.audiobookgen.tts": modulo}):
             self.assertEqual("st=8;folga=0", core._assinatura_ajustes({VOZ}))
-            self.assertEqual("st=8;folga=0-br1-120-280", core._assinatura_ajustes({"supertonic-v3-f1", VOZ}))
             self.assertEqual("pk=4;t=50", core._assinatura_ajustes({"pocket-ptbr-rafael"}))
             self.assertEqual("st=8;folga=0|pk=4;t=50",
                              core._assinatura_ajustes({"pocket-ptbr-rafael", VOZ, "kokoro-pf-dora"}))
