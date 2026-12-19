@@ -14,8 +14,11 @@ enum class ErroEstiloSupertonic {
     VALOR_INVALIDO
 }
 
-class EstiloSupertonicInvalidoException(val motivo: ErroEstiloSupertonic, detalhe: String) :
-    IllegalArgumentException(detalhe)
+class EstiloSupertonicInvalidoException(
+    val motivo: ErroEstiloSupertonic,
+    detalhe: String,
+    cause: Throwable? = null
+) : IllegalArgumentException(detalhe, cause)
 
 /**
  * Valida o esquema oficial de um estilo de voz JSON do Supertonic 3 antes de gravar no aparelho:
@@ -23,8 +26,12 @@ class EstiloSupertonicInvalidoException(val motivo: ErroEstiloSupertonic, detalh
  */
 object SupertonicCustomStyleValidator {
     const val MAX_BYTES = 2 * 1024 * 1024
-    private val SHAPE_TTL = intArrayOf(1, 50, 256)
-    private val SHAPE_DP = intArrayOf(1, 8, 16)
+    private const val TTL_PASSOS = 50
+    private const val TTL_CANAIS = 256
+    private const val DP_PASSOS = 8
+    private const val DP_CANAIS = 16
+    private val SHAPE_TTL = intArrayOf(1, TTL_PASSOS, TTL_CANAIS)
+    private val SHAPE_DP = intArrayOf(1, DP_PASSOS, DP_CANAIS)
     private const val DIMS_ESPERADAS = 3
 
     fun validar(conteudoJson: String): JSONObject {
@@ -40,7 +47,8 @@ object SupertonicCustomStyleValidator {
         } catch (e: JSONException) {
             throw EstiloSupertonicInvalidoException(
                 ErroEstiloSupertonic.JSON_INVALIDO,
-                "JSON inválido: ${e.message}"
+                "JSON inválido: ${e.message}",
+                e
             )
         }
         validarTensor(raiz, "style_ttl", SHAPE_TTL)
@@ -90,16 +98,20 @@ object SupertonicCustomStyleValidator {
     }
 
     private fun validarMatriz3d(chave: String, nivel0: JSONArray, esperado: IntArray) {
-        if (nivel0.length() != esperado[0]) {
-            throw dimensaoInvalida(chave, esperado)
-        }
+        val formatoValido = nivel0.length() == esperado[0] &&
+            (0 until esperado[0]).all { i ->
+                val nivel1 = nivel0.optJSONArray(i)
+                nivel1 != null && nivel1.length() == esperado[1] &&
+                    (0 until esperado[1]).all { j ->
+                        val nivel2 = nivel1.optJSONArray(j)
+                        nivel2 != null && nivel2.length() == esperado[2]
+                    }
+            }
+        if (!formatoValido) throw dimensaoInvalida(chave, esperado)
         for (i in 0 until esperado[0]) {
-            val nivel1 = nivel0.optJSONArray(i) ?: throw dimensaoInvalida(chave, esperado)
-            if (nivel1.length() != esperado[1]) throw dimensaoInvalida(chave, esperado)
+            val nivel1 = nivel0.getJSONArray(i)
             for (j in 0 until esperado[1]) {
-                val nivel2 = nivel1.optJSONArray(j) ?: throw dimensaoInvalida(chave, esperado)
-                if (nivel2.length() != esperado[2]) throw dimensaoInvalida(chave, esperado)
-                validarLinha(chave, nivel2, esperado[2])
+                validarLinha(chave, nivel1.getJSONArray(j), esperado[2])
             }
         }
     }

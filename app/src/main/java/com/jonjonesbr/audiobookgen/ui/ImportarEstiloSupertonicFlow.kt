@@ -89,7 +89,7 @@ class ImportarEstiloSupertonicFlow(
             addView(campo)
         }
         AlertDialog.Builder(activity)
-            .setTitle(R.string.dl_central_renomear_titulo)
+            .setTitle(R.string.clone_rename)
             .setView(container)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val novoNome = campo.text.toString().trim()

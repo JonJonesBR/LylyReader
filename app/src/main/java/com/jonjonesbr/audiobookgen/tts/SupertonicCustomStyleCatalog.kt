@@ -18,7 +18,11 @@ object SupertonicCustomStyleCatalog {
         VoiceCatalog.pacotesRegistrados()
             .filter { SupertonicCustomStyles.isCustom(it.id) && estilos.none { e -> e.id == it.id } }
             .forEach { VoiceCatalog.removerPacoteLocal(it.id) }
-        estilos.forEach { VoiceCatalog.registrarPacoteLocal(pacote(context, it)) }
+        // Remove antes de registrar para que renomeações atualizem PacoteVozes e VoiceOption.
+        estilos.forEach { estilo ->
+            VoiceCatalog.removerPacoteLocal(estilo.id)
+            VoiceCatalog.registrarPacoteLocal(pacote(context, estilo))
+        }
     }
 
     private fun pacote(context: Context, estilo: SupertonicCustomStyles.Style): PacoteVozes {
