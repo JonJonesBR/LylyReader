@@ -150,21 +150,20 @@ object VoiceCatalog {
 
     // Edge TTS (online, sem download)
     private val edgeVoices = listOf(
-        VoiceOption("pt-BR-ThalitaMultilingualNeural", "Thalita",   "pt-BR", false, "edge"),
-        VoiceOption("pt-BR-AntonioNeural",             "Antonio",   "pt-BR", true,  "edge"),
         VoiceOption("pt-BR-FranciscaNeural",           "Francisca", "pt-BR", false, "edge"),
+        VoiceOption("pt-BR-AntonioNeural",             "Antonio",   "pt-BR", true,  "edge"),
         VoiceOption("pt-PT-RaquelNeural",              "Raquel",    "pt-PT", false, "edge"),
         VoiceOption("en-US-AvaMultilingualNeural",     "Ava",       "en-US", false, "edge"),
         VoiceOption("en-US-AndrewMultilingualNeural",  "Andrew",    "en-US", true,  "edge"),
         VoiceOption("en-US-EmmaMultilingualNeural",    "Emma",      "en-US", false, "edge"),
         VoiceOption("en-US-BrianMultilingualNeural",   "Brian",     "en-US", true,  "edge"),
         VoiceOption("en-AU-WilliamMultilingualNeural", "William",   "en-AU", true,  "edge"),
-        VoiceOption("fr-FR-VivienneMultilingualNeural","Vivienne",  "fr-FR", false, "edge"),
-        VoiceOption("fr-FR-RemyMultilingualNeural",    "Remy",      "fr-FR", true,  "edge"),
-        VoiceOption("de-DE-SeraphinaMultilingualNeural","Seraphina","de-DE", false, "edge"),
-        VoiceOption("de-DE-FlorianMultilingualNeural", "Florian",   "de-DE", true,  "edge"),
-        VoiceOption("it-IT-GiuseppeMultilingualNeural","Giuseppe",  "it-IT", true,  "edge"),
-        VoiceOption("ko-KR-HyunsuMultilingualNeural",  "Hyunsu",   "ko-KR", true,  "edge")
+        VoiceOption("fr-FR-YvetteNeural",              "Yvette",    "fr-FR", false, "edge"),
+        VoiceOption("fr-FR-YvesNeural",                "Yves",      "fr-FR", true,  "edge"),
+        VoiceOption("de-DE-TanjaNeural",               "Tanja",     "de-DE", false, "edge"),
+        VoiceOption("de-DE-ChristophNeural",           "Christoph", "de-DE", true,  "edge"),
+        VoiceOption("it-IT-DiegoNeural",               "Diego",     "it-IT", true,  "edge"),
+        VoiceOption("ko-KR-HyunsuMultilingualNeural",  "Hyunsu",    "ko-KR", true,  "edge")
     )
 
     // Gemini TTS (online, requer chave Gemini)

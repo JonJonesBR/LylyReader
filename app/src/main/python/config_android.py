@@ -376,14 +376,12 @@ def _reconfigure_cache():
 # ── Catálogo de vozes (idêntico ao original) ─────────────────────────────────
 VOZES_POR_CATEGORIA = {
     " Português (Brasil)": {
-        " Thalita Multilingual (Feminina) ⭐": "pt-BR-ThalitaMultilingualNeural",
-        " Antonio Neural (Masculina)":        "pt-BR-AntonioNeural",
-        " Francisca Neural (Feminina)":       "pt-BR-FranciscaNeural",
+        " Francisca Neural (Feminina) ⭐": "pt-BR-FranciscaNeural",
+        " Antonio Neural (Masculina)":      "pt-BR-AntonioNeural",
     },
     " Português (Portugal)": {
         " Raquel Neural (Feminina) ⭐": "pt-PT-RaquelNeural",
         " Duarte Neural (Masculina)":  "pt-PT-DuarteNeural",
-        " Fernanda Neural (Feminina)":        "pt-PT-FernandaNeural",
     },
     " Inglês (EUA)": {
         " Ava Multilingual (Feminina) ⭐":    "en-US-AvaMultilingualNeural",
@@ -392,19 +390,19 @@ VOZES_POR_CATEGORIA = {
         " Brian Multilingual (Masculina) ⭐": "en-US-BrianMultilingualNeural",
     },
     " Espanhol": {
-        " Dalia Multilingual (Feminina)":  "es-MX-DaliaMultilingualNeural",
-        " Jorge Multilingual (Masculina)": "es-MX-JorgeMultilingualNeural",
+        " Dalia Neural (Feminina)":  "es-MX-DaliaNeural",
+        " Jorge Neural (Masculina)": "es-MX-JorgeNeural",
     },
     " Francês": {
-        " Vivienne Multilingual (Feminina)": "fr-FR-VivienneMultilingualNeural",
-        " Remy Multilingual (Masculina)":   "fr-FR-RemyMultilingualNeural",
+        " Yvette Neural (Feminina)": "fr-FR-YvetteNeural",
+        " Yves Neural (Masculina)":  "fr-FR-YvesNeural",
     },
     " Alemão": {
-        " Seraphina Multilingual (Feminina)": "de-DE-SeraphinaMultilingualNeural",
-        " Florian Multilingual (Masculina)":  "de-DE-FlorianMultilingualNeural",
+        " Tanja Neural (Feminina)":      "de-DE-TanjaNeural",
+        " Christoph Neural (Masculina)": "de-DE-ChristophNeural",
     },
     " Italiano": {
-        " Giuseppe Multilingual (Masculino)": "it-IT-GiuseppeMultilingualNeural",
+        " Diego Neural (Masculino)": "it-IT-DiegoNeural",
     },
     " Coreano": {
         " Hyunsu Multilingual (Masculino)": "ko-KR-HyunsuMultilingualNeural",
@@ -494,8 +492,8 @@ PAUSAS_BLOCOS = {
 IDIOMA_PATTERNS = {
     "pt": {
         "words": {"de","que","não","para","com","uma","ele","ela","mas","como","por","mais","também","muito","já","foi","bem","então","quando","depois","ainda","aqui","onde","agora","todos","pode","isso"},
-        "voice": "pt-BR-ThalitaMultilingualNeural",
-        "name":  " Thalita (Feminina) ⭐",
+        "voice": "pt-BR-FranciscaNeural",
+        "name":  " Francisca (Feminina) ⭐",
         "label": "Português",
     },
     "en": {

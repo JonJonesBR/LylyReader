@@ -10,7 +10,7 @@ Uso no Kotlin:
     // Processar arquivo (roda em thread separada no Kotlin)
     val result = mod.callAttr("processar_arquivo_sync",
         "/storage/.../livro.epub",   // caminho do arquivo
-        "pt-BR-ThalitaMultilingualNeural",  // voz
+        "pt-BR-FranciscaNeural",  // voz
         "+0%",   // velocidade
         "+0Hz",  // tom
         "padrao" // estilo
@@ -1260,7 +1260,7 @@ def _extrair_mobi(caminho: str) -> dict:
 
 def processar_arquivo_sync(
     caminho_arquivo: str,
-    voz: str                   = "pt-BR-ThalitaMultilingualNeural",
+    voz: str                   = "pt-BR-FranciscaNeural",
     velocidade: str            = "+0%",
     tom: str                   = "+0Hz",
     estilo: str                = "padrao",
@@ -1335,7 +1335,7 @@ def processar_arquivo_sync(
 
 def processar_texto_sync(
     texto: str,
-    voz: str                   = "pt-BR-ThalitaMultilingualNeural",
+    voz: str                   = "pt-BR-FranciscaNeural",
     velocidade: str            = "+0%",
     tom: str                   = "+0Hz",
     estilo: str                = "padrao",
