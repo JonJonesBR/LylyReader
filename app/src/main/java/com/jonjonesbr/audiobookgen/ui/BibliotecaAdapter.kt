@@ -27,7 +27,8 @@ sealed interface ItemBiblioteca {
     data class Continuar(
         val livro: LivroBiblioteca,
         val progresso: Float,
-        val tocando: Boolean = false
+        val tocando: Boolean = false,
+        val detalhes: String = ""
     ) : ItemBiblioteca {
         override val chave get() = "continuar"
     }
@@ -40,6 +41,7 @@ sealed interface ItemBiblioteca {
 class BibliotecaAdapter(
     private val scope: CoroutineScope,
     private val capaDe: (LivroBiblioteca) -> File?,
+    private val onLer: (LivroBiblioteca) -> Unit,
     private val onAbrir: (LivroBiblioteca, continuar: Boolean) -> Unit,
     private val onMenu: (View, LivroBiblioteca) -> Unit,
     /** Botão de tocar do cartão "Continuar": retoma a leitura guiada (ou pausa/retoma a que já está aberta). */
@@ -52,6 +54,8 @@ class BibliotecaAdapter(
     fun colunasDoItem(position: Int, total: Int) = if (getItemViewType(position) == TIPO_CONTINUAR) total else 1
 
     class VHContinuar(view: View) : RecyclerView.ViewHolder(view) {
+        val ler: View = view.findViewById(R.id.btnContinuarLer)
+        val voz: TextView = view.findViewById(R.id.tvContinuarVoz)
         val cartao: LinearLayout = view.findViewById(R.id.cartaoContinuar)
         val capa: CapaView = view.findViewById(R.id.ivContinuarCapa)
         val titulo: TextView = view.findViewById(R.id.tvContinuarTitulo)
@@ -85,6 +89,9 @@ class BibliotecaAdapter(
                 val h = holder as VHContinuar
                 val livro = item.livro
                 h.titulo.text = livro.titulo
+                h.ler.setOnClickListener { onLer(livro) }
+                h.voz.text = item.detalhes
+                h.voz.visibility = if (item.detalhes.isEmpty()) View.GONE else View.VISIBLE
                 h.autor.text = livro.autor.orEmpty()
                 h.autor.visibility = if (livro.autor.isNullOrBlank()) View.GONE else View.VISIBLE
                 h.barra.progress = (item.progresso * BARRA_MAX).toInt()

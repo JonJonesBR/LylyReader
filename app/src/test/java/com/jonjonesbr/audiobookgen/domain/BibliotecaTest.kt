@@ -180,4 +180,37 @@ class BibliotecaTest {
         assertNull(continuar(livros, semProgresso))
         assertNull(continuar(emptyList(), semProgresso))
     }
+
+    @Test
+    fun `colecao e favorito persistem sem exigir migracao`() {
+        val simples = livro("a", "Dom")
+        val organizado = simples.copy(colecao = "Clássicos", favorito = true)
+        assertEquals(organizado, LivroBiblioteca.fromJson(organizado.toJson()))
+        val antigo = org.json.JSONObject(simples.toJson()).apply { remove("favorito") }
+        assertEquals(simples, LivroBiblioteca.fromJson(antigo.toString()))
+    }
+
+    @Test
+    fun `historico exclui nao abertos e favoritos respeitam busca`() {
+        val favorito = livro("a", "Dom").copy(favorito = true)
+        val aberto = livro("b", "Dom", abertoEm = 1L)
+        val lista = listOf(favorito, aberto)
+        assertEquals(listOf(aberto), filtrar(lista, AbaBiblioteca.HISTORICO, "", semProgresso, semAudio))
+        assertEquals(listOf(favorito), filtrar(lista, AbaBiblioteca.FAVORITOS, "dom", semProgresso, semAudio))
+        assertTrue(filtrar(lista, AbaBiblioteca.FAVORITOS, "xyz", semProgresso, semAudio).isEmpty())
+    }
+
+    @Test
+    fun `ordena por progresso decrescente com desconhecidos no final`() {
+        val lista = listOf(livro("a", "A"), livro("b", "B"), livro("c", "C"))
+        val ordem = ordenar(lista, OrdemBiblioteca.PROGRESSO, mapOf("b" to 0f, "c" to 1f))
+        assertEquals(listOf("c", "b", "a"), ordem.map { it.id })
+    }
+
+    @Test
+    fun `tempo restante inclui o paragrafo atual`() {
+        val paragrafos = listOf("um dois", "", "três").map { Paragrafo(it, 0, 0) }
+        assertEquals(listOf(3, 1, 1), palavrasRestantesPorParagrafo(paragrafos).toList())
+        assertTrue(palavrasRestantesPorParagrafo(emptyList()).isEmpty())
+    }
 }

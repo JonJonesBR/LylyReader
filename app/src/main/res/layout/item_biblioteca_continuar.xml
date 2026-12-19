@@ -61,6 +61,13 @@
                 android:textColor="@color/color_on_surface_dim"
                 android:textSize="12sp"/>
 
+            <TextView
+                android:id="@+id/tvContinuarVoz"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/color_on_surface_dim"
+                android:textSize="12sp"/>
+
             <ProgressBar
                 android:id="@+id/pbContinuar"
                 style="?android:attr/progressBarStyleHorizontal"
@@ -78,9 +85,11 @@
                 android:textSize="12sp"/>
         </LinearLayout>
         <!-- Tocar no cartão abre a tela do livro; este botão retoma (ou pausa) a leitura guiada -->
-        <FrameLayout
+        <LinearLayout
+            android:orientation="vertical"
+            android:gravity="center"
             android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="4dp">
 
             <ImageView
@@ -96,6 +105,14 @@
                 android:src="@drawable/ic_player_play"
                 app:tint="?attr/colorOnPrimary"
                 android:contentDescription="@string/bib_continuar_ouvir"/>
-        </FrameLayout>
+            <Button
+                android:id="@+id/btnContinuarLer"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:text="@string/bib_acao_ler"/>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
