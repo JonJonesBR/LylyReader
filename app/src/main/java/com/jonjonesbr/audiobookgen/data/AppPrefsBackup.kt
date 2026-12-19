@@ -30,9 +30,7 @@ object AppPrefsBackup {
             put("timbre_agudos_db", appPrefs.suavizarAgudosDb)
             put("timbre_tom_falas", appPrefs.tomNasFalasMeiosTons)
             put("gemini_modelo_analise", appPrefs.geminiModeloAnalise)
-            put("ia_provedor", appPrefs.iaProvedor)
-            put("ia_personalizada_url", appPrefs.iaPersonalizadaUrl)
-            put("ia_personalizada_modelo", appPrefs.iaPersonalizadaModelo)
+            // Destino de IA (ia_provedor, ia_personalizada_url, ia_personalizada_modelo) fica só neste aparelho.
             put("pronuncias_json", appPrefs.pronunciasJson)
             // pasta_destino fica de fora: é uma permissão de pasta (SAF) que só vale neste aparelho e nesta instalação.
             put("guided_speed_mult", appPrefs.guidedSpeedMult.toDouble())
@@ -68,17 +66,12 @@ object AppPrefsBackup {
         if (json.has("timbre_tom_meios_tons")) {
             appPrefs.tomVozMeiosTons = json.optInt("timbre_tom_meios_tons", appPrefs.tomVozMeiosTons)
         }
-        // Cada ajuste de IA só é aplicado se o backup o tiver: um backup antigo, sem algum deles, não zera o atual.
+        // gemini_modelo_analise só é aplicado se o backup o tiver: um backup antigo não zera o atual.
         if (json.has("gemini_modelo_analise")) {
             appPrefs.geminiModeloAnalise = json.optString("gemini_modelo_analise", "")
         }
-        if (json.has("ia_provedor")) appPrefs.iaProvedor = json.optString("ia_provedor", appPrefs.iaProvedor)
-        if (json.has("ia_personalizada_url")) {
-            appPrefs.iaPersonalizadaUrl = json.optString("ia_personalizada_url", appPrefs.iaPersonalizadaUrl)
-        }
-        if (json.has("ia_personalizada_modelo")) {
-            appPrefs.iaPersonalizadaModelo = json.optString("ia_personalizada_modelo", appPrefs.iaPersonalizadaModelo)
-        }
+        // ia_provedor, ia_personalizada_url e ia_personalizada_modelo (backups antigos) são ignorados
+        // para não mudar o destino para onde o texto e a credencial local são enviados.
         if (json.has("timbre_agudos_db")) {
             appPrefs.suavizarAgudosDb = json.optInt("timbre_agudos_db", appPrefs.suavizarAgudosDb)
         }

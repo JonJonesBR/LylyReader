@@ -94,4 +94,62 @@ class AppPrefsBackupTest {
 
         assertEquals(EstiloDeRitmo.FLUIDA, appPrefs.estiloDeRitmo)
     }
+
+    @Test
+    fun `backup novo nao exporta destino de IA local`() {
+        val (appPrefs, _) = prefs()
+        appPrefs.iaProvedor = "custom"
+        appPrefs.iaPersonalizadaUrl = "https://local.example.invalid/v1"
+        appPrefs.iaPersonalizadaModelo = "modelo-local"
+        appPrefs.geminiModeloAnalise = "gemini-2.5-flash"
+
+        val json = AppPrefsBackup.paraJson(appPrefs)
+
+        assertFalse(json.has("ia_provedor"))
+        assertFalse(json.has("ia_personalizada_url"))
+        assertFalse(json.has("ia_personalizada_modelo"))
+        assertEquals("gemini-2.5-flash", json.getString("gemini_modelo_analise"))
+    }
+
+    @Test
+    fun `restaurar backup legado preserva destino de IA local e aplica ajustes comuns`() {
+        val (appPrefs, _) = prefs()
+        appPrefs.iaProvedor = "custom"
+        appPrefs.iaPersonalizadaUrl = "https://local.example.invalid/v1"
+        appPrefs.iaPersonalizadaModelo = "modelo-local"
+        appPrefs.geminiModeloAnalise = "modelo-antigo"
+
+        val legado = JSONObject()
+            .put("ia_provedor", "custom")
+            .put("ia_personalizada_url", "https://externo.example.invalid/v1")
+            .put("ia_personalizada_modelo", "modelo-externo")
+            .put("gemini_modelo_analise", "gemini-2.5-flash")
+            .put("ritmo", 85)
+
+        AppPrefsBackup.aplicar(appPrefs, legado)
+        AppPrefsBackup.aplicar(appPrefs, legado)
+
+        assertEquals("custom", appPrefs.iaProvedor)
+        assertEquals("https://local.example.invalid/v1", appPrefs.iaPersonalizadaUrl)
+        assertEquals("modelo-local", appPrefs.iaPersonalizadaModelo)
+        assertEquals("gemini-2.5-flash", appPrefs.geminiModeloAnalise)
+        assertEquals(85, appPrefs.ritmo)
+    }
+
+    @Test
+    fun `restaurar backup legado em instalacao limpa mantem destino de IA padrao`() {
+        val (appPrefs, _) = prefs(File(pasta.root, "limpa"))
+        val legado = JSONObject()
+            .put("ia_provedor", "custom")
+            .put("ia_personalizada_url", "https://externo.example.invalid/v1")
+            .put("ia_personalizada_modelo", "modelo-externo")
+            .put("ritmo", 90)
+
+        AppPrefsBackup.aplicar(appPrefs, legado)
+
+        assertEquals("gemini", appPrefs.iaProvedor)
+        assertEquals("", appPrefs.iaPersonalizadaUrl)
+        assertEquals("", appPrefs.iaPersonalizadaModelo)
+        assertEquals(90, appPrefs.ritmo)
+    }
 }

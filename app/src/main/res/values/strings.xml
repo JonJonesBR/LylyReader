@@ -715,7 +715,7 @@
 
     <!-- Settings Backup -->
     <string name="label_backup">Settings Backup</string>
-    <string name="desc_backup">Export your preferences to a JSON file or import them back. Gemini API keys and reading progress are not included for security reasons.</string>
+    <string name="desc_backup">Export your preferences to a JSON file or import them back. API keys, AI provider destination (provider, custom URL and model) and reading progress are not included for security reasons.</string>
     <string name="btn_importar_config">Import</string>
     <string name="btn_exportar_config">Export</string>
     <string name="toast_backup_exportado">Settings exported successfully!</string>
@@ -725,7 +725,7 @@
     <string name="dialog_importar_sucesso_titulo">Settings Imported</string>
     <string name="dialog_importar_sucesso_mensagem">Settings have been restored. Please restart the app to apply all changes.</string>
     <string name="label_backup_completo">Full Backup</string>
-    <string name="desc_backup_completo">Back up your reading progress, bookmarks, highlights, statistics and settings to a single file, or restore them on this or another device. API keys are never included. Restoring never overwrites or deletes anything already on this device — it only adds what is missing.</string>
+    <string name="desc_backup_completo">Back up your reading progress, bookmarks, highlights, statistics and settings to a single file, or restore them on this or another device. API keys and the AI provider destination (provider, custom URL and model) are never included. Restoring never overwrites or deletes anything already on this device — it only adds what is missing.</string>
     <string name="toast_backup_completo_exportado">Full backup exported successfully!</string>
     <string name="toast_erro_exportar_backup">Failed to export backup: %1$s. Check write permissions and space.</string>
     <string name="toast_erro_importar_backup">Failed to import backup: %1$s. Verify that the file is a valid LylyReader backup.</string>
@@ -1693,7 +1693,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_restaurar">Restore</string>
     <string name="aj_restaurado">Default sound restored</string>
     <string name="aj_backup_fazer">Make a backup</string>
-    <string name="aj_backup_fazer_sub">Saves a file to keep or take to another phone</string>
+    <string name="aj_backup_fazer_sub">Saves a file to keep or take to another phone (keys and AI destination stay on this device)</string>
     <string name="aj_backup_restaurar">Restore a backup</string>
     <string name="aj_backup_restaurar_sub">Choose a LylyReader backup file</string>
     <string name="aj_backup_tudo">Everything: settings, bookmarks, highlights and progress (recommended)</string>
