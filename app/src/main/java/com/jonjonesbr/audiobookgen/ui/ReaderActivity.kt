@@ -1,6 +1,5 @@
 package com.jonjonesbr.audiobookgen.ui
 
-import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.RegraDaRolagemDoLeitor
 import com.jonjonesbr.audiobookgen.domain.RegraDeReconexaoGuiada
 import com.jonjonesbr.audiobookgen.service.GuidedState
@@ -325,6 +324,7 @@ class ReaderActivity : BasePlayerActivity() {
             viewModel = viewModel,
             somenteLeitura = somenteLeitura,
             callbacks = ReaderRetornoController.Callbacks(
+                primeiroVisivel = { rolagemController.primeiroParagrafoNaTela() },
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterCapitulosSelecionados = { capitulosSelecionados },
                 consumirEdicoesAdapter = { adapter.consumirEdicoes() },
@@ -876,7 +876,7 @@ class ReaderActivity : BasePlayerActivity() {
                 continuar = intent.getBooleanExtra(EXTRA_CONTINUAR_GUIADA, false),
             ),
             jaResolvidos = InicioDaGuiada(autoStartGuidedTriggered, continuarGuiadaTriggered),
-            reconectando = reconectandoGuided,
+            reconectando = reconectandoGuided && !intent.hasExtra(EXTRA_INICIO_EXPLICITO),
         )
         if (decisao.abrirDialogo) {
             autoStartGuidedTriggered = true
@@ -886,13 +886,7 @@ class ReaderActivity : BasePlayerActivity() {
         // "Continuar lendo": inicia a guiada direto na posição salva (sem diálogo).
         if (decisao.continuar) {
             continuarGuiadaTriggered = true
-            val salvo = appPrefs.posicaoLeitura(caminhoArquivo, -1)
-            // Primeiro livro da fila "Ler tudo": a mesma regra dos seguintes (um livro já lido até o fim recomeça).
-            val inicio = if (intent.hasExtra(EXTRA_FILA_SEQUENCIA)) {
-                ReadingStartDetector.indiceParaFilaSequencia(salvo, texto.paragrafos.size, texto.capitulos)
-            } else {
-                ReadingStartDetector.indiceParaContinuar(salvo, texto.paragrafos.size, texto.capitulos)
-            }
+            val inicio = intent.inicioDaNarracao(texto) { appPrefs.posicaoLeitura(caminhoArquivo, -1) }
             recyclerView.post { controlador.playGuidedFrom(inicio) }
         }
     }

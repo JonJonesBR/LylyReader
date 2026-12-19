@@ -1802,4 +1802,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="backup_parcial">Secciones dañadas: %1$s. ¿Restaurar solo las demás?</string>
     <string name="pron_grande">Elige un diccionario de hasta 2 MiB.</string>
     <string name="pron_erro_leitura">No se pudo leer este diccionario.</string>
+    <string name="guia_iniciar_atual">Iniciar lectura guiada aquí</string>
+    <string name="guia_edicoes_pendentes">Guarda o descarta las ediciones antes de iniciar la lectura guiada.</string>
 </resources>

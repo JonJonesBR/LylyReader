@@ -32,6 +32,16 @@ class ReaderRetornoController(
     /** "Ler sem áudio": o menu de ações esconde tudo que converte, toca ou configura voz. */
     private val somenteLeitura: Boolean = false,
 ) {
+    private fun iniciarGuiadaAqui(indice: Int) {
+        val pedido = android.content.Intent(activity, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
+            .putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
+            .putExtra(EXTRA_INICIO_EXPLICITO, indice)
+        // ReaderActivity é singleTop. Encerra a instância silenciosa antes de abrir a guiada.
+        activity.finish()
+        activity.startActivity(pedido)
+    }
+
     private val dialogos = DialogosAbertos(activity)
     private fun androidx.appcompat.app.AlertDialog.Builder.exibir(): androidx.appcompat.app.AlertDialog = dialogos.mostrar(this)
 
@@ -54,6 +64,7 @@ class ReaderRetornoController(
         val onOuvirAudiobook: () -> Unit,
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
+        val primeiroVisivel: () -> Int?,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
@@ -303,8 +314,19 @@ class ReaderRetornoController(
             )
         }
 
+        val iniciarGuiada = view.findViewById<View>(R.id.itemAcaoIniciarGuiada)
+        iniciarGuiada.visibility = if (somenteLeitura) View.VISIBLE else View.GONE
         if (somenteLeitura) {
-            // "Ler sem áudio": some tudo que converte, toca ou configura voz.
+            iniciarGuiada.marcarComoBotao()
+            view.item(R.id.itemAcaoIniciarGuiada, dialog) {
+                aplicarEdicoesPendentes()
+                if (viewModel.uiState.value.temEdicoes) {
+                    Toast.makeText(activity, R.string.guia_edicoes_pendentes, Toast.LENGTH_LONG).show()
+                } else {
+                    callbacks.primeiroVisivel()?.let { iniciarGuiadaAqui(it) }
+                }
+            }
+            // Ações que exigem o leitor com áudio ficam ocultas até a transição.
             listOf(R.id.grupoAcoesVoz, R.id.grupoAcoesAudiobook, R.id.itemAcaoSleepTimer)
                 .forEach { view.findViewById<android.view.View>(it).visibility = View.GONE }
         }
