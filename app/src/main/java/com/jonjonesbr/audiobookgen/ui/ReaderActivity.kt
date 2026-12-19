@@ -324,20 +324,9 @@ class ReaderActivity : BasePlayerActivity() {
             viewModel = viewModel,
             somenteLeitura = somenteLeitura,
             callbacks = ReaderRetornoController.Callbacks(
-                pontoDeTroca = {
-                    com.jonjonesbr.audiobookgen.domain.InicioGuiadoExplicito.pontoDeTroca(
-                        guidedPlayerManager?.state?.value?.index,
-                        rolagemController.primeiroParagrafoNaTela(), adapter.itemCount
-                    )
-                },
-                antesDeTrocar = { indice ->
-                    val fila = guidedPlayerManager?.filaSequencia?.toList()
-                        ?: intent.getStringArrayListExtra(EXTRA_FILA_SEQUENCIA).orEmpty()
-                    trocandoModo = true
-                    guidedPlayerManager?.stop()
-                    appPrefs.salvarPosicaoLeitura(caminhoArquivo, indice, adapter.itemCount)
-                    ArrayList(fila)
-                },
+                manager = { guidedPlayerManager },
+                primeiroVisivel = { rolagemController.primeiroParagrafoNaTela() },
+                total = { adapter.itemCount },
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterCapitulosSelecionados = { capitulosSelecionados },
                 consumirEdicoesAdapter = { adapter.consumirEdicoes() },
@@ -629,9 +618,6 @@ class ReaderActivity : BasePlayerActivity() {
         super.onPause()
     }
 
-    // A tela anterior pode parar depois que a nova já começou a ler.
-    private var trocandoModo = false
-
     override fun onStop() {
         super.onStop()
         registrarMinutosLidos()
@@ -642,7 +628,7 @@ class ReaderActivity : BasePlayerActivity() {
         // rolagem manual depois (o marcador fica abaixo do topo da tela); senão o primeiro parágrafo visível.
         // Livro já trocado pela fila: o manager gravou a posição final do livro concluído;
         // esta tela não grava por cima.
-        if (trocandoModo) return
+        if (::adapter.isInitialized && retornoController.trocandoModo) return
         if (!livroTrocadoPelaFila && ::recyclerView.isInitialized && caminhoArquivo.isNotEmpty()) {
             rolagemController.paragrafoParaSalvar()
                 ?.let {

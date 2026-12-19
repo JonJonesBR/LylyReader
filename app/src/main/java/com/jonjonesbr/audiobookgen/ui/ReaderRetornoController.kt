@@ -32,6 +32,25 @@ class ReaderRetornoController(
     /** "Ler sem áudio": o menu de ações esconde tudo que converte, toca ou configura voz. */
     private val somenteLeitura: Boolean = false,
 ) {
+    var trocandoModo = false
+        private set
+
+    private fun pontoDeTroca() = com.jonjonesbr.audiobookgen.domain.InicioGuiadoExplicito.pontoDeTroca(
+        callbacks.manager()?.state?.value?.index, callbacks.primeiroVisivel(), callbacks.total()
+    )
+
+    private fun prepararTroca(indice: Int): List<String> {
+        val manager = callbacks.manager()
+        val fila = manager?.filaSequencia?.toList()
+            ?: activity.intent.getStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA).orEmpty()
+        trocandoModo = true
+        manager?.stop()
+        com.jonjonesbr.audiobookgen.data.AppPrefs(activity).salvarPosicaoLeitura(
+            callbacks.obterCaminhoArquivo(), indice, callbacks.total()
+        )
+        return fila
+    }
+
     fun toqueSilencioso(indice: Int) {
         val estado = viewModel.uiState.value
         if (estado.selecaoInicio != null || estado.modoEdicao || estado.mostrandoAlteracoes) {
@@ -53,11 +72,11 @@ class ReaderRetornoController(
             Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
             return
         }
-        val fila = callbacks.antesDeTrocar(indice)
+        val fila = prepararTroca(indice)
         val pedido = android.content.Intent(activity, ReaderActivity::class.java)
             .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
             .putExtra(ReaderActivity.EXTRA_SOMENTE_LEITURA, !somenteLeitura)
-            .putStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA, fila)
+        if (fila.isNotEmpty()) pedido.putStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA, ArrayList(fila))
         if (somenteLeitura) {
             pedido.putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
                 .putExtra(EXTRA_INICIO_EXPLICITO, indice)
@@ -89,8 +108,9 @@ class ReaderRetornoController(
         val onOuvirAudiobook: () -> Unit,
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
-        val pontoDeTroca: () -> Int?,
-        val antesDeTrocar: (Int) -> ArrayList<String>,
+        val manager: () -> com.jonjonesbr.audiobookgen.service.GuidedPlayerManager?,
+        val primeiroVisivel: () -> Int?,
+        val total: () -> Int,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
@@ -343,7 +363,7 @@ class ReaderRetornoController(
         val alternar = view.findViewById<android.widget.TextView>(R.id.itemAcaoIniciarGuiada)
         alternar.visibility = View.VISIBLE
         alternar.marcarComoBotao()
-        view.item(R.id.itemAcaoIniciarGuiada, dialog) { callbacks.pontoDeTroca()?.let(::trocarModo) }
+        view.item(R.id.itemAcaoIniciarGuiada, dialog) { pontoDeTroca()?.let(::trocarModo) }
         if (!somenteLeitura) {
             alternar.setText(R.string.leitor_continuar_silencioso)
             alternar.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_nav_livros, 0, 0, 0)
