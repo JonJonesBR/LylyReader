@@ -33,9 +33,9 @@ internal object TransicaoDaFila {
     }
 
     suspend fun persistir(app: Context) {
-        QueueManager.salvar(app.getSharedPreferences(FilaDeConversao.PREFS, Context.MODE_PRIVATE))
-        val snapshot = QueueManager.items.map { it.copy() }
-        withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+        val prefs = app.getSharedPreferences(FilaDeConversao.PREFS, Context.MODE_PRIVATE)
+        val captura = QueueManager.salvarCaptura(prefs)
+        withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
     }
 
     suspend fun recuperar(app: Context, trabalho: String, anteriorId: String): Anterior? =

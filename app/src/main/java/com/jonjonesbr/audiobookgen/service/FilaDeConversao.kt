@@ -93,9 +93,8 @@ object FilaDeConversao {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 QueueManager.garantirCarregada(app, prefs)
                 if (!marcarEmAndamento(QueueManager.items, itemId, runToken)) return@withContext
-                QueueManager.salvar(prefs)
-                val snapshot = QueueManager.items.toList()
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+                val captura = QueueManager.salvarCaptura(prefs)
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -137,9 +136,8 @@ object FilaDeConversao {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 QueueManager.garantirCarregada(app, prefs)
                 if (!pausarItem(QueueManager.items, itemId, runToken)) return@withContext
-                QueueManager.salvar(prefs)
-                val snapshot = QueueManager.items.toList()
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+                val captura = QueueManager.salvarCaptura(prefs)
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -173,9 +171,8 @@ object FilaDeConversao {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 QueueManager.garantirCarregada(app, prefs)
                 if (!removerPausado(QueueManager.items, itemId)) return@withContext
-                QueueManager.salvar(prefs)
-                val snapshot = QueueManager.items.toList()
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+                val captura = QueueManager.salvarCaptura(prefs)
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -265,8 +262,7 @@ suspend fun reabrirItemDaFilaParaRetry(
     val prefs = app.getSharedPreferences("audiobookgen_prefs", Context.MODE_PRIVATE)
     QueueManager.garantirCarregada(app, prefs)
     if (!reabrirItemComErro(QueueManager.items, itemId, novoToken)) return@withContext false
-    QueueManager.salvar(prefs)
-    val snapshot = QueueManager.items.toList()
-    withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(snapshot) }
+    val captura = QueueManager.salvarCaptura(prefs)
+    withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
     true
 }
