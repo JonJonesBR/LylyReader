@@ -45,7 +45,7 @@ class VoiceSelectionDelegate(
                     VoiceBottomSheet.ACTION_SELECT -> VoiceBottomSheet
                         .voiceFromBundle(result.getBundle(VoiceBottomSheet.RESULT_VOICE))
                         ?.let(::selecionarVozRestaurada)
-                    VoiceBottomSheet.ACTION_ANDROID -> abrirFluxoVozAndroid()
+                    VoiceBottomSheet.ACTION_ANDROID -> abrirFluxoVozAndroid(result.getString(TRECHO_FIXO))
                     VoiceBottomSheet.ACTION_CLONE -> onCloneVoiceRequested?.invoke()
                     VoiceBottomSheet.ACTION_PREVIEW -> VoiceBottomSheet
                         .voiceFromBundle(result.getBundle(VoiceBottomSheet.RESULT_VOICE))
@@ -75,11 +75,27 @@ class VoiceSelectionDelegate(
     }
 
     // O texto bruto é preparado no cache. A leitura ocorre fora da UI.
-    private fun idiomaDoLivro(): String? {
-        val caminho = obterCaminhoDoLivro?.invoke() ?: return null
+    private var trechoAtual: (() -> String?)? = null
+
+    fun comTrecho(obter: () -> String?) = apply { trechoAtual = obter }
+
+    private data class AmostraLivro(val idioma: String?, val trecho: String?)
+
+    private fun amostraDoLivro(): AmostraLivro? {
+        val caminho = obterCaminhoDoLivro?.invoke()
         val cache = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
-        return cache.amostraBruta(activity, caminho)?.let {
-            com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(it)
+        val amostra = caminho?.let { cache.amostraBruta(activity, it) } ?: return null
+        return AmostraLivro(
+            com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(amostra),
+            trechoParaComparar(amostra)
+        )
+    }
+
+    private fun VoiceBottomSheet.configurarLivro(amostra: AmostraLivro?, idiomaVoz: String?) {
+        definirIdiomas(amostra?.idioma, idiomaVoz)
+        if (restorable && obterCaminhoDoLivro != null) {
+            val trecho = (trechoAtual?.invoke() ?: amostra?.trecho).orEmpty()
+            requireArguments().putString(TRECHO_INICIAL, trecho)
         }
     }
 
@@ -89,10 +105,10 @@ class VoiceSelectionDelegate(
         if (abrindoSeletor) return
         abrindoSeletor = true
         activity.lifecycleScope.launch {
-            val (combinedVoices, idiomaLivro) = try {
+            val (combinedVoices, amostraLivro) = try {
                 activity.comAguardeCarregamento(R.string.toast_carregando_vozes_android) {
                     withContext(Dispatchers.IO) {
-                        VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), activity) to idiomaDoLivro()
+                        VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), activity) to amostraDoLivro()
                     }
                 }
             } finally {
@@ -112,11 +128,11 @@ class VoiceSelectionDelegate(
                     },
                     onVoicePreview = onVoicePreview,
                     onVoiceStop = onVoiceStop,
-                    onAndroidVoiceRequested = { abrirFluxoVozAndroid() },
+                    onAndroidVoiceRequested = { abrirFluxoVozAndroid(comparador.trecho) },
                     onCloneVoiceRequested = onCloneVoiceRequested,
                     restorable = restorable
                 )
-                definirIdiomas(idiomaLivro, idiomaDaVoz(combinedVoices, vozAtual))
+                configurarLivro(amostraLivro, idiomaDaVoz(combinedVoices, vozAtual))
             }.show(fm, "voice_bottom_sheet")
         }
     }
@@ -124,24 +140,24 @@ class VoiceSelectionDelegate(
     /** Impede dois seletores abertos quando o usuário toca de novo enquanto a lista carrega. */
     private var abrindoSeletor = false
 
-    fun abrirFluxoVozAndroid() {
+    private fun abrirFluxoVozAndroid(trecho: String?) {
         val engines = AndroidTtsEngineDiscovery.listEngines(activity)
         if (engines.isEmpty()) {
             Toast.makeText(activity, R.string.erro_nenhum_motor_tts, Toast.LENGTH_SHORT).show()
             return
         }
         if (engines.size == 1) {
-            carregarVozesAndroid(engines[0].packageName)
+            carregarVozesAndroid(engines[0].packageName, trecho)
         } else {
             activity.mostrarDialogo(AlertDialog.Builder(activity)
                 .setTitle(R.string.dialogo_escolher_motor_titulo)
                 .setItems(engines.map { it.label }.toTypedArray()) { _, which ->
-                    carregarVozesAndroid(engines[which].packageName)
+                    carregarVozesAndroid(engines[which].packageName, trecho)
                 })
         }
     }
 
-    fun carregarVozesAndroid(enginePackage: String) {
+    private fun carregarVozesAndroid(enginePackage: String, trecho: String?) {
         val act = activity
         val fm = act.supportFragmentManager
         Toast.makeText(act, R.string.toast_carregando_vozes_android, Toast.LENGTH_SHORT).show()
@@ -151,7 +167,7 @@ class VoiceSelectionDelegate(
                 Toast.makeText(act, R.string.erro_nenhuma_voz_motor, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val idiomaLivro = withContext(Dispatchers.IO) { idiomaDoLivro() }
+            val amostraLivro = withContext(Dispatchers.IO) { amostraDoLivro() }
             if (fm.isStateSaved) return@launch
             val vozAtual = obterVozAtualId()
             VoiceBottomSheet().apply {
@@ -168,7 +184,8 @@ class VoiceSelectionDelegate(
                     onVoiceStop = onVoiceStop,
                     restorable = restorable
                 )
-                definirIdiomas(idiomaLivro, idiomaDaVoz(vozesAndroid, vozAtual))
+                configurarLivro(amostraLivro, idiomaDaVoz(vozesAndroid, vozAtual))
+                requireArguments().putString(TRECHO_FIXO, trecho)
             }.show(fm, "voice_bottom_sheet_android")
         }
     }

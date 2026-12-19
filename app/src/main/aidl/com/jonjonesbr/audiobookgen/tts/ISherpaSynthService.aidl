@@ -13,5 +13,5 @@ interface ISherpaSynthService {
      * `paraReproducao`: true quando a leitura guiada (mediaPlayback) está ativa no processo
      * principal; define o tipo do primeiro plano do motor (rb-37).
      */
-    String synthesize(String text, String voiceId, String outPath, boolean paraReproducao);
+    String synthesize(String text, String voiceId, String outPath, boolean paraReproducao, int ritmo);
 }

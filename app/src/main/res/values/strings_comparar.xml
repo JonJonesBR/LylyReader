@@ -1,0 +1,8 @@
+<resources>
+    <string name="comparar_vozes">Compare voices</string>
+    <string name="comparando_vozes">Comparing at 1× · Edit</string>
+    <string name="comparar_trecho">Book excerpt</string>
+    <string name="comparar_aviso">Edit the excerpt, then play each voice at normal speed. Download local voices first. Online voices send this text to their provider and may incur charges.</string>
+    <string name="comparar_usar">Use excerpt</string>
+    <string name="comparar_desativar">Turn off</string>
+</resources>

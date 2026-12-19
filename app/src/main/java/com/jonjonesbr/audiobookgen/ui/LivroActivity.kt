@@ -525,8 +525,11 @@ class LivroActivity : BasePlayerActivity() {
         val chave = SecurePreferences.getGeminiKeys(this)
         audiobookViewModel.prepararConfiguracoesPython(voz.engine, chave, appPrefs.pausaMs)
         lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val comparacao = comparacaoAtual()
+            val ritmo = if (comparacao != null) RITMO_COMPARACAO else appPrefs.ritmo
             val pedido = audiobookViewModel.gerarAmostra(
-                voz.id, appPrefs.ritmo, voz.engine, chave, VoiceCatalog.previewSampleText(voz)
+                voz.id, ritmo, voz.engine, chave, comparacao ?: VoiceCatalog.previewSampleText(voz),
+                comparar = comparacao != null
             )
             if (pedido == null) aoMudar(FaseDaAmostra.PARADA)
             else audiobookViewModel.acompanharAmostra(pedido, aoMudar)

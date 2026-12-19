@@ -46,13 +46,19 @@ class SherpaSynthService : Service() {
     // Fronteira com nativo: exceção ampla intencional (mesmo motivo do KokoroTtsEngine).
     @Suppress("TooGenericExceptionCaught")
     private val binder = object : ISherpaSynthService.Stub() {
-        override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String {
+        override fun synthesize(
+            text: String,
+            voiceId: String,
+            outPath: String,
+            paraReproducao: Boolean,
+            ritmo: Int
+        ): String {
             val cancelarVigia = vigiarSintese(this@SherpaSynthService)
             modelo.iniciar()
             motor.comecar(paraReproducao)
             try {
                 val out = File(outPath)
-                val result = runBlocking { engine.synthesize(text, voiceId, out) }
+                val result = runBlocking { engine.synthesize(text, voiceId, out, ritmo) }
                 return when {
                     result.isFailure ->
                         result.exceptionOrNull()?.message ?: "falha desconhecida na síntese"

@@ -15,7 +15,7 @@ class KittenTtsEngine(private val context: Context) {
 
     fun ultimoErro(): String? = lastError
 
-    suspend fun synthesize(texto: String, voiceId: String, outputFile: File): Result<File> =
+    suspend fun synthesize(texto: String, voiceId: String, outputFile: File, ritmo: Int? = null): Result<File> =
         withContext(Dispatchers.IO) {
             if (texto.none { it.isLetterOrDigit() }) {
                 outputFile.parentFile?.mkdirs()
@@ -28,7 +28,7 @@ class KittenTtsEngine(private val context: Context) {
             if (!KittenModelManager.isReady(context, spec.pacoteId)) {
                 return@withContext failure("Baixe as vozes KittenTTS 2 em Downloads.")
             }
-            val speed = AppPrefs(context).ritmo / RITMO_PORCENTO_BASE
+            val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {
                 val inicioNs = System.nanoTime()

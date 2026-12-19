@@ -16,12 +16,12 @@ internal class PlanoSupertonic(private val texto: String, private val voz: Strin
     private val perfil = ajuste.para(voz, texto)
     val chave = perfil?.let { it.assinatura + "\u0000" + texto } ?: texto
 
-    suspend fun sintetizar(engine: OnnxTtsEngine, destino: File): Result<File> {
+    suspend fun sintetizar(engine: OnnxTtsEngine, destino: File, ritmo: Int? = null): Result<File> {
         val partes = partes()
         return if (partes.size == 1) {
-            engine.synthesize(partes.first().textoParaSintese, voz, destino)
+            engine.synthesize(partes.first().textoParaSintese, voz, destino, ritmo)
         } else {
-            juntarPartes(partes, destino) { fala, arquivo -> engine.synthesize(fala, voz, arquivo) }
+            juntarPartes(partes, destino) { fala, arquivo -> engine.synthesize(fala, voz, arquivo, ritmo) }
         }
     }
 

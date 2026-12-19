@@ -46,13 +46,14 @@ class AmostraVozUseCase(
 
     // Despacha entre 3 caminhos de síntese (android/onnx/python) — cada um com seu próprio
     // fluxo de cache+erro; separar em funções menores fragmentaria a leitura do dispatch geral.
-    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LongParameterList")
     suspend fun gerar(
         voz: String,
         ritmo: Int,
         motor: String,
         chaveGemini: String,
-        texto: String = ""
+        texto: String = "",
+        comparar: Boolean = false
     ): ResultadoAmostra {
         val velStr = TtsRate.fromRitmo(ritmo)
 
@@ -61,7 +62,7 @@ class AmostraVozUseCase(
         if (motorEfetivo == "android") {
             val speed = ritmo / RITMO_BASE
             val textoAmostra = texto.ifBlank { TEXTO_AMOSTRA_PADRAO }
-            val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("android", voz, textoAmostra))
+            val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("android_$ritmo", voz, textoAmostra))
             val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                 Result.success(outFile)
             } else {
@@ -89,13 +90,13 @@ class AmostraVozUseCase(
             val pacotePronto = withContext(Dispatchers.IO) {
                 VoiceCatalog.modeloProntoParaVoz(voz, app)
             }
-            val clipe = (if (VoiceCatalog.usarClipeEmbarcadoPrimeiro(voz, pacotePronto)) {
+            val clipe = (if (!comparar && VoiceCatalog.usarClipeEmbarcadoPrimeiro(voz, pacotePronto)) {
                 clipeEmbarcado(voz, idiomaPrevia)
             } else {
                 null
             }) ?: run {
                 val clipeSemModelo = withContext(Dispatchers.IO) {
-                    VoiceCatalog.previewClipUrl(voz, idiomaPrevia) != null && !pacotePronto
+                    !comparar && VoiceCatalog.previewClipUrl(voz, idiomaPrevia) != null && !pacotePronto
                 }
                 if (clipeSemModelo) baixarClipePrevia(voz, idiomaPrevia) else null
             }
@@ -105,11 +106,11 @@ class AmostraVozUseCase(
                 val engine = com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
                 val textoAmostra = texto.ifBlank { TEXTO_AMOSTRA_PADRAO }
                 val plano = PlanoSupertonic(textoAmostra, voz, AppPrefs(app).narracaoV3)
-                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx", voz, plano.chave))
+                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx_$ritmo", voz, plano.chave))
                 val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                     Result.success(outFile)
                 } else {
-                    plano.sintetizar(engine, outFile)
+                    plano.sintetizar(engine, outFile, ritmo)
                 }
                 if (result.isSuccess) outFile.absolutePath else null
             }
@@ -120,7 +121,7 @@ class AmostraVozUseCase(
             }
         }
 
-        if (motorEfetivo == "kokoro") {
+        if (!comparar && motorEfetivo == "kokoro") {
             // Clipe embarcado toca antes de download ou síntese para Kokoro/MMS (sempre) e
             // para Piper só com pacote ainda não baixado (ver usarClipeEmbarcadoPrimeiro).
             val pacotePronto = withContext(Dispatchers.IO) {
@@ -134,7 +135,7 @@ class AmostraVozUseCase(
             if (clipeAsset != null) return ResultadoAmostra.Pronta(clipeAsset)
         }
 
-        if (motorEfetivo == "kokoro" && VoiceCatalog.previewClipUrl(voz) == null) {
+        if (motorEfetivo == "kokoro" && (comparar || VoiceCatalog.previewClipUrl(voz) == null)) {
             // Vozes Piper/VITS (mesmo motor "kokoro") não têm clipe pré-renderizado: a amostra
             // é sintetizada localmente com o pacote já baixado (o seletor de vozes só libera o
             // ▶ depois do download).
