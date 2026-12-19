@@ -17,6 +17,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -41,6 +43,17 @@ object BibliotecaStore {
     internal const val LIMITE_BYTES = LIMITE_MB * BYTES_POR_MB
 
     private val trava = Mutex()
+
+    internal var substituirArquivo: (File, File) -> Unit = ::moverAtomicamente
+
+    private fun moverAtomicamente(origem: File, destino: File) {
+        Files.move(
+            origem.toPath(),
+            destino.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
 
     fun dir(ctx: Context): File = File(ctx.filesDir, "livros")
 
@@ -138,12 +151,17 @@ object BibliotecaStore {
 
             trava.withLock {
                 val pasta = pastaDo(ctx, id)
-                lerLivro(pasta)?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let {
+                val arquivoJson = File(pasta, ARQUIVO_JSON)
+                val existente = lerLivro(pasta)
+                if (existente == null && arquivoJson.isFile) {
+                    throw IOException("Metadados do livro estão ilegíveis.")
+                }
+                existente?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let {
                     BackupLeitura.vincular(ctx, it)
                     return@withLock it
                 }
 
-                pasta.deleteRecursively() // resto de importação interrompida
+                pasta.deleteRecursively() // resto de importação interrompida sem livro.json
                 if (!pasta.mkdirs()) throw IOException("Não foi possível criar a pasta do livro.")
                 val nome = nomeSeguroNaPasta(ImportedFileNamePolicy.safeCacheName(nomeOriginal, "livro", mime))
                 val destino = File(pasta, nome)
@@ -184,14 +202,16 @@ object BibliotecaStore {
         return runCatching { LivroBiblioteca.fromJson(json.readText()) }.getOrNull()
     }
 
-    /** Grava por arquivo temporário + renomeação, para nunca deixar um JSON pela metade. */
+    /** Grava por temporário exclusivo + troca atômica; em falha preserva o arquivo anterior e propaga IOException. */
     private fun gravarLivro(pasta: File, livro: LivroBiblioteca) {
-        val tmp = File(pasta, "$ARQUIVO_JSON.tmp")
-        tmp.writeText(livro.toJson())
         val alvo = File(pasta, ARQUIVO_JSON)
-        if (!tmp.renameTo(alvo)) {
-            alvo.writeText(livro.toJson())
-            tmp.delete()
+        val tmp = File(pasta, "$ARQUIVO_JSON.${UUID.randomUUID()}.tmp")
+        val bytes = livro.toJson().toByteArray(Charsets.UTF_8)
+        try {
+            tmp.outputStream().use { it.write(bytes) }
+            substituirArquivo(tmp, alvo)
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 

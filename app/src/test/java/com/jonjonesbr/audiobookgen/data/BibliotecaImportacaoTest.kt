@@ -4,10 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,13 +38,17 @@ class BibliotecaImportacaoTest {
 
     private val contexto: Context = ApplicationProvider.getApplicationContext()
 
+    private val substituicaoPadrao = BibliotecaStore.substituirArquivo
+
     @Before
     fun limpar() {
+        BibliotecaStore.substituirArquivo = substituicaoPadrao
         BibliotecaStore.dir(contexto).deleteRecursively()
     }
 
     @After
     fun apagar() {
+        BibliotecaStore.substituirArquivo = substituicaoPadrao
         BibliotecaStore.dir(contexto).deleteRecursively()
     }
 
@@ -91,6 +98,68 @@ class BibliotecaImportacaoTest {
         assertTrue(runBlocking { BibliotecaStore.listar(contexto) }.isEmpty())
         val restos = BibliotecaStore.dir(contexto).listFiles().orEmpty().filter { it.name.endsWith(".part") }
         assertTrue("sobrou arquivo temporário: $restos", restos.isEmpty())
+    }
+
+    @Test
+    fun `falha na troca atomica preserva livro json anterior e limpa temporario`() = runBlocking {
+        val bytes = "Conteúdo para testar falha de gravação".toByteArray()
+        val livro = BibliotecaStore.importarDeUri(contexto, arquivo("original.txt", bytes), "original.txt")
+        val pastaLivro = File(BibliotecaStore.dir(contexto), livro.id)
+        val jsonArquivo = File(pastaLivro, "livro.json")
+        val bytesAntes = jsonArquivo.readBytes()
+
+        BibliotecaStore.substituirArquivo = { _, _ -> throw IOException("troca recusada") }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { BibliotecaStore.organizar(contexto, livro.id) { it.copy(favorito = true) } }
+        }
+
+        assertArrayEquals(bytesAntes, jsonArquivo.readBytes())
+        val recarregado = BibliotecaStore.porId(contexto, livro.id)
+        assertNotNull(recarregado)
+        assertFalse(recarregado!!.favorito)
+        val restosTmp = pastaLivro.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue("sobrou arquivo temporário: $restosTmp", restosTmp.isEmpty())
+    }
+
+    @Test
+    fun `reimportar com livro json ilegivel preserva pasta e nao expoe caminho`() = runBlocking {
+        val bytes = "Mesmo livro com metadados corrompidos".toByteArray()
+        val livro = BibliotecaStore.importarDeUri(contexto, arquivo("livro.txt", bytes), "livro.txt")
+        val pastaLivro = File(BibliotecaStore.dir(contexto), livro.id)
+        val jsonArquivo = File(pastaLivro, "livro.json")
+        val arquivoLivro = BibliotecaStore.arquivoDo(contexto, livro)
+        jsonArquivo.writeText("{json-corrompido")
+
+        val erro = assertThrows(IOException::class.java) {
+            runBlocking { BibliotecaStore.importarDeUri(contexto, arquivo("livro2.txt", bytes), "livro2.txt") }
+        }
+
+        assertFalse("erro não deve vazar caminho", erro.message.orEmpty().contains(pastaLivro.absolutePath))
+        assertTrue(arquivoLivro.isFile)
+        assertArrayEquals(bytes, arquivoLivro.readBytes())
+        assertEquals("{json-corrompido", jsonArquivo.readText())
+    }
+
+    @Test
+    fun `organizar e marcarAberto simultaneos preservam ambos os campos sem deixar temporario`() = runBlocking {
+        val bytes = "Livro para atualização simultânea".toByteArray()
+        val livro = BibliotecaStore.importarDeUri(contexto, arquivo("concorrente.txt", bytes), "concorrente.txt")
+        val caminho = BibliotecaStore.arquivoDo(contexto, livro).absolutePath
+        val pastaLivro = File(BibliotecaStore.dir(contexto), livro.id)
+
+        val t1 = async { BibliotecaStore.organizar(contexto, livro.id) { it.copy(favorito = true, colecao = "Clássicos") } }
+        val t2 = async { BibliotecaStore.marcarAberto(contexto, caminho) }
+        t1.await()
+        t2.await()
+
+        val final = BibliotecaStore.porId(contexto, livro.id)
+        assertNotNull(final)
+        assertTrue(final!!.favorito)
+        assertEquals("Clássicos", final.colecao)
+        assertNotNull(final.abertoEm)
+        val restosTmp = pastaLivro.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue("sobrou arquivo temporário: $restosTmp", restosTmp.isEmpty())
     }
 
     /** EPUB mínimo: container.xml apontando para um OPF com título e autor. */
