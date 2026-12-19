@@ -4,9 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-import com.jonjonesbr.audiobookgen.tts.narrar
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
-import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import kotlinx.coroutines.CancellationException
@@ -109,7 +107,7 @@ internal class PreparoDeCapitulo(
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught")
     fun iniciar(
-        unidades: List<Pair<Int, Pair<OracaoGuia, String>>>,
+        unidades: List<Pair<Int, Pair<String, String>>>,
         voz: String,
         ritmo: Int,
         motorEfetivo: String,
@@ -153,12 +151,12 @@ internal class PreparoDeCapitulo(
                         PreRenderBridge.state.update { it?.copy(feitos = feitos) }
                         continue
                     }
-                    val (oracao, vozUnidade) = unidades[cursor].second
+                    val (texto, vozUnidade) = unidades[cursor].second
                     val motorDaUnidade = VoiceCatalog.effectiveEngine(vozUnidade, motorEfetivo)
                     val sintetizador = sintetizadores.getOrPut(motorDaUnidade) {
                         callbacks.criarSintetizador(motorDaUnidade)
                     }
-                    val caminho = withContext(Dispatchers.IO) { sintetizador.narrar(oracao, vozUnidade, ritmo) }
+                    val caminho = withContext(Dispatchers.IO) { sintetizador.synthesize(texto, vozUnidade, ritmo) }
                     if (caminho == null) {
                         // A leitura passou deste trecho: não é falha. Se o produtor que o preparo esperava
                         // foi cancelado, o TtsChunkCache já deu ao preparo uma tentativa própria (rb-25b).

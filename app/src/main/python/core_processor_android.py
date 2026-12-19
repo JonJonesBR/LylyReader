@@ -294,8 +294,6 @@ def _assinatura_ajustes(vozes) -> Optional[str]:
             if motor == "onnx":
                 from com.jonjonesbr.audiobookgen.tts import OnnxSynthBridge
                 parte = str(OnnxSynthBridge.assinaturaAjustes() or "")
-                if parte and any(v.startswith("supertonic-v3-") for v in vozes):
-                    parte += str(OnnxSynthBridge.assinaturaV3() or "")
             else:
                 from com.jonjonesbr.audiobookgen.tts import PocketSynthBridge
                 parte = str(PocketSynthBridge.assinaturaAjustes() or "")

@@ -1,8 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
-import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
-import com.jonjonesbr.audiobookgen.tts.PortuguesV3
 import com.jonjonesbr.audiobookgen.tts.TrechosSupertonic
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
@@ -17,18 +15,7 @@ private const val TETO_ENTONACAO_CONTINUA = TrechosSupertonic.MAX_CHARS
  * que a fala: unidades maiores atrasariam).
  * O agrupamento é decidido quando o parágrafo é preparado: uma troca de estilo vale só para os não preparados.
  */
-internal fun oracoesDoParagrafo(texto: String, voz: String, prefs: AppPrefs): List<OracaoGuia> {
-    val perfil = if (ehVozSupertonicV3(voz)) prefs.narracaoV3 else null
-    val partes = perfil?.para(voz, texto)?.let { PortuguesV3.dividir(texto, it) } ?: divisaoOriginal(texto, voz)
-    // O parágrafo de unidade única usa o texto integral, inclusive os espaços, no cache e no preparo.
-    return when {
-        partes.size == 1 -> listOf(OracaoGuia(texto, 0, perfilV3 = perfil))
-        perfil == null -> partes
-        else -> partes.map { it.copy(perfilV3 = perfil) }
-    }
-}
-
-private fun divisaoOriginal(texto: String, voz: String): List<OracaoGuia> {
+internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
     val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")
     val agrupadas = if (continua) {

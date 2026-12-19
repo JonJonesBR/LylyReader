@@ -2,7 +2,6 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import com.jonjonesbr.audiobookgen.data.AppPrefs
-import com.jonjonesbr.audiobookgen.domain.MargensV3
 import com.jonjonesbr.audiobookgen.domain.lerCabecalhoWav
 import java.io.File
 import java.io.RandomAccessFile
@@ -26,14 +25,10 @@ import kotlin.math.sqrt
 object AcabamentoAudio {
 
     /** O que fazer com o trecho. O sufixo entra na chave do cache, para não misturar com o áudio cru. */
-    class Modo private constructor(val sufixo: String, val margens: MargensV3? = null) {
-        companion object {
-            val NENHUM = Modo("")
-            val VOLUME = Modo("-vol2")
-            val COMPLETO = Modo("-acab3")
-            fun leitura(margens: MargensV3?) =
-                if (margens == null) COMPLETO else Modo(COMPLETO.sufixo + margens.assinatura, margens)
-        }
+    enum class Modo(val sufixo: String) {
+        NENHUM(""),
+        VOLUME("-vol2"),
+        COMPLETO("-acab3")
     }
 
     /** Volume médio alvo: cerca de -20 dBFS. */
@@ -62,7 +57,7 @@ object AcabamentoAudio {
     private const val RIFF_SEM_DADOS = 36
 
     /** Na leitura guiada o acabamento é sempre ligado (padrão fixo; o Ajustes deixou de oferecer a escolha). */
-    fun modoNaLeitura(margens: MargensV3? = null): Modo = Modo.leitura(margens)
+    fun modoNaLeitura(): Modo = Modo.COMPLETO
 
     fun modoNaConversao(context: Context): Modo =
         if (ligado(context)) Modo.VOLUME else Modo.NENHUM
@@ -78,7 +73,7 @@ object AcabamentoAudio {
         if (modo == Modo.NENHUM) return
         runCatching {
             lerPcm(arquivo)?.let { (amostras, canais, taxa) ->
-                val aparado = if (modo == Modo.VOLUME) amostras else aparar(amostras, canais, taxa, modo.margens)
+                val aparado = if (modo == Modo.COMPLETO) aparar(amostras, canais, taxa) else amostras
                 if (aparado.isNotEmpty()) {
                     val alvo = voz?.let { ContrasteDeVolume.alvo(it, aparado, canais, taxa) } ?: RMS_ALVO
                     gravarPcm(arquivo, igualarVolume(aparado, alvo), canais, taxa)
@@ -88,24 +83,21 @@ object AcabamentoAudio {
     }
 
     /** Tira o silêncio das bordas, mantendo uma folga curta. Sem fala detectada, devolve o original. */
-    internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int, margens: MargensV3? = null): ShortArray {
+    internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int): ShortArray {
         val pico = amostras.maxOfOrNull { abs(it.toInt()) } ?: 0
         val limiar = maxOf(LIMIAR_SILENCIO_MIN, pico / FRACAO_DO_PICO)
         val primeira = amostras.indexOfFirst { abs(it.toInt()) > limiar }
         if (primeira < 0 || canais <= 0 || taxa <= 0) return amostras
-        // Nas emendas, substitui o recorte normal pelo mais conservador do preset, sem aparar duas vezes.
-        val recorte = margens?.takeIf { canais == 1 }?.let { PortuguesV3.recorte(amostras, taxa, it) }
         val ultima = amostras.indexOfLast { abs(it.toInt()) > limiar }
         val margemInicio = taxa * canais * MARGEM_INICIO_MS / MS_POR_SEGUNDO
         val margemFim = taxa * canais * MARGEM_FIM_MS / MS_POR_SEGUNDO
         // Corta em fronteira de quadro (todas as amostras de um instante juntas).
-        val inicio = recorte?.takeIf { margens?.inicioMs != null }?.first
-            ?: (primeira - margemInicio).coerceAtLeast(0).let { it - it % canais }
-        val fim = recorte?.takeIf { margens?.fimMs != null }?.let { it.last + 1 }
-            ?: (ultima + 1 + margemFim).coerceAtMost(amostras.size).let { it - it % canais }
-        return if (fim <= inicio) amostras else amostras.copyOfRange(inicio, fim).also {
-            aplicarRampas(it, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
-        }
+        val inicio = (primeira - margemInicio).coerceAtLeast(0).let { it - it % canais }
+        val fim = (ultima + 1 + margemFim).coerceAtMost(amostras.size).let { it - it % canais }
+        if (fim <= inicio) return amostras
+        val aparado = amostras.copyOfRange(inicio, fim)
+        aplicarRampas(aparado, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
+        return aparado
     }
 
     /** Sobe de 0 nos primeiros [quadros] quadros e desce a 0 nos últimos. */

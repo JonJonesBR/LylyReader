@@ -2,8 +2,6 @@ package com.jonjonesbr.audiobookgen.domain
 
 import android.app.Application
 import com.jonjonesbr.audiobookgen.R
-import com.jonjonesbr.audiobookgen.data.AppPrefs
-import com.jonjonesbr.audiobookgen.tts.PlanoSupertonic
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.TtsRate
@@ -105,12 +103,11 @@ class AmostraVozUseCase(
             val caminho = withContext(Dispatchers.IO) {
                 val engine = com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
                 val textoAmostra = texto.ifBlank { TEXTO_AMOSTRA_PADRAO }
-                val plano = PlanoSupertonic(textoAmostra, voz, AppPrefs(app).narracaoV3)
-                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx_$ritmo", voz, plano.chave))
+                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx_$ritmo", voz, textoAmostra))
                 val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                     Result.success(outFile)
                 } else {
-                    plano.sintetizar(engine, outFile, ritmo)
+                    engine.synthesize(textoAmostra, voz, outFile, ritmo)
                 }
                 if (result.isSuccess) outFile.absolutePath else null
             }

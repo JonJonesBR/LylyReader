@@ -8,7 +8,6 @@ import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
-import com.jonjonesbr.audiobookgen.tts.narrar
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
@@ -301,7 +300,7 @@ private suspend fun sintetizarPrefetch(
     }
     val inicioNs = System.nanoTime()
     val path = withContext(Dispatchers.IO) {
-        pedido.synthesizer.narrar(oracao, pedido.voz, pedido.ritmo)
+        pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
     }
     DiagnosticoSintese.registrar(
         ambiente.context, "guiada.prefetch",
@@ -311,7 +310,7 @@ private suspend fun sintetizarPrefetch(
     )
     if (path != null) {
         ambiente.estado.cache[alvo] =
-            PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.chaveDeAudio.hashCode())
+            PrefetchedAudio(path, pedido.voz, pedido.ritmo, oracao.textoParaSintese.hashCode())
         Log.d(ambiente.tag, "Prefetch oração $alvo pronta: $path")
     } else {
         val motivo = pedido.synthesizer.ultimoErro() ?: "motivo desconhecido"
@@ -339,7 +338,7 @@ private suspend fun resolverAudio(
     }
     if (audioPath == null) {
         audioPath = withContext(Dispatchers.IO) {
-            pedido.synthesizer.narrar(oracao, pedido.voz, pedido.ritmo)
+            pedido.synthesizer.synthesize(oracao.textoParaSintese, pedido.voz, pedido.ritmo)
         }
         origem = "direta"
     }
@@ -356,7 +355,7 @@ private fun audioEmCache(
     val cached = cache[posicao] ?: return null
     val valido = cached.voice == pedido.voz &&
         cached.speedPct == pedido.ritmo &&
-        cached.textHash == oracao.chaveDeAudio.hashCode()
+        cached.textHash == oracao.textoParaSintese.hashCode()
     return if (valido) cached.path else null
 }
 
