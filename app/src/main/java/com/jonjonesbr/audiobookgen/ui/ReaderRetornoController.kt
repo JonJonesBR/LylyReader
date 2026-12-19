@@ -53,10 +53,11 @@ class ReaderRetornoController(
             Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
             return
         }
-        callbacks.antesDeTrocar(indice)
+        val fila = callbacks.antesDeTrocar(indice)
         val pedido = android.content.Intent(activity, ReaderActivity::class.java)
             .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
             .putExtra(ReaderActivity.EXTRA_SOMENTE_LEITURA, !somenteLeitura)
+            .putStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA, fila)
         if (somenteLeitura) {
             pedido.putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
                 .putExtra(EXTRA_INICIO_EXPLICITO, indice)
@@ -89,7 +90,7 @@ class ReaderRetornoController(
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
         val pontoDeTroca: () -> Int?,
-        val antesDeTrocar: (Int) -> Unit,
+        val antesDeTrocar: (Int) -> ArrayList<String>,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,

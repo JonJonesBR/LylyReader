@@ -331,9 +331,12 @@ class ReaderActivity : BasePlayerActivity() {
                     )
                 },
                 antesDeTrocar = { indice ->
+                    val fila = guidedPlayerManager?.filaSequencia?.toList()
+                        ?: intent.getStringArrayListExtra(EXTRA_FILA_SEQUENCIA).orEmpty()
                     trocandoModo = true
                     guidedPlayerManager?.stop()
                     appPrefs.salvarPosicaoLeitura(caminhoArquivo, indice, adapter.itemCount)
+                    ArrayList(fila)
                 },
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterCapitulosSelecionados = { capitulosSelecionados },
