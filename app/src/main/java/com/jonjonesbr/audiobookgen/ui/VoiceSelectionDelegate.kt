@@ -82,9 +82,9 @@ class VoiceSelectionDelegate(
     private data class AmostraLivro(val idioma: String?, val trecho: String?)
 
     private fun amostraDoLivro(): AmostraLivro? {
-        val caminho = obterCaminhoDoLivro?.invoke() ?: return null
+        val caminho = obterCaminhoDoLivro?.invoke()
         val cache = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
-        val amostra = cache.amostraBruta(activity, caminho) ?: return null
+        val amostra = caminho?.let { cache.amostraBruta(activity, it) } ?: return null
         return AmostraLivro(
             com.jonjonesbr.audiobookgen.util.LanguageDetector.idiomaParaVoz(amostra),
             trechoParaComparar(amostra)

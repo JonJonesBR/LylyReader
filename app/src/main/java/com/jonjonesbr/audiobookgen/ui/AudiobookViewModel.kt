@@ -103,6 +103,15 @@ data class AudiobookUiState(
 private val WorkInfo.estadoEfetivo: WorkInfo.State
     get() = if (outputData.getBoolean(ConversionWorker.KEY_RESULT_ERRO, false)) WorkInfo.State.FAILED else state
 
+private fun Application.estilosDeNarracao() = listOf(
+    "padrao" to " " + getString(R.string.style_standard),
+    "terror" to " " + getString(R.string.style_horror),
+    "acao" to "⚡ " + getString(R.string.style_action),
+    "scifi" to " " + getString(R.string.estilo_ficcao_cientifica),
+    "drama" to " " + getString(R.string.style_drama),
+    "comedia" to " " + getString(R.string.style_comedy)
+)
+
 class AudiobookViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
@@ -139,16 +148,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
     /** Versão síncrona de [previewEmCurso], lida no momento (a regra de retomar da guiada usa). */
     fun previewEmCursoAgora(): Boolean = _uiState.value.amostraGerando || playerUseCase.tocando.value
 
-    // ── Catálogos Originais ──────────────────────────────────────────────────
-    private val estilos =
-            listOf(
-                    "padrao" to " " + getApplication<Application>().getString(R.string.style_standard),
-                    "terror" to " " + getApplication<Application>().getString(R.string.style_horror),
-                    "acao" to "⚡ " + getApplication<Application>().getString(R.string.style_action),
-                    "scifi" to " " + getApplication<Application>().getString(R.string.estilo_ficcao_cientifica),
-                    "drama" to " " + getApplication<Application>().getString(R.string.style_drama),
-                    "comedia" to " " + getApplication<Application>().getString(R.string.style_comedy)
-            )
+    private val estilos = application.estilosDeNarracao()
 
     // Precisam ser declaradas antes do init{} abaixo: viewModelScope.launch usa
     // Dispatchers.Main.immediate, que roda a coroutine de forma síncrona quando já
