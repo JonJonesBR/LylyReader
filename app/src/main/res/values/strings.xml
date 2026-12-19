@@ -794,7 +794,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Full backups now save the paragraph where you stopped reading.\n• Guided reading with Supertonic 3 starts preparing the next paragraph earlier.\n• The audiobook creation screen shows the correct version of the selected voice.</string>
+    <string name="release_notes_corpo">• Switch between silent and narrated reading right from the chosen paragraph.\n• Compare voices using an editable excerpt from your book and reuse profiles across books.\n• Organized library with resume details and a complete summary before generating an audiobook.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
