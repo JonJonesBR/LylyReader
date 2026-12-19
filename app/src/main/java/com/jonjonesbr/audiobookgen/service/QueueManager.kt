@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
+import com.jonjonesbr.audiobookgen.data.GravadorDaFila
 import com.jonjonesbr.audiobookgen.data.MAX_ITENS_HISTORICO_FILA
 import com.jonjonesbr.audiobookgen.data.QueueStatus
 import com.jonjonesbr.audiobookgen.data.QueueItem
@@ -8,12 +9,8 @@ import com.jonjonesbr.audiobookgen.data.isItemHistoricoFila
 import com.jonjonesbr.audiobookgen.data.itensParaPersistir
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -37,17 +34,19 @@ object QueueManager {
             motor = motor,
         )
         items.add(item)
+        gravador.registrarMutacao()
         return item
     }
 
     fun remover(id: String) {
-        items.removeAll { it.id == id }
+        if (items.removeAll { it.id == id }) gravador.registrarMutacao()
     }
 
     fun mover(de: Int, para: Int) {
         if (de < 0 || de >= items.size || para < 0 || para >= items.size) return
         val item = items.removeAt(de)
         items.add(para, item)
+        gravador.registrarMutacao()
     }
 
     fun proximoPendente(): QueueItem? =
@@ -119,7 +118,7 @@ object QueueManager {
     )
 
     fun limparNaoAtivos() {
-        items.removeAll { isItemHistoricoFila(it.status) }
+        if (items.removeAll { isItemHistoricoFila(it.status) }) gravador.registrarMutacao()
     }
 
     fun salvar(prefs: SharedPreferences) {
@@ -133,7 +132,7 @@ object QueueManager {
     }
 
     internal fun capturarEstado(): CapturaDaFila = synchronized(this) {
-        val geracao = ++geracaoPedida
+        val geracao = gravador.novaGeracao()
         val selecionados = itensParaPersistir(
             items.map { it.copy() },
             { isItemHistoricoFila(it.status) },
@@ -150,37 +149,37 @@ object QueueManager {
         val captura = salvarCaptura(prefs)
         val app = context.applicationContext
         // Escopo do app, não o da tela: fechar a tela logo depois de reordenar não cancela mais a gravação.
-        // Uma gravação por vez; se uma mais nova já foi gravada, a antiga é descartada (a última ordem vence).
-        escopoGravacao.launch {
-            gravacao.withLock {
-                if (captura.geracao > geracaoGravada) {
-                    QueueRepository.get(app).replaceAll(captura.itens)
-                    geracaoGravada = captura.geracao
-                }
-            }
-        }
+        // Uma gravação por vez; se uma mais nova já foi persistida, a antiga é descartada (a última ordem vence).
+        gravador.gravarAssincrono(
+            geracao = captura.geracao,
+            itens = captura.itens,
+            persistir = { itens -> QueueRepository.get(app).replaceAll(itens, captura.geracao) },
+        )
     }
 
-    private val escopoGravacao = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val gravacao = Mutex()
-    private var geracaoPedida = 0L
-    private var geracaoGravada = 0L
+    private val gravador: GravadorDaFila get() = GravadorDaFila.compartilhado
+
+    val ultimaFalhaGravacao: StateFlow<Throwable?> get() = gravador.ultimaFalha
 
     fun carregar(prefs: SharedPreferences) {
         val json = prefs.getString(PREF_KEY, null) ?: return
         carregarJson(json)
     }
 
-    /** Carrega a fila persistida se a memória estiver vazia: mexer na fila antes disso e persistir apagaria a que está salva. */
+    /** Carrega a fila persistida se a memória estiver vazia e nenhuma mutação tiver ocorrido durante a leitura. */
     suspend fun garantirCarregada(context: Context, prefs: SharedPreferences) {
         if (items.isNotEmpty()) return
+        val versaoAntes = gravador.versaoMutacaoAtual()
         val salvos = kotlinx.coroutines.withContext(Dispatchers.IO) { QueueRepository.get(context).loadItems(prefs) }
-        if (items.isEmpty()) replaceAll(salvos)
+        if (gravador.versaoMutacaoAtual() == versaoAntes && items.isEmpty()) {
+            replaceAll(salvos)
+        }
     }
 
     fun replaceAll(newItems: List<QueueItem>) {
         items.clear()
         items.addAll(itensParaPersistir(newItems, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS))
+        gravador.registrarMutacao()
     }
 
     fun toJson(): String =
