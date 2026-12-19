@@ -214,6 +214,15 @@ class JuncaoEstritaTest(unittest.TestCase):
             conteudo = Path(saida).read_bytes()
             self.assertEqual(amostras_a + amostras_b + amostras_c, conteudo[44:])
 
+            # WAV com sentinela 0xFFFFFFFF no chunk 'data' deve ser aceito usando os bytes disponíveis.
+            import struct
+            wav_sentinela = os.path.join(tmp, "sentinela.wav")
+            cab_sentinela = bytearray(_wav_pcm(amostras_a, 24000))
+            cab_sentinela[40:44] = struct.pack("<I", 0xFFFFFFFF)
+            Path(wav_sentinela).write_bytes(bytes(cab_sentinela))
+            self.assertTrue(tts._concatenar_wav_puro([wav_sentinela, wav_b], saida, estrito=True))
+            self.assertEqual(amostras_a + amostras_b, Path(saida).read_bytes()[44:])
+
             # MP3 apenas com ID3 (sem frames de áudio) deve falhar no modo estrito.
             so_id3 = os.path.join(tmp, "so_id3.mp3")
             Path(so_id3).write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x0a" + b"\x00" * 10)

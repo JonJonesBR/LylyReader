@@ -288,10 +288,11 @@ def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
                                 return [], None
                     if chunk_id == b'data':
                         disponivel = tam - (i + 8)
-                        if estrito and (chunk_size > disponivel or chunk_size <= 0):
+                        sentinela_eof = chunk_size == 0xFFFFFFFF
+                        if estrito and (disponivel <= 0 or (not sentinela_eof and (chunk_size > disponivel or chunk_size <= 0))):
                             logger.warning(f"Chunk data inválido ou truncado em {arq}: {chunk_size} / {disponivel}")
                             return [], None
-                        n = max(0, min(chunk_size, disponivel))
+                        n = max(0, disponivel if sentinela_eof else min(chunk_size, disponivel))
                         item_arq = (arq, i + 8, n)
                         break
                     i += 8 + chunk_size + (chunk_size % 2)  # chunks RIFF são word-aligned
