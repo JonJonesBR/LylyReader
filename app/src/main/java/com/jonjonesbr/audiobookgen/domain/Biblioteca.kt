@@ -20,7 +20,9 @@ data class LivroBiblioteca(
     val tamanhoBytes: Long,
     val adicionadoEm: Long,
     val abertoEm: Long?,
-    val temCapa: Boolean
+    val temCapa: Boolean,
+    val favorito: Boolean = false,
+    val colecao: String? = null
 ) {
     fun toJson(): String = JSONObject().apply {
         put("id", id)
@@ -34,6 +36,8 @@ data class LivroBiblioteca(
         put("adicionadoEm", adicionadoEm)
         abertoEm?.let { put("abertoEm", it) }
         put("temCapa", temCapa)
+        put("favorito", favorito)
+        colecao?.let { put("colecao", it) }
     }.toString()
 
     companion object {
@@ -56,7 +60,9 @@ data class LivroBiblioteca(
                     tamanhoBytes = o.optLong("tamanhoBytes", 0L),
                     adicionadoEm = o.optLong("adicionadoEm", 0L),
                     abertoEm = if (o.has("abertoEm")) o.optLong("abertoEm") else null,
-                    temCapa = o.optBoolean("temCapa", false)
+                    temCapa = o.optBoolean("temCapa", false),
+                    favorito = o.optBoolean("favorito"),
+                    colecao = o.optString("colecao").trim().ifBlank { null }
                 )
             }
         } catch (_: Exception) {
@@ -124,7 +130,7 @@ fun nomeSeguroNaPasta(nome: String): String {
 fun semAcentos(texto: String): String =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
-enum class AbaBiblioteca { TODOS, LENDO, COM_AUDIO, LIDOS }
+enum class AbaBiblioteca { TODOS, LENDO, COM_AUDIO, LIDOS, FAVORITOS, HISTORICO }
 
 /** Fração de leitura concluída considerada "terminou" (a partir daqui o livro sai de Lendo/Continuar). */
 const val PROGRESSO_CONCLUIDO = 0.98f
@@ -144,6 +150,8 @@ fun filtrar(
     return livros.filter { livro ->
         val naAba = when (aba) {
             AbaBiblioteca.TODOS -> true
+            AbaBiblioteca.FAVORITOS -> livro.favorito
+            AbaBiblioteca.HISTORICO -> livro.abertoEm != null
             AbaBiblioteca.LENDO -> progresso(livro)?.let { it > 0f && it < PROGRESSO_CONCLUIDO } == true
             AbaBiblioteca.COM_AUDIO -> temAudio(livro)
             AbaBiblioteca.LIDOS -> progresso(livro)?.let { it >= PROGRESSO_CONCLUIDO } == true
@@ -154,9 +162,14 @@ fun filtrar(
     }
 }
 
-enum class OrdemBiblioteca { RECENTES, TITULO, AUTOR }
+enum class OrdemBiblioteca { RECENTES, TITULO, AUTOR, PROGRESSO }
 
-fun ordenar(livros: List<LivroBiblioteca>, ordem: OrdemBiblioteca): List<LivroBiblioteca> = when (ordem) {
+fun ordenar(
+    livros: List<LivroBiblioteca>,
+    ordem: OrdemBiblioteca,
+    progressos: Map<String, Float?> = emptyMap()
+): List<LivroBiblioteca> = when (ordem) {
+    OrdemBiblioteca.PROGRESSO -> livros.sortedByDescending { progressos[it.id] }
     OrdemBiblioteca.RECENTES -> livros.sortedByDescending { it.abertoEm ?: it.adicionadoEm }
     OrdemBiblioteca.TITULO -> livros.sortedBy { semAcentos(it.titulo) }
     OrdemBiblioteca.AUTOR -> livros.sortedWith(
@@ -169,3 +182,14 @@ fun ordenar(livros: List<LivroBiblioteca>, ordem: OrdemBiblioteca): List<LivroBi
 fun continuar(livros: List<LivroBiblioteca>, progresso: (LivroBiblioteca) -> Float?): LivroBiblioteca? =
     livros.filter { it.abertoEm != null && (progresso(it) ?: return@filter false) < PROGRESSO_CONCLUIDO }
         .maxByOrNull { it.abertoEm!! }
+
+/** Sufixos para atualizar a estimativa do cartão em O(1) enquanto o leitor avança. */
+internal fun palavrasRestantesPorParagrafo(paragrafos: List<Paragrafo>): IntArray {
+    val restantes = IntArray(paragrafos.size)
+    var total = 0
+    for (i in paragrafos.indices.reversed()) {
+        total += contarPalavras(listOf(paragrafos[i].texto))
+        restantes[i] = total
+    }
+    return restantes
+}

@@ -30,7 +30,9 @@ internal data class PedidoPorOracoes(
     val voz: String,
     val ritmo: Int,
     val speedVal: Float,
-    val synthesizer: TtsSynthesizer
+    val synthesizer: TtsSynthesizer,
+    // A reserva e o gatilho usam a mesma velocidade durante todo o parágrafo.
+    val velocidadeDaReserva: Float = speedVal
 )
 
 internal data class UnidadeParaReproduzir(
@@ -77,6 +79,7 @@ private class EstadoOracoes {
 
     // Atraso que o player impõe a cada unidade (ver EstimativaDeAtraso). Não persiste: zera só em stop().
     val atrasoDoPlayer = EstimativaDeAtraso()
+    var intervalo: IntervaloDeNarracao? = null
 }
 
 private class AmbienteDeOracoes(
@@ -115,6 +118,7 @@ internal class ReproducaoPorOracoes(
     @Suppress("LongParameterList")
     class Callbacks(
         val geracaoAtual: () -> Int,
+        val comandos: () -> Long,
         val indiceAtual: () -> Int,
         val multiplicadorVelocidade: () -> Float,
         val profundidadePrefetch: (padraoDoMotor: Int) -> Int,
@@ -139,6 +143,7 @@ internal class ReproducaoPorOracoes(
     suspend fun tocar(pedido: PedidoPorOracoes) {
         currentCoroutineContext().ensureActive()
         val minhaGeracao = callbacks.geracaoAtual()
+        estado.intervalo = null
         callbacks.entrarModoOracoes(pedido.paragraphText.length.coerceAtLeast(1))
         val partesDasFalas = callbacks.partesParaTomDasFalas(pedido.paragraphText)
         // Posições das orações são reais no parágrafo (com os espaços): o total é onde a última termina.
@@ -146,7 +151,7 @@ internal class ReproducaoPorOracoes(
             ?.let { it.charsAcumulados + it.texto.length }
             ?.coerceAtLeast(1) ?: 1
         val gatilho = if (ehVozSupertonicV3(pedido.voz)) {
-            JanelaSupertonic.gatilhoDoProximo(pedido.oracoes, pedido.speedVal)
+            JanelaSupertonic.gatilhoDoProximo(pedido.oracoes, pedido.velocidadeDaReserva)
         } else {
             (pedido.oracoes.lastIndex - LEAD_ORACOES_PROXIMO_PARAGRAFO).coerceAtLeast(0)
         }
@@ -227,6 +232,7 @@ internal class ReproducaoPorOracoes(
             )
             val resultado = callbacks.reproduzirUnidade(unidade) {
                 if (posicao == 0) callbacks.aoIniciarPrimeiraOracao(pedido.speedVal, resolvido.origem)
+                else registrarIntervalo(ambiente, posicao)
             }
             if (resultado != null) {
                 registrarEPausar(ambiente, posicao, pedido, resolvido, resultado)
@@ -242,7 +248,7 @@ internal class ReproducaoPorOracoes(
      */
     private fun garantirPrefetchOracoes(posicaoAtual: Int, pedido: PedidoPorOracoes) {
         val profundidade = if (ehVozSupertonicV3(pedido.voz)) {
-            JanelaSupertonic.profundidade(pedido.oracoes, posicaoAtual, pedido.speedVal)
+            JanelaSupertonic.profundidade(pedido.oracoes, posicaoAtual, pedido.velocidadeDaReserva)
         } else {
             callbacks.profundidadePrefetch(PROFUNDIDADE_PREFETCH_ORACOES)
         }
@@ -390,6 +396,7 @@ private suspend fun registrarEPausar(
     resolvido: AudioResolvido,
     resultado: ResultadoDaUnidade
 ) {
+    val fimNs = System.nanoTime()
     val duracaoMs = duracaoDoWavMs(resolvido.arquivo)
     val atrasoDoPlayer = ambiente.estado.atrasoDoPlayer
     // Mede o atraso do player nesta unidade (o MediaPlayer novo, o prepare, o start), se a medição for válida.
@@ -409,6 +416,9 @@ private suspend fun registrarEPausar(
         pausaMs = PausasNaturais.descontar(pausaPlanejada, atrasoDoPlayer.estimativaMs()),
         duracaoMs = duracaoMs
     )
+    if (DiagnosticoSintese.ativo(ambiente.context) && ehVozSupertonicV3(pedido.voz)) {
+        ambiente.estado.intervalo = IntervaloDeNarracao(fimNs, ambiente.callbacks.comandos(), pausaPlanejada)
+    }
     registrarOracaoNoDiagnostico(
         ambiente,
         AmostraDeOracao(
@@ -471,5 +481,19 @@ private fun registrarOracaoNoDiagnostico(
         "atraso_estimado_ms" to pausa.atrasoEstimadoMs,
         "player" to ambiente.callbacks.motorPlayerEmUso(),
         "pausa_ms" to pausa.pausaMs
+    )
+}
+
+/** Só entre orações consecutivas do mesmo parágrafo. Uma pausa manual invalida o intervalo. */
+private fun registrarIntervalo(ambiente: AmbienteDeOracoes, posicao: Int) {
+    val anterior = ambiente.estado.intervalo ?: return
+    val intervalo = anterior.medirMs(System.nanoTime(), ambiente.callbacks.comandos()) ?: return
+    DiagnosticoSintese.registrar(
+        ambiente.context, "guiada.intervalo_v3",
+        "paragrafo" to ambiente.callbacks.indiceAtual(),
+        "oracao" to (posicao + 1),
+        "intervalo_ms" to intervalo,
+        "pausa_prevista_ms" to anterior.pausaMs,
+        "excesso_ms" to anterior.excessoMs(intervalo)
     )
 }

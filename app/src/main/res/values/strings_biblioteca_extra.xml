@@ -1,0 +1,15 @@
+<resources>
+    <string name="bib_favoritos">Favorites</string>
+    <string name="bib_historico">History</string>
+    <string name="bib_favoritar">Add to favorites</string>
+    <string name="bib_desfavoritar">Remove from favorites</string>
+    <string name="bib_colecao">Collection</string>
+    <string name="bib_nova_colecao">New collection</string>
+    <string name="bib_sem_colecao">No collection</string>
+    <string name="bib_erro_organizar">Could not save changes.</string>
+    <string name="bib_ord_progresso">Progress</string>
+    <string name="bib_colecao_nome">▸ %1$s</string>
+    <string name="bib_voz_ritmo">%1$s · %2$.2f×</string>
+    <string name="bib_posicao_capitulo">Chapter %1$d/%2$d</string>
+    <string name="bib_tempo_restante">≈ %1$d min left</string>
+</resources>
