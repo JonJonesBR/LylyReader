@@ -234,14 +234,15 @@ class JuncaoEstritaTest(unittest.TestCase):
             os.makedirs(cache_dir, exist_ok=True)
             livro_path = os.path.join(tmp, "livro_3.txt")
             saida_mp3 = os.path.join(tmp, "livro_3.mp3")
-            # Três blocos distintos.
+            # Três capítulos distintos garantem ao menos 3 blocos.
             with open(livro_path, "w", encoding="utf-8") as f:
                 f.write(
-                    ("Primeiro bloco de texto para gerar audio. " * 35)
-                    + "\n\n"
-                    + ("Segundo bloco de texto para gerar audio. " * 35)
-                    + "\n\n"
-                    + ("Terceiro bloco de texto para gerar audio. " * 35)
+                    "Capítulo 1 — Um\n\n"
+                    + ("Primeiro bloco de texto para gerar audio. " * 45)
+                    + "\n\nCapítulo 2 — Dois\n\n"
+                    + ("Segundo bloco de texto para gerar audio. " * 45)
+                    + "\n\nCapítulo 3 — Três\n\n"
+                    + ("Terceiro bloco de texto para gerar audio. " * 45)
                 )
 
             class _CommunicateOk:
@@ -259,24 +260,24 @@ class JuncaoEstritaTest(unittest.TestCase):
             try:
                 aa.init(files_dir, cache_dir)
                 aa.set_motor("auto")
-                estado_chamadas = {"completas": 0}
-                stat_real = cpa._chunks_falhos
+                reg_real = cpa._registrar_velocidade
 
-                def _chunks_falhos_com_remocao(total, completed_valid, temp_files):
-                    # Na revalidação imediatamente antes da junção (2ª checagem completa, após
-                    # _aguardar_lotes), apaga o segundo bloco para simular sumiço tardio.
-                    if len(completed_valid) == total and total >= 2:
-                        estado_chamadas["completas"] += 1
-                        if estado_chamadas["completas"] == 2 and os.path.exists(temp_files[1]):
-                            os.remove(temp_files[1])
-                    return stat_real(total, completed_valid, temp_files)
+                def _registrar_e_remover(*args, **kwargs):
+                    # Executa exatamente após _aguardar_lotes e antes da revalidação pré-junção:
+                    # remove o segundo arquivo part_*.mp3 do job atual.
+                    for root, _dirs, files in os.walk(cfg.TEMP_DIR):
+                        partes = sorted(f for f in files if f.startswith("part_") and f.endswith(".mp3"))
+                        if len(partes) >= 2:
+                            os.remove(os.path.join(root, partes[1]))
+                            break
+                    return reg_real(*args, **kwargs)
 
                 with mock.patch.object(tts.edge_tts, "Communicate", _CommunicateOk), \
                         mock.patch.object(asyncio, "sleep", _sleep_curto), \
                         mock.patch.object(cpa, "TEMP_DIR", cfg.TEMP_DIR), \
                         mock.patch.object(cpa, "obter_capa", lambda *_a, **_k: None), \
                         mock.patch.object(cpa.shutil, "which", return_value=None), \
-                        mock.patch.object(cpa, "_chunks_falhos", side_effect=_chunks_falhos_com_remocao):
+                        mock.patch.object(cpa, "_registrar_velocidade", side_effect=_registrar_e_remover):
                     res = aa.processar_arquivo_sync(
                         caminho_arquivo=livro_path,
                         voz="pt-BR-ThalitaMultilingualNeural",
@@ -308,11 +309,7 @@ class JuncaoEstritaTest(unittest.TestCase):
             livro_path = os.path.join(tmp, "livro_misto.txt")
             saida_mp3 = os.path.join(tmp, "livro_misto.mp3")
             with open(livro_path, "w", encoding="utf-8") as f:
-                f.write(
-                    ("Primeiro bloco para gerar WAV. " * 35)
-                    + "\n\n"
-                    + ("Segundo bloco para gerar MP3. " * 35)
-                )
+                f.write(_LIVRO_TXT)
 
             contador = {"n": 0}
 

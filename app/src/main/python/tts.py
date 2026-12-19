@@ -1624,7 +1624,9 @@ async def _concatenar_lista(arquivos: list, saida: str, estrito: bool = False) -
     # Fallback final: concatenação MP3 em Python puro (funciona no Android)
     if ffmpeg_tentado:
         logger.info("Usando concatenação MP3 Python puro (FFmpeg indisponível).")
-    return await asyncio.to_thread(_concatenar_mp3_puro, arquivos, saida, estrito)
+    if estrito:
+        return await asyncio.to_thread(_concatenar_mp3_puro, arquivos, saida, True)
+    return await asyncio.to_thread(_concatenar_mp3_puro, arquivos, saida)
 
 
 async def concatenar_grupo(
