@@ -1,0 +1,8 @@
+<resources>
+    <string name="comparar_vozes">Comparar vozes</string>
+    <string name="comparando_vozes">Comparando a 1× · Editar</string>
+    <string name="comparar_trecho">Trecho do livro</string>
+    <string name="comparar_aviso">Edite o trecho e toque em ▶ em cada voz para ouvir na velocidade normal. Baixe as vozes locais antes. Vozes online enviam o trecho ao provedor e podem gerar cobranças.</string>
+    <string name="comparar_usar">Usar trecho</string>
+    <string name="comparar_desativar">Desativar</string>
+</resources>

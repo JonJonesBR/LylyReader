@@ -1,0 +1,8 @@
+<resources>
+    <string name="comparar_vozes">Comparar voces</string>
+    <string name="comparando_vozes">Comparando a 1× · Editar</string>
+    <string name="comparar_trecho">Fragmento del libro</string>
+    <string name="comparar_aviso">Edita el fragmento y pulsa ▶ en cada voz para escuchar a velocidad normal. Descarga primero las voces locales. Las voces en línea envían el texto al proveedor y pueden generar cargos.</string>
+    <string name="comparar_usar">Usar fragmento</string>
+    <string name="comparar_desativar">Desactivar</string>
+</resources>

@@ -17,6 +17,14 @@
         android:textAppearance="?attr/textAppearanceTitleMedium"
         android:paddingBottom="10dp"/>
 
+    <Button
+        android:id="@+id/btnCompararVozes"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/comparar_vozes"
+        android:visibility="gone"/>
+
     <LinearLayout
         android:id="@+id/llAcoesVozes"
         android:layout_width="match_parent"

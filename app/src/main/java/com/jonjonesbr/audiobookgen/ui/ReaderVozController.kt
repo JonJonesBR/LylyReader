@@ -218,6 +218,16 @@ class ReaderVozController(
         }
     }
 
+    internal fun trechoAtual(): String? {
+        // Começa no trecho que a pessoa está vendo ou ouvindo, não no começo do livro (rb-31).
+        val rolouParaLonge = callbacks.rolouParaLonge()
+        val inicio = indiceDoTrechoAtual(
+            guidedPlayerManager?.state?.value?.index,
+            rolouParaLonge,
+        ) { if (rolouParaLonge) callbacks.obterPrimeiroNaTela() else callbacks.obterParagrafoAtual() }
+        return textoDaAmostra(viewModel.textoEfetivo()?.paragrafos, inicio.coerceAtLeast(0))
+    }
+
     /**
      * Amostra da voz escolhida na lista de vozes: gera um trecho do livro e avisa a fase (rb-29) até acabar. A guiada
      * pausa enquanto a amostra é gerada e toca, e retoma depois (rb-24). Sem chave do ElevenLabs não toca nada: não
@@ -238,21 +248,17 @@ class ReaderVozController(
         }
         val segura = pausaParaOuvir.segurar()
         audiobookViewModel.pararPreview()
-        val ritmo = appPrefs.ritmo
+        val comparacao = activity.comparacaoAtual()
+        val ritmo = if (comparacao != null) RITMO_COMPARACAO else appPrefs.ritmo
         val chave = SecurePreferences.getGeminiKeys(activity)
         audiobookViewModel.prepararConfiguracoesPython(voice.engine, chave, appPrefs.pausaMs, caminhoArquivo)
-        // Começa no trecho que a pessoa está vendo ou ouvindo, não no começo do livro (rb-31).
-        val rolouParaLonge = callbacks.rolouParaLonge()
-        val inicio = indiceDoTrechoAtual(
-            guidedPlayerManager?.state?.value?.index,
-            rolouParaLonge,
-        ) { if (rolouParaLonge) callbacks.obterPrimeiroNaTela() else callbacks.obterParagrafoAtual() }
-        val previewText = textoDaAmostra(viewModel.textoEfetivo()?.paragrafos, inicio.coerceAtLeast(0))
-            ?: VoiceCatalog.previewSampleText(voice)
+        val previewText = comparacao ?: trechoAtual() ?: VoiceCatalog.previewSampleText(voice)
         // UNDISPATCHED: o finally solta a segurada mesmo com o escopo já cancelado (giro de tela).
         activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val pedido = audiobookViewModel.gerarAmostra(voice.id, ritmo, voice.engine, chave, previewText)
+                val pedido = audiobookViewModel.gerarAmostra(
+                    voice.id, ritmo, voice.engine, chave, previewText, comparar = comparacao != null
+                )
                 if (pedido == null) aoMudar(FaseDaAmostra.PARADA)
                 else audiobookViewModel.acompanharAmostra(pedido, aoMudar, ESPERA_MAXIMA_DA_PREVIA_MS)
             } finally {

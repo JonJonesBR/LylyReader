@@ -163,7 +163,10 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private var outrasVozesExpandidas = false
     private var tvVazio: TextView? = null
 
+    internal val comparador = ComparadorDeVozes()
+
     override fun onSaveInstanceState(outState: Bundle) {
+        comparador.salvar(outState)
         view?.findViewById<EditText>(R.id.etFiltroVozes)?.let { filtroVozes = it.text.toString() }
         outState.putString(STATE_FILTER, filtroVozes)
         outState.putString(STATE_CATEGORY, filtroCategoria.name)
@@ -221,6 +224,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         }
         (dialog as? BottomSheetDialog)?.manterAcimaDaBarraDeNavegacao(view)
         configurarAcoesTopo(view)
+        comparador.configurar(view, arguments?.getString(TRECHO_INICIAL), savedInstanceState, ::pedirParada)
         parentFragmentManager.setFragmentResultListener(PREVIEW_STATE_KEY, viewLifecycleOwner) { _, result ->
             val voiceId = result.getString(RESULT_VOICE) ?: return@setFragmentResultListener
             // values() e não valueOf: o texto vem do Bundle, e um valor desconhecido não pode derrubar o app.
@@ -391,6 +395,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         // Fechar a lista para a amostra (rb-29): dismiss, escolha de voz e giro de tela passam por aqui.
         pedirParada()
         // A confirmação de excluir voz é uma janela à parte: fecha junto com a lista (girar a tela), sem vazar.
+        comparador.fechar()
         confirmacaoDeExclusao?.dismiss()
         confirmacaoDeExclusao = null
         super.onDestroyView()
@@ -805,7 +810,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     return@setOnClickListener
                 }
                 // Voz com clipe embarcado (assets/previas/) toca sem o pacote baixado.
-                val temClipeEmbarcado = com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
+                val temClipeEmbarcado = comparador.trecho == null &&
+                    com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
                 val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket" ||
                     voice.engine == "phonon") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||

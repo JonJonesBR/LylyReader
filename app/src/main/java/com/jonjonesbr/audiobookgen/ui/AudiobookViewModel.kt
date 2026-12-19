@@ -236,13 +236,16 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
      * Gera e toca a amostra. Devolve o número do pedido (para [acompanharAmostra]), ou nulo quando já há uma amostra
      * sendo gerada e este pedido não foi aceito (rb-29).
      */
-    fun gerarAmostra(voz: String, ritmo: Int, motor: String, chaveGemini: String, texto: String = ""): Int? {
+    @Suppress("LongParameterList")
+    fun gerarAmostra(
+        voz: String, ritmo: Int, motor: String, chaveGemini: String, texto: String = "", comparar: Boolean = false
+    ): Int? {
         if (_uiState.value.amostraGerando) return null
         _uiState.update { it.copy(amostraGerando = true, statusMessage = getApplication<Application>().getString(R.string.status_gerando_amostra)) }
         val geracao = geracaoDaAmostra.value
 
         jobDaAmostra = viewModelScope.launch {
-            when (val resultado = amostraVoz.gerar(voz, ritmo, motor, chaveGemini, texto)) {
+            when (val resultado = amostraVoz.gerar(voz, ritmo, motor, chaveGemini, texto, comparar)) {
                 is ResultadoAmostra.Pronta -> {
                     // Pedido cancelado por pararPreview (outra voz, outro ouvir): não toca nem mexe no "gerando".
                     if (geracao != geracaoDaAmostra.value) return@launch
