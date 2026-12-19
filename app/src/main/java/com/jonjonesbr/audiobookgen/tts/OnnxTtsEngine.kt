@@ -310,11 +310,15 @@ class OnnxTtsEngine(
         fun buscarEstilo() = styleCandidates.asSequence()
             .map { File(voiceStylesDir, "$it.json") }
             .firstOrNull { it.length() > 0 }
-        // Só consulta os assets quando falta o estilo principal no processo isolado.
-        val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
-        val styleFile = if (preferido.length() > 0) preferido else {
-            SupertonicAssetManager.copyBundledVoiceStyles(context, version)
-            buscarEstilo()
+        val styleFile = if (SupertonicCustomStyles.isCustom(voiceId)) {
+            SupertonicCustomStyles.file(context, voiceId)
+        } else {
+            // Só consulta os assets quando falta o estilo principal no processo isolado.
+            val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
+            if (preferido.length() > 0) preferido else {
+                SupertonicAssetManager.copyBundledVoiceStyles(context, version)
+                buscarEstilo()
+            }
         }
         return if (styleFile == null) {
             logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")

@@ -125,8 +125,11 @@ object DownloadCentral {
             ItemBaixavel(
                 id = p.id,
                 nome = p.nomeExibicao,
-                // Voz importada (BYOM) ou clonada pelo usuário: não é um pacote do catálogo.
-                grupo = if (p.download != null && !p.id.startsWith("pocket-custom-")) GrupoDownload.MOTORES
+                // Voz importada (BYOM), estilo Supertonic ou clonada pelo usuário: não é um pacote do catálogo.
+                grupo = if (p.download != null &&
+                    !p.id.startsWith("pocket-custom-") &&
+                    !p.id.startsWith("supertonic-v3-custom-")
+                ) GrupoDownload.MOTORES
                 else GrupoDownload.IMPORTADAS,
                 tamanhoMb = p.tamanhoDownloadMb,
                 isPronto = p.isPronto,

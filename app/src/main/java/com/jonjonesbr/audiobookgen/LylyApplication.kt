@@ -106,6 +106,7 @@ class LylyApplication : Application() {
         VoiceCatalog.reidratarEmSegundoPlano {
             com.jonjonesbr.audiobookgen.tts.BYOMManager.rehydratarTodos(this)
             com.jonjonesbr.audiobookgen.tts.PocketCustomVoiceCatalog.registrarTodas(this)
+            com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyleCatalog.registrarTodas(this)
         }
         thread(name = "bundled-model-copy") {
             // Estilos de voz Supertonic (F1–F5/M1–M5) embutidos no APK → filesDir/v2.
