@@ -873,7 +873,8 @@ class GuidedPlayerManager(
                             voz = voz,
                             ritmo = ritmo,
                             speedVal = speedVal,
-                            synthesizer = synthesizer
+                            synthesizer = synthesizer,
+                            velocidadeDaReserva = speedVal * speedMultiplier
                         )
                     )
                     return@launch

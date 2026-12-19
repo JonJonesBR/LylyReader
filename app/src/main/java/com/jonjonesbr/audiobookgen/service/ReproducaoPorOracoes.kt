@@ -30,7 +30,9 @@ internal data class PedidoPorOracoes(
     val voz: String,
     val ritmo: Int,
     val speedVal: Float,
-    val synthesizer: TtsSynthesizer
+    val synthesizer: TtsSynthesizer,
+    // A reserva e o gatilho usam a mesma velocidade durante todo o parágrafo.
+    val velocidadeDaReserva: Float = speedVal
 )
 
 internal data class UnidadeParaReproduzir(
@@ -149,7 +151,7 @@ internal class ReproducaoPorOracoes(
             ?.let { it.charsAcumulados + it.texto.length }
             ?.coerceAtLeast(1) ?: 1
         val gatilho = if (ehVozSupertonicV3(pedido.voz)) {
-            JanelaSupertonic.gatilhoDoProximo(pedido.oracoes, pedido.speedVal)
+            JanelaSupertonic.gatilhoDoProximo(pedido.oracoes, pedido.velocidadeDaReserva)
         } else {
             (pedido.oracoes.lastIndex - LEAD_ORACOES_PROXIMO_PARAGRAFO).coerceAtLeast(0)
         }
@@ -246,7 +248,7 @@ internal class ReproducaoPorOracoes(
      */
     private fun garantirPrefetchOracoes(posicaoAtual: Int, pedido: PedidoPorOracoes) {
         val profundidade = if (ehVozSupertonicV3(pedido.voz)) {
-            JanelaSupertonic.profundidade(pedido.oracoes, posicaoAtual, pedido.speedVal)
+            JanelaSupertonic.profundidade(pedido.oracoes, posicaoAtual, pedido.velocidadeDaReserva)
         } else {
             callbacks.profundidadePrefetch(PROFUNDIDADE_PREFETCH_ORACOES)
         }
