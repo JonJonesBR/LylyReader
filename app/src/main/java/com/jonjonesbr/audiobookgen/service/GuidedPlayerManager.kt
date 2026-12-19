@@ -353,6 +353,7 @@ class GuidedPlayerManager(
         context,
         coroutineScope,
         ReproducaoPorOracoes.Callbacks(
+            comandos = { comandosDeReproducao },
             geracaoAtual = { geracaoDeReproducao },
             indiceAtual = { currentIndex },
             multiplicadorVelocidade = { speedMultiplier },
