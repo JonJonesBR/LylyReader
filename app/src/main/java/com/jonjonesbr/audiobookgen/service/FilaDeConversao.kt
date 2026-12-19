@@ -94,7 +94,7 @@ object FilaDeConversao {
                 QueueManager.garantirCarregada(app, prefs)
                 if (!marcarEmAndamento(QueueManager.items, itemId, runToken)) return@withContext
                 val captura = QueueManager.salvarCaptura(prefs)
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens, captura.geracao) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -137,7 +137,7 @@ object FilaDeConversao {
                 QueueManager.garantirCarregada(app, prefs)
                 if (!pausarItem(QueueManager.items, itemId, runToken)) return@withContext
                 val captura = QueueManager.salvarCaptura(prefs)
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens, captura.geracao) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -172,7 +172,7 @@ object FilaDeConversao {
                 QueueManager.garantirCarregada(app, prefs)
                 if (!removerPausado(QueueManager.items, itemId)) return@withContext
                 val captura = QueueManager.salvarCaptura(prefs)
-                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
+                withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens, captura.geracao) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -263,6 +263,6 @@ suspend fun reabrirItemDaFilaParaRetry(
     QueueManager.garantirCarregada(app, prefs)
     if (!reabrirItemComErro(QueueManager.items, itemId, novoToken)) return@withContext false
     val captura = QueueManager.salvarCaptura(prefs)
-    withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens) }
+    withContext(Dispatchers.IO) { QueueRepository.get(app).replaceAll(captura.itens, captura.geracao) }
     true
 }

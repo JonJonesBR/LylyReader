@@ -6,13 +6,17 @@ import android.content.SharedPreferences
 
 class QueueRepository internal constructor(
     private val dao: QueueItemDao,
+    private val gravador: GravadorDaFila = GravadorDaFila.compartilhado,
 ) {
     suspend fun loadItems(legacyPrefs: SharedPreferences): List<QueueItem> {
+        val geracaoLeitura = gravador.geracaoConfirmada()
         val entities = dao.getAll()
         val databaseItems = entities.map { it.toQueueItem() }
         if (databaseItems.isNotEmpty()) {
             if (entities.any { it.status == QueueStatus.PROCESSANDO.name }) {
-                replaceAll(databaseItems)
+                gravador.normalizarLeitura(geracaoLeitura, databaseItems) { itens ->
+                    dao.replaceAll(itens.map { it.toEntity() })
+                }
             }
             return databaseItems
         }
@@ -21,14 +25,21 @@ class QueueRepository internal constructor(
             legacyPrefs.getString(QueueManager.PREF_KEY, null)
         )
         if (legacyItems.isNotEmpty()) {
-            replaceAll(legacyItems)
+            gravador.normalizarLeitura(geracaoLeitura, legacyItems) { itens ->
+                dao.replaceAll(itens.map { it.toEntity() })
+            }
         }
         return legacyItems
     }
 
     suspend fun replaceAll(items: List<QueueItem>) {
-        dao.replaceAll(items.map { it.toEntity() })
+        replaceAll(items, gravador.novaGeracao())
     }
+
+    suspend fun replaceAll(items: List<QueueItem>, geracao: Long): Boolean =
+        gravador.gravar(geracao, items) { selecionados ->
+            dao.replaceAll(selecionados.map { it.toEntity() })
+        }
 
     companion object {
         @Volatile private var instance: QueueRepository? = null
