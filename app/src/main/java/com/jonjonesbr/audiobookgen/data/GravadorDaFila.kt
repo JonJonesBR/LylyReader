@@ -73,11 +73,8 @@ internal class GravadorDaFila(
         persistir: suspend (List<QueueItem>) -> Unit,
         aoFalhar: ((Throwable) -> Unit)? = null,
     ): Job = escopo.launch {
-        try {
-            gravar(geracao, itens, persistir)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        runCatching { gravar(geracao, itens, persistir) }.onFailure { e ->
+            if (e is CancellationException) throw e
             _ultimaFalha.value = e
             runCatching { Log.w(TAG, "Falha ao gravar fila no banco: ${e.message}", e) }
             aoFalhar?.invoke(e)

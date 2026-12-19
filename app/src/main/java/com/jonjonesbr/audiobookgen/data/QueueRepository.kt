@@ -9,7 +9,7 @@ class QueueRepository internal constructor(
     private val gravador: GravadorDaFila = GravadorDaFila.compartilhado,
 ) {
     suspend fun loadItems(legacyPrefs: SharedPreferences): List<QueueItem> {
-        val geracaoLeitura = gravador.geracaoAtual()
+        val geracaoLeitura = gravador.geracaoConfirmada()
         val entities = dao.getAll()
         val databaseItems = entities.map { it.toQueueItem() }
         if (databaseItems.isNotEmpty()) {

@@ -149,6 +149,41 @@ class GravadorDaFilaTest {
     }
 
     @Test
+    fun leituraComNormalizacaoNaoSobrescreveGravacaoPedidaAntesEConfirmadaDuranteALeitura() = runTest {
+        val gravador = GravadorDaFila(this)
+        val gerPendente = gravador.novaGeracao()
+        val leuBanco = CompletableDeferred<Unit>()
+        val liberarLeitura = CompletableDeferred<Unit>()
+
+        val dao = object : QueueItemDao {
+            var linhas: List<QueueItemEntity> = listOf(entidade("antigo", QueueStatus.PROCESSANDO))
+            override suspend fun getAll(): List<QueueItemEntity> {
+                leuBanco.complete(Unit)
+                liberarLeitura.await()
+                return linhas
+            }
+            override suspend fun count(): Int = linhas.size
+            override suspend fun clear() {
+                linhas = emptyList()
+            }
+            override suspend fun insertAll(items: List<QueueItemEntity>) {
+                linhas = linhas + items
+            }
+        }
+        val repo = QueueRepository(dao, gravador)
+
+        val leitura = async { repo.loadItems(PrefsEmMemoria()) }
+        leuBanco.await()
+
+        assertTrue(repo.replaceAll(listOf(item("novo")), gerPendente))
+        liberarLeitura.complete(Unit)
+        leitura.await()
+
+        assertEquals(listOf("novo"), dao.linhas.map { it.id })
+        assertEquals(gerPendente, gravador.geracaoConfirmada())
+    }
+
+    @Test
     fun mutacaoDuranteLeituraInvalidaVersaoDeMutacao() {
         val gravador = GravadorDaFila()
         val antes = gravador.versaoMutacaoAtual()
