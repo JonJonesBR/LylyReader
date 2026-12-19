@@ -65,6 +65,7 @@ object GuidedBookPrefsStore {
         val parts = if (caminho.isBlank()) emptyList() else prefs(ctx).getString(caminho, null)?.split("|").orEmpty()
         val voz = parts.getOrNull(0)?.takeIf { it.isNotBlank() }
             ?.let(com.jonjonesbr.audiobookgen.tts.ParadeeVozes::migrarVozKokoroRemovida)
+            ?.let(com.jonjonesbr.audiobookgen.util.VoiceCatalog::migrarVozEdgeRemovida)
         val motor = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
         val gravada = parts.getOrNull(2)?.toFloatOrNull()
         if (voz == null || motor == null || gravada == null) return null

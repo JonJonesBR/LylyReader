@@ -148,23 +148,38 @@ object VoiceCatalog {
     //  Catálogos fixos (nuvem — não têm download)
     // ──────────────────────────────────────────────────────────────────────────
 
+    // IDs removidos pela Microsoft do catálogo público do Edge (fallback silencioso ou close code 1007).
+    private val vozesEdgeMigradas = mapOf(
+        "pt-BR-ThalitaMultilingualNeural" to "pt-BR-FranciscaNeural",
+        "pt-PT-FernandaNeural" to "pt-PT-RaquelNeural",
+        "es-MX-DaliaMultilingualNeural" to "es-MX-DaliaNeural",
+        "es-MX-JorgeMultilingualNeural" to "es-MX-JorgeNeural",
+        "fr-FR-VivienneMultilingualNeural" to "fr-FR-YvetteNeural",
+        "fr-FR-RemyMultilingualNeural" to "fr-FR-YvesNeural",
+        "de-DE-SeraphinaMultilingualNeural" to "de-DE-TanjaNeural",
+        "de-DE-FlorianMultilingualNeural" to "de-DE-ChristophNeural",
+        "it-IT-GiuseppeMultilingualNeural" to "it-IT-DiegoNeural"
+    )
+
+    /** Converte IDs Edge descontinuados pela Microsoft salvos em preferências para os equivalentes ativos. */
+    fun migrarVozEdgeRemovida(voiceId: String): String = vozesEdgeMigradas[voiceId] ?: voiceId
+
     // Edge TTS (online, sem download)
     private val edgeVoices = listOf(
-        VoiceOption("pt-BR-ThalitaMultilingualNeural", "Thalita",   "pt-BR", false, "edge"),
-        VoiceOption("pt-BR-AntonioNeural",             "Antonio",   "pt-BR", true,  "edge"),
         VoiceOption("pt-BR-FranciscaNeural",           "Francisca", "pt-BR", false, "edge"),
+        VoiceOption("pt-BR-AntonioNeural",             "Antonio",   "pt-BR", true,  "edge"),
         VoiceOption("pt-PT-RaquelNeural",              "Raquel",    "pt-PT", false, "edge"),
         VoiceOption("en-US-AvaMultilingualNeural",     "Ava",       "en-US", false, "edge"),
         VoiceOption("en-US-AndrewMultilingualNeural",  "Andrew",    "en-US", true,  "edge"),
         VoiceOption("en-US-EmmaMultilingualNeural",    "Emma",      "en-US", false, "edge"),
         VoiceOption("en-US-BrianMultilingualNeural",   "Brian",     "en-US", true,  "edge"),
         VoiceOption("en-AU-WilliamMultilingualNeural", "William",   "en-AU", true,  "edge"),
-        VoiceOption("fr-FR-VivienneMultilingualNeural","Vivienne",  "fr-FR", false, "edge"),
-        VoiceOption("fr-FR-RemyMultilingualNeural",    "Remy",      "fr-FR", true,  "edge"),
-        VoiceOption("de-DE-SeraphinaMultilingualNeural","Seraphina","de-DE", false, "edge"),
-        VoiceOption("de-DE-FlorianMultilingualNeural", "Florian",   "de-DE", true,  "edge"),
-        VoiceOption("it-IT-GiuseppeMultilingualNeural","Giuseppe",  "it-IT", true,  "edge"),
-        VoiceOption("ko-KR-HyunsuMultilingualNeural",  "Hyunsu",   "ko-KR", true,  "edge")
+        VoiceOption("fr-FR-YvetteNeural",              "Yvette",    "fr-FR", false, "edge"),
+        VoiceOption("fr-FR-YvesNeural",                "Yves",      "fr-FR", true,  "edge"),
+        VoiceOption("de-DE-TanjaNeural",               "Tanja",     "de-DE", false, "edge"),
+        VoiceOption("de-DE-ChristophNeural",           "Christoph", "de-DE", true,  "edge"),
+        VoiceOption("it-IT-DiegoNeural",               "Diego",     "it-IT", true,  "edge"),
+        VoiceOption("ko-KR-HyunsuMultilingualNeural",  "Hyunsu",    "ko-KR", true,  "edge")
     )
 
     // Gemini TTS (online, requer chave Gemini)

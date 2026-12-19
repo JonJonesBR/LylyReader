@@ -188,7 +188,7 @@ class VoiceCatalogTest {
 
     @Test fun forEngineEdge() {
         val voices = VoiceCatalog.forEngine("edge")
-        assertEquals(15, voices.size)
+        assertEquals(14, voices.size)
         assertEquals("edge", voices.first().engine)
     }
 
