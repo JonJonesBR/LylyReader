@@ -3,6 +3,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
+import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -369,7 +370,11 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private fun excluirVozClonada(voice: VoiceOption) {
         val ctx = requireContext()
         if (amostra.faseDa(voice.id) != FaseDaAmostra.PARADA) pedirParada()
-        PocketCustomVoices.remove(ctx, voice.id)
+        if (SupertonicCustomStyles.isCustom(voice.id)) {
+            SupertonicCustomStyles.remove(ctx, voice.id)
+        } else {
+            PocketCustomVoices.remove(ctx, voice.id)
+        }
         VoiceCatalog.removerPacoteLocal(voice.id)
         prontidaoPorModelo.remove(VoiceCatalog.modelRootId(voice.id))
         voices = voices.filterNot { it.id == voice.id }
@@ -720,11 +725,12 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             else -> SecaoVoz.NO_APARELHO
         }
 
-        /** Clonada pelo usuário ou importada (BYOM): o pacote é dela, não do catálogo. */
+        /** Clonada pelo usuário, estilo Supertonic importado ou BYOM: o pacote é dela, não do catálogo. */
         private fun ehPropria(voice: VoiceOption): Boolean {
             // Pacote importado não tem download pelo catálogo (download == null).
             val pacote = com.jonjonesbr.audiobookgen.util.VoiceCatalog.pacoteDaVoz(voice.id)
-            return com.jonjonesbr.audiobookgen.tts.PocketCustomVoices.isCustom(voice.id) ||
+            return PocketCustomVoices.isCustom(voice.id) ||
+                SupertonicCustomStyles.isCustom(voice.id) ||
                 (pacote != null && pacote.download == null)
         }
 
@@ -788,10 +794,10 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 holder.meta.text = linhaDeDetalhe(voice, row.comIdioma, row.mostrarConexao)
             }
 
-            val ehClonada = PocketCustomVoices.isCustom(voice.id)
-            holder.deleteBtn.visibility = if (ehClonada) View.VISIBLE else View.GONE
+            val ehExcluivel = PocketCustomVoices.isCustom(voice.id) || SupertonicCustomStyles.isCustom(voice.id)
+            holder.deleteBtn.visibility = if (ehExcluivel) View.VISIBLE else View.GONE
             holder.deleteBtn.setOnClickListener {
-                if (ehClonada) confirmarExclusaoClonada(voice)
+                if (ehExcluivel) confirmarExclusaoClonada(voice)
             }
 
             holder.itemView.setOnClickListener {

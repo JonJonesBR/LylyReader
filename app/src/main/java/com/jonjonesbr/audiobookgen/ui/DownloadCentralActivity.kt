@@ -25,6 +25,7 @@ import com.jonjonesbr.audiobookgen.service.DownloadCentral
 import com.jonjonesbr.audiobookgen.service.GrupoDownload
 import com.jonjonesbr.audiobookgen.service.ItemBaixavel
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
+import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,6 +68,19 @@ class DownloadCentralActivity : BasePlayerActivity() {
         PacotesVozOfflineCard(
             this,
             abrirSeletorByom = { importarVozLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+            aoMudar = { recarregarItens() }
+        )
+    }
+    private val importarEstiloLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>> =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { importarEstiloFlow.processarUri(it) }
+        }
+    private val importarEstiloFlow: ImportarEstiloSupertonicFlow by lazy {
+        ImportarEstiloSupertonicFlow(
+            this,
+            abrirSeletorJson = {
+                importarEstiloLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            },
             aoMudar = { recarregarItens() }
         )
     }
@@ -207,12 +221,13 @@ class DownloadCentralActivity : BasePlayerActivity() {
         }
     }
 
-    /** Clonar uma voz, ver as clonadas ou importar um pacote de voz (.zip). */
+    /** Clonar uma voz, ver as clonadas, importar um pacote (.zip) ou estilo Supertonic 3 (.json). */
     private fun mostrarCriarVoz() {
         val opcoes = arrayOf(
             getString(R.string.dl_voz_clonar),
             getString(R.string.dl_voz_clonadas),
-            getString(R.string.dl_voz_importar)
+            getString(R.string.dl_voz_importar),
+            getString(R.string.st3_estilo_opcao_importar)
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.dl_voz_criar)
@@ -220,7 +235,8 @@ class DownloadCentralActivity : BasePlayerActivity() {
                 when (qual) {
                     0 -> cloneVoiceFlow.iniciar()
                     1 -> cloneVoiceFlow.gerenciar()
-                    else -> importadorDeVoz.mostrarAvisoLicencaEImportar()
+                    2 -> importadorDeVoz.mostrarAvisoLicencaEImportar()
+                    else -> importarEstiloFlow.mostrarAvisoLicencaEImportar()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -377,8 +393,13 @@ class DownloadCentralActivity : BasePlayerActivity() {
         if (apagando) dialogo.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(getColor(R.color.color_error))
     }
 
-    /** Renomear voz clonada: o mesmo diálogo de Ajustes › Clonagem; a lista se atualiza sozinha ao salvar. */
+    /** Renomear voz clonada ou estilo importado do Supertonic 3; a lista se atualiza ao salvar. */
     private fun aoToqueRenomear(linha: LinhaDownload) {
+        if (SupertonicCustomStyles.isCustom(linha.item.id)) {
+            val estilo = SupertonicCustomStyles.list(this).firstOrNull { it.id == linha.item.id } ?: return
+            importarEstiloFlow.renomear(estilo)
+            return
+        }
         val voz = PocketCustomVoices.list(this).firstOrNull { it.id == linha.item.id } ?: return
         cloneVoiceFlow.renomear(voz, aoConcluir = {})
     }

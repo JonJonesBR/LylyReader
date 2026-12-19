@@ -202,9 +202,10 @@ class DownloadCentralAdapter(
         holder.principal.setOnClickListener { onPrincipal(linha) }
         holder.secundario.setOnClickListener { onSecundario(linha) }
 
-        // Apagar (voz pronta, ou voz do usuário ainda não pronta) e renomear (só voz clonada pronta) são ícones.
+        // Apagar (voz pronta, ou voz do usuário ainda não pronta) e renomear (voz clonada ou estilo importado) são ícones.
         val apagavel = linha.estado == EstadoDownload.PRONTO || linha.apagavelSemEstarPronta
-        val renomeavel = linha.estado == EstadoDownload.PRONTO && linha.tipo == TipoPacote.CLONADA
+        val ehEstiloSupertonic = com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles.isCustom(linha.item.id)
+        val renomeavel = ehEstiloSupertonic || (linha.estado == EstadoDownload.PRONTO && linha.tipo == TipoPacote.CLONADA)
         holder.icones.visibility = if (apagavel || renomeavel) View.VISIBLE else View.GONE
         holder.apagar.visibility = if (apagavel) View.VISIBLE else View.GONE
         // Nome completo (com o idioma): "Pocket TTS" sozinho seria igual nos três idiomas para o TalkBack.
