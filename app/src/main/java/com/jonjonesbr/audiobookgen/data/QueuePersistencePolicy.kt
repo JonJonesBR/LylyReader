@@ -18,12 +18,14 @@ fun <T> itensParaPersistir(
     isHistorico: (T) -> Boolean,
     maxTotal: Int = MAX_ITENS_HISTORICO_FILA,
 ): List<T> {
-    if (items.size <= maxTotal) return items
     val indicesHistorico = items.indices.filter { isHistorico(items[it]) }
     val qtdAtivos = items.size - indicesHistorico.size
     val vagasHistorico = (maxTotal - qtdAtivos).coerceAtLeast(0)
     val descartar = indicesHistorico.size - vagasHistorico
-    if (descartar <= 0) return items
-    val indicesDescartados = indicesHistorico.take(descartar).toHashSet()
-    return items.filterIndexed { index, _ -> index !in indicesDescartados }
+    return if (items.size <= maxTotal || descartar <= 0) {
+        items
+    } else {
+        val indicesDescartados = indicesHistorico.take(descartar).toHashSet()
+        items.filterIndexed { index, _ -> index !in indicesDescartados }
+    }
 }
