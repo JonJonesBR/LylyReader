@@ -114,9 +114,10 @@ jobs:
         with:
           name: ui-apks
           path: |
+            app/libs/sherpa-*.aar
             app/build/outputs/apk/
-            app/build/tmp/kotlin-classes/debugAndroidTest/
-            app/build/intermediates/javac/debugAndroidTest/
+            app/build/tmp/kotlin-classes/debug*/
+            app/build/intermediates/javac/debug*/
             app/build/intermediates/*manifest*/debug*/
           retention-days: 1
           compression-level: 0
@@ -181,7 +182,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ui-apks
-          path: app/build/
+          path: app/
 
       - name: Enable KVM (aceleração do emulador)
         # Regra udev da própria ação android-emulator-runner (README): sem KVM o emulador é lento demais.

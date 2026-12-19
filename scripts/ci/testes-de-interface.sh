@@ -59,6 +59,7 @@ if [ "${UI_APKS_PRONTOS:-0}" = 1 ]; then
   # connectedDebugAndroidTest, inclusive o Orchestrator e os relatórios do Gradle.
   ARGS_UI+=(-x :app:packageDebug -x :app:packageDebugAndroidTest)
   # O AGP também consulta as classes dos testes e os manifestos já gerados.
+  ARGS_UI+=(-x :app:compileDebugJavaWithJavac -x :app:compileDebugKotlin -x :app:compileDebugAidl)
   ARGS_UI+=(-x :app:compileDebugAndroidTestJavaWithJavac -x :app:compileDebugAndroidTestKotlin
             -x :app:processDebugAndroidTestManifest -x :app:processDebugManifestForPackage)
 fi
