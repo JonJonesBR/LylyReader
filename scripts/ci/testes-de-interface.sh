@@ -55,13 +55,7 @@ timeout "$TEMPO_ADB_CURTO" adb shell settings put secure anr_show_background 0 |
 # Sem a matriz e sem os APKs do CI, mantém o build e a descoberta integral locais.
 ARGS_UI=()
 if [ "${UI_APKS_PRONTOS:-0}" = 1 ]; then
-  # O AGP lê os APKs e output-metadata.json do build deste run. Preserva o
-  # connectedDebugAndroidTest, inclusive o Orchestrator e os relatórios do Gradle.
-  ARGS_UI+=(-x :app:packageDebug -x :app:packageDebugAndroidTest)
-  # O AGP também consulta as classes dos testes e os manifestos já gerados.
-  ARGS_UI+=(-x :app:compileDebugJavaWithJavac -x :app:compileDebugKotlin -x :app:compileDebugAidl)
-  ARGS_UI+=(-x :app:compileDebugAndroidTestJavaWithJavac -x :app:compileDebugAndroidTestKotlin
-            -x :app:processDebugAndroidTestManifest -x :app:processDebugManifestForPackage)
+  ARGS_UI+=(--init-script scripts/ci/reusar-apks.gradle)
 fi
 if [ "${UI_PARTES:-1}" -gt 1 ]; then
   FILTRO=$(python3 scripts/ci/partes_ui.py "$UI_PARTES" "$UI_PARTE_NUMERO") || {

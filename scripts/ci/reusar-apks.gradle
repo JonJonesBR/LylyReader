@@ -1,0 +1,12 @@
+// Somente no job de emulador, com os arquivos do build desta execução.
+// O Gradle exige que as tarefas produtoras dos APKs estejam no grafo.
+// Desativar suas ações preserva os arquivos restaurados e os vínculos do AGP.
+gradle.beforeProject { projeto ->
+    if (projeto.path == ':app') {
+        projeto.tasks.configureEach { tarefa ->
+            if (tarefa.name.contains('Debug') && !tarefa.name.startsWith('connected')) {
+                tarefa.enabled = false
+            }
+        }
+    }
+}
