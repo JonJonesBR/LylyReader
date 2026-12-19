@@ -324,7 +324,9 @@ class ReaderActivity : BasePlayerActivity() {
             viewModel = viewModel,
             somenteLeitura = somenteLeitura,
             callbacks = ReaderRetornoController.Callbacks(
+                manager = { guidedPlayerManager },
                 primeiroVisivel = { rolagemController.primeiroParagrafoNaTela() },
+                total = { adapter.itemCount },
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterCapitulosSelecionados = { capitulosSelecionados },
                 consumirEdicoesAdapter = { adapter.consumirEdicoes() },
@@ -626,6 +628,7 @@ class ReaderActivity : BasePlayerActivity() {
         // rolagem manual depois (o marcador fica abaixo do topo da tela); senão o primeiro parágrafo visível.
         // Livro já trocado pela fila: o manager gravou a posição final do livro concluído;
         // esta tela não grava por cima.
+        if (::adapter.isInitialized && retornoController.trocandoModo) return
         if (!livroTrocadoPelaFila && ::recyclerView.isInitialized && caminhoArquivo.isNotEmpty()) {
             rolagemController.paragrafoParaSalvar()
                 ?.let {
@@ -709,9 +712,10 @@ class ReaderActivity : BasePlayerActivity() {
             barraSelecaoTexto = findViewById(R.id.barraSelecaoTexto),
             viewModel = viewModel,
             onLongPress = { indice -> viewModel.onParagrafoLongPress(indice) },
-            // Sem a guiada, o toque só age na seleção (o viewModel retorna cedo sem seleção ativa, sem áudio).
+            // No modo silencioso, confirma antes de iniciar a narração.
             onToque     = { indice ->
-                guidedReadingBarController?.onParagrafoToque(indice) ?: viewModel.onParagrafoToque(indice)
+                if (somenteLeitura) retornoController.toqueSilencioso(indice)
+                else guidedReadingBarController?.onParagrafoToque(indice)
             },
             onDestacarTrecho = { indice, inicio, fim ->
                 marcacoesController.mostrarDialogDestacarTrecho(indice, inicio, fim)

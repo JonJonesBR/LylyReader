@@ -7,6 +7,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -32,12 +33,61 @@ class ReaderRetornoController(
     /** "Ler sem áudio": o menu de ações esconde tudo que converte, toca ou configura voz. */
     private val somenteLeitura: Boolean = false,
 ) {
-    private fun iniciarGuiadaAqui(indice: Int) {
+    var trocandoModo = false
+        private set
+
+    private fun pontoDeTroca() = com.jonjonesbr.audiobookgen.domain.InicioGuiadoExplicito.pontoDeTroca(
+        callbacks.manager()?.state?.value?.index, callbacks.primeiroVisivel(), callbacks.total()
+    )
+
+    private fun prepararTroca(indice: Int): List<String> {
+        val manager = callbacks.manager()
+        val fila = manager?.filaSequencia?.toList()
+            ?: activity.intent.getStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA).orEmpty()
+        trocandoModo = true
+        manager?.stop()
+        com.jonjonesbr.audiobookgen.data.AppPrefs(activity).salvarPosicaoLeitura(
+            callbacks.obterCaminhoArquivo(), indice, callbacks.total()
+        )
+        return fila
+    }
+
+    fun toqueSilencioso(indice: Int) {
+        val estado = viewModel.uiState.value
+        if (estado.selecaoInicio != null || estado.modoEdicao || estado.mostrandoAlteracoes) {
+            viewModel.onParagrafoToque(indice)
+            return
+        }
+        convite?.dismiss()
+        convite = Snackbar.make(
+            activity.findViewById(android.R.id.content), R.string.leitor_ouvir_aqui, Snackbar.LENGTH_LONG
+        ).setAction(R.string.livro_ouvir) {
+            if (viewModel.uiState.value.selecaoInicio == null && indice in 0 until callbacks.total()) {
+                trocarModo(indice)
+            }
+        }.also { it.show() }
+    }
+
+    private var convite: Snackbar? = null
+
+    private fun trocarModo(indice: Int) {
+        if (activity.isFinishing || salvandoEdicoes) return
+        aplicarEdicoesPendentes()
+        if (viewModel.uiState.value.temEdicoes) {
+            val aviso = if (somenteLeitura) R.string.guia_edicoes_pendentes else R.string.leitor_salvar_edicoes
+            Toast.makeText(activity, aviso, Toast.LENGTH_LONG).show()
+            return
+        }
+        val fila = prepararTroca(indice)
         val pedido = android.content.Intent(activity, ReaderActivity::class.java)
             .putExtra(ReaderActivity.EXTRA_CAMINHO, callbacks.obterCaminhoArquivo())
-            .putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
-            .putExtra(EXTRA_INICIO_EXPLICITO, indice)
-        // ReaderActivity é singleTop. Encerra a instância silenciosa antes de abrir a guiada.
+            .putExtra(ReaderActivity.EXTRA_SOMENTE_LEITURA, !somenteLeitura)
+        if (fila.isNotEmpty()) pedido.putStringArrayListExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA, ArrayList(fila))
+        if (somenteLeitura) {
+            pedido.putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
+                .putExtra(EXTRA_INICIO_EXPLICITO, indice)
+        }
+        // ReaderActivity é singleTop. Encerra a instância atual antes de abrir o outro modo.
         activity.finish()
         activity.startActivity(pedido)
     }
@@ -64,7 +114,9 @@ class ReaderRetornoController(
         val onOuvirAudiobook: () -> Unit,
         val onConfigurarVozesPersonagens: () -> Unit,
         val onAbrirMarcacoes: () -> Unit,
+        val manager: () -> com.jonjonesbr.audiobookgen.service.GuidedPlayerManager?,
         val primeiroVisivel: () -> Int?,
+        val total: () -> Int,
         val onAbrirPronuncia: () -> Unit,
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
@@ -314,18 +366,14 @@ class ReaderRetornoController(
             )
         }
 
-        val iniciarGuiada = view.findViewById<View>(R.id.itemAcaoIniciarGuiada)
-        iniciarGuiada.visibility = if (somenteLeitura) View.VISIBLE else View.GONE
-        if (somenteLeitura) {
-            iniciarGuiada.marcarComoBotao()
-            view.item(R.id.itemAcaoIniciarGuiada, dialog) {
-                aplicarEdicoesPendentes()
-                if (viewModel.uiState.value.temEdicoes) {
-                    Toast.makeText(activity, R.string.guia_edicoes_pendentes, Toast.LENGTH_LONG).show()
-                } else {
-                    callbacks.primeiroVisivel()?.let { iniciarGuiadaAqui(it) }
-                }
-            }
+        val alternar = view.findViewById<android.widget.TextView>(R.id.itemAcaoIniciarGuiada)
+        alternar.visibility = View.VISIBLE
+        alternar.marcarComoBotao()
+        view.item(R.id.itemAcaoIniciarGuiada, dialog) { pontoDeTroca()?.let(::trocarModo) }
+        if (!somenteLeitura) {
+            alternar.setText(R.string.leitor_continuar_silencioso)
+            alternar.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_nav_livros, 0, 0, 0)
+        } else {
             // Ações que exigem o leitor com áudio ficam ocultas até a transição.
             listOf(R.id.grupoAcoesVoz, R.id.grupoAcoesAudiobook, R.id.itemAcaoSleepTimer)
                 .forEach { view.findViewById<android.view.View>(it).visibility = View.GONE }
