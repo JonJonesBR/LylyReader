@@ -100,8 +100,7 @@ object AudiobookLibraryUseCase {
 
                 while (cursor.moveToNext()) {
                     val id      = cursor.getLong(idCol)
-                    val nome    = cursor.getString(nameCol) ?: continue
-                    if (nome.startsWith(".")) continue
+                    val nome    = cursor.getString(nameCol)?.takeUnless { it.startsWith(".") } ?: continue
                     val tamanho = cursor.getLong(sizeCol)
                     val data    = cursor.getLong(dateCol) * MS_POR_SEGUNDO
                     val uri     = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
@@ -206,7 +205,8 @@ object AudiobookLibraryUseCase {
         val nome = cursor.getString(colunas.nameCol)
         // AAC comprimido (MP4) também é audiolivro: sai como audio/mp4 com extensão .m4a.
         val formatoNaoAceito = mime != MIME_MP3 && mime != MIME_M4A
-        if (formatoNaoAceito || docId == null || nome == null || nome.startsWith(".")) return null
+        val nomeInvalido = nome == null || nome.startsWith(".")
+        if (formatoNaoAceito || docId == null || nomeInvalido) return null
 
         val tamanho = cursor.getLong(colunas.sizeCol)
         val data = cursor.getLong(colunas.dateCol)
