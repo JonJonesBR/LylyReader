@@ -123,7 +123,23 @@ object QueueManager {
     }
 
     fun salvar(prefs: SharedPreferences) {
-        prefs.edit().putString(PREF_KEY, toJson()).apply()
+        salvarCaptura(prefs)
+    }
+
+    internal fun salvarCaptura(prefs: SharedPreferences): CapturaDaFila {
+        val captura = capturarEstado()
+        prefs.edit().putString(PREF_KEY, captura.json).apply()
+        return captura
+    }
+
+    internal fun capturarEstado(): CapturaDaFila = synchronized(this) {
+        val geracao = ++geracaoPedida
+        val selecionados = itensParaPersistir(
+            items.map { it.copy() },
+            { isItemHistoricoFila(it.status) },
+            MAX_HISTORY_ITEMS,
+        )
+        CapturaDaFila(geracao = geracao, itens = selecionados, json = toJson(selecionados))
     }
 
     /**
@@ -131,17 +147,15 @@ object QueueManager {
      * replica para o Room em background (assíncrono). Estava duplicado (mesma lógica) em MainActivity e QueueActivity.
      */
     fun persistir(context: Context, prefs: SharedPreferences) {
-        salvar(prefs)
-        val snapshot = items.toList()
+        val captura = salvarCaptura(prefs)
         val app = context.applicationContext
-        val geracao = synchronized(this) { ++geracaoPedida }
         // Escopo do app, não o da tela: fechar a tela logo depois de reordenar não cancela mais a gravação.
         // Uma gravação por vez; se uma mais nova já foi gravada, a antiga é descartada (a última ordem vence).
         escopoGravacao.launch {
             gravacao.withLock {
-                if (geracao > geracaoGravada) {
-                    QueueRepository.get(app).replaceAll(snapshot)
-                    geracaoGravada = geracao
+                if (captura.geracao > geracaoGravada) {
+                    QueueRepository.get(app).replaceAll(captura.itens)
+                    geracaoGravada = captura.geracao
                 }
             }
         }
@@ -169,10 +183,12 @@ object QueueManager {
         items.addAll(itensParaPersistir(newItems, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS))
     }
 
-    fun toJson(): String {
+    fun toJson(): String =
+        toJson(itensParaPersistir(items, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS))
+
+    private fun toJson(lista: List<QueueItem>): String {
         val arr = JSONArray()
-        itensParaPersistir(items, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS)
-            .forEach { item -> arr.put(item.toJson()) }
+        lista.forEach { item -> arr.put(item.toJson()) }
         return arr.toString()
     }
 
@@ -251,6 +267,12 @@ object QueueManager {
     private fun JSONObject.optionalLong(key: String): Long? =
         if (has(key) && !isNull(key)) optLong(key) else null
 }
+
+internal data class CapturaDaFila(
+    val geracao: Long,
+    val itens: List<QueueItem>,
+    val json: String,
+)
 
 data class QueueSummary(
     val total: Int,
