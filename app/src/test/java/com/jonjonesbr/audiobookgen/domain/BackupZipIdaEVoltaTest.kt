@@ -8,6 +8,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -15,6 +16,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.json.JSONObject
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -136,6 +138,49 @@ class BackupZipIdaEVoltaTest {
         invalidas.forEach {
             assertEquals(setOf("leitura.json"), secoesInvalidas(mapOf("leitura.json" to it)))
         }
+    }
+
+    @Test
+    fun zipDeBackupNaoExportaNemSobrescreveDestinoDeIaLocal() {
+        val prefs = AppPrefs(contexto).apply {
+            iaProvedor = "custom"
+            iaPersonalizadaUrl = "https://local.example.invalid/v1"
+            iaPersonalizadaModelo = "modelo-local"
+            geminiModeloAnalise = "gemini-2.5-flash"
+        }
+        val exportado = pasta.newFile("ia-export.zip")
+        val backup = BackupUseCase(contexto)
+        backup.exportar(Uri.fromFile(exportado)).getOrThrow()
+
+        val configExportado = ZipFile(exportado).use { zip ->
+            val entrada = zip.getEntry("config.json")
+            JSONObject(zip.getInputStream(entrada).bufferedReader().readText())
+        }
+        assertFalse(configExportado.has("ia_provedor"))
+        assertFalse(configExportado.has("ia_personalizada_url"))
+        assertFalse(configExportado.has("ia_personalizada_modelo"))
+        assertEquals("gemini-2.5-flash", configExportado.getString("gemini_modelo_analise"))
+
+        val legado = pasta.newFile("ia-legado.zip")
+        val configLegado = JSONObject()
+            .put("ia_provedor", "pollinations")
+            .put("ia_personalizada_url", "https://externo.example.invalid/v1")
+            .put("ia_personalizada_modelo", "modelo-externo")
+            .put("gemini_modelo_analise", "gemini-2.5-pro")
+            .put("ritmo", RITMO)
+        ZipOutputStream(legado.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("config.json"))
+            zip.write(configLegado.toString().toByteArray(Charsets.UTF_8))
+        }
+
+        val resumo = backup.importar(Uri.fromFile(legado)).getOrThrow()
+
+        assertTrue(resumo.configImportado)
+        assertEquals("custom", prefs.iaProvedor)
+        assertEquals("https://local.example.invalid/v1", prefs.iaPersonalizadaUrl)
+        assertEquals("modelo-local", prefs.iaPersonalizadaModelo)
+        assertEquals("gemini-2.5-pro", prefs.geminiModeloAnalise)
+        assertEquals(RITMO, prefs.ritmo)
     }
 
     private companion object {

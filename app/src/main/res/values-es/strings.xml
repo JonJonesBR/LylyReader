@@ -700,7 +700,7 @@
 
     <!-- Settings Backup -->
     <string name="label_backup">Copia de Seguridad</string>
-    <string name="desc_backup">Exporte sus preferencias a un archivo JSON o impórtelas de nuevo. Las claves API de Gemini y el progreso de lectura no se incluyen por razones de seguridad.</string>
+    <string name="desc_backup">Exporte sus preferencias a un archivo JSON o impórtelas de nuevo. Las claves de API, el destino de la IA (proveedor, URL y modelo personalizados) y el progreso de lectura no se incluyen por razones de seguridad.</string>
     <string name="btn_importar_config">Importar</string>
     <string name="btn_exportar_config">Exportar</string>
     <string name="toast_backup_exportado">¡Configuraciones exportadas con éxito!</string>
@@ -710,7 +710,7 @@
     <string name="dialog_importar_sucesso_titulo">Configuraciones Importadas</string>
     <string name="dialog_importar_sucesso_mensagem">Las configuraciones han sido restauradas. Reinicie la aplicación para aplicar todos los cambios.</string>
     <string name="label_backup_completo">Copia de Seguridad Completa</string>
-    <string name="desc_backup_completo">Guarde el progreso de lectura, marcadores, resaltados, estadísticas y configuraciones en un solo archivo, o restáurelos en este u otro dispositivo. Las claves de API nunca se incluyen. Restaurar nunca sobrescribe ni borra nada que ya exista en el dispositivo — solo agrega lo que falta.</string>
+    <string name="desc_backup_completo">Guarde el progreso de lectura, marcadores, resaltados, estadísticas y configuraciones en un solo archivo, o restáurelos en este u otro dispositivo. Las claves de API y el destino de la IA (proveedor, URL y modelo personalizados) nunca se incluyen. Restaurar nunca sobrescribe ni borra nada que ya exista en el dispositivo — solo agrega lo que falta.</string>
     <string name="toast_backup_completo_exportado">¡Copia de seguridad completa exportada con éxito!</string>
     <string name="toast_erro_exportar_backup">Error al exportar la copia de seguridad: %1$s. Verifique el espacio y permisos de escritura.</string>
     <string name="toast_erro_importar_backup">Error al importar la copia de seguridad: %1$s. Verifique si el archivo es una copia de seguridad válida de LylyReader.</string>
@@ -1686,7 +1686,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_restaurar">Restaurar</string>
     <string name="aj_restaurado">Sonido por defecto restaurado</string>
     <string name="aj_backup_fazer">Hacer copia de seguridad</string>
-    <string name="aj_backup_fazer_sub">Guarda un archivo para conservar o llevar a otro teléfono</string>
+    <string name="aj_backup_fazer_sub">Guarda un archivo para conservar o llevar a otro teléfono (claves y destino de IA quedan en este dispositivo)</string>
     <string name="aj_backup_restaurar">Restaurar una copia</string>
     <string name="aj_backup_restaurar_sub">Elige un archivo de copia de LylyReader</string>
     <string name="aj_backup_tudo">Todo: ajustes, marcadores, resaltados y progreso (recomendado)</string>
