@@ -4,6 +4,8 @@ import com.jonjonesbr.audiobookgen.data.ERRO_FILA_INTERROMPIDA
 import com.jonjonesbr.audiobookgen.data.PrefsEmMemoria
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueStatus
+import com.jonjonesbr.audiobookgen.data.isItemHistoricoFila
+import com.jonjonesbr.audiobookgen.data.itensParaPersistir
 import com.jonjonesbr.audiobookgen.service.QueueManager
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -135,7 +137,10 @@ class QueueManagerPersistenciaTest {
     @Test
     fun historicoSalvoFicaComOsCinquentaUltimosItens() {
         for (i in 0 until 60) {
-            QueueManager.items.add(QueueItem(id = "item-$i", nome = "$i.epub", caminhoLocal = "/tmp/$i.epub"))
+            val status = if (i % 2 == 0) QueueStatus.CONCLUIDO else QueueStatus.ERRO
+            QueueManager.items.add(
+                QueueItem(id = "item-$i", nome = "$i.epub", caminhoLocal = "/tmp/$i.epub", status = status)
+            )
         }
 
         val json = QueueManager.toJson()
@@ -145,5 +150,57 @@ class QueueManagerPersistenciaTest {
         assertEquals(50, QueueManager.items.size)
         assertEquals("item-10", QueueManager.items.first().id)
         assertEquals("item-59", QueueManager.items.last().id)
+    }
+
+    @Test
+    fun ativosNaoSaoDescartadosMesmoAcimaDeCinquenta() {
+        val statusAtivos = listOf(QueueStatus.PENDENTE, QueueStatus.PROCESSANDO, QueueStatus.PAUSADO)
+        for (qtd in listOf(49, 50, 51, 70)) {
+            QueueManager.items.clear()
+            val esperados = (0 until qtd).map { i ->
+                QueueItem(
+                    id = "ativo-$i",
+                    nome = "$i.epub",
+                    caminhoLocal = "/tmp/$i.epub",
+                    status = statusAtivos[i % statusAtivos.size],
+                )
+            }
+            QueueManager.replaceAll(esperados)
+            val json = QueueManager.toJson()
+            val restaurados = QueueManager.itemsFromJson(json)
+
+            assertEquals(qtd, QueueManager.items.size)
+            assertEquals(esperados.map { it.id }, QueueManager.items.map { it.id })
+            assertEquals(esperados.map { it.id }, restaurados.map { it.id })
+        }
+    }
+
+    @Test
+    fun misturaReordenadaComPausadoPrimeiroPreservaAtivosEUltimosDeHistoricoNaOrdem() {
+        val lista = mutableListOf(
+            QueueItem(id = "pausado-0", nome = "0.epub", caminhoLocal = "/tmp/0.epub", status = QueueStatus.PAUSADO),
+        )
+        for (i in 0 until 55) {
+            val status = if (i % 2 == 0) QueueStatus.CONCLUIDO else QueueStatus.ERRO
+            lista.add(QueueItem(id = "hist-$i", nome = "h$i.epub", caminhoLocal = "/tmp/h$i.epub", status = status))
+        }
+        lista.add(
+            QueueItem(id = "pend-fim", nome = "p.epub", caminhoLocal = "/tmp/p.epub", status = QueueStatus.PENDENTE)
+        )
+
+        val primeiraPassagem = itensParaPersistir(lista, { isItemHistoricoFila(it.status) })
+        val segundaPassagem = itensParaPersistir(primeiraPassagem, { isItemHistoricoFila(it.status) })
+        assertEquals(primeiraPassagem.map { it.id }, segundaPassagem.map { it.id })
+
+        QueueManager.replaceAll(lista)
+        val json = QueueManager.toJson()
+        QueueManager.items.clear()
+        QueueManager.carregarJson(json)
+
+        val idsEsperados = listOf("pausado-0") + (7 until 55).map { "hist-$it" } + listOf("pend-fim")
+        assertEquals(50, QueueManager.items.size)
+        assertEquals(idsEsperados, QueueManager.items.map { it.id })
+        assertEquals(QueueStatus.PAUSADO, QueueManager.items.first().status)
+        assertEquals(QueueStatus.PENDENTE, QueueManager.items.last().status)
     }
 }

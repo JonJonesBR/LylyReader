@@ -1,8 +1,11 @@
 package com.jonjonesbr.audiobookgen.service
 
+import com.jonjonesbr.audiobookgen.data.MAX_ITENS_HISTORICO_FILA
 import com.jonjonesbr.audiobookgen.data.QueueStatus
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueRepository
+import com.jonjonesbr.audiobookgen.data.isItemHistoricoFila
+import com.jonjonesbr.audiobookgen.data.itensParaPersistir
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +23,7 @@ private fun novoRunToken(): String = UUID.randomUUID().toString()
 object QueueManager {
 
     const val PREF_KEY = "fila_processamento"
-    private const val MAX_HISTORY_ITEMS = 50
+    private const val MAX_HISTORY_ITEMS = MAX_ITENS_HISTORICO_FILA
 
     private const val PROGRESSO_PCT_MAXIMO = 100
 
@@ -116,7 +119,7 @@ object QueueManager {
     )
 
     fun limparNaoAtivos() {
-        items.removeAll { it.status == QueueStatus.CONCLUIDO || it.status == QueueStatus.ERRO }
+        items.removeAll { isItemHistoricoFila(it.status) }
     }
 
     fun salvar(prefs: SharedPreferences) {
@@ -163,13 +166,12 @@ object QueueManager {
 
     fun replaceAll(newItems: List<QueueItem>) {
         items.clear()
-        items.addAll(newItems.takeLast(MAX_HISTORY_ITEMS))
+        items.addAll(itensParaPersistir(newItems, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS))
     }
 
     fun toJson(): String {
         val arr = JSONArray()
-        items
-            .takeLast(MAX_HISTORY_ITEMS)
+        itensParaPersistir(items, { isItemHistoricoFila(it.status) }, MAX_HISTORY_ITEMS)
             .forEach { item -> arr.put(item.toJson()) }
         return arr.toString()
     }
