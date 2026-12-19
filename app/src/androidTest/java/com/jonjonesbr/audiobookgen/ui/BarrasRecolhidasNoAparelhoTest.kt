@@ -427,7 +427,7 @@ class BarrasRecolhidasNoAparelhoTest {
     private fun abrirEFecharMenuDeOpcoes(scenario: ActivityScenario<ReaderActivity>) {
         val (x, y) = Gestos.centroDaView(scenario, R.id.btnReaderOpcoes, "menu ⋮ do Leitor")
         Gestos.toqueCurto(x.toFloat(), y.toFloat())
-        Thread.sleep(ESPERA_DO_MENU_MS)
+        esperarAte(scenario, "menu ⋮ tirou o foco do Leitor") { a -> !a.hasWindowFocus() }
         val instrumentacao = InstrumentationRegistry.getInstrumentation()
         instrumentacao.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         instrumentacao.waitForIdleSync()
@@ -662,8 +662,7 @@ class BarrasRecolhidasNoAparelhoTest {
         const val MINIMO_BOTAO_DP = 44
         const val INTERVALO_DE_ROTACAO_MS = 200L
 
-        /** Esperas do menu ⋮ no R6: abrir o menu, e depois de fechá-lo até o foco da janela voltar e assentar. */
-        const val ESPERA_DO_MENU_MS = 800L
+        /** R6: observar se a barra continua visível depois que o foco volta. */
         const val ESPERA_DO_FOCO_MS = 1_000L
 
         /** Fração da área útil que o deslize para baixo do R5 anda (o cabeçalho aparece com ele). */

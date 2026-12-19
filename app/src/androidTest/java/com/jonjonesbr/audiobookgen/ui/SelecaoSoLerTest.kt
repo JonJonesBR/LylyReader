@@ -323,7 +323,7 @@ class SelecaoSoLerTest {
             rolagens++
         }
         assertFalse("O parágrafo 0 não saiu da tela em $rolagens rolagens", paragrafoNaTela(scenario, 0))
-        Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
+        esperarAte(scenario, "trecho guardado fora da tela") { a -> guardadaDaTela(a) }
         regras.fecharDialogosDoSistema()
         Capturas.capturar("29_c16_guardado_fora_da_tela")
         scenario.onActivity { a ->
@@ -395,7 +395,7 @@ class SelecaoSoLerTest {
         }
         assertFalse("O parágrafo $PARAGRAFO_DO_TRECHO não saiu da tela em $rolagens rolagens",
             paragrafoNaTela(scenario, PARAGRAFO_DO_TRECHO))
-        Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
+        esperarAte(scenario, "trecho guardado fora da tela") { a -> guardadaDaTela(a) }
         regras.fecharDialogosDoSistema()
 
         // Volta com o dedo até o trecho guardado sumir (as alças voltaram) ou a lista chegar ao topo. Sem toque.
@@ -404,7 +404,6 @@ class SelecaoSoLerTest {
             rolarListaComODedo(scenario, FRACAO_DA_ROLAGEM_C16, paraBaixoNoTexto = false, cenario = "c18")
             rolagens++
         }
-        Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
         regras.fecharDialogosDoSistema()
         val voltou = runCatching {
             esperarAte(scenario, "sem nenhum toque, as alças do trecho voltam quando a lista para") { a ->
@@ -456,7 +455,7 @@ class SelecaoSoLerTest {
             rolarListaComODedo(scenario, FRACAO_DA_ROLAGEM_C16, paraBaixoNoTexto = true, cenario = "c18b")
             rolagens++
         }
-        Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
+        esperarAte(scenario, "trecho guardado fora da tela") { a -> guardadaDaTela(a) }
         regras.fecharDialogosDoSistema()
         voltarParaAFaixaDaBarra(scenario, antes.inicio, "c18b")
         Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
@@ -479,9 +478,9 @@ class SelecaoSoLerTest {
         regras.fecharDialogosDoSistema()
         Gestos.toqueCurto(dentro.x, dentro.y)
         esperarAte(scenario, "toque na faixa da barra reabre a seleção do trecho") { a ->
-            !listaDoLeitor(a).guardada.ativa && visibilidade(a, R.id.barraSelecaoTexto) == View.VISIBLE
+            !listaDoLeitor(a).guardada.ativa && tvDoParagrafo(a, PARAGRAFO_DO_TRECHO)?.hasSelection() == true &&
+                visibilidade(a, R.id.barraSelecaoTexto) == View.VISIBLE
         }
-        Thread.sleep(PAUSA_DEPOIS_DA_ROLAGEM_C16_MS)
         regras.fecharDialogosDoSistema()
         val reaberta = checkNotNull(selecaoAtual(scenario, PARAGRAFO_DO_TRECHO)) {
             "O toque no trecho guardado não reabriu a seleção"

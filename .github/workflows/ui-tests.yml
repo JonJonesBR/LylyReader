@@ -3,10 +3,10 @@ name: UI Tests
 # Testes de interface (rb-46) no emulador Android: abrem a ReaderActivity real, tiram capturas e medidas. Este workflow
 # barra: entra na regra do rb-32 (a main só recebe código que passou no Checks e no UI Tests do PR). Tem nova tentativa
 # automática só para falha de infraestrutura do emulador (não subiu, pacote corrompido, aparelho caiu no meio): um teste
-# vermelho (assert) não é repetido, para não mascarar teste instável. Sem segredos e sem publicar nada; as capturas
+# vermelho (assert) não é repetido, para não mascarar teste instável. Sem segredos. Os APKs de teste ficam no CI por um dia e as capturas
 # ficam nos artefatos ui-capturas-parte-N por 3 dias.
 #
-# A matriz divide a suíte inteira pelo hash dos nomes. O total vem do próprio GitHub Actions
+# A matriz distribui a suíte pelos tempos medidos nos relatórios XML. O total vem do próprio GitHub Actions
 # para que mudar a matriz não deixe testes de fora. Para rodar tudo em um aparelho,
 # use bash scripts/ci/testes-de-interface.sh sem as variáveis de divisão.
 on:
@@ -40,20 +40,9 @@ env:
   SHERPA_ONNX_SHA256: "220d7cb25ac6e57ec34082bc2551ebd7ec7d4d96cbfea520839e208f92347837"
 
 jobs:
-  emulador:
-    name: emulador (parte ${{ matrix.parte }} de ${{ strategy.job-total }})
+  apks:
     runs-on: ubuntu-latest
-    # 60: cada parte leva ~16 min e a 2ª tentativa por infraestrutura roda o emulador de novo.
-    timeout-minutes: 60
-    strategy:
-      # Uma parte vermelha não cancela as outras: o resultado de todas ajuda a ver o que quebrou.
-      fail-fast: false
-      matrix:
-        parte: [1, 2, 3, 4]
-    env:
-      # Lidos por scripts/ci/testes-de-interface.sh.
-      UI_PARTES: ${{ strategy.job-total }}
-      UI_PARTE_NUMERO: ${{ matrix.parte }}
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -69,7 +58,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          # Só platform-tools aqui; platform, build-tools e o emulador entram nos passos seguintes.
           packages: "platform-tools"
 
       - name: Set up Python for Chaquopy
@@ -99,7 +87,7 @@ jobs:
           echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
             || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
 
-      # O Checks grava os dois caches. Os emuladores só leem para evitar uploads simultâneos da mesma chave.
+      # O Checks grava os caches. O UI Tests só lê.
       - name: Cache Gradle
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -118,15 +106,85 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-
 
+      - name: Build do APK de teste e do APK dos testes de interface
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Compartilhar os dois APKs e os metadados do Android Gradle Plugin
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ui-apks
+          path: app/build/outputs/apk/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  emulador:
+    name: emulador (parte ${{ matrix.parte }} de ${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    needs: apks
+    # Os checks obrigatórios precisam falhar explicitamente se o build falhar.
+    if: ${{ !cancelled() }}
+    timeout-minutes: 60
+    strategy:
+      # Uma parte vermelha não cancela as outras: o resultado de todas ajuda a ver o que quebrou.
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    env:
+      # Lidos por scripts/ci/testes-de-interface.sh.
+      UI_APKS_PRONTOS: "1"
+      UI_PARTES: ${{ strategy.job-total }}
+      UI_PARTE_NUMERO: ${{ matrix.parte }}
+    steps:
+      - name: Exigir build aprovado
+        if: needs.apks.result != 'success'
+        run: exit 1
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Cache Gradle
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Baixar os APKs desta execução
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ui-apks
+          path: app/build/outputs/apk/
+
       - name: Enable KVM (aceleração do emulador)
         # Regra udev da própria ação android-emulator-runner (README): sem KVM o emulador é lento demais.
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Build do APK de teste e do APK dos testes de interface
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Testes de interface no emulador
         id: emulador
