@@ -22,10 +22,12 @@ internal class PerfisDialog(
     fun abrir() {
         val nomes = prefs.all.keys.sortedWith(String.CASE_INSENSITIVE_ORDER)
         val itens = listOf(activity.getString(R.string.perfil_guardar)) + nomes
-        AlertDialog.Builder(activity).setTitle(titulo)
-            .setItems(itens.toTypedArray()) { _, indice ->
-                if (indice == 0) salvar() else escolher(itens[indice])
-            }.setNegativeButton(android.R.string.cancel, null).show()
+        activity.mostrarDialogo(
+            AlertDialog.Builder(activity).setTitle(titulo)
+                .setItems(itens.toTypedArray()) { _, indice ->
+                    if (indice == 0) salvar() else escolher(itens[indice])
+                }.setNegativeButton(android.R.string.cancel, null)
+        )
     }
 
     private fun salvar() {
@@ -34,9 +36,11 @@ internal class PerfisDialog(
             setSingleLine()
             filters = arrayOf(InputFilter.LengthFilter(TAMANHO_NOME))
         }
-        val dialogo = AlertDialog.Builder(activity).setTitle(R.string.perfil_guardar)
-            .setView(nome).setPositiveButton(R.string.bookmark_dialog_salvar, null)
-            .setNegativeButton(android.R.string.cancel, null).show()
+        val dialogo = activity.mostrarDialogo(
+            AlertDialog.Builder(activity).setTitle(R.string.perfil_guardar)
+                .setView(nome).setPositiveButton(R.string.bookmark_dialog_salvar, null)
+                .setNegativeButton(android.R.string.cancel, null)
+        )
         dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val chave = nome.text.toString().trim()
             if (chave.isEmpty() || prefs.contains(chave)) {
@@ -49,15 +53,19 @@ internal class PerfisDialog(
     }
 
     private fun escolher(nome: String) {
-        AlertDialog.Builder(activity).setTitle(nome)
-            .setPositiveButton(R.string.perfil_aplicar) { _, _ ->
-                runCatching { aplicar(requireNotNull(prefs.getString(nome, null))) }.onFailure {
-                    Toast.makeText(activity, R.string.perfil_erro, Toast.LENGTH_LONG).show()
-                }
-            }.setNeutralButton(R.string.logs_btn_excluir) { _, _ ->
-                AlertDialog.Builder(activity).setTitle(activity.getString(R.string.perfil_apagar, nome))
-                    .setPositiveButton(R.string.logs_btn_excluir) { _, _ -> prefs.edit().remove(nome).apply() }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }.setNegativeButton(android.R.string.cancel, null).show()
+        activity.mostrarDialogo(
+            AlertDialog.Builder(activity).setTitle(nome)
+                .setPositiveButton(R.string.perfil_aplicar) { _, _ ->
+                    runCatching { aplicar(requireNotNull(prefs.getString(nome, null))) }.onFailure {
+                        Toast.makeText(activity, R.string.perfil_erro, Toast.LENGTH_LONG).show()
+                    }
+                }.setNeutralButton(R.string.logs_btn_excluir) { _, _ ->
+                    activity.mostrarDialogo(
+                        AlertDialog.Builder(activity).setTitle(activity.getString(R.string.perfil_apagar, nome))
+                            .setPositiveButton(R.string.logs_btn_excluir) { _, _ -> prefs.edit().remove(nome).apply() }
+                            .setNegativeButton(android.R.string.cancel, null)
+                    )
+                }.setNegativeButton(android.R.string.cancel, null)
+        )
     }
 }
