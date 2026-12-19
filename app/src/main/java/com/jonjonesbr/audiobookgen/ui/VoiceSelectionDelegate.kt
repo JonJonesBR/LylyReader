@@ -45,7 +45,7 @@ class VoiceSelectionDelegate(
                     VoiceBottomSheet.ACTION_SELECT -> VoiceBottomSheet
                         .voiceFromBundle(result.getBundle(VoiceBottomSheet.RESULT_VOICE))
                         ?.let(::selecionarVozRestaurada)
-                    VoiceBottomSheet.ACTION_ANDROID -> abrirFluxoVozAndroid()
+                    VoiceBottomSheet.ACTION_ANDROID -> abrirFluxoVozAndroid(result.getString(TRECHO_FIXO))
                     VoiceBottomSheet.ACTION_CLONE -> onCloneVoiceRequested?.invoke()
                     VoiceBottomSheet.ACTION_PREVIEW -> VoiceBottomSheet
                         .voiceFromBundle(result.getBundle(VoiceBottomSheet.RESULT_VOICE))
@@ -128,7 +128,7 @@ class VoiceSelectionDelegate(
                     },
                     onVoicePreview = onVoicePreview,
                     onVoiceStop = onVoiceStop,
-                    onAndroidVoiceRequested = { abrirFluxoVozAndroid() },
+                    onAndroidVoiceRequested = { abrirFluxoVozAndroid(comparador.trecho) },
                     onCloneVoiceRequested = onCloneVoiceRequested,
                     restorable = restorable
                 )
@@ -140,24 +140,24 @@ class VoiceSelectionDelegate(
     /** Impede dois seletores abertos quando o usuário toca de novo enquanto a lista carrega. */
     private var abrindoSeletor = false
 
-    fun abrirFluxoVozAndroid() {
+    private fun abrirFluxoVozAndroid(trecho: String?) {
         val engines = AndroidTtsEngineDiscovery.listEngines(activity)
         if (engines.isEmpty()) {
             Toast.makeText(activity, R.string.erro_nenhum_motor_tts, Toast.LENGTH_SHORT).show()
             return
         }
         if (engines.size == 1) {
-            carregarVozesAndroid(engines[0].packageName)
+            carregarVozesAndroid(engines[0].packageName, trecho)
         } else {
             activity.mostrarDialogo(AlertDialog.Builder(activity)
                 .setTitle(R.string.dialogo_escolher_motor_titulo)
                 .setItems(engines.map { it.label }.toTypedArray()) { _, which ->
-                    carregarVozesAndroid(engines[which].packageName)
+                    carregarVozesAndroid(engines[which].packageName, trecho)
                 })
         }
     }
 
-    fun carregarVozesAndroid(enginePackage: String) {
+    private fun carregarVozesAndroid(enginePackage: String, trecho: String?) {
         val act = activity
         val fm = act.supportFragmentManager
         Toast.makeText(act, R.string.toast_carregando_vozes_android, Toast.LENGTH_SHORT).show()
@@ -185,6 +185,7 @@ class VoiceSelectionDelegate(
                     restorable = restorable
                 )
                 configurarLivro(amostraLivro, idiomaDaVoz(vozesAndroid, vozAtual))
+                requireArguments().putString(TRECHO_FIXO, trecho)
             }.show(fm, "voice_bottom_sheet_android")
         }
     }

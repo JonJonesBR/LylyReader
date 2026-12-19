@@ -224,6 +224,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         }
         (dialog as? BottomSheetDialog)?.manterAcimaDaBarraDeNavegacao(view)
         configurarAcoesTopo(view)
+        comparador.restaurarArgumentos(arguments)
         comparador.configurar(view, arguments?.getString(TRECHO_INICIAL), savedInstanceState, ::pedirParada)
         parentFragmentManager.setFragmentResultListener(PREVIEW_STATE_KEY, viewLifecycleOwner) { _, result ->
             val voiceId = result.getString(RESULT_VOICE) ?: return@setFragmentResultListener
@@ -305,7 +306,10 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             } else {
                 parentFragmentManager.setFragmentResult(
                     RESULT_KEY,
-                    Bundle().apply { putString(RESULT_ACTION, action) }
+                    Bundle().apply {
+                        putString(RESULT_ACTION, action)
+                        if (action == ACTION_ANDROID) comparador.salvar(this)
+                    }
                 )
             }
         }

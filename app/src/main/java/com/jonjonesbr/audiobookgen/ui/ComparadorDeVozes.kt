@@ -13,7 +13,7 @@ private const val LIMITE_TRECHO = 300
 private const val LINHAS_TRECHO = 5
 internal const val RITMO_COMPARACAO = 100
 internal const val TRECHO_INICIAL = "trecho_inicial"
-private const val TRECHO_FIXO = "trecho_fixo"
+internal const val TRECHO_FIXO = "trecho_fixo"
 
 internal fun trechoParaComparar(texto: String?): String? =
     texto?.trim()?.takeIf { it.isNotEmpty() }?.let { cortarNoFimDeFrase(it, LIMITE_TRECHO) }
@@ -28,6 +28,8 @@ internal class ComparadorDeVozes {
         private set
     private var dialogo: AlertDialog? = null
 
+    fun restaurarArgumentos(args: Bundle?) { trecho = args?.getString(TRECHO_FIXO) }
+
     fun salvar(bundle: Bundle) = bundle.putString(TRECHO_FIXO, trecho)
 
     fun fechar() {
@@ -37,7 +39,7 @@ internal class ComparadorDeVozes {
 
     fun configurar(view: View, inicial: String?, estado: Bundle?, parar: () -> Unit) {
         if (inicial == null) return
-        trecho = estado?.getString(TRECHO_FIXO)
+        if (estado != null) trecho = estado.getString(TRECHO_FIXO)
         val botao = view.findViewById<Button>(R.id.btnCompararVozes)
         botao.visibility = View.VISIBLE
         fun aplicar(texto: String?) {
