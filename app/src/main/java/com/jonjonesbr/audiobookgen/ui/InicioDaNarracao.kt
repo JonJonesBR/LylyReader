@@ -11,7 +11,8 @@ internal fun Intent.inicioDaNarracao(texto: TextoExtraido, posicaoSalva: () -> I
     val total = texto.paragrafos.size
     val pedido = InicioGuiadoExplicito.indice(getIntExtra(EXTRA_INICIO_EXPLICITO, -1), total)
     removeExtra(EXTRA_INICIO_EXPLICITO)
-    val salvo = pedido ?: posicaoSalva()
+    if (pedido != null) return pedido
+    val salvo = posicaoSalva()
     // Na fila, livros lidos até o fim recomeçam.
     return if (hasExtra(ReaderActivity.EXTRA_FILA_SEQUENCIA)) {
         ReadingStartDetector.indiceParaFilaSequencia(salvo, total, texto.capitulos)
