@@ -52,21 +52,23 @@ timeout "$TEMPO_ADB_CURTO" adb logcat -c || true
 timeout "$TEMPO_ADB_CURTO" adb shell settings put global hide_error_dialogs 1 || true
 timeout "$TEMPO_ADB_CURTO" adb shell settings put secure anr_show_background 0 || true
 
-# Divisão da suíte em partes (ui-tests.yml roda uma parte por emulador, em paralelo). UI_PARTES e UI_PARTE_NUMERO
-# (1, 2, 3...) vêm do workflow; sem eles (rodando à mão), a suíte inteira roda num aparelho só. O AndroidJUnitRunner (e o orquestrador)
-# separa os testes pelo hash do nome, então cada teste cai sempre na mesma parte.
-ARGS_PARTE=()
-if [ -n "${UI_PARTES:-}" ] && [ "${UI_PARTES}" -gt 1 ]; then
-  ARGS_PARTE=(
-    "-Pandroid.testInstrumentationRunnerArguments.numShards=${UI_PARTES}"
-    "-Pandroid.testInstrumentationRunnerArguments.shardIndex=$((${UI_PARTE_NUMERO:-1} - 1))"
-  )
-  echo "Parte ${UI_PARTE_NUMERO:-1} de ${UI_PARTES} da suíte."
+# Sem a matriz e sem os APKs do CI, mantém o build e a descoberta integral locais.
+ARGS_UI=()
+if [ "${UI_APKS_PRONTOS:-0}" = 1 ]; then
+  ARGS_UI+=(--init-script scripts/ci/reusar-apks.gradle)
+fi
+if [ "${UI_PARTES:-1}" -gt 1 ]; then
+  FILTRO=$(python3 scripts/ci/partes_ui.py "$UI_PARTES" "$UI_PARTE_NUMERO") || {
+    echo falhou > ui-resultado.txt
+    exit 0
+  }
+  echo "Parte $UI_PARTE_NUMERO de $UI_PARTES: $FILTRO"
+  ARGS_UI+=("-Pandroid.testInstrumentationRunnerArguments.$FILTRO")
 fi
 
 # A saída vai para o log do passo e para ui-gradle.txt, para decidir depois se a falha foi de infraestrutura.
 ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-  ${ARGS_PARTE[@]+"${ARGS_PARTE[@]}"} 2>&1 | tee ui-gradle.txt
+  "${ARGS_UI[@]}" 2>&1 | tee ui-gradle.txt
 GRADLE_STATUS=${PIPESTATUS[0]}
 
 INFRA=0
