@@ -151,5 +151,237 @@ class SemTrechosFaltandoTest(unittest.TestCase):
                 ) = estado_anterior
 
 
+def _wav_pcm(amostras: bytes, sample_rate: int = 24000, channels: int = 1, bits: int = 16) -> bytes:
+    import struct
+    byte_rate = sample_rate * channels * bits // 8
+    block_align = channels * bits // 8
+    fmt = struct.pack("<IHHIIHH", 16, 1, channels, sample_rate, byte_rate, block_align, bits)
+    return b"RIFF" + struct.pack("<I", 36 + len(amostras)) + b"WAVEfmt " + fmt + b"data" + struct.pack("<I", len(amostras)) + amostras
+
+
+@unittest.skipIf(aa is None, "módulos de conversão indisponíveis")
+class JuncaoEstritaTest(unittest.TestCase):
+    def test_chunks_falhos_trata_oserror_de_stat_como_ausencia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = os.path.join(tmp, "a.mp3")
+            b = os.path.join(tmp, "b.mp3")
+            Path(a).write_bytes(mp3_falso(700, semente=1))
+            Path(b).write_bytes(mp3_falso(700, semente=2))
+            getsize_real = os.path.getsize
+
+            def _getsize_com_erro(caminho):
+                if caminho == b:
+                    raise OSError("EIO simulado")
+                return getsize_real(caminho)
+
+            with mock.patch.object(cpa.os.path, "getsize", side_effect=_getsize_com_erro):
+                self.assertEqual([1], cpa._chunks_falhos(2, {0, 1}, [a, b]))
+
+    def test_juncao_estrita_rejeita_ausente_vazio_mistura_e_pcm_incompativel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_a = os.path.join(tmp, "a.wav")
+            wav_b = os.path.join(tmp, "b.wav")
+            wav_c = os.path.join(tmp, "c.wav")
+            wav_44k = os.path.join(tmp, "d44.wav")
+            mp3_a = os.path.join(tmp, "a.mp3")
+            mp3_b = os.path.join(tmp, "b.mp3")
+            vazio = os.path.join(tmp, "vazio.mp3")
+            trunc = os.path.join(tmp, "trunc.wav")
+            saida = os.path.join(tmp, "out.mp3")
+
+            amostras_a = b"\x01\x02" * 400
+            amostras_b = b"\x03\x04" * 400
+            amostras_c = b"\x05\x06" * 400
+            Path(wav_a).write_bytes(_wav_pcm(amostras_a, 24000))
+            Path(wav_b).write_bytes(_wav_pcm(amostras_b, 24000))
+            Path(wav_c).write_bytes(_wav_pcm(amostras_c, 24000))
+            Path(wav_44k).write_bytes(_wav_pcm(amostras_a, 44100))
+            Path(mp3_a).write_bytes(mp3_falso(700, semente=10))
+            Path(mp3_b).write_bytes(mp3_falso(700, semente=20))
+            Path(vazio).write_bytes(b"")
+            # WAV cujo chunk 'data' promete mais bytes do que existem no arquivo.
+            dados_trunc = _wav_pcm(amostras_a, 24000)[:-100]
+            Path(trunc).write_bytes(dados_trunc)
+
+            self.assertFalse(tts._concatenar_mp3_puro([mp3_a, os.path.join(tmp, "nao_existe.mp3")], saida, estrito=True))
+            self.assertFalse(tts._concatenar_mp3_puro([mp3_a, vazio], saida, estrito=True))
+            self.assertFalse(tts._concatenar_mp3_puro([wav_a, mp3_a], saida, estrito=True))
+            self.assertFalse(tts._concatenar_wav_puro([wav_a, wav_44k], saida, estrito=True))
+            self.assertFalse(tts._concatenar_wav_puro([wav_a, trunc], saida, estrito=True))
+
+            # Caminho feliz: ordem A/B/C preservada com amostras distintas.
+            self.assertTrue(tts._concatenar_wav_puro([wav_a, wav_b, wav_c], saida, estrito=True))
+            conteudo = Path(saida).read_bytes()
+            self.assertEqual(amostras_a + amostras_b + amostras_c, conteudo[44:])
+
+            # MP3 apenas com ID3 (sem frames de áudio) deve falhar no modo estrito.
+            so_id3 = os.path.join(tmp, "so_id3.mp3")
+            Path(so_id3).write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x0a" + b"\x00" * 10)
+            self.assertFalse(tts._concatenar_mp3_puro([mp3_a, so_id3], saida, estrito=True))
+
+            # Ordem A/B/C para MP3 com FFmpeg indisponível.
+            mp3_c = os.path.join(tmp, "c.mp3")
+            Path(mp3_c).write_bytes(mp3_falso(700, semente=30))
+            with mock.patch.object(tts, "executar_ffmpeg", side_effect=FileNotFoundError("sem ffmpeg")):
+                self.assertTrue(asyncio.run(tts._concatenar_lista([mp3_a, mp3_b, mp3_c], saida, estrito=True)))
+            self.assertGreater(os.path.getsize(saida), 1500)
+
+    def test_bloco_removido_antes_da_juncao_aborta_sem_montar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files_dir = os.path.join(tmp, "files")
+            cache_dir = os.path.join(tmp, "cache")
+            os.makedirs(files_dir, exist_ok=True)
+            os.makedirs(cache_dir, exist_ok=True)
+            livro_path = os.path.join(tmp, "livro_3.txt")
+            saida_mp3 = os.path.join(tmp, "livro_3.mp3")
+            # Três blocos distintos.
+            with open(livro_path, "w", encoding="utf-8") as f:
+                f.write(
+                    ("Primeiro bloco de texto para gerar audio. " * 35)
+                    + "\n\n"
+                    + ("Segundo bloco de texto para gerar audio. " * 35)
+                    + "\n\n"
+                    + ("Terceiro bloco de texto para gerar audio. " * 35)
+                )
+
+            class _CommunicateOk:
+                def __init__(self, texto, voz, rate="+0%", pitch="+0Hz", **_k):
+                    self.texto = texto
+
+                async def stream(self):
+                    yield {"type": "audio", "data": mp3_falso(3000, semente=hash(self.texto) & 0xFF)}
+
+            estado_anterior = (
+                tempfile.tempdir, cfg.FILES_DIR, cfg.CACHE_DIR, cfg.BASE_DIR,
+                cfg.TEMP_DIR, cfg.CONFIG_FILE, cfg.HISTORICO_FILE, cfg.TEXTO_PRONTO,
+                cfg.SEMAFORO_TTS, audio_cache.CACHE.DIR, cpa.TEMP_DIR,
+            )
+            try:
+                aa.init(files_dir, cache_dir)
+                aa.set_motor("auto")
+                estado_chamadas = {"completas": 0}
+                stat_real = cpa._chunks_falhos
+
+                def _chunks_falhos_com_remocao(total, completed_valid, temp_files):
+                    # Na revalidação imediatamente antes da junção (2ª checagem completa, após
+                    # _aguardar_lotes), apaga o segundo bloco para simular sumiço tardio.
+                    if len(completed_valid) == total and total >= 2:
+                        estado_chamadas["completas"] += 1
+                        if estado_chamadas["completas"] == 2 and os.path.exists(temp_files[1]):
+                            os.remove(temp_files[1])
+                    return stat_real(total, completed_valid, temp_files)
+
+                with mock.patch.object(tts.edge_tts, "Communicate", _CommunicateOk), \
+                        mock.patch.object(asyncio, "sleep", _sleep_curto), \
+                        mock.patch.object(cpa, "TEMP_DIR", cfg.TEMP_DIR), \
+                        mock.patch.object(cpa, "obter_capa", lambda *_a, **_k: None), \
+                        mock.patch.object(cpa.shutil, "which", return_value=None), \
+                        mock.patch.object(cpa, "_chunks_falhos", side_effect=_chunks_falhos_com_remocao):
+                    res = aa.processar_arquivo_sync(
+                        caminho_arquivo=livro_path,
+                        voz="pt-BR-ThalitaMultilingualNeural",
+                        velocidade="+0%",
+                        tom="+0Hz",
+                        estilo="padrao",
+                        saida_mp3=saida_mp3,
+                        titulo_etiqueta="Livro 3",
+                        autor_etiqueta="Autor",
+                        album_etiqueta="Album",
+                    )
+                self.assertFalse(res.get("ok"), f"não deveria montar sem o bloco 2: {res}")
+                self.assertIn("ausentes ou inválidos", res.get("erro", ""))
+                self.assertTrue(res.get("job"))
+                self.assertFalse(os.path.exists(saida_mp3))
+            finally:
+                (
+                    tempfile.tempdir, cfg.FILES_DIR, cfg.CACHE_DIR, cfg.BASE_DIR,
+                    cfg.TEMP_DIR, cfg.CONFIG_FILE, cfg.HISTORICO_FILE, cfg.TEXTO_PRONTO,
+                    cfg.SEMAFORO_TTS, audio_cache.CACHE.DIR, cpa.TEMP_DIR,
+                ) = estado_anterior
+
+    def test_mistura_wav_mp3_sem_ffmpeg_aborta_sem_descartar_parte(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files_dir = os.path.join(tmp, "files")
+            cache_dir = os.path.join(tmp, "cache")
+            os.makedirs(files_dir, exist_ok=True)
+            os.makedirs(cache_dir, exist_ok=True)
+            livro_path = os.path.join(tmp, "livro_misto.txt")
+            saida_mp3 = os.path.join(tmp, "livro_misto.mp3")
+            with open(livro_path, "w", encoding="utf-8") as f:
+                f.write(
+                    ("Primeiro bloco para gerar WAV. " * 35)
+                    + "\n\n"
+                    + ("Segundo bloco para gerar MP3. " * 35)
+                )
+
+            contador = {"n": 0}
+
+            class _CommunicateMisto:
+                def __init__(self, texto, voz, rate="+0%", pitch="+0Hz", **_k):
+                    self.texto = texto
+
+                async def stream(self):
+                    contador["n"] += 1
+                    if contador["n"] == 1:
+                        yield {"type": "audio", "data": _wav_pcm(b"\x11\x22" * 600, 24000)}
+                    else:
+                        yield {"type": "audio", "data": mp3_falso(3000, semente=contador["n"])}
+
+            estado_anterior = (
+                tempfile.tempdir, cfg.FILES_DIR, cfg.CACHE_DIR, cfg.BASE_DIR,
+                cfg.TEMP_DIR, cfg.CONFIG_FILE, cfg.HISTORICO_FILE, cfg.TEXTO_PRONTO,
+                cfg.SEMAFORO_TTS, audio_cache.CACHE.DIR, cpa.TEMP_DIR,
+            )
+            try:
+                aa.init(files_dir, cache_dir)
+                aa.set_motor("auto")
+                with mock.patch.object(tts.edge_tts, "Communicate", _CommunicateMisto), \
+                        mock.patch.object(asyncio, "sleep", _sleep_curto), \
+                        mock.patch.object(cpa, "TEMP_DIR", cfg.TEMP_DIR), \
+                        mock.patch.object(cpa, "obter_capa", lambda *_a, **_k: None), \
+                        mock.patch.object(cpa.shutil, "which", return_value=None):
+                    res = aa.processar_arquivo_sync(
+                        caminho_arquivo=livro_path,
+                        voz="pt-BR-ThalitaMultilingualNeural",
+                        velocidade="+0%",
+                        tom="+0Hz",
+                        estilo="padrao",
+                        saida_mp3=saida_mp3,
+                        titulo_etiqueta="Livro Misto",
+                        autor_etiqueta="Autor",
+                        album_etiqueta="Album",
+                    )
+                self.assertFalse(res.get("ok"), f"mistura WAV/MP3 sem FFmpeg deveria falhar: {res}")
+                self.assertIn("incompatíveis", res.get("erro", ""))
+                self.assertTrue(res.get("job"))
+                self.assertFalse(os.path.exists(saida_mp3))
+            finally:
+                (
+                    tempfile.tempdir, cfg.FILES_DIR, cfg.CACHE_DIR, cfg.BASE_DIR,
+                    cfg.TEMP_DIR, cfg.CONFIG_FILE, cfg.HISTORICO_FILE, cfg.TEXTO_PRONTO,
+                    cfg.SEMAFORO_TTS, audio_cache.CACHE.DIR, cpa.TEMP_DIR,
+                ) = estado_anterior
+
+    def test_manifesto_lote_sem_versao_e_rejeitado(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            estado_anterior = cpa.TEMP_DIR
+            try:
+                cpa.TEMP_DIR = tmp
+                jh = "job_teste_manifesto"
+                os.makedirs(cpa._job_dir(jh), exist_ok=True)
+                arq = os.path.join(cpa._job_dir(jh), "part_0000.mp3")
+                Path(arq).write_bytes(mp3_falso(700, semente=1))
+                Path(cpa._caminho_lote(jh, 0)).write_bytes(mp3_falso(700, semente=2))
+                Path(cpa._caminho_manifesto_lote(jh, 0)).write_text(json.dumps({
+                    "arquivos": [os.path.basename(arq)],
+                    "assinatura": cpa._assinatura_arquivos([arq]),
+                    "pausas": None,
+                }), encoding="utf-8")
+                self.assertFalse(cpa._lote_valido(jh, 0, [arq], None))
+            finally:
+                cpa.TEMP_DIR = estado_anterior
+
+
 if __name__ == "__main__":
     unittest.main()

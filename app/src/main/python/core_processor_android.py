@@ -378,6 +378,7 @@ def _limpar_job(jh: str):
 # ── Junção incremental (P3.1): lotes derivados de _CONCAT_BATCH_SIZE blocos ───
 
 _PREFIXO_LOTE = "batch_"
+_VERSAO_MANIFESTO_LOTE = 2
 
 def _caminho_lote(jh: str, g: int) -> str:
     return os.path.join(_job_dir(jh), f"{_PREFIXO_LOTE}{g}.mp3")
@@ -410,7 +411,8 @@ def _lote_valido(jh: str, g: int, arquivos: list, pausas: Optional[list] = None)
         with open(manifesto, encoding="utf-8") as f:
             dados = json.load(f)
         return (
-            dados.get("arquivos") == [os.path.basename(a) for a in arquivos]
+            dados.get("versao") == _VERSAO_MANIFESTO_LOTE
+            and dados.get("arquivos") == [os.path.basename(a) for a in arquivos]
             and dados.get("assinatura") == _assinatura_arquivos(arquivos)
             and dados.get("pausas") == _pausas_internas(pausas, len(arquivos))
         )
@@ -446,13 +448,14 @@ def _gerar_lote_sync(jh: str, g: int, arquivos: list, pausas: Optional[list] = N
                 lista = intercalar_silencios(arquivos, internas, _job_dir(jh), silencios)
                 if lista is None:
                     return False
-            if not _concatenar_mp3_puro(lista, tmp_saida):
+            if not _concatenar_mp3_puro(lista, tmp_saida, estrito=True):
                 return False
             if os.path.exists(manifesto):
                 os.remove(manifesto)
             os.replace(tmp_saida, saida)
             with open(tmp_manifesto, "w", encoding="utf-8") as f:
                 json.dump({
+                    "versao": _VERSAO_MANIFESTO_LOTE,
                     "arquivos": [os.path.basename(a) for a in arquivos],
                     "assinatura": assinatura,
                     "pausas": internas,
@@ -591,12 +594,17 @@ def _retorno_cancelado(jh: str) -> dict:
 
 def _chunks_falhos(total: int, completed_valid: set, temp_files: list) -> list:
     """Retorna índices de chunks que ainda precisam ser convertidos."""
-    return [
-        i for i in range(total)
-        if i not in completed_valid
-        or not os.path.exists(temp_files[i])
-        or os.path.getsize(temp_files[i]) <= 500
-    ]
+    falhos = []
+    for i in range(total):
+        if i not in completed_valid:
+            falhos.append(i)
+            continue
+        try:
+            if not os.path.exists(temp_files[i]) or os.path.getsize(temp_files[i]) <= 500:
+                falhos.append(i)
+        except OSError:
+            falhos.append(i)
+    return falhos
 
 
 def _kokoro_oficial(voz: str) -> bool:
@@ -1335,14 +1343,39 @@ async def _processar_nucleo(
         _cb(_pct_juncao(), _msg_juncao())
 
     _cb(PCT_FIM_SINTESE, _msg_juncao())
-    indices_validos = [
-        i for i in range(total)
-        if i in completed_valid and os.path.exists(temp_files[i]) and os.path.getsize(temp_files[i]) > 500
-    ]
+    falhos_pre_juncao = _chunks_falhos(total, completed_valid, temp_files)
+    if falhos_pre_juncao:
+        logger.error(
+            f"Conversão incompleta antes da junção: {len(falhos_pre_juncao)}/{total} blocos ausentes ou inválidos."
+        )
+        _persistir_progresso(forcado=True)
+        return {
+            "ok": False,
+            "erro": (
+                f"{len(falhos_pre_juncao)} de {total} blocos estão ausentes ou inválidos "
+                "antes da montagem do áudio. Tente retomar a conversão."
+            ),
+            "job": jh,
+        }
+
+    indices_validos = list(range(total))
     arquivos_validos = [temp_files[i] for i in indices_validos]
 
     if not arquivos_validos:
         return {"ok": False, "erro": "Nenhum chunk de áudio foi gerado.", "job": jh}
+
+    formato_homogeneo = _formato_homogeneo(arquivos_validos)
+    if not formato_homogeneo and shutil.which("ffmpeg") is None:
+        logger.error("Mistura de formatos (WAV e MP3) detectada sem FFmpeg disponível para normalizar.")
+        _persistir_progresso(forcado=True)
+        return {
+            "ok": False,
+            "erro": (
+                "Os trechos gerados estão em formatos incompatíveis (WAV e MP3) "
+                "e não há normalizador disponível neste dispositivo."
+            ),
+            "job": jh,
+        }
 
     if not saida_mp3:
         saida_mp3 = os.path.join(_config.FILES_DIR, f"{titulo}.mp3")
@@ -1365,7 +1398,7 @@ async def _processar_nucleo(
 
     # Com lotes, a lista da junção são os lotes prontos + blocos avulsos (mesmos bytes; ver _lista_para_juncao).
     # Sem lotes, a junção segue a lista de blocos com as pausas, como antes.
-    usa_lotes = juncao_incremental and _formato_homogeneo(arquivos_validos)
+    usa_lotes = juncao_incremental and formato_homogeneo
     if usa_lotes:
         arquivos_juncao, pausas_juncao = _lista_para_juncao(total, indices_validos, temp_files, jh, pausas_blocos)
     else:
@@ -1381,7 +1414,7 @@ async def _processar_nucleo(
             ok_concat = await _com_batimento(
                 concatenar_grupo_com_pausa(
                     arquivos_juncao, saida_tmp, pausa_ms, pausas_juncao, on_progress=_progresso_juncao,
-                    cancelado=lambda: _cancelar_flag,
+                    cancelado=lambda: _cancelar_flag, estrito=True,
                 ),
                 _cb, _pct_juncao, _msg_juncao,
             )

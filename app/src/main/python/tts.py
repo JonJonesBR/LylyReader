@@ -235,29 +235,42 @@ def _duracao_wav(caminho: str) -> float:
 _WAV_BLOCO_BYTES = 1024 * 1024  # leitura por bloco ao copiar o PCM na junção WAV (S6)
 
 
-def _varrer_wav_puro(arquivos: list) -> tuple:
+def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
     """
     Passo 1 da junção WAV: localiza o chunk 'data' de cada arquivo sem carregar o áudio.
     Devolve (itens, fmt): itens = [(arquivo, offset, bytes)] e fmt = (sr, ch, bps) ou None.
+    Quando `estrito=True`, exige todos os arquivos presentes, com cabeçalho RIFF/WAVE, chunks
+    'fmt ' e 'data' íntegros e mesmo formato PCM (taxa, canais e bits).
     """
     itens = []
     # Formato lido do primeiro WAV válido (24000 p/ Edge, 44100 p/ Supertonic etc.).
     fmt = None  # (sr, ch, bps)
     for arq in arquivos:
-        if not os.path.exists(arq):
-            continue
         try:
+            if not os.path.exists(arq):
+                if estrito:
+                    return [], None
+                continue
             tam = os.path.getsize(arq)
             with open(arq, 'rb') as f:
-                if f.read(4) != b'RIFF':
+                cab = f.read(12)
+                if cab[:4] != b'RIFF' or (estrito and (len(cab) < 12 or cab[8:12] != b'WAVE')):
+                    if estrito:
+                        return [], None
                     continue
                 i = 12  # Pula RIFF header (4 bytes ID + 4 bytes size + 4 bytes "WAVE")
+                fmt_arq = None
+                item_arq = None
                 while i + 8 <= tam:
                     f.seek(i)
                     cabecalho = f.read(8)
+                    if len(cabecalho) < 8:
+                        if estrito:
+                            return [], None
+                        break
                     chunk_id = cabecalho[:4]
                     chunk_size = struct.unpack('<I', cabecalho[4:8])[0]
-                    if chunk_id == b'fmt ' and fmt is None and chunk_size >= 16:
+                    if chunk_id == b'fmt ' and chunk_size >= 16:
                         f.seek(i + 8)
                         corpo = f.read(16)
                         if len(corpo) < 16:
@@ -267,20 +280,40 @@ def _varrer_wav_puro(arquivos: list) -> tuple:
                         sr_f = struct.unpack('<I', corpo[4:8])[0]
                         bps_f = struct.unpack('<H', corpo[14:16])[0]
                         if sr_f > 0 and ch_f > 0 and bps_f > 0:
-                            fmt = (sr_f, ch_f, bps_f)
+                            fmt_arq = (sr_f, ch_f, bps_f)
+                            if fmt is None:
+                                fmt = fmt_arq
+                            elif estrito and fmt_arq != fmt:
+                                logger.warning(f"Formato PCM incompatível em {arq}: {fmt_arq} != {fmt}")
+                                return [], None
                     if chunk_id == b'data':
-                        n = max(0, min(chunk_size, tam - (i + 8)))
-                        itens.append((arq, i + 8, n))
+                        disponivel = tam - (i + 8)
+                        if estrito and (chunk_size > disponivel or chunk_size <= 0):
+                            logger.warning(f"Chunk data inválido ou truncado em {arq}: {chunk_size} / {disponivel}")
+                            return [], None
+                        n = max(0, min(chunk_size, disponivel))
+                        item_arq = (arq, i + 8, n)
                         break
                     i += 8 + chunk_size + (chunk_size % 2)  # chunks RIFF são word-aligned
+                if estrito and (fmt_arq is None or item_arq is None):
+                    logger.warning(f"WAV sem fmt ou data válido em {arq}")
+                    return [], None
+                if item_arq is not None:
+                    itens.append(item_arq)
         except Exception as e:
             logger.warning(f"Erro ao ler WAV {arq}: {e}")
+            if estrito:
+                return [], None
     return itens, fmt
 
 
-def _escrever_wav_puro(itens: list, fmt, saida: str) -> bool:
+def _escrever_wav_puro(itens: list, fmt, saida: str, estrito: bool = False) -> bool:
     """Passo 2 da junção WAV: cabeçalho RIFF e cópia do PCM em blocos, sem segurar tudo na memória."""
+    if estrito and (not itens or fmt is None):
+        return False
     total = sum(n for _, _, n in itens)
+    if estrito and total <= 0:
+        return False
     sr, ch, bps = fmt if fmt is not None else (24000, 1, 16)
     hdr = bytearray()
     hdr += b"RIFF" + struct.pack("<I", 36 + total) + b"WAVE"
@@ -297,73 +330,105 @@ def _escrever_wav_puro(itens: list, fmt, saida: str) -> bool:
                     while restante > 0:
                         bloco = f.read(min(restante, _WAV_BLOCO_BYTES))
                         if not bloco:
+                            if estrito:
+                                logger.error(f"Leitura curta ao copiar WAV {arq}: faltaram {restante} bytes")
+                                return False
                             break
                         out.write(bloco)
                         restante -= len(bloco)
+        if estrito:
+            return os.path.exists(saida) and os.path.getsize(saida) == 44 + total
         return os.path.exists(saida) and os.path.getsize(saida) > 500
     except Exception as e:
         logger.error(f"Erro ao escrever WAV concatenado: {e}")
         return False
 
 
-def _concatenar_wav_puro(arquivos: list, saida: str) -> bool:
+def _concatenar_wav_puro(arquivos: list, saida: str, estrito: bool = False) -> bool:
     """
     Concatena arquivos WAV (PCM 24000Hz, mono, 16-bit) sem FFmpeg.
     Lê apenas o chunk 'data' de cada WAV e gera um único WAV válido, em duas passagens:
     primeiro localiza os trechos de PCM, depois copia em blocos para o arquivo de saída.
     `saida` não pode estar entre os `arquivos`: a cópia lê das entradas enquanto escreve a saída.
     """
-    itens, fmt = _varrer_wav_puro(arquivos)
-    if not itens:
+    if estrito and not arquivos:
         return False
-    return _escrever_wav_puro(itens, fmt, saida)
+    itens, fmt = _varrer_wav_puro(arquivos, estrito=estrito)
+    if not itens or (estrito and len(itens) != len(arquivos)):
+        return False
+    return _escrever_wav_puro(itens, fmt, saida, estrito=estrito)
 
 
-def _concatenar_mp3_puro(arquivos: list, saida: str) -> bool:
+def _concatenar_mp3_puro(arquivos: list, saida: str, estrito: bool = False) -> bool:
     """
     Concatena arquivos MP3 via I/O binário direto - sem FFmpeg.
     Mantém o header ID3v2 apenas do primeiro arquivo válido; pula os demais.
 
-    IMPORTANTE: Se qualquer arquivo for WAV (magic bytes RIFF), redireciona
-    tudo para _concatenar_wav_puro para evitar que bytes WAV corrompam o
-    stream MP3 (causaria silêncio súbito no MediaPlayer do Android).
+    No modo tolerante (`estrito=False`), mistura de WAV e MP3 usa apenas WAV para
+    evitar corrupção do stream MP3. No modo estrito (`estrito=True`), exige todos
+    os arquivos presentes, homogêneos, com dados de áudio e sem leitura curta.
     """
-    # Verifica o formato de TODOS os arquivos válidos
-    # Se houver qualquer WAV na lista, usa concatenação WAV para todos
-    arquivos_validos = [arq for arq in arquivos if os.path.exists(arq) and os.path.getsize(arq) > 0]
-    if not arquivos_validos:
-        return False
+    if estrito:
+        if not arquivos:
+            return False
+        for arq in arquivos:
+            try:
+                if not os.path.exists(arq) or os.path.getsize(arq) <= 0:
+                    logger.warning(f"Arquivo de áudio ausente ou vazio na junção estrita: {arq}")
+                    return False
+            except OSError as e:
+                logger.warning(f"Erro ao inspecionar arquivo na junção estrita ({arq}): {e}")
+                return False
+        arquivos_validos = list(arquivos)
+    else:
+        arquivos_validos = [arq for arq in arquivos if os.path.exists(arq) and os.path.getsize(arq) > 0]
+        if not arquivos_validos:
+            return False
 
     tem_wav = any(_is_wav(arq) for arq in arquivos_validos)
     if tem_wav:
         # Verifica se há mistura de WAV e MP3 (situação problemática)
         tem_mp3 = any(not _is_wav(arq) for arq in arquivos_validos)
         if tem_mp3:
+            if estrito:
+                logger.error("Mistura de WAV e MP3 detectada na junção estrita.")
+                return False
             logger.warning(
                 "Mistura de WAV e MP3 detectada na lista de chunks. "
                 "Usando apenas arquivos WAV para evitar corrupção do stream MP3."
             )
             arquivos_wav = [arq for arq in arquivos_validos if _is_wav(arq)]
-            return _concatenar_wav_puro(arquivos_wav, saida)
-        return _concatenar_wav_puro(arquivos_validos, saida)
+            return _concatenar_wav_puro(arquivos_wav, saida, estrito=False)
+        return _concatenar_wav_puro(arquivos_validos, saida, estrito=estrito)
 
     # Concatenação MP3 padrão - todos os arquivos são MP3
     try:
         primeiro_escrito = False
         with open(saida, 'wb') as out:
             for arq in arquivos_validos:
-                if not primeiro_escrito:
-                    # Primeiro arquivo: copia inteiro (inclui header ID3v2)
-                    with open(arq, 'rb') as f:
-                        shutil.copyfileobj(f, out, _COPIA_BUFFER_BYTES)
-                    primeiro_escrito = True
-                else:
-                    # Demais: pula o header ID3v2, copia só os frames MP3
-                    offset = _mp3_audio_offset(arq)
-                    with open(arq, 'rb') as f:
-                        if offset > 0:
-                            f.seek(offset)
-                        shutil.copyfileobj(f, out, _COPIA_BUFFER_BYTES)
+                tam = os.path.getsize(arq) if estrito else 0
+                offset = 0 if not primeiro_escrito else _mp3_audio_offset(arq)
+                if estrito:
+                    audio_offset = _mp3_audio_offset(arq)
+                    if tam <= audio_offset:
+                        logger.warning(f"MP3 sem dados de áudio após cabeçalho ID3: {arq}")
+                        return False
+                copiados = 0
+                with open(arq, 'rb') as f:
+                    if offset > 0:
+                        f.seek(offset)
+                    while True:
+                        bloco = f.read(_COPIA_BUFFER_BYTES)
+                        if not bloco:
+                            break
+                        out.write(bloco)
+                        copiados += len(bloco)
+                if estrito and copiados != (tam - offset):
+                    logger.error(f"Leitura curta ao copiar MP3 {arq}: {copiados} / {tam - offset}")
+                    return False
+                primeiro_escrito = True
+        if estrito:
+            return os.path.exists(saida) and os.path.getsize(saida) > 0
         return os.path.exists(saida) and os.path.getsize(saida) > 500
     except Exception as e:
         logger.error(f"Erro na concatenação MP3 puro: {e}")
@@ -1517,7 +1582,7 @@ def _escapar_caminho_ffmpeg(caminho: str) -> str:
     return caminho.replace("\\", "/").replace("'", "\\'")
 
 
-async def _concatenar_lista(arquivos: list, saida: str) -> bool:
+async def _concatenar_lista(arquivos: list, saida: str, estrito: bool = False) -> bool:
     """
     Tenta concatenar via FFmpeg (preferencial); cai para Python puro se
     FFmpeg não estiver disponível (caso do Android sem FFmpeg instalado).
@@ -1559,21 +1624,35 @@ async def _concatenar_lista(arquivos: list, saida: str) -> bool:
     # Fallback final: concatenação MP3 em Python puro (funciona no Android)
     if ffmpeg_tentado:
         logger.info("Usando concatenação MP3 Python puro (FFmpeg indisponível).")
-    return await asyncio.to_thread(_concatenar_mp3_puro, arquivos, saida)
+    return await asyncio.to_thread(_concatenar_mp3_puro, arquivos, saida, estrito)
 
 
 async def concatenar_grupo(
     arquivos: list, saida: str, on_progress: Optional[Callable[[float], None]] = None,
-    cancelado: Optional[Callable[[], bool]] = None,
+    cancelado: Optional[Callable[[], bool]] = None, estrito: bool = False,
 ) -> bool:
     """`on_progress(fracao)` (0..1) informa o andamento. Em listas grandes, os lotes ocupam 0..0.9
     e a junção final o restante; em listas pequenas só há o 1.0 ao fim.
-    `cancelado()` é consultado antes de cada lote: se devolver True, levanta JuncaoCancelada."""
+    `cancelado()` é consultado antes de cada lote: se devolver True, levanta JuncaoCancelada.
+    `estrito=True` propaga validação rígida de todos os arquivos para a junção."""
     if cancelado and cancelado():
         raise JuncaoCancelada()
     if not arquivos:
         return False
     if len(arquivos) == 1:
+        if estrito:
+            arq = arquivos[0]
+            try:
+                if not os.path.exists(arq) or os.path.getsize(arq) <= 0:
+                    return False
+                if _is_wav(arq):
+                    itens, fmt = _varrer_wav_puro([arq], estrito=True)
+                    if not itens or fmt is None:
+                        return False
+                elif os.path.getsize(arq) <= _mp3_audio_offset(arq):
+                    return False
+            except OSError:
+                return False
         # copyfile (não copy2): o Android bloqueia copiar xattr/metadados (SELinux) no
         # filesDir do app → copy2 lançava PermissionError em _copyxattr.
         shutil.copyfile(arquivos[0], saida)
@@ -1583,7 +1662,7 @@ async def concatenar_grupo(
 
     # Para listas pequenas, concatena diretamente
     if len(arquivos) <= _CONCAT_BATCH_SIZE:
-        ok = await _concatenar_lista(arquivos, saida)
+        ok = await _concatenar_lista(arquivos, saida, estrito=estrito)
         if ok and on_progress:
             on_progress(1.0)
         return ok
@@ -1605,7 +1684,7 @@ async def concatenar_grupo(
             if cancelado and cancelado():
                 raise JuncaoCancelada()
             f_lote = os.path.join(temp_dir, f"_lote{idx}_{nome_base}")
-            ok = await _concatenar_lista(lote, f_lote)
+            ok = await _concatenar_lista(lote, f_lote, estrito=estrito)
             if not ok:
                 return False
             lote_files.append(f_lote)
@@ -1616,7 +1695,7 @@ async def concatenar_grupo(
         sub_progresso = (
             (lambda f: on_progress(fracao_lotes + (1.0 - fracao_lotes) * f)) if on_progress else None
         )
-        return await concatenar_grupo(lote_files, saida, sub_progresso, cancelado)
+        return await concatenar_grupo(lote_files, saida, sub_progresso, cancelado, estrito=estrito)
     finally:
         for f in lote_files:
             if os.path.exists(f):
@@ -1630,19 +1709,17 @@ async def concatenar_grupo_com_pausa(
     arquivos: list, saida: str, pausa_ms: int = 600, pausas_ms: list = None,
     on_progress: Optional[Callable[[float], None]] = None,
     cancelado: Optional[Callable[[], bool]] = None,
+    estrito: bool = False,
 ) -> bool:
     """Junta os arquivos com silêncio entre eles. `pausas_ms[i]` (opcional) é a pausa depois do
     arquivo i; None ou ausente = `pausa_ms`. Usado pelo modo multi-personagem (trocas de voz curtas).
     `on_progress` (opcional) recebe a fração 0..1 da junção (ver concatenar_grupo).
-    `cancelado` (opcional) é repassado à concatenação (ver concatenar_grupo)."""
+    `cancelado` (opcional) é repassado à concatenação (ver concatenar_grupo).
+    `estrito=True` exige todos os arquivos íntegros e compatíveis."""
     if not arquivos:
         return False
     if len(arquivos) == 1:
-        # copyfile (não copy2): evita PermissionError de xattr no Android (ver concatenar_grupo).
-        shutil.copyfile(arquivos[0], saida)
-        if on_progress:
-            on_progress(1.0)
-        return True
+        return await concatenar_grupo(arquivos, saida, on_progress, cancelado, estrito=estrito)
 
     pasta = str(Path(saida).parent)
     pausas = [
@@ -1654,9 +1731,12 @@ async def concatenar_grupo_com_pausa(
         # Silêncio gerado em Python puro, no formato dos blocos (o Android não tem FFmpeg).
         intercalados = intercalar_silencios(arquivos, pausas, pasta, silencios)
         if intercalados is None:
+            if estrito:
+                logger.error("Formato de áudio sem silêncio conhecido na junção estrita.")
+                return False
             logger.warning("Formato de áudio sem silêncio conhecido: junção sem pausas entre blocos.")
-            return await concatenar_grupo(arquivos, saida, on_progress, cancelado)
-        return await concatenar_grupo(intercalados, saida, on_progress, cancelado)
+            return await concatenar_grupo(arquivos, saida, on_progress, cancelado, estrito=estrito)
+        return await concatenar_grupo(intercalados, saida, on_progress, cancelado, estrito=estrito)
     finally:
         apagar_silencios(silencios)
 
