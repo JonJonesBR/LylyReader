@@ -251,6 +251,7 @@ class GuidedReadingBarController(
         views.tvGuidedPassos.setOnClickListener {
             GuidedVoiceOptionsDialog.show(activity, guidedPlayerManager, callbacks.prepararCapitulo) {
                 atualizarRotuloPassos()
+                atualizarRotuloVelocidadeGuided()
             }
         }
         views.btnGuidedVelocidade.setOnClickListener {

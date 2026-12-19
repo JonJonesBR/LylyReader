@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.salvarAparencia
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -91,6 +92,12 @@ class ReaderAparenciaController(
         configurarManterTelaLigada(view.findViewById(R.id.swManterTelaLigada))
         configurarBarrasDoLeitor(view, appPrefs)
 
+        view.findViewById<Button>(R.id.btnPerfisLeitura).setOnClickListener {
+            PerfisDialog(activity, R.string.perfil_leitura, "leitura", { viewModel.uiState.value.salvarAparencia() }) {
+                viewModel.aplicarAparencia(it)
+                dialog.dismiss()
+            }.abrir()
+        }
         dialog.show()
     }
 

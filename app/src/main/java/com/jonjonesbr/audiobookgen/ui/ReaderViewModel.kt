@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.comAparencia
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_MAX
 import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_PADRAO
@@ -269,6 +270,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         )
         prefs.readerAlinhamento = state.alinhamento.name
     }
+
+    internal fun aplicarAparencia(json: String) = _uiState.update { it.comAparencia(json) }
 
     fun setFonte(fonte: FonteLeitura) = _uiState.update { it.copy(fonte = fonte) }
 

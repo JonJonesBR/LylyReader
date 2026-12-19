@@ -1,0 +1,10 @@
+<resources>
+    <string name="perfil_leitura">Reading profiles</string>
+    <string name="perfil_audio">Tone and speed profiles</string>
+    <string name="perfil_guardar">Save current settings</string>
+    <string name="perfil_nome">Profile name</string>
+    <string name="perfil_nome_novo">Enter a new name</string>
+    <string name="perfil_aplicar">Apply</string>
+    <string name="perfil_apagar">Delete “%1$s”?</string>
+    <string name="perfil_erro">Could not load this profile.</string>
+</resources>

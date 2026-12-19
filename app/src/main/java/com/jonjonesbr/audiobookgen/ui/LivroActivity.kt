@@ -21,6 +21,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeGeracao
+import com.jonjonesbr.audiobookgen.domain.tamanhoEstimadoMb
 import com.jonjonesbr.audiobookgen.domain.ExtractTextUseCase
 import com.jonjonesbr.audiobookgen.domain.contarPalavras
 import com.jonjonesbr.audiobookgen.domain.estimarDuracaoDoAudio
@@ -401,7 +402,7 @@ class LivroActivity : BasePlayerActivity() {
             return
         }
         val duracao = estimarDuracaoDoAudio(tamanho.palavras, ritmoDoPainel)
-        linha.text = if (duracao < 1.minutes) {
+        val resumo = if (duracao < 1.minutes) {
             if (tamanho.capitulos > 1) {
                 val qtd = tamanho.capitulos
                 val capitulos = resources.getQuantityString(R.plurals.gerar_livro_capitulos, qtd, qtd)
@@ -419,7 +420,19 @@ class LivroActivity : BasePlayerActivity() {
                 getString(R.string.gerar_livro_inteiro_sem_capitulos, tempo)
             }
         }
+        linha.text = resumo + "\n" + resumoDaSaida(duracao)
         linha.visibility = View.VISIBLE
+    }
+
+    private fun resumoDaSaida(duracao: kotlin.time.Duration): String {
+        val (voz, salvo) = vozDoLivro()
+        val motor = VoiceCatalog.effectiveEngine(voz, salvo)
+        val conexao = when {
+            motor == "android" -> R.string.saida_android
+            NetworkStatus.engineRequiresNetwork(motor) -> R.string.saida_online
+            else -> R.string.saida_offline
+        }
+        return getString(R.string.saida_audio, tamanhoEstimadoMb(duracao, motor), getString(conexao))
     }
 
     private fun avisoDeGeracao(
