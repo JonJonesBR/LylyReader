@@ -32,6 +32,8 @@ import android.util.Log
 import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import com.jonjonesbr.audiobookgen.util.expandirEmPaisagem
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
+import com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
@@ -42,6 +44,10 @@ import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrdemBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import com.jonjonesbr.audiobookgen.domain.continuar
+import com.jonjonesbr.audiobookgen.domain.ExtractTextUseCase
+import com.jonjonesbr.audiobookgen.domain.ExtractionResult
+import com.jonjonesbr.audiobookgen.domain.estimarDuracaoDoAudio
+import com.jonjonesbr.audiobookgen.domain.palavrasRestantesPorParagrafo
 import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.domain.filtrar
 import com.jonjonesbr.audiobookgen.domain.ordenar
@@ -96,6 +102,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
     /** Audiobook pronto do livro do cartão "Continuar" (calculado em [aplicar], não a cada tique do player). */
     private var mp3Continuar: String? = null
     private var aba = AbaBiblioteca.TODOS
+    private var colecoes = emptyList<String>()
+    private var colecao: String? = null
     private var consulta = ""
     private var ordem = OrdemBiblioteca.RECENTES
     private var buscando = false
@@ -179,6 +187,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         adapter = BibliotecaAdapter(
             scope = lifecycleScope,
             capaDe = { BibliotecaStore.capaDo(applicationContext, it) },
+            onLer = { AcoesDoLivro.abrirNoLeitor(this, it, continuar = false, somenteLeitura = true, comFade = true) },
             onAbrir = ::abrirLivro,
             onMenu = ::mostrarMenuDoLivro,
             onTocar = ::tocarContinuar
@@ -191,12 +200,13 @@ class MeusLivrosActivity : BasePlayerActivity() {
         recycler.adapter = adapter
 
         val tabs = findViewById<TabLayout>(R.id.tabsBib)
-        // Fonte ampliada (ex.: 200%): as abas de largura igual cortam o nome ("Downlo"); nesse caso elas rolam.
-        // Em fonte normal o layout (abas centralizadas, largura igual) continua o mesmo.
-        if (resources.configuration.fontScale >= 1.3f) tabs.tabMode = TabLayout.MODE_SCROLLABLE
+        tabs.tabMode = TabLayout.MODE_SCROLLABLE
+        tabs.addTab(tabs.newTab().setText(R.string.bib_favoritos))
+        tabs.addTab(tabs.newTab().setText(R.string.bib_historico))
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                aba = AbaBiblioteca.values()[tab.position]
+                colecao = tab.tag as? String
+                aba = AbaBiblioteca.values().getOrNull(tab.position) ?: AbaBiblioteca.TODOS
                 aplicar()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
@@ -331,6 +341,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
                     lista.associate { it.id to BibliotecaStore.temAudio(applicationContext, it) }
                 )
             }
+            atualizarColecoes(lista)
             todos = lista
             progressos = prog
             audios = audio
@@ -340,28 +351,95 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     private fun caminhoDe(livro: LivroBiblioteca) = BibliotecaStore.arquivoDo(this, livro).absolutePath
 
+    private fun atualizarColecoes(lista: List<LivroBiblioteca>) {
+        val nomes = lista.mapNotNull { it.colecao }.distinct().sorted()
+        if (nomes == colecoes) return
+        val tabs = findViewById<TabLayout>(R.id.tabsBib)
+        val ativa = colecao
+        if (ativa != null) tabs.getTabAt(0)?.select()
+        val fixas = AbaBiblioteca.values().size
+        while (tabs.tabCount > fixas) tabs.removeTabAt(tabs.tabCount - 1)
+        colecoes = nomes
+        nomes.forEach { nome ->
+            val tab = tabs.newTab().setText(getString(R.string.bib_colecao_nome, nome)).setTag(nome)
+            tabs.addTab(tab, nome == ativa)
+        }
+    }
+
+    private var livroPreparado: String? = null
+    private var inicios = IntArray(0)
+
+    private var restantes = IntArray(0)
+
+    /** Guarda os índices e as contagens da extração antecipada, sem reter o texto. */
+    private fun prepararContinuar(caminho: String) {
+        if (livroPreparado == caminho) return
+        livroPreparado = caminho
+        inicios = IntArray(0)
+        restantes = IntArray(0)
+        lifecycleScope.launch {
+            val resultado = ExtractTextUseCase(applicationContext).invoke(caminho)
+            val texto = (resultado as? ExtractionResult.Success)?.texto ?: return@launch
+            if (texto.paragrafos.size != appPrefs.totalParagrafosLeitura(caminho)) return@launch
+            val contagens = withContext(Dispatchers.Default) {
+                palavrasRestantesPorParagrafo(texto.paragrafos)
+            }
+            if (livroPreparado != caminho) return@launch
+            restantes = contagens
+            inicios = texto.capitulos.map { it.indiceParagrafoInicio }.toIntArray()
+            if (caminhoContinuar == caminho) aplicar()
+        }
+    }
+
+    private fun detalhesContinuar(caminho: String): String {
+        val indice = if (guiadaAbertaDe(caminho)) GuidedPlaybackBridge.activeState.value?.index else null
+        if (mp3Continuar != null && indice == null) return ""
+        val posicao = indice?.takeIf { it >= 0 } ?: appPrefs.posicaoLeitura(caminho, 0)
+        val capitulo = inicios.indexOfLast { it <= posicao } + 1
+        val rotulo = if (capitulo > 0 && inicios.size > 1) {
+            getString(R.string.bib_posicao_capitulo, capitulo, inicios.size)
+        } else null
+        return listOfNotNull(rotulo, vozContinuar(caminho, posicao)).joinToString("\n")
+    }
+
+    private fun vozContinuar(caminho: String, posicao: Int): String {
+        val perfil = GuidedBookPrefsStore.load(this, caminho)
+        val motor = perfil?.motor ?: appPrefs.motorTts
+        val voz = perfil?.voz ?: appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
+        val velocidade = perfil?.speedMult ?: appPrefs.guidedSpeedMultPara(motor, voz)
+        val nome = VoiceCatalog.findAny(voz)?.name ?: voz
+        val rotulo = getString(R.string.bib_voz_ritmo, nome, velocidade)
+        val palavras = restantes.getOrNull(posicao) ?: return rotulo
+        val tempo = estimarDuracaoDoAudio(palavras, (velocidade * RITMO_NORMAL).toInt())
+        val minutos = tempo.inWholeMinutes.coerceAtLeast(1)
+        return rotulo + "\n" + getString(R.string.bib_tempo_restante, minutos)
+    }
+
     private fun aplicar() {
         val prog = progressos
         val audio = audios
         val filtrados = ordenar(
-            filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true }),
-            ordem
+            filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true })
+                .filter { colecao == null || it.colecao == colecao },
+            ordem,
+            prog
         )
         val itens = mutableListOf<ItemBiblioteca>()
         var idContinuar: String? = null
         caminhoContinuar = null
         mp3Continuar = null
-        if (aba == AbaBiblioteca.TODOS && consulta.isBlank()) {
+        if (aba == AbaBiblioteca.TODOS && colecao == null && consulta.isBlank()) {
             continuar(todos) { prog[it.id] }?.let {
                 val caminho = caminhoDe(it)
                 mp3Continuar = AcoesDoLivro.audiobookPronto(this, it)
                 val tocando = (guiadaAbertaDe(caminho) && GuidedPlaybackBridge.activeState.value?.isPlaying == true) ||
                     audiobookTocandoDe(mp3Continuar)
-                itens += ItemBiblioteca.Continuar(it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando)
+                prepararContinuar(caminho)
+                itens += ItemBiblioteca.Continuar(
+                    it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando, detalhesContinuar(caminho)
+                )
                 idContinuar = it.id
                 caminhoContinuar = caminho
-                // Tocar em "Continuar" abre o leitor direto: adianta a extração do texto.
-                com.jonjonesbr.audiobookgen.domain.PreparoDoLeitor.preparar(this, caminhoDe(it))
             }
         }
         // O livro do cartão "Continuar" não se repete logo abaixo, na grade (continua em "Lendo").
@@ -461,7 +539,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
         val cartao = lista.getOrNull(i) as? ItemBiblioteca.Continuar ?: return
         if (cartao.progresso == novo) return
         progressos = progressos + (cartao.livro.id to novo)
-        adapter.submitList(lista.toMutableList().also { it[i] = cartao.copy(progresso = novo) })
+        val atualizado = cartao.copy(progresso = novo, detalhes = detalhesContinuar(caminho))
+        adapter.submitList(lista.toMutableList().also { it[i] = atualizado })
     }
 
     private fun guiadaAbertaDe(caminho: String) =
@@ -520,7 +599,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
             menu.add(0, ACAO_AUDIOBOOK, 1, R.string.bib_acao_audiobook)
             menu.add(0, ACAO_FILA, 2, R.string.gerar_fila)
             menu.add(0, ACAO_DETALHES, 3, R.string.bib_acao_detalhes)
-            menu.add(0, ACAO_APAGAR, 4, R.string.bib_acao_apagar)
+            menu.add(0, ACAO_FAVORITO, 4, if (livro.favorito) R.string.bib_desfavoritar else R.string.bib_favoritar)
+            menu.add(0, ACAO_COLECAO, menu.size(), R.string.bib_colecao)
+            menu.add(0, ACAO_APAGAR, menu.size(), R.string.bib_acao_apagar)
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     ACAO_LER -> AcoesDoLivro.abrirNoLeitor(this@MeusLivrosActivity, livro, continuar = false, comFade = true)
@@ -532,6 +613,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
                     )
                     ACAO_FILA -> AcoesDoLivro.adicionarAFila(this@MeusLivrosActivity, livro)
                     ACAO_DETALHES -> AcoesDoLivro.mostrarDetalhes(this@MeusLivrosActivity, livro)
+                    ACAO_FAVORITO -> organizar(livro) { atual -> atual.copy(favorito = !atual.favorito) }
+                    ACAO_COLECAO -> escolherColecao(livro)
                     ACAO_APAGAR -> AcoesDoLivro.confirmarApagar(this@MeusLivrosActivity, livro) { carregar() }
                 }
                 true
@@ -555,8 +638,52 @@ class MeusLivrosActivity : BasePlayerActivity() {
         }
     }
 
+    private fun organizar(livro: LivroBiblioteca, alterar: (LivroBiblioteca) -> LivroBiblioteca) {
+        lifecycleScope.launch {
+            try {
+                BibliotecaStore.organizar(applicationContext, livro.id, alterar)
+                carregar()
+            } catch (_: java.io.IOException) {
+                Toast.makeText(this@MeusLivrosActivity, R.string.bib_erro_organizar, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun escolherColecao(livro: LivroBiblioteca) {
+        val nomes = colecoes
+        val opcoes = nomes + getString(R.string.bib_nova_colecao)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.bib_colecao)
+            .setSingleChoiceItems(opcoes.toTypedArray(), nomes.indexOf(livro.colecao.orEmpty())) { dialog, indice ->
+                dialog.dismiss()
+                if (indice == nomes.size) novaColecao(livro)
+                else organizar(livro) { it.copy(colecao = nomes[indice]) }
+            }
+            .setNeutralButton(R.string.bib_sem_colecao) { _, _ -> organizar(livro) { it.copy(colecao = null) } }
+            .setNegativeButton(android.R.string.cancel, null)
+            .exibir()
+    }
+
+    private fun novaColecao(livro: LivroBiblioteca) {
+        val campo = EditText(this).apply {
+            setSingleLine()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(MAX_NOME_COLECAO))
+            hint = getString(R.string.bib_nova_colecao)
+        }
+        AlertDialog.Builder(this).setTitle(R.string.bib_nova_colecao).setView(campo)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val nome = campo.text.toString().trim()
+                if (nome.isNotEmpty()) organizar(livro) { it.copy(colecao = nome) }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .exibir()
+    }
+
     private fun escolherOrdem() {
-        val opcoes = arrayOf(getString(R.string.bib_ord_recentes), getString(R.string.bib_ord_titulo), getString(R.string.bib_ord_autor))
+        val opcoes = arrayOf(
+            getString(R.string.bib_ord_recentes), getString(R.string.bib_ord_titulo),
+            getString(R.string.bib_ord_autor), getString(R.string.bib_ord_progresso)
+        )
         AlertDialog.Builder(this)
             .setTitle(R.string.bib_ordenar)
             .setSingleChoiceItems(opcoes, ordem.ordinal) { dialogo, qual ->
@@ -735,6 +862,10 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private companion object {
         const val ESTADO_AVISO_COFRE = "estado_aviso_cofre"
         const val POR_MIL = 1000L
+        const val RITMO_NORMAL = 100
+        const val MAX_NOME_COLECAO = 48
+        const val ACAO_FAVORITO = 6
+        const val ACAO_COLECAO = 7
         const val ACAO_LER = 1
         const val ACAO_AUDIOBOOK = 2
         const val ACAO_FILA = 5
