@@ -1,0 +1,10 @@
+<resources>
+    <string name="perfil_leitura">Perfis de leitura</string>
+    <string name="perfil_audio">Perfis de timbre e velocidade</string>
+    <string name="perfil_guardar">Salvar ajustes atuais</string>
+    <string name="perfil_nome">Nome do perfil</string>
+    <string name="perfil_nome_novo">Digite um nome novo</string>
+    <string name="perfil_aplicar">Aplicar</string>
+    <string name="perfil_apagar">Apagar “%1$s”?</string>
+    <string name="perfil_erro">Não foi possível carregar este perfil.</string>
+</resources>
