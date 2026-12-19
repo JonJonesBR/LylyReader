@@ -101,6 +101,7 @@ object AudiobookLibraryUseCase {
                 while (cursor.moveToNext()) {
                     val id      = cursor.getLong(idCol)
                     val nome    = cursor.getString(nameCol) ?: continue
+                    if (nome.startsWith(".")) continue
                     val tamanho = cursor.getLong(sizeCol)
                     val data    = cursor.getLong(dateCol) * MS_POR_SEGUNDO
                     val uri     = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
@@ -131,7 +132,7 @@ object AudiobookLibraryUseCase {
     private fun carregarDoPastaLegacy(context: Context, dest: MutableList<AudiobookItem>) {
         @Suppress("DEPRECATION")
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        dir.listFiles { f -> f.extension.lowercase() == "mp3" }?.forEach { file ->
+        dir.listFiles { f -> !f.name.startsWith(".") && f.extension.lowercase() == "mp3" }?.forEach { file ->
             val meta = lerMetadados(context, null, file.absolutePath)
             val fileUri = Uri.fromFile(file)
             dest.add(AudiobookItem(
@@ -205,7 +206,7 @@ object AudiobookLibraryUseCase {
         val nome = cursor.getString(colunas.nameCol)
         // AAC comprimido (MP4) também é audiolivro: sai como audio/mp4 com extensão .m4a.
         val formatoNaoAceito = mime != MIME_MP3 && mime != MIME_M4A
-        if (formatoNaoAceito || docId == null || nome == null) return null
+        if (formatoNaoAceito || docId == null || nome == null || nome.startsWith(".")) return null
 
         val tamanho = cursor.getLong(colunas.sizeCol)
         val data = cursor.getLong(colunas.dateCol)

@@ -18,6 +18,7 @@ import math
 import os
 import re
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable, Optional
@@ -1345,18 +1346,22 @@ async def _processar_nucleo(
 
     if not saida_mp3:
         saida_mp3 = os.path.join(_config.FILES_DIR, f"{titulo}.mp3")
-    # Um MP3 que já existia (conversão anterior com o mesmo título) não é apagado se o cancelamento
-    # vier depois da junção; só o arquivo criado por esta execução é descartado.
-    saida_existia_antes = os.path.exists(saida_mp3)
 
-    def _cancelado_pos_juncao() -> dict:
-        if not saida_existia_antes:
-            try:
-                if os.path.exists(saida_mp3):
-                    os.remove(saida_mp3)  # parcial ou sem ID3: não deixa um MP3 incompleto para trás
-            except OSError as e:
-                logger.warning(f"Não foi possível apagar o MP3 parcial: {e}")
-        return _retorno_cancelado(jh)
+    # Todo o pós-processamento (junção, capítulos, sincronia, ID3 e duração) acontece num arquivo
+    # temporário oculto no mesmo diretório; o destino final só é trocado com os.replace quando tudo
+    # estiver pronto, preservando o áudio anterior em caso de cancelamento ou erro.
+    pasta_saida = os.path.dirname(os.path.abspath(saida_mp3)) or "."
+    sufixo_saida = os.path.splitext(saida_mp3)[1] or ".mp3"
+    fd_tmp, saida_tmp = tempfile.mkstemp(prefix=".lyly-", suffix=sufixo_saida, dir=pasta_saida)
+    os.close(fd_tmp)
+    publicado = False
+
+    def _remover_temporario() -> None:
+        try:
+            if os.path.exists(saida_tmp):
+                os.remove(saida_tmp)
+        except OSError as e:
+            logger.warning(f"Não foi possível apagar o temporário da conversão: {e}")
 
     # Com lotes, a lista da junção são os lotes prontos + blocos avulsos (mesmos bytes; ver _lista_para_juncao).
     # Sem lotes, a junção segue a lista de blocos com as pausas, como antes.
@@ -1366,111 +1371,139 @@ async def _processar_nucleo(
     else:
         arquivos_juncao, pausas_juncao = arquivos_validos, [pausas_blocos[i] for i in indices_validos]
 
-    inicio_etapa = time.perf_counter()
-    try:
-        ok_concat = await _com_batimento(
-            concatenar_grupo_com_pausa(
-                arquivos_juncao, saida_mp3, pausa_ms, pausas_juncao, on_progress=_progresso_juncao,
-                cancelado=lambda: _cancelar_flag,
-            ),
-            _cb, _pct_juncao, _msg_juncao,
-        )
-    except JuncaoCancelada:
-        metricas.registrar_etapa("juncao", ms_desde(inicio_etapa))
-        return _cancelado_pos_juncao()
-    metricas.registrar_etapa("juncao", ms_desde(inicio_etapa))
-    if not ok_concat or not os.path.exists(saida_mp3):
-        return {"ok": False, "erro": "Falha na concatenação do áudio.", "job": jh}
-
-    # Tom e agudos não são gravados no arquivo (sem FFmpeg no aparelho): o app guarda o timbre da conversão e o
-    # player o aplica ao tocar (TimbreAudiobookStore).
-    if _cancelar_flag:
-        return _cancelado_pos_juncao()
-
-    # Metadados ID3 e capítulos (faixa PCT_FIM_TIMBRE..PCT_FIM_METADADOS). Os capítulos são calculados
-    # antes e gravados junto com os metadados, numa única passada de tags (P3.4).
-    if _cancelar_flag:
-        return _cancelado_pos_juncao()
-    capa_bytes = None
-    try:
-        capa_bytes = obter_capa(caminho_epub_capa, titulo)
-    except Exception:
-        pass
-
-    tem_capitulos = bool(capitulos_info and len(capitulos_info) > 1)
     caps_com_ts: list = []
-    msg_metadados = "Adicionando metadados…"
-    _cb(PCT_FIM_TIMBRE, msg_metadados)
-    if tem_capitulos:
+    trechos: list = []
+    duracao_seg = 0.0
+    tamanho_bytes = 0
+    try:
         inicio_etapa = time.perf_counter()
         try:
-            caps_com_ts = await _com_batimento(
+            ok_concat = await _com_batimento(
+                concatenar_grupo_com_pausa(
+                    arquivos_juncao, saida_tmp, pausa_ms, pausas_juncao, on_progress=_progresso_juncao,
+                    cancelado=lambda: _cancelar_flag,
+                ),
+                _cb, _pct_juncao, _msg_juncao,
+            )
+        except JuncaoCancelada:
+            metricas.registrar_etapa("juncao", ms_desde(inicio_etapa))
+            return _retorno_cancelado(jh)
+        metricas.registrar_etapa("juncao", ms_desde(inicio_etapa))
+        if not ok_concat or not os.path.exists(saida_tmp) or os.path.getsize(saida_tmp) == 0:
+            return {"ok": False, "erro": "Falha na concatenação do áudio.", "job": jh}
+
+        # Tom e agudos não são gravados no arquivo (sem FFmpeg no aparelho): o app guarda o timbre da conversão e o
+        # player o aplica ao tocar (TimbreAudiobookStore).
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
+
+        capa_bytes = None
+        try:
+            capa_bytes = obter_capa(caminho_epub_capa, titulo)
+        except Exception:
+            pass
+
+        tem_capitulos = bool(capitulos_info and len(capitulos_info) > 1)
+        msg_metadados = "Adicionando metadados…"
+        _cb(PCT_FIM_TIMBRE, msg_metadados)
+        if tem_capitulos:
+            inicio_etapa = time.perf_counter()
+            try:
+                caps_com_ts = await _com_batimento(
+                    asyncio.to_thread(
+                        _calcular_timestamps_capitulos,
+                        capitulos_info, temp_files, arquivos_validos, saida_tmp, duracoes_ms,
+                        _pausas_reais(temp_files, indices_validos, pausas_blocos),
+                    ),
+                    _cb, PCT_FIM_TIMBRE, msg_metadados,
+                )
+            except Exception as e:
+                logger.warning(f"Chapter marks falhou (não-crítico): {e}")
+                caps_com_ts = []
+            metricas.registrar_etapa("capitulos", ms_desde(inicio_etapa))
+            if _cancelar_flag:
+                return _retorno_cancelado(jh)
+
+        # Início de cada trecho no MP3, para o leitor destacar o trecho exato que está tocando (não-crítico).
+        # Antes de _limpar_job: sem os blocos no disco, as durações lidas deles somem.
+        try:
+            inicios = await _com_batimento(
                 asyncio.to_thread(
-                    _calcular_timestamps_capitulos,
-                    capitulos_info, temp_files, arquivos_validos, saida_mp3, duracoes_ms,
+                    _inicios_dos_chunks,
+                    temp_files, arquivos_validos, saida_tmp, duracoes_ms,
                     _pausas_reais(temp_files, indices_validos, pausas_blocos),
                 ),
                 _cb, PCT_FIM_TIMBRE, msg_metadados,
             )
+            if inicios is not None:
+                trechos = _trechos_para_sincronia(chunks, temp_files, inicios[0])
         except Exception as e:
-            logger.warning(f"Chapter marks falhou (não-crítico): {e}")
-            caps_com_ts = []
-        metricas.registrar_etapa("capitulos", ms_desde(inicio_etapa))
+            logger.warning(f"Sincronia texto-áudio falhou (não-crítico): {e}")
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
 
-    # Início de cada trecho no MP3, para o leitor destacar o trecho exato que está tocando (não-crítico).
-    # Antes de _limpar_job: sem os blocos no disco, as durações lidas deles somem.
-    trechos: list = []
-    try:
-        inicios = await _com_batimento(
+        # Título e autor do livro, quando o app os tem (ver etiquetas_do_mp3); sem eles, as etiquetas de sempre.
+        etq = etiquetas_do_mp3(titulo, etiquetas)
+        inicio_etapa = time.perf_counter()
+        await _com_batimento(
             asyncio.to_thread(
-                _inicios_dos_chunks,
-                temp_files, arquivos_validos, saida_mp3, duracoes_ms,
-                _pausas_reais(temp_files, indices_validos, pausas_blocos),
+                adicionar_metadados_e_capitulos_mp3,
+                saida_tmp,
+                titulo=etq["titulo"],
+                artista=etq["artista"],
+                album=etq["album"],
+                genero="Audiobook",
+                capa_bytes=capa_bytes,
+                capitulos=caps_com_ts,
+                marcador=etq["marcador"],
             ),
             _cb, PCT_FIM_TIMBRE, msg_metadados,
         )
-        if inicios is not None:
-            trechos = _trechos_para_sincronia(chunks, temp_files, inicios[0])
-    except Exception as e:
-        logger.warning(f"Sincronia texto-áudio falhou (não-crítico): {e}")
+        metricas.registrar_etapa("id3", ms_desde(inicio_etapa))
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
+        if caps_com_ts:
+            logger.info(f"Chapter marks adicionados: {len(caps_com_ts)} capítulos.")
 
-    # Título e autor do livro, quando o app os tem (ver etiquetas_do_mp3); sem eles, as etiquetas de sempre.
-    etq = etiquetas_do_mp3(titulo, etiquetas)
-    inicio_etapa = time.perf_counter()
-    await _com_batimento(
-        asyncio.to_thread(
-            adicionar_metadados_e_capitulos_mp3,
-            saida_mp3,
-            titulo=etq["titulo"],
-            artista=etq["artista"],
-            album=etq["album"],
-            genero="Audiobook",
-            capa_bytes=capa_bytes,
-            capitulos=caps_com_ts,
-            marcador=etq["marcador"],
-        ),
-        _cb, PCT_FIM_TIMBRE, msg_metadados,
-    )
-    metricas.registrar_etapa("id3", ms_desde(inicio_etapa))
-    if caps_com_ts:
-        logger.info(f"Chapter marks adicionados: {len(caps_com_ts)} capítulos.")
+        # Faixa PCT_FIM_METADADOS..PCT_FIM_CAPITULOS
+        _cb(PCT_FIM_METADADOS, "Finalizando…")
 
-    # Faixa PCT_FIM_METADADOS..PCT_FIM_CAPITULOS
-    _cb(PCT_FIM_METADADOS, "Finalizando…")
+        # Duração final (faixa PCT_FIM_CAPITULOS)
+        msg_duracao = "Calculando a duração…"
+        _cb(PCT_FIM_CAPITULOS, msg_duracao)
+        inicio_etapa = time.perf_counter()
+        duracao_seg = await _com_batimento(
+            obter_duracao_ffprobe(saida_tmp), _cb, PCT_FIM_CAPITULOS, msg_duracao,
+        )
+        metricas.registrar_etapa("ffprobe", ms_desde(inicio_etapa))
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
+        if not os.path.exists(saida_tmp):
+            return {"ok": False, "erro": "Falha ao finalizar o arquivo de áudio.", "job": jh}
+        tamanho_bytes = os.path.getsize(saida_tmp)
+        if tamanho_bytes == 0:
+            return {"ok": False, "erro": "Falha ao finalizar o arquivo de áudio.", "job": jh}
 
-    # Duração final (faixa PCT_FIM_CAPITULOS)
-    msg_duracao = "Calculando a duração…"
-    _cb(PCT_FIM_CAPITULOS, msg_duracao)
-    inicio_etapa = time.perf_counter()
-    duracao_seg = await _com_batimento(
-        obter_duracao_ffprobe(saida_mp3), _cb, PCT_FIM_CAPITULOS, msg_duracao,
-    )
-    metricas.registrar_etapa("ffprobe", ms_desde(inicio_etapa))
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
+        try:
+            os.replace(saida_tmp, saida_mp3)
+        except OSError as e:
+            logger.error(f"Falha ao publicar o arquivo de áudio final: {e}")
+            return {"ok": False, "erro": f"Falha ao publicar o arquivo de áudio: {e}", "job": jh}
+        publicado = True
+    finally:
+        if not publicado:
+            _remover_temporario()
+
     duracao_str = formatar_duracao(duracao_seg)
-    tam_mb      = round(os.path.getsize(saida_mp3) / (1024 * 1024), 1)
-    metricas.definir_tamanho(os.path.getsize(saida_mp3))
+    tam_mb      = round(tamanho_bytes / (1024 * 1024), 1)
+    metricas.definir_tamanho(tamanho_bytes)
 
-    _config.adicionar_historico(titulo, "MP3", voz, duracao_str, tam_mb)
+    try:
+        _config.adicionar_historico(titulo, "MP3", voz, duracao_str, tam_mb)
+    except Exception as e:
+        logger.warning(f"Não foi possível registrar o histórico da conversão: {e}")
     _limpar_job(jh)
 
     _cb(100, f"Pronto! {duracao_str} | {tam_mb}MB")
