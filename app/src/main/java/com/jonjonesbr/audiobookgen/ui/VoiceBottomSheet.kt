@@ -54,6 +54,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         internal const val ARG_HAS_PREVIEW = "voice_sheet_has_preview"
         private const val ARG_VOICES = "voice_sheet_voices"
         private const val ARG_SELECTED_VOICE = "voice_sheet_selected_voice"
+        private const val ARG_BOOK_LANGUAGE = "voice_sheet_book_language"
+        private const val ARG_BOOK_VOICE_LANGUAGE = "voice_sheet_book_voice_language"
         private const val ARG_HAS_ANDROID_ACTION = "voice_sheet_has_android_action"
         private const val ARG_HAS_CLONE_ACTION = "voice_sheet_has_clone_action"
         private const val ARG_RESTORABLE = "voice_sheet_restorable"
@@ -246,9 +248,20 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         configurarBuscaEChips(view, savedInstanceState, adapter)
     }
 
+    internal fun definirIdiomas(livro: String?, voz: String?) {
+        requireArguments().apply {
+            putString(ARG_BOOK_LANGUAGE, livro)
+            putString(ARG_BOOK_VOICE_LANGUAGE, voz)
+        }
+    }
+
     private fun agruparVozesAtuais(): com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma {
         val idiomaDaTela = resources.configuration.locales[0] ?: Locale.getDefault()
-        return VoiceCatalog.agruparPorIdiomaPreferido(voices, idiomaDaTela.toLanguageTag())
+        val idioma = com.jonjonesbr.audiobookgen.util.IdiomaDoSeletor.resolver(
+            voices, arguments?.getString(ARG_BOOK_LANGUAGE), arguments?.getString(ARG_BOOK_VOICE_LANGUAGE),
+            idiomaDaTela.toLanguageTag()
+        )
+        return VoiceCatalog.agruparPorIdiomaPreferido(voices, idioma)
     }
 
     private fun configurarAcoesTopo(view: View) {

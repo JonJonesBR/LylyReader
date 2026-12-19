@@ -5,6 +5,7 @@ package com.jonjonesbr.audiobookgen.util
  * Suporta: português, inglês, espanhol.
  */
 object LanguageDetector {
+    const val TAMANHO_AMOSTRA = 500
 
     private val PT_WORDS = setOf(
         "o", "a", "de", "que", "é", "em", "para", "um", "com", "não",
@@ -30,7 +31,13 @@ object LanguageDetector {
     // Unicode-aware por definição, sem depender de nenhuma flag, e funcionam nos dois.
     private val REGEX_QUEBRA_PALAVRAS = Regex("[^\\p{L}\\p{N}]+")
 
-    fun detectLanguage(text: String, sampleSize: Int = 500): String {
+    fun detectLanguage(text: String, sampleSize: Int = TAMANHO_AMOSTRA): String =
+        identificar(text, sampleSize, exigirVencedor = false) ?: "pt-BR"
+
+    /** No seletor, um empate não deve substituir o idioma da voz do livro. */
+    fun idiomaParaVoz(text: String): String? = identificar(text, TAMANHO_AMOSTRA, exigirVencedor = true)
+
+    private fun identificar(text: String, sampleSize: Int, exigirVencedor: Boolean): String? {
         val sample = text.take(sampleSize).lowercase()
         val words = sample.split(REGEX_QUEBRA_PALAVRAS)
             .filter { it.isNotBlank() }
@@ -45,7 +52,11 @@ object LanguageDetector {
             if (word in ES_WORDS) esScore++
         }
 
-        return when (maxOf(ptScore, enScore, esScore)) {
+        val maior = maxOf(ptScore, enScore, esScore)
+        if (exigirVencedor && (maior < 2 || listOf(ptScore, enScore, esScore).count { it == maior } != 1)) {
+            return null
+        }
+        return when (maior) {
             ptScore -> "pt-BR"
             enScore -> "en-US"
             esScore -> "es-ES"
@@ -58,7 +69,7 @@ object LanguageDetector {
      * (sem evidência de idioma). Mesmo critério de amostra; o resultado, quando não é null, é igual
      * ao de [detectLanguage].
      */
-    fun detectLanguageOrNull(text: String, sampleSize: Int = 500): String? {
+    fun detectLanguageOrNull(text: String, sampleSize: Int = TAMANHO_AMOSTRA): String? {
         val sample = text.take(sampleSize).lowercase()
         val haEvidencia = sample.split(REGEX_QUEBRA_PALAVRAS)
             .any { it in PT_WORDS || it in EN_WORDS || it in ES_WORDS }

@@ -104,7 +104,7 @@ object ConfigLivroDialog {
             obterVozAtualId = { efetivo.voz },
             restorable = false,
             onCloneVoiceRequested = { onClonarVoz(aoEscolherVoz) }
-        ).abrirSeletorVozes()
+        ).paraLivro { caminhoArquivo }.abrirSeletorVozes()
     }
 
     /**
