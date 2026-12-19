@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.PerfilNarracao
 import android.content.Intent
 import android.view.View
 import android.widget.CheckBox
@@ -71,6 +72,21 @@ object GuidedVoiceOptionsDialog {
             // Os controles precisam mostrar de novo os valores globais.
             dialogo.dismiss()
             show(activity, manager, prepararCapitulo, aoMudar)
+        })
+
+        conteudo.addView(android.widget.Button(activity).apply {
+            setText(R.string.perfil_audio)
+            setOnClickListener {
+                PerfisDialog(activity, R.string.perfil_audio, "audio", {
+                    PerfilNarracao(manager.ajustesDeAudio(), manager.playbackSpeedMultiplier).salvar()
+                }) {
+                    val perfil = PerfilNarracao.ler(it)
+                    manager.definirPerfilDeAudio(perfil.ajustes)
+                    manager.setSpeedMultiplier(perfil.velocidade)
+                    aoMudar()
+                    dialogo.dismiss()
+                }.abrir()
+            }
         })
 
         // Ritmo e qualidade são globais: valem para todos os livros, então não entram no perfil do livro.
