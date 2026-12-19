@@ -237,6 +237,16 @@ object BibliotecaStore {
         listarSincrono(ctx).firstOrNull { it.chaveOrigem == chave }
     }
 
+    /** Relê os metadados sob a trava para preservar uma abertura simultânea. */
+    suspend fun organizar(ctx: Context, id: String, alterar: (LivroBiblioteca) -> LivroBiblioteca) =
+        withContext(Dispatchers.IO) {
+            trava.withLock {
+                val atual = porId(ctx, id) ?: return@withLock
+                val novo = alterar(atual)
+                gravarLivro(pastaDo(ctx, id), atual.copy(favorito = novo.favorito, colecao = novo.colecao))
+            }
+        }
+
     /** Atualiza `abertoEm`; ignora caminhos fora da biblioteca. */
     suspend fun marcarAberto(ctx: Context, caminho: String) = withContext(Dispatchers.IO) {
         trava.withLock {

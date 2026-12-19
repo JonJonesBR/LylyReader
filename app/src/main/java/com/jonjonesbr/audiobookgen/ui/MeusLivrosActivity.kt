@@ -96,6 +96,10 @@ class MeusLivrosActivity : BasePlayerActivity() {
     /** Audiobook pronto do livro do cartão "Continuar" (calculado em [aplicar], não a cada tique do player). */
     private var mp3Continuar: String? = null
     private var aba = AbaBiblioteca.TODOS
+    private val estante = ColecoesBiblioteca(this, dialogos, ::carregar)
+    private val retomada: DetalhesDaRetomada by lazy {
+        DetalhesDaRetomada(this, appPrefs) { if (caminhoContinuar == it) aplicar() }
+    }
     private var consulta = ""
     private var ordem = OrdemBiblioteca.RECENTES
     private var buscando = false
@@ -179,6 +183,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         adapter = BibliotecaAdapter(
             scope = lifecycleScope,
             capaDe = { BibliotecaStore.capaDo(applicationContext, it) },
+            onLer = { AcoesDoLivro.abrirNoLeitor(this, it, continuar = false, somenteLeitura = true, comFade = true) },
             onAbrir = ::abrirLivro,
             onMenu = ::mostrarMenuDoLivro,
             onTocar = ::tocarContinuar
@@ -191,12 +196,13 @@ class MeusLivrosActivity : BasePlayerActivity() {
         recycler.adapter = adapter
 
         val tabs = findViewById<TabLayout>(R.id.tabsBib)
-        // Fonte ampliada (ex.: 200%): as abas de largura igual cortam o nome ("Downlo"); nesse caso elas rolam.
-        // Em fonte normal o layout (abas centralizadas, largura igual) continua o mesmo.
-        if (resources.configuration.fontScale >= 1.3f) tabs.tabMode = TabLayout.MODE_SCROLLABLE
+        tabs.tabMode = TabLayout.MODE_SCROLLABLE
+        tabs.addTab(tabs.newTab().setText(R.string.bib_favoritos))
+        tabs.addTab(tabs.newTab().setText(R.string.bib_historico))
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                aba = AbaBiblioteca.values()[tab.position]
+                estante.colecao = tab.tag as? String
+                aba = AbaBiblioteca.values().getOrNull(tab.position) ?: AbaBiblioteca.TODOS
                 aplicar()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
@@ -331,6 +337,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
                     lista.associate { it.id to BibliotecaStore.temAudio(applicationContext, it) }
                 )
             }
+            estante.atualizarColecoes(lista)
             todos = lista
             progressos = prog
             audios = audio
@@ -344,24 +351,28 @@ class MeusLivrosActivity : BasePlayerActivity() {
         val prog = progressos
         val audio = audios
         val filtrados = ordenar(
-            filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true }),
-            ordem
+            filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true })
+                .filter { estante.colecao == null || it.colecao == estante.colecao },
+            ordem,
+            prog
         )
         val itens = mutableListOf<ItemBiblioteca>()
         var idContinuar: String? = null
         caminhoContinuar = null
         mp3Continuar = null
-        if (aba == AbaBiblioteca.TODOS && consulta.isBlank()) {
+        if (aba == AbaBiblioteca.TODOS && estante.colecao == null && consulta.isBlank()) {
             continuar(todos) { prog[it.id] }?.let {
                 val caminho = caminhoDe(it)
                 mp3Continuar = AcoesDoLivro.audiobookPronto(this, it)
                 val tocando = (guiadaAbertaDe(caminho) && GuidedPlaybackBridge.activeState.value?.isPlaying == true) ||
                     audiobookTocandoDe(mp3Continuar)
-                itens += ItemBiblioteca.Continuar(it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando)
+                retomada.preparar(caminho)
+                itens += ItemBiblioteca.Continuar(
+                    it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando,
+                    retomada.detalhes(caminho, mp3Continuar != null)
+                )
                 idContinuar = it.id
                 caminhoContinuar = caminho
-                // Tocar em "Continuar" abre o leitor direto: adianta a extração do texto.
-                com.jonjonesbr.audiobookgen.domain.PreparoDoLeitor.preparar(this, caminhoDe(it))
             }
         }
         // O livro do cartão "Continuar" não se repete logo abaixo, na grade (continua em "Lendo").
@@ -461,7 +472,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
         val cartao = lista.getOrNull(i) as? ItemBiblioteca.Continuar ?: return
         if (cartao.progresso == novo) return
         progressos = progressos + (cartao.livro.id to novo)
-        adapter.submitList(lista.toMutableList().also { it[i] = cartao.copy(progresso = novo) })
+        val atualizado = cartao.copy(progresso = novo, detalhes = retomada.detalhes(caminho, mp3Continuar != null))
+        adapter.submitList(lista.toMutableList().also { it[i] = atualizado })
     }
 
     private fun guiadaAbertaDe(caminho: String) =
@@ -520,7 +532,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
             menu.add(0, ACAO_AUDIOBOOK, 1, R.string.bib_acao_audiobook)
             menu.add(0, ACAO_FILA, 2, R.string.gerar_fila)
             menu.add(0, ACAO_DETALHES, 3, R.string.bib_acao_detalhes)
-            menu.add(0, ACAO_APAGAR, 4, R.string.bib_acao_apagar)
+            menu.add(0, ACAO_FAVORITO, 4, if (livro.favorito) R.string.bib_desfavoritar else R.string.bib_favoritar)
+            menu.add(0, ACAO_COLECAO, menu.size(), R.string.bib_colecao)
+            menu.add(0, ACAO_APAGAR, menu.size(), R.string.bib_acao_apagar)
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     ACAO_LER -> AcoesDoLivro.abrirNoLeitor(this@MeusLivrosActivity, livro, continuar = false, comFade = true)
@@ -532,6 +546,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
                     )
                     ACAO_FILA -> AcoesDoLivro.adicionarAFila(this@MeusLivrosActivity, livro)
                     ACAO_DETALHES -> AcoesDoLivro.mostrarDetalhes(this@MeusLivrosActivity, livro)
+                    ACAO_FAVORITO -> estante.alternarFavorito(livro)
+                    ACAO_COLECAO -> estante.escolherColecao(livro)
                     ACAO_APAGAR -> AcoesDoLivro.confirmarApagar(this@MeusLivrosActivity, livro) { carregar() }
                 }
                 true
@@ -556,7 +572,10 @@ class MeusLivrosActivity : BasePlayerActivity() {
     }
 
     private fun escolherOrdem() {
-        val opcoes = arrayOf(getString(R.string.bib_ord_recentes), getString(R.string.bib_ord_titulo), getString(R.string.bib_ord_autor))
+        val opcoes = arrayOf(
+            getString(R.string.bib_ord_recentes), getString(R.string.bib_ord_titulo),
+            getString(R.string.bib_ord_autor), getString(R.string.bib_ord_progresso)
+        )
         AlertDialog.Builder(this)
             .setTitle(R.string.bib_ordenar)
             .setSingleChoiceItems(opcoes, ordem.ordinal) { dialogo, qual ->
@@ -735,6 +754,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private companion object {
         const val ESTADO_AVISO_COFRE = "estado_aviso_cofre"
         const val POR_MIL = 1000L
+        const val ACAO_FAVORITO = 6
+        const val ACAO_COLECAO = 7
         const val ACAO_LER = 1
         const val ACAO_AUDIOBOOK = 2
         const val ACAO_FILA = 5
