@@ -353,6 +353,7 @@ class GuidedPlayerManager(
         context,
         coroutineScope,
         ReproducaoPorOracoes.Callbacks(
+            comandos = { comandosDeReproducao },
             geracaoAtual = { geracaoDeReproducao },
             indiceAtual = { currentIndex },
             multiplicadorVelocidade = { speedMultiplier },
@@ -872,7 +873,8 @@ class GuidedPlayerManager(
                             voz = voz,
                             ritmo = ritmo,
                             speedVal = speedVal,
-                            synthesizer = synthesizer
+                            synthesizer = synthesizer,
+                            velocidadeDaReserva = speedVal * speedMultiplier
                         )
                     )
                     return@launch
