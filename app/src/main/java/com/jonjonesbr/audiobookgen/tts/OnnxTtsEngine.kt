@@ -82,6 +82,7 @@ class OnnxTtsEngine(
     //  Síntese principal
     // ──────────────────────────────────────────────────────────────────────────
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     suspend fun synthesize(
         texto: String,
         voiceId: String,

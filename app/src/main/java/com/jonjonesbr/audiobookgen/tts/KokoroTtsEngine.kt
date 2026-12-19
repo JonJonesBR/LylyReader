@@ -378,6 +378,7 @@ class KokoroTtsEngine(
     @Volatile private var byomTts: OfflineTts? = null
     @Volatile private var byomChaveCarregada: String? = null
 
+    @Suppress("ReturnCount")
     private suspend fun synthesizeByom(
         texto: String,
         voiceId: String,
