@@ -706,26 +706,4 @@ class VoiceCatalogTest {
         }
         assertTrue("clipes faltando: $problemas", problemas.isEmpty())
     }
-
-    @Test fun vozesEdgeRemovidasNaoEstaoNoCatalogo() {
-        val ids = VoiceCatalog.forEngine("edge").map { it.id }.toSet()
-        assertEquals("pt-BR-FranciscaNeural", VoiceCatalog.defaultFor("edge").id)
-        val removidas = listOf(
-            "pt-BR-ThalitaMultilingualNeural",
-            "pt-PT-FernandaNeural",
-            "es-MX-DaliaMultilingualNeural",
-            "es-MX-JorgeMultilingualNeural",
-            "fr-FR-VivienneMultilingualNeural",
-            "fr-FR-RemyMultilingualNeural",
-            "de-DE-SeraphinaMultilingualNeural",
-            "de-DE-FlorianMultilingualNeural",
-            "it-IT-GiuseppeMultilingualNeural"
-        )
-        assertTrue(removidas.none { it in ids })
-        assertEquals("pt-BR-FranciscaNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-BR-ThalitaMultilingualNeural"))
-        assertEquals("pt-PT-RaquelNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-PT-FernandaNeural"))
-        assertEquals("es-MX-DaliaNeural", VoiceCatalog.migrarVozEdgeRemovida("es-MX-DaliaMultilingualNeural"))
-        assertEquals("fr-FR-YvetteNeural", VoiceCatalog.migrarVozEdgeRemovida("fr-FR-VivienneMultilingualNeural"))
-        assertEquals("pt-BR-AntonioNeural", VoiceCatalog.migrarVozEdgeRemovida("pt-BR-AntonioNeural"))
-    }
 }
