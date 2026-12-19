@@ -7,6 +7,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -57,12 +58,17 @@ class ReaderRetornoController(
             viewModel.onParagrafoToque(indice)
             return
         }
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setMessage(R.string.leitor_ouvir_aqui)
-            .setPositiveButton(R.string.guia_iniciar_atual) { _, _ -> trocarModo(indice) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .exibir()
+        convite?.dismiss()
+        convite = Snackbar.make(
+            activity.findViewById(android.R.id.content), R.string.leitor_ouvir_aqui, Snackbar.LENGTH_LONG
+        ).setAction(R.string.livro_ouvir) {
+            if (viewModel.uiState.value.selecaoInicio == null && indice in 0 until callbacks.total()) {
+                trocarModo(indice)
+            }
+        }.also { it.show() }
     }
+
+    private var convite: Snackbar? = null
 
     private fun trocarModo(indice: Int) {
         if (activity.isFinishing || salvandoEdicoes) return
