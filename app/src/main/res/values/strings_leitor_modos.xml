@@ -1,0 +1,5 @@
+<resources>
+    <string name="leitor_ouvir_aqui">Listen from this paragraph?</string>
+    <string name="leitor_continuar_silencioso">Continue reading without audio</string>
+    <string name="leitor_salvar_edicoes">Save or discard edits before switching reading modes.</string>
+</resources>
