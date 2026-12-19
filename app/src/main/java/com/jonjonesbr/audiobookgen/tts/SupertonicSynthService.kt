@@ -40,13 +40,19 @@ class SupertonicSynthService : Service() {
     private val motor = PrimeiroPlanoDoMotor(this, NOTIF_ID)
 
     private val binder = object : ISupertonicSynthService.Stub() {
-        override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String {
+        override fun synthesize(
+            text: String,
+            voiceId: String,
+            outPath: String,
+            paraReproducao: Boolean,
+            ritmo: Int
+        ): String {
             val cancelarVigia = vigiarSintese(this@SupertonicSynthService)
             modelo.iniciar()
             motor.comecar(paraReproducao)
             try {
                 val out = File(outPath)
-                val result = runBlocking { engine.synthesize(text, voiceId, out) }
+                val result = runBlocking { engine.synthesize(text, voiceId, out, ritmo) }
                 return when {
                     result.isFailure -> result.exceptionOrNull()?.message ?: "falha desconhecida na síntese"
                     !out.exists() || out.length() < TAMANHO_MIN_ARQUIVO_VALIDO -> "WAV inválido gerado (size=${out.length()})"

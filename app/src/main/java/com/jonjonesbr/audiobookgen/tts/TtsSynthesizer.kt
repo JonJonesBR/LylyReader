@@ -120,7 +120,7 @@ class KokoroTtsSynthesizer(private val context: Context) : TtsSynthesizer {
                 temporary.writeBytes(SilentWav.bytes(SILENCIO_MS))
                 return@getOrSynthesize true
             }
-            engine.synthesize(textoFinal, voz, temporary).fold(
+            engine.synthesize(textoFinal, voz, temporary, ritmo).fold(
                 onSuccess = { true },
                 onFailure = { erro -> mensagemErro = erro.message; false }
             )
@@ -276,7 +276,7 @@ class OnnxTtsSynthesizer(
         val plano = PlanoSupertonic(textoFalado, voz, oracao.perfilV3 ?: AppPrefs(context).narracaoV3)
         val acabamento = AcabamentoAudio.modoNaLeitura(oracao.margens)
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, plano.chave, acabamento) { temporary ->
-            plano.sintetizar(engine(), temporary).fold(
+            plano.sintetizar(engine(), temporary, ritmo).fold(
                 onSuccess = { true },
                 onFailure = { erro -> mensagemErro = erro.message; false }
             )

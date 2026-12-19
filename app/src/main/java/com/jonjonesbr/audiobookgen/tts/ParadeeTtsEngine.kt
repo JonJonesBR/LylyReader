@@ -15,7 +15,7 @@ class ParadeeTtsEngine(private val context: Context) {
 
     fun ultimoErro(): String? = lastError
 
-    suspend fun synthesize(texto: String, voiceId: String, outputFile: File): Result<File> =
+    suspend fun synthesize(texto: String, voiceId: String, outputFile: File, ritmo: Int? = null): Result<File> =
         withContext(Dispatchers.IO) {
             // Sem nenhuma letra/dígito (ex.: "***") o motor leria os símbolos: entrega um silêncio curto.
             if (texto.none { it.isLetterOrDigit() }) {
@@ -30,7 +30,7 @@ class ParadeeTtsEngine(private val context: Context) {
                 return@withContext failure("Baixe as vozes Paradee em Downloads.")
             }
             // Mesma escala do Kokoro: o ritmo em % (100 = normal) vira multiplicador de velocidade.
-            val speed = AppPrefs(context).ritmo / RITMO_PORCENTO_BASE
+            val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {
                 val inicioNs = System.nanoTime()

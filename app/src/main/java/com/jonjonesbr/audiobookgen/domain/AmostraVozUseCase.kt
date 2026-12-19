@@ -106,11 +106,11 @@ class AmostraVozUseCase(
                 val engine = com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
                 val textoAmostra = texto.ifBlank { TEXTO_AMOSTRA_PADRAO }
                 val plano = PlanoSupertonic(textoAmostra, voz, AppPrefs(app).narracaoV3)
-                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx", voz, plano.chave))
+                val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx_$ritmo", voz, plano.chave))
                 val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                     Result.success(outFile)
                 } else {
-                    plano.sintetizar(engine, outFile)
+                    plano.sintetizar(engine, outFile, ritmo)
                 }
                 if (result.isSuccess) outFile.absolutePath else null
             }

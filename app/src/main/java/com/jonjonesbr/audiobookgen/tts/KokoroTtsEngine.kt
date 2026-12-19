@@ -226,25 +226,25 @@ class KokoroTtsEngine(
     // nativo); a falha é propagada como Result.failure para o chamador tratar.
     // LongMethod/CyclomaticComplexMethod: o desvio do Paradee soma linhas e um ramo (padrão de AmostraVozUseCase).
     @Suppress("TooGenericExceptionCaught", "CyclomaticComplexMethod", "LongMethod")
-    suspend fun synthesize(texto: String, voiceId: String, outputFile: File): Result<File> =
+    suspend fun synthesize(texto: String, voiceId: String, outputFile: File, ritmo: Int? = null): Result<File> =
         withContext(Dispatchers.IO) {
             val vozEfetiva = ParadeeVozes.migrarVozKokoroRemovida(voiceId)
             if (allowIsolatedProcessDelegation && TinyVocaVozes.ehTinyVoca(voiceId)) {
-                return@withContext TinyVocaTtsEngine(context).synthesize(texto, voiceId, outputFile)
+                return@withContext TinyVocaTtsEngine(context).synthesize(texto, voiceId, outputFile, ritmo)
             }
             if (allowIsolatedProcessDelegation && KittenVozes.ehKitten(voiceId)) {
-                return@withContext KittenTtsEngine(context).synthesize(texto, voiceId, outputFile)
+                return@withContext KittenTtsEngine(context).synthesize(texto, voiceId, outputFile, ritmo)
             }
             // Vozes Paradee (ids kokoro-*) são sintetizadas pelo Paradee (processo :paradee). Só o engine
             // da app delega: no processo :sherpa (allowIsolatedProcessDelegation=false) nunca entra aqui.
             if (allowIsolatedProcessDelegation && ParadeeVozes.ehParadee(vozEfetiva)) {
-                return@withContext ParadeeTtsEngine(context).synthesize(texto, vozEfetiva, outputFile)
+                return@withContext ParadeeTtsEngine(context).synthesize(texto, vozEfetiva, outputFile, ritmo)
             }
             // Vozes importadas (BYOM, Parte B do V6) usam o formato "<packId>::<vozId>" — o
             // Kokoro Base nunca usa "::" nos próprios ids ("kokoro-pf-dora" etc.), então isso
             // nunca colide com o caminho abaixo. Ver [synthesizeByom].
             if (voiceId.contains("::")) {
-                return@withContext synthesizeByom(texto, voiceId, outputFile)
+                return@withContext synthesizeByom(texto, voiceId, outputFile, ritmo)
             }
             val params = kokoroVoiceParams(voiceId)
             if (params == null) {
@@ -262,7 +262,7 @@ class KokoroTtsEngine(
             // instancia este engine com allowIsolatedProcessDelegation=false (o serviço JÁ é
             // o processo isolado) e executa o caminho local abaixo.
             if (allowIsolatedProcessDelegation) {
-                return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile)
+                return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile, ritmo)
             }
 
             val engine = engine()
@@ -272,7 +272,7 @@ class KokoroTtsEngine(
             }
 
             try {
-                val speed = AppPrefs(context).ritmo / RITMO_PORCENTO_BASE
+                val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
                 val sampleRate = engine.sampleRate()
                 val partes = mutableListOf<FloatArray>()
                 val chunks = dividirEmChunks(texto)
@@ -326,10 +326,11 @@ class KokoroTtsEngine(
     private suspend fun sintetizarViaProcessoIsoladoComRetry(
         texto: String,
         voiceId: String,
-        outputFile: File
+        outputFile: File,
+        ritmo: Int? = null
     ): Result<File> {
         for (tentativa in 1..MAX_TENTATIVAS_PROCESSO_ISOLADO) {
-            val erro = SherpaProcessClient.synthesize(context, texto, voiceId, outputFile)
+            val erro = SherpaProcessClient.synthesize(context, texto, voiceId, outputFile, ritmo)
             if (erro == null && outputFile.exists() && outputFile.length() >= TAMANHO_MIN_ARQUIVO_VALIDO) {
                 Log.i(TAG, "Síntese (processo isolado) OK: ${outputFile.length()} bytes")
                 return Result.success(outputFile)
@@ -377,9 +378,14 @@ class KokoroTtsEngine(
     @Volatile private var byomTts: OfflineTts? = null
     @Volatile private var byomChaveCarregada: String? = null
 
-    private suspend fun synthesizeByom(texto: String, voiceId: String, outputFile: File): Result<File> {
+    private suspend fun synthesizeByom(
+        texto: String,
+        voiceId: String,
+        outputFile: File,
+        ritmo: Int? = null
+    ): Result<File> {
         if (allowIsolatedProcessDelegation) {
-            return sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile)
+            return sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile, ritmo)
         }
         val resolved = BYOMManager.resolver(context, voiceId)
             ?: return Result.failure(
@@ -388,7 +394,7 @@ class KokoroTtsEngine(
         val engine = byomEngine(resolved)
             ?: return Result.failure(RuntimeException(lastChunkErrorReason ?: "falha ao inicializar pacote BYOM"))
         return try {
-            val speed = AppPrefs(context).ritmo / RITMO_PORCENTO_BASE
+            val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
             val sampleRate = engine.sampleRate()
             val partes = mutableListOf<FloatArray>()
             val chunks = dividirParaByom(texto)

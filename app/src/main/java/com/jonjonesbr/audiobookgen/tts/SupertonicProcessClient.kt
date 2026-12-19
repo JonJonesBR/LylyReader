@@ -49,13 +49,15 @@ object SupertonicProcessClient {
         context: Context,
         text: String,
         voiceId: String,
-        outputFile: File
+        outputFile: File,
+        ritmo: Int? = null
     ): String? {
         val appContext = context.applicationContext
         val svc = ensureBound(appContext) ?: run {
             Log.e(TAG, "Could not bind to isolated Supertonic process")
             return "não foi possível conectar ao processo isolado (:supertonic)"
         }
+        val ritmoEfetivo = ritmo ?: com.jonjonesbr.audiobookgen.data.AppPrefs(appContext).ritmo
         val semaphore = synthSemaphoreUnico
         return try {
             semaphore.withPermit {
@@ -63,7 +65,8 @@ object SupertonicProcessClient {
                     // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
                     val paraReproducao = GuidedReadingService.ativo
                     publicarWavSupertonic(outputFile) { temp ->
-                        svc.synthesize(text, voiceId, temp.absolutePath, paraReproducao).ifBlank { null }
+                        svc.synthesize(text, voiceId, temp.absolutePath, paraReproducao, ritmoEfetivo)
+                            .ifBlank { null }
                     }
                 }
             }

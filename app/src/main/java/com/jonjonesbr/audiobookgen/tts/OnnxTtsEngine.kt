@@ -85,7 +85,8 @@ class OnnxTtsEngine(
     suspend fun synthesize(
         texto: String,
         voiceId: String,
-        outputFile: File
+        outputFile: File,
+        ritmo: Int? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         Log.d(TAG, "synthesize() called: voice=$voiceId, chars=${texto.length}, output=$outputFile")
 
@@ -102,13 +103,13 @@ class OnnxTtsEngine(
         // :supertonic, um crash mata só o processo filho e o app principal recebe uma falha limpa.
         val isIsolatableVoice = voiceId.startsWith("supertonic-")
         if (isIsolatableVoice && allowIsolatedProcessDelegation) {
-            return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile)
+            return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile, ritmo)
         }
 
         try {
             val inicioChamadaNs = System.nanoTime()
             val prefs    = com.jonjonesbr.audiobookgen.data.AppPrefs(context)
-            val speedPct = prefs.ritmo
+            val speedPct = ritmo ?: prefs.ritmo
             val speed    = speedPct / 100.0f
 
             // Versão do modelo decidida UMA vez sobre o texto inteiro (não por subchunk).
@@ -181,10 +182,11 @@ class OnnxTtsEngine(
     private suspend fun sintetizarViaProcessoIsoladoComRetry(
         texto: String,
         voiceId: String,
-        outputFile: File
+        outputFile: File,
+        ritmo: Int? = null
     ): Result<File> {
         for (tentativa in 1..MAX_TENTATIVAS_PROCESSO_ISOLADO) {
-            val erro = SupertonicProcessClient.synthesize(context, texto, voiceId, outputFile)
+            val erro = SupertonicProcessClient.synthesize(context, texto, voiceId, outputFile, ritmo)
             if (erro == null && outputFile.exists() && outputFile.length() >= TAMANHO_MIN_ARQUIVO_VALIDO) {
                 Log.i(TAG, "Síntese (processo isolado) OK: ${outputFile.length()} bytes")
                 return Result.success(outputFile)

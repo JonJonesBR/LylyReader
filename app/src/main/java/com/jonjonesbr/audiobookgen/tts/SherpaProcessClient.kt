@@ -54,20 +54,24 @@ object SherpaProcessClient {
         context: Context,
         text: String,
         voiceId: String,
-        outputFile: File
+        outputFile: File,
+        ritmo: Int? = null
     ): String? {
         val appContext = context.applicationContext
         val svc = ensureBound(appContext) ?: run {
             Log.e(TAG, "Could not bind to isolated Sherpa process")
             return "não foi possível conectar ao processo isolado (:sherpa)"
         }
-        val reduzido = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext).paralelismoKokoroReduzido
+        val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
+        val reduzido = prefs.paralelismoKokoroReduzido
+        val ritmoEfetivo = ritmo ?: prefs.ritmo
         return try {
             comVagas(reduzido) {
                 withContext(Dispatchers.IO) {
                     // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
                     val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, outputFile.absolutePath, paraReproducao).ifBlank { null }
+                    svc.synthesize(text, voiceId, outputFile.absolutePath, paraReproducao, ritmoEfetivo)
+                        .ifBlank { null }
                 }
             }
         } catch (e: DeadObjectException) {
