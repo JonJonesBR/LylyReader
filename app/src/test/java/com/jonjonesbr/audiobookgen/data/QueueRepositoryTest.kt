@@ -99,4 +99,42 @@ class QueueRepositoryTest {
 
         assertTrue(itens.isEmpty())
     }
+
+    @Test
+    fun replaceAllPreservaTodosOsAtivosMesmoAcimaDeCinquenta() = kotlinx.coroutines.runBlocking {
+        val statusAtivos = listOf(QueueStatus.PENDENTE, QueueStatus.PROCESSANDO, QueueStatus.PAUSADO)
+        for (qtd in listOf(49, 50, 51, 70)) {
+            val dao = DaoEmMemoria()
+            val lista = (0 until qtd).map { i -> entidade("a-$i", statusAtivos[i % statusAtivos.size].name) }
+
+            dao.replaceAll(lista)
+
+            assertEquals(qtd, dao.linhas.size)
+            assertEquals(lista.map { it.id }, dao.linhas.map { it.id })
+        }
+    }
+
+    @Test
+    fun replaceAllComHistoricoEMisturaMantemOrdemEIdempotencia() = kotlinx.coroutines.runBlocking {
+        val dao = DaoEmMemoria()
+        val historico = (0 until 60).map { i ->
+            entidade("h-$i", if (i % 2 == 0) QueueStatus.CONCLUIDO.name else QueueStatus.ERRO.name)
+        }
+        dao.replaceAll(historico)
+        assertEquals(50, dao.linhas.size)
+        assertEquals("h-10", dao.linhas.first().id)
+        assertEquals("h-59", dao.linhas.last().id)
+
+        val mistura = listOf(entidade("pausado-0", QueueStatus.PAUSADO.name)) +
+            historico.take(55) +
+            listOf(entidade("pend-fim", QueueStatus.PENDENTE.name))
+        val uma = itensParaPersistir(mistura, { isStatusHistoricoFila(it.status) })
+        val duas = itensParaPersistir(uma, { isStatusHistoricoFila(it.status) })
+        assertEquals(uma.map { it.id }, duas.map { it.id })
+
+        dao.replaceAll(mistura)
+        val esperados = listOf("pausado-0") + (7 until 55).map { "h-$it" } + listOf("pend-fim")
+        assertEquals(50, dao.linhas.size)
+        assertEquals(esperados, dao.linhas.map { it.id })
+    }
 }

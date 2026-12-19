@@ -25,10 +25,10 @@ interface QueueItemDao {
     @Transaction
     suspend fun replaceAll(items: List<QueueItemEntity>) {
         clear()
-        insertAll(items.takeLast(MAX_ITEMS))
+        insertAll(itensParaPersistir(items, { isStatusHistoricoFila(it.status) }, MAX_ITEMS))
     }
 
     companion object {
-        const val MAX_ITEMS = 50
+        const val MAX_ITEMS = MAX_ITENS_HISTORICO_FILA
     }
 }
