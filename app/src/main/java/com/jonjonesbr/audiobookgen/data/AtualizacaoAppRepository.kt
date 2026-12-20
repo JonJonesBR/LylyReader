@@ -72,6 +72,9 @@ object AtualizacaoAppRepository {
         if (info.sha256 == null) {
             return@withContext Result.failure(IOException("A publicação não informa um SHA-256 válido para o APK"))
         }
+        val limiteBytes = runCatching {
+            validarTamanhoEsperado(info.tamanhoBytes, -1L)
+        }.getOrElse { return@withContext Result.failure(it) }
         val pasta = File(context.cacheDir, PASTA_ATUALIZACOES).apply {
             if (exists()) listFiles()?.forEach { it.delete() } else mkdirs()
         }
@@ -88,8 +91,8 @@ object AtualizacaoAppRepository {
         try {
             val code = conn.responseCode
             if (code !in HTTP_OK_MIN..HTTP_OK_MAX) throw IOException("HTTP $code")
-            val total = conn.contentLengthLong.takeIf { it > 0L } ?: info.tamanhoBytes
-            copiarComProgresso(conn.inputStream, parcial, total, onProgresso)
+            val totalProgresso = validarTamanhoEsperado(limiteBytes, conn.contentLengthLong)
+            copiarComLimite(conn.inputStream, parcial, limiteBytes, totalProgresso, onProgresso)
             conferirApkBaixado(parcial, info)
             if (destino.exists()) destino.delete()
             if (!parcial.renameTo(destino)) throw IOException("Falha ao salvar APK")
@@ -115,10 +118,25 @@ object AtualizacaoAppRepository {
         }
     }
 
-    private suspend fun copiarComProgresso(
+    /**
+     * Valida o tamanho publicado do asset ([tamanhoEsperado]) e, quando presente, compara com
+     * o `Content-Length` da resposta antes de iniciar a cópia.
+     */
+    internal fun validarTamanhoEsperado(tamanhoEsperado: Long, contentLength: Long): Long {
+        if (tamanhoEsperado <= 0L) {
+            throw IOException("A publicação não informa um tamanho válido para o APK")
+        }
+        if (contentLength > 0L && contentLength != tamanhoEsperado) {
+            throw IOException("Content-Length ($contentLength) difere do tamanho esperado ($tamanhoEsperado)")
+        }
+        return if (contentLength > 0L) contentLength else tamanhoEsperado
+    }
+
+    internal suspend fun copiarComLimite(
         entrada: java.io.InputStream,
         parcial: File,
-        total: Long,
+        limiteBytes: Long,
+        totalProgresso: Long,
         onProgresso: (Int) -> Unit,
     ) {
         var baixado = 0L
@@ -128,9 +146,13 @@ object AtualizacaoAppRepository {
                 var n = stream.read(buf)
                 while (n >= 0) {
                     currentCoroutineContext().ensureActive()
+                    val novoTotal = baixado + n
+                    if (novoTotal > limiteBytes) {
+                        throw IOException("Transferência excedeu o limite esperado de $limiteBytes bytes")
+                    }
                     saida.write(buf, 0, n)
-                    baixado += n
-                    notificarProgresso(baixado, total, onProgresso)
+                    baixado = novoTotal
+                    notificarProgresso(baixado, totalProgresso, onProgresso)
                     n = stream.read(buf)
                 }
             }
