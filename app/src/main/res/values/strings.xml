@@ -1080,6 +1080,11 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="bib_apagar_titulo">Delete this book?</string>
     <string name="bib_apagar_msg">“%1$s” will be removed from the app, freeing %2$s. The generated audiobook, if any, stays in Audiobooks.</string>
     <string name="bib_apagado">Book deleted</string>
+    <string name="bib_apagar_ausente">Book is no longer in the library</string>
+    <string name="bib_apagar_limpeza_pendente">Book removed from the library; file cleanup is pending</string>
+    <string name="bib_apagar_falha_titulo">Couldn\'t delete book</string>
+    <string name="bib_apagar_falha_msg">“%1$s” was kept in the library. Do you want to try again?</string>
+    <string name="bib_apagar_tentar_novamente">Try again</string>
     <string name="bib_importando">Adding books…</string>
     <string name="bib_importados">Books added: %1$d</string>
     <string name="bib_importados_falha">Could not add: %1$d</string>

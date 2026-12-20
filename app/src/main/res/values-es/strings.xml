@@ -1068,6 +1068,11 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="bib_apagar_titulo">¿Borrar este libro?</string>
     <string name="bib_apagar_msg">“%1$s” se quitará de la app y liberará %2$s. El audiolibro generado, si existe, sigue en Audiolibros.</string>
     <string name="bib_apagado">Libro borrado</string>
+    <string name="bib_apagar_ausente">El libro ya no está en la biblioteca</string>
+    <string name="bib_apagar_limpeza_pendente">Libro quitado de la biblioteca; la limpieza de archivos está pendiente</string>
+    <string name="bib_apagar_falha_titulo">No se pudo borrar el libro</string>
+    <string name="bib_apagar_falha_msg">“%1$s” se mantuvo en la biblioteca. ¿Quieres intentarlo de nuevo?</string>
+    <string name="bib_apagar_tentar_novamente">Intentar de nuevo</string>
     <string name="bib_importando">Añadiendo libros…</string>
     <string name="bib_importados">Libros añadidos: %1$d</string>
     <string name="bib_importados_falha">No se pudo añadir: %1$d</string>

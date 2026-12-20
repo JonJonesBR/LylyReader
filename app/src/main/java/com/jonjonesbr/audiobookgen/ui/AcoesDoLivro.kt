@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
+import com.jonjonesbr.audiobookgen.data.ResultadoExclusao
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import java.util.Date
@@ -163,19 +164,54 @@ object AcoesDoLivro {
         )
     }
 
-    /** Confirma e apaga o livro (o audiobook gerado continua em Audiobooks). [aoApagar] roda depois. */
+    /** Confirma e apaga o livro (o audiobook gerado continua em Audiobooks). [aoApagar] roda se o livro saiu. */
     fun confirmarApagar(activity: AppCompatActivity, livro: LivroBiblioteca, aoApagar: () -> Unit) {
         val liberado = Formatter.formatShortFileSize(activity, livro.tamanhoBytes)
         activity.mostrarDialogo(AlertDialog.Builder(activity)
             .setTitle(R.string.bib_apagar_titulo)
             .setMessage(activity.getString(R.string.bib_apagar_msg, livro.titulo, liberado))
             .setPositiveButton(R.string.bib_acao_apagar) { _, _ ->
-                activity.lifecycleScope.launch {
-                    BibliotecaStore.apagar(activity.applicationContext, livro)
-                    Toast.makeText(activity, R.string.bib_apagado, Toast.LENGTH_SHORT).show()
-                    aoApagar()
-                }
+                executarExclusao(activity, livro, aoApagar)
             }
             .setNegativeButton(android.R.string.cancel, null))
+    }
+
+    private fun executarExclusao(activity: AppCompatActivity, livro: LivroBiblioteca, aoApagar: () -> Unit) {
+        activity.lifecycleScope.launch {
+            val resultado = BibliotecaStore.apagar(activity.applicationContext, livro)
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            tratarResultadoExclusao(activity, livro, resultado, aoApagar)
+        }
+    }
+
+    private fun tratarResultadoExclusao(
+        activity: AppCompatActivity,
+        livro: LivroBiblioteca,
+        resultado: ResultadoExclusao,
+        aoApagar: () -> Unit
+    ) {
+        when (resultado) {
+            ResultadoExclusao.Removido -> {
+                Toast.makeText(activity, R.string.bib_apagado, Toast.LENGTH_SHORT).show()
+                aoApagar()
+            }
+            ResultadoExclusao.Ausente -> {
+                Toast.makeText(activity, R.string.bib_apagar_ausente, Toast.LENGTH_SHORT).show()
+                aoApagar()
+            }
+            ResultadoExclusao.LimpezaPendente -> {
+                Toast.makeText(activity, R.string.bib_apagar_limpeza_pendente, Toast.LENGTH_LONG).show()
+                aoApagar()
+            }
+            ResultadoExclusao.FalhaAntesDeMover -> {
+                activity.mostrarDialogo(AlertDialog.Builder(activity)
+                    .setTitle(R.string.bib_apagar_falha_titulo)
+                    .setMessage(activity.getString(R.string.bib_apagar_falha_msg, livro.titulo))
+                    .setPositiveButton(R.string.bib_apagar_tentar_novamente) { _, _ ->
+                        executarExclusao(activity, livro, aoApagar)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null))
+            }
+        }
     }
 }
