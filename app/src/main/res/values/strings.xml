@@ -1561,6 +1561,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="st3_estilo_erro_dimensao">Style dimensions do not match Supertonic 3 (expected [1, 50, 256] and [1, 8, 16]).</string>
     <string name="st3_estilo_erro_valor">The style contains invalid or non-numeric values.</string>
     <string name="st3_estilo_erro_leitura">Could not read or save the style file.</string>
+    <string name="st3_estilo_erro_indice">The custom styles index is damaged and was not overwritten.</string>
     <string name="settings_avancado_mostrar">Show advanced settings</string>
     <string name="settings_avancado_esconder">Hide advanced settings</string>
     <string name="settings_avancado_desc">For those who know voice engines: audio quality, synthesis steps, pause between blocks and buffering. The defaults work well for most people.</string>
