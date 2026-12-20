@@ -148,7 +148,11 @@ class BibliotecaImportacaoTest {
         val caminho = BibliotecaStore.arquivoDo(contexto, livro).absolutePath
         val pastaLivro = File(BibliotecaStore.dir(contexto), livro.id)
 
-        val t1 = async { BibliotecaStore.organizar(contexto, livro.id) { it.copy(favorito = true, colecao = "Clássicos") } }
+        val t1 = async {
+            BibliotecaStore.organizar(contexto, livro.id) {
+                it.copy(favorito = true, colecao = "Clássicos")
+            }
+        }
         val t2 = async { BibliotecaStore.marcarAberto(contexto, caminho) }
         t1.await()
         t2.await()
