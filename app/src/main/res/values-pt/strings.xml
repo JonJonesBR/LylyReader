@@ -1081,6 +1081,11 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="bib_apagar_titulo">Apagar este livro?</string>
     <string name="bib_apagar_msg">“%1$s” será removido do app, liberando %2$s. O audiobook gerado, se houver, continua em Audiobooks.</string>
     <string name="bib_apagado">Livro apagado</string>
+    <string name="bib_apagar_ausente">O livro não está mais na biblioteca</string>
+    <string name="bib_apagar_limpeza_pendente">Livro removido da biblioteca; a limpeza dos arquivos está pendente</string>
+    <string name="bib_apagar_falha_titulo">Não foi possível apagar o livro</string>
+    <string name="bib_apagar_falha_msg">“%1$s” foi mantido na biblioteca. Quer tentar novamente?</string>
+    <string name="bib_apagar_tentar_novamente">Tentar novamente</string>
     <string name="bib_importando">Adicionando livros…</string>
     <string name="bib_importados">Livros adicionados: %1$d</string>
     <string name="bib_importados_falha">Não foi possível adicionar: %1$d</string>

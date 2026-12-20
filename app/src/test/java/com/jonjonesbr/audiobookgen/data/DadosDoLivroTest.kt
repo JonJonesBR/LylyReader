@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,5 +83,22 @@ class DadosDoLivroTest {
         assertEquals(-1, prefs().getInt("reader_scroll_$antigo", -1))
         assertEquals(listOf(1), BookmarkStore.listarPara(ctx, novo).map { it.indiceParagrafo })
         assertEquals(5, prefs().getInt("reader_scroll_$novo", -1))
+    }
+
+    @Test
+    fun removerPreservaMp3ProgressoDeAudioEHistoricoDeConcluidos() {
+        val mp3 = File(ctx.filesDir, "audio/livro.mp3").apply {
+            parentFile!!.mkdirs()
+            writeText("mp3-sintetico")
+        }
+        LinkedBookStore.vincular(ctx, antigo, mp3.absolutePath)
+        PlaybackProgressStore.save(ctx, mp3.absolutePath, 12_000, 60_000)
+        StatsStore.registrarLivroConcluido(ctx, antigo)
+
+        DadosDoLivro.remover(ctx, antigo)
+
+        assertTrue(mp3.isFile)
+        assertEquals(PlaybackProgressStore.Progress(12_000, 60_000), PlaybackProgressStore.load(ctx, mp3.absolutePath))
+        assertEquals(1, StatsStore.totais(ctx).livrosConcluidos)
     }
 }

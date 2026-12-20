@@ -10,6 +10,7 @@ import com.jonjonesbr.audiobookgen.domain.lerMetadadosEpub
 import com.jonjonesbr.audiobookgen.domain.nomeExibicaoDoArquivo
 import com.jonjonesbr.audiobookgen.domain.nomeSeguroNaPasta
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,17 +35,31 @@ import java.util.UUID
 internal fun idDeLivroValido(id: String): Boolean =
     id.isNotEmpty() && !id.contains('/') && !id.contains('\\') && !id.contains("..")
 
+/** Resultado verificável de [BibliotecaStore.apagar]. */
+sealed class ResultadoExclusao {
+    data object Removido : ResultadoExclusao()
+    data object Ausente : ResultadoExclusao()
+    data object FalhaAntesDeMover : ResultadoExclusao()
+    data object LimpezaPendente : ResultadoExclusao()
+}
+
 object BibliotecaStore {
     private const val ARQUIVO_JSON = "livro.json"
     private const val ARQUIVO_CAPA = "capa.jpg"
+    private const val PREFIXO_REMOVENDO = ".removendo-"
     private const val BUFFER = 64 * 1024
     private const val BYTES_POR_MB = 1024L * 1024L
     private const val LIMITE_MB = 50L
     internal const val LIMITE_BYTES = LIMITE_MB * BYTES_POR_MB
+    private val REGEX_REMOVENDO = Regex(
+        """^\.removendo-([A-Za-z0-9_-]+)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"""
+    )
 
     private val trava = Mutex()
 
     internal var substituirArquivo: (File, File) -> Unit = ::moverAtomicamente
+    internal var moverPasta: (File, File) -> Unit = ::moverPastaAtomicamente
+    internal var excluirPasta: (File) -> Boolean = { it.deleteRecursively() }
 
     private fun moverAtomicamente(origem: File, destino: File) {
         Files.move(
@@ -52,6 +67,14 @@ object BibliotecaStore {
             destino.toPath(),
             StandardCopyOption.ATOMIC_MOVE,
             StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+
+    private fun moverPastaAtomicamente(origem: File, destino: File) {
+        Files.move(
+            origem.toPath(),
+            destino.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
         )
     }
 
@@ -150,6 +173,9 @@ object BibliotecaStore {
             val id = idDoConteudo(digest.digest().joinToString("") { "%02x".format(it) })
 
             trava.withLock {
+                if (!limparRemocoesPendentesSobTrava(ctx, id)) {
+                    throw IOException("Limpeza pendente do livro ainda não concluída.")
+                }
                 val pasta = pastaDo(ctx, id)
                 val arquivoJson = File(pasta, ARQUIVO_JSON)
                 val existente = lerLivro(pasta)
@@ -217,6 +243,7 @@ object BibliotecaStore {
 
     /** Livros válidos (pasta com `livro.json` legível e o arquivo do livro presente). */
     suspend fun listar(ctx: Context): List<LivroBiblioteca> = withContext(Dispatchers.IO) {
+        if (temRemocoesPendentes(ctx)) recuperarRemocoesPendentes(ctx)
         listarSincrono(ctx)
     }
 
@@ -276,14 +303,101 @@ object BibliotecaStore {
     }
 
     /**
-     * Apaga a pasta do livro. **Não apaga o MP3** vinculado (continua na biblioteca de audiobooks).
-     * Também limpa o que é indexado pelo caminho do texto (posição, marcadores, personagens…) — ver [DadosDoLivro].
+     * Apaga a pasta do livro separando remoção lógica (move atômico para nome oculto) da limpeza física.
+     * **Não apaga o MP3** vinculado, progresso de áudio nem histórico de concluídos.
+     * Também limpa o que é indexado pelo caminho do texto — ver [DadosDoLivro].
      */
-    suspend fun apagar(ctx: Context, livro: LivroBiblioteca) = withContext(Dispatchers.IO) {
-        val caminho = arquivoDo(ctx, livro).absolutePath
-        trava.withLock { pastaDo(ctx, livro.id).deleteRecursively() }
-        DadosDoLivro.remover(ctx, caminho)
-        Unit
+    suspend fun apagar(ctx: Context, livro: LivroBiblioteca): ResultadoExclusao = withContext(Dispatchers.IO) {
+        trava.withLock {
+            if (!idDeLivroValido(livro.id)) return@withLock ResultadoExclusao.FalhaAntesDeMover
+            val destino = moverParaRemocaoSobTrava(ctx, livro.id)
+                ?: return@withLock if (pastaDo(ctx, livro.id).exists()) {
+                    ResultadoExclusao.FalhaAntesDeMover
+                } else {
+                    ResultadoExclusao.Ausente
+                }
+            val (caminhoOriginal, pastaRemovida) = destino
+            withContext(NonCancellable) {
+                DadosDoLivro.remover(ctx, caminhoOriginal)
+                if (excluirPastaComSeguranca(pastaRemovida)) {
+                    ResultadoExclusao.Removido
+                } else {
+                    ResultadoExclusao.LimpezaPendente
+                }
+            }
+        }
+    }
+
+    /**
+     * Conclui limpezas pendentes deixadas por encerramento abrupto após o move atômico.
+     * Retorna `true` se não restou nenhuma pasta pendente válida/ambígua.
+     */
+    suspend fun recuperarRemocoesPendentes(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+        trava.withLock { limparRemocoesPendentesSobTrava(ctx, idFiltro = null) }
+    }
+
+    private fun moverParaRemocaoSobTrava(ctx: Context, id: String): Pair<String, File>? {
+        val raiz = dir(ctx)
+        val pasta = pastaDo(ctx, id)
+        val pastaValida = idDeLivroValido(id) &&
+            pasta.parentFile?.canonicalPath == raiz.canonicalPath &&
+            pasta.isDirectory
+        val atual = if (pastaValida) lerLivro(pasta)?.takeIf { it.id == id } else null
+        return if (atual == null) {
+            null
+        } else {
+            val destino = File(raiz, "$PREFIXO_REMOVENDO${atual.id}-${UUID.randomUUID()}")
+            val movida = try {
+                moverPasta(pasta, destino)
+                true
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            if (movida) File(pasta, atual.nomeArquivo).absolutePath to destino else null
+        }
+    }
+
+    private fun temRemocoesPendentes(ctx: Context): Boolean =
+        dir(ctx).listFiles { f -> f.isDirectory && f.name.startsWith(PREFIXO_REMOVENDO) }.orEmpty().isNotEmpty()
+
+    private fun limparRemocoesPendentesSobTrava(ctx: Context, idFiltro: String?): Boolean {
+        val raiz = dir(ctx)
+        val pendentes = raiz.listFiles { f ->
+            f.isDirectory && f.parentFile?.canonicalPath == raiz.canonicalPath && f.name.startsWith(PREFIXO_REMOVENDO)
+        }.orEmpty()
+        var tudoLimpo = true
+        for (pasta in pendentes) {
+            val id = extrairIdDePastaRemovendo(pasta.name) ?: continue
+            if (idFiltro != null && id != idFiltro) continue
+            if (!concluirRemocaoPendenteSobTrava(ctx, id, pasta)) tudoLimpo = false
+        }
+        return tudoLimpo
+    }
+
+    private fun concluirRemocaoPendenteSobTrava(ctx: Context, id: String, pastaRemovida: File): Boolean {
+        val meta = lerLivro(pastaRemovida)?.takeIf { it.id == id } ?: return false
+        val pastaAtual = pastaDo(ctx, id)
+        val jaExisteValida = lerLivro(pastaAtual)
+            ?.takeIf { it.id == id && File(pastaAtual, it.nomeArquivo).isFile } != null
+        if (!jaExisteValida) {
+            DadosDoLivro.remover(ctx, File(pastaAtual, meta.nomeArquivo).absolutePath)
+        }
+        return excluirPastaComSeguranca(pastaRemovida)
+    }
+
+    private fun extrairIdDePastaRemovendo(nome: String): String? {
+        val id = REGEX_REMOVENDO.matchEntire(nome)?.groupValues?.get(1) ?: return null
+        return id.takeIf { idDeLivroValido(it) }
+    }
+
+    private fun excluirPastaComSeguranca(pasta: File): Boolean = try {
+        excluirPasta(pasta) && !pasta.exists()
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     /** Fração lida (posição de rolagem ÷ total de parágrafos gravados pelo leitor); null se o leitor ainda não gravou o total. */
