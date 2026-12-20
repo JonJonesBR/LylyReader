@@ -42,6 +42,14 @@ object GuidedPlaybackBridge {
         if (session?.manager === manager) session = null
     }
 
+    /** Callback registrado pelo serviço para invalidar retomada automática em pausa explícita. */
+    @Volatile var aoInvalidarRetomadaAutomatica: (() -> Unit)? = null
+
+    /** Notifica que o usuário pausou ou parou explicitamente a leitura guiada. */
+    fun cancelarRetomadaAutomatica() {
+        aoInvalidarRetomadaAutomatica?.invoke()
+    }
+
     // Estado espelhado do manager ativo, para indicadores fora da ReaderActivity (mini-bar).
     val activeState = kotlinx.coroutines.flow.MutableStateFlow<GuidedState?>(null)
 }

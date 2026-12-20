@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.domain.AcaoInterrupcao
+import com.jonjonesbr.audiobookgen.domain.PoliticaRetomadaGuiada
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.proximoPresetSonecaMin
 import com.jonjonesbr.audiobookgen.util.rotuloSonecaNaNotificacao
@@ -174,7 +176,8 @@ class GuidedReadingService : Service() {
     // Perda temporária (ligação) pausa e retoma sozinha ao voltar; perda definitiva (outro app de mídia) só pausa.
     // Avisos curtos e GPS: a partir do Android 8 o próprio sistema abaixa o volume, sem passar por aqui.
     private var temFocoDeAudio = false
-    private var retomarAoGanharFoco = false
+    private val politicaRetomada = PoliticaRetomadaGuiada()
+    private val invalidarRetomada: () -> Unit = { politicaRetomada.cancelarRetomada() }
     private val focoDeAudio by lazy {
         AudioFocusController(
             context = applicationContext,
@@ -182,9 +185,9 @@ class GuidedReadingService : Service() {
             onFocusLostTransient = { perderFocoDeAudio(retomarDepois = true) },
             onFocusGained = {
                 temFocoDeAudio = true
-                if (retomarAoGanharFoco) {
-                    retomarAoGanharFoco = false
-                    GuidedPlaybackBridge.manager?.takeIf { it.estaPausado }?.resume()
+                val m = GuidedPlaybackBridge.manager
+                if (politicaRetomada.aoGanharFoco(m?.sessionToken, m?.estaPausado == true)) {
+                    m?.resume()
                 }
             },
             onDuck = {},
@@ -195,7 +198,6 @@ class GuidedReadingService : Service() {
     // Chamada tocando ou em andamento pelo modo de áudio do sistema (Android 12+). Cobre apps de chamada pela
     // internet, como o WhatsApp, que tocam sem pedir o foco de áudio: a narração seguia por cima do toque.
     // Pausa ao começar e retoma quando o modo volta ao normal, se foi esta pausa que a parou.
-    private var pausadoPorChamada = false
     private val ouvinteModoDeAudio: Any? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AudioManager.OnModeChangedListener { modo -> aoMudarModoDeAudio(modo) }
@@ -207,8 +209,7 @@ class GuidedReadingService : Service() {
     private val receptorFoneDesconectado = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
-            retomarAoGanharFoco = false
-            pausadoPorChamada = false
+            politicaRetomada.cancelarRetomada()
             val m = GuidedPlaybackBridge.manager ?: return
             if (m.state.value.index >= 0) m.pause()
         }
@@ -219,6 +220,7 @@ class GuidedReadingService : Service() {
     override fun onCreate() {
         super.onCreate()
         ativo = true
+        GuidedPlaybackBridge.aoInvalidarRetomadaAutomatica = invalidarRetomada
         criarCanal()
         mediaSession = MediaSessionCompat(this, "LylyReaderGuided").apply {
             setCallback(object : MediaSessionCompat.Callback() {
@@ -228,6 +230,7 @@ class GuidedReadingService : Service() {
                 }
 
                 override fun onPause() {
+                    politicaRetomada.cancelarRetomada()
                     val m = GuidedPlaybackBridge.manager
                     m?.pause()
                 }
@@ -241,6 +244,7 @@ class GuidedReadingService : Service() {
                 }
 
                 override fun onStop() {
+                    politicaRetomada.cancelarRetomada()
                     GuidedPlaybackBridge.manager?.stop()
                     pararServico()
                 }
@@ -282,8 +286,7 @@ class GuidedReadingService : Service() {
                     // Pausa também no meio da síntese do próximo trecho (isPlaying ainda false): pause() segura o
                     // laço em aguardarRetomada() e o trecho não chega a tocar. Só não há o que pausar sem leitura (-1).
                     // A soneca também cancela a volta automática depois de uma ligação.
-                    retomarAoGanharFoco = false
-                    pausadoPorChamada = false
+                    politicaRetomada.cancelarRetomada()
                     if (m.state.value.index >= 0) m.pause()
                 } else if (tokenArmado != null) {
                     SleepTimerManager.cancel()
@@ -307,7 +310,12 @@ class GuidedReadingService : Service() {
             }
             ComandoLeituraGuiada.ALTERNAR_REPRODUCAO -> {
                 val m = GuidedPlaybackBridge.manager
-                if (m?.state?.value?.isPlaying == true) m.pause() else m?.resume()
+                if (m?.state?.value?.isPlaying == true) {
+                    politicaRetomada.cancelarRetomada()
+                    m.pause()
+                } else {
+                    m?.resume()
+                }
             }
             ComandoLeituraGuiada.ANTERIOR -> GuidedPlaybackBridge.manager?.previous()
             ComandoLeituraGuiada.PROXIMO -> GuidedPlaybackBridge.manager?.next()
@@ -324,6 +332,7 @@ class GuidedReadingService : Service() {
                 refreshNotificacao()
             }
             ComandoLeituraGuiada.PARAR -> {
+                politicaRetomada.cancelarRetomada()
                 GuidedPlaybackBridge.manager?.stop()
                 pararServico()
             }
@@ -336,6 +345,9 @@ class GuidedReadingService : Service() {
         super.onDestroy()
         ativo = false
         tokenObservado = null
+        if (GuidedPlaybackBridge.aoInvalidarRetomadaAutomatica === invalidarRetomada) {
+            GuidedPlaybackBridge.aoInvalidarRetomadaAutomatica = null
+        }
         scope.cancel()
         runCatching { unregisterReceiver(receptorFoneDesconectado) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -355,49 +367,50 @@ class GuidedReadingService : Service() {
         when (focoDeAudio.solicitar()) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
                 temFocoDeAudio = true
-                retomarAoGanharFoco = false
+                politicaRetomada.aoConcederFoco()
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 manager.pause()
-                retomarAoGanharFoco = true
+                politicaRetomada.aoFocoAdiado(manager.sessionToken)
             }
-            else -> manager.pause()
+            else -> {
+                politicaRetomada.cancelarRetomada()
+                manager.pause()
+            }
         }
     }
 
     private fun perderFocoDeAudio(retomarDepois: Boolean) {
         temFocoDeAudio = false
-        val m = GuidedPlaybackBridge.manager ?: return
+        val m = GuidedPlaybackBridge.manager ?: run {
+            if (!retomarDepois) politicaRetomada.cancelarRetomada()
+            return
+        }
         val st = m.state.value
         // Tocando ou preparando o próximo trecho, sem pausa do usuário: só então pausa e (se temporária) retoma depois.
         val tocando = st.index >= 0 && !m.estaPausado && (st.isPlaying || st.isLoading)
-        if (tocando) m.pause()
-        retomarAoGanharFoco = retomarDepois && tocando
+        if (politicaRetomada.aoPerderFoco(retomarDepois, m.sessionToken, tocando)) {
+            m.pause()
+        }
     }
 
     private fun aoMudarModoDeAudio(modo: Int) {
         val m = GuidedPlaybackBridge.manager ?: return
-        if (modo == AudioManager.MODE_NORMAL) {
-            if (pausadoPorChamada) {
-                pausadoPorChamada = false
-                if (m.estaPausado && m.state.value.index >= 0) m.resume()
-            }
-            return
-        }
-        // Qualquer outro modo (toque, ligação, chamada pela internet, triagem): há uma chamada no aparelho.
         val st = m.state.value
+        val chamadaAtiva = modo != AudioManager.MODE_NORMAL
         val tocando = st.index >= 0 && !m.estaPausado && (st.isPlaying || st.isLoading)
-        if (tocando) {
-            m.pause()
-            pausadoPorChamada = true
+        val pausado = st.index >= 0 && m.estaPausado
+        when (politicaRetomada.aoMudarChamada(chamadaAtiva, m.sessionToken, tocando, pausado)) {
+            AcaoInterrupcao.PAUSAR -> m.pause()
+            AcaoInterrupcao.RETOMAR -> m.resume()
+            AcaoInterrupcao.NENHUMA -> Unit
         }
     }
 
     private fun abandonarFocoDeAudio() {
-        if (temFocoDeAudio || retomarAoGanharFoco) focoDeAudio.abandonar()
+        if (temFocoDeAudio || politicaRetomada.esperaFoco) focoDeAudio.abandonar()
         temFocoDeAudio = false
-        retomarAoGanharFoco = false
-        pausadoPorChamada = false
+        politicaRetomada.limparTudo()
     }
 
     private fun observarEstado() {
@@ -405,6 +418,7 @@ class GuidedReadingService : Service() {
         val manager = GuidedPlaybackBridge.manager ?: return
         val token = manager.sessionToken
         tokenObservado = token
+        politicaRetomada.aoTrocarSessao(token)
         // Sessão nova (outro manager): zera o que a MediaSession mostrava, para a 1ª publicação mandar tudo
         // de novo.
         tituloNaSessao = null

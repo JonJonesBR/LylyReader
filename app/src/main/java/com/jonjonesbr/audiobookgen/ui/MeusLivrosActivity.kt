@@ -488,6 +488,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         if (manager != null && guiadaAbertaDe(caminhoDe(livro))) {
             val estado = manager.state.value
             if (estado.isPlaying) {
+                GuidedPlaybackBridge.cancelarRetomadaAutomatica()
                 manager.pause()
             } else {
                 manager.resume()
