@@ -1,11 +1,13 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.util.prepararParaBusca
+import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,8 +17,8 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -95,9 +97,7 @@ class BuscaPreparacaoCancelamentoTest {
         // Fechar busca cancela consulta pendente.
         vm.buscarTexto("alfa")
         vm.toggleBusca()
-        ShadowLooper.idleMainLooper()
-        Thread.sleep(320)
-        ShadowLooper.idleMainLooper()
+        avancarDebounce()
         assertTrue(vm.uiState.value.buscaResultados.isEmpty())
         assertEquals(-1, vm.uiState.value.buscaIndiceAtual)
 
@@ -144,14 +144,20 @@ class BuscaPreparacaoCancelamentoTest {
         return TextoExtraido(emptyList(), paragrafos, offset)
     }
 
+    private fun avancarDebounce() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     private fun aguardar(timeoutMs: Long = 3_000L, condicao: () -> Boolean) {
+        avancarDebounce()
         val inicio = System.currentTimeMillis()
         while (System.currentTimeMillis() - inicio < timeoutMs) {
-            ShadowLooper.idleMainLooper()
+            shadowOf(Looper.getMainLooper()).idle()
             if (condicao()) return
             Thread.sleep(20)
         }
-        ShadowLooper.idleMainLooper()
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue("Condição não satisfeita em ${timeoutMs}ms", condicao())
     }
 }
