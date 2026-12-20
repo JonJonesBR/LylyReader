@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.domain.EstadoDownload
 import com.jonjonesbr.audiobookgen.domain.proximosDaFila
 import com.jonjonesbr.audiobookgen.util.ProgressoDownload
@@ -38,7 +39,9 @@ data class ItemBaixavel(
     /** Códigos de idioma das vozes do pacote ([com.jonjonesbr.audiobookgen.domain.IdiomaDownload]); vazio = sem idioma conhecido. */
     val idiomas: Set<String> = emptySet(),
     /** Motivo (string res) pelo qual baixar não resolve agora; null = pode baixar. Ver `PacoteVozes.bloqueio`. */
-    val bloqueio: (Context) -> Int? = { null }
+    val bloqueio: (Context) -> Int? = { null },
+    /** Chave de origem na biblioteca, usada para verificar prontidão de livros em lote. */
+    val chaveOrigem: String? = null
 )
 
 data class AndamentoDownload(
@@ -74,8 +77,15 @@ object DownloadCentral {
     val andamento: StateFlow<Map<String, AndamentoDownload>> = _andamento
 
     /** Livros em download (itens que só existem enquanto baixam; somem da lista pouco depois de entrar na biblioteca). */
-    private val livrosEmDownload = LinkedHashMap<String, ItemBaixavel>()
+    internal val livrosEmDownload = LinkedHashMap<String, ItemBaixavel>()
     private const val PAUSA_ANTES_DE_SUMIR_MS = 4_000L
+
+    internal var listarChavesBiblioteca: suspend (Context) -> Set<String> = { ctx ->
+        BibliotecaStore.listar(ctx).mapNotNullTo(HashSet()) { it.chaveOrigem }
+    }
+    internal var livroExistePorChave: suspend (Context, String) -> Boolean = { ctx, chave ->
+        BibliotecaStore.porChaveOrigem(ctx, chave) != null
+    }
 
     /**
      * Põe livros de fontes legais na fila de downloads (segundo plano, com notificação). Pula os que já estão na biblioteca ou
@@ -83,7 +93,7 @@ object DownloadCentral {
      */
     suspend fun baixarLivros(context: Context, livros: List<com.jonjonesbr.audiobookgen.domain.LivroEncontrado>): Int {
         val ctx = context.applicationContext
-        val naBiblioteca = com.jonjonesbr.audiobookgen.data.BibliotecaStore.listar(ctx).mapNotNull { it.chaveOrigem }.toSet()
+        val naBiblioteca = listarChavesBiblioteca(ctx)
         val novos = synchronized(lock) {
             livros.filter { it.chave !in naBiblioteca && "livro-${it.chave}" !in livrosEmDownload }.also { lista ->
                 lista.forEach { livro ->
@@ -93,12 +103,14 @@ object DownloadCentral {
                         nome = livro.titulo,
                         grupo = GrupoDownload.LIVROS,
                         tamanhoMb = 1,
-                        // runBlocking aqui: só pode ser chamado fora da thread principal (hoje só roda em Dispatchers.IO, em atualizar/executar).
-                        isPronto = { c -> kotlinx.coroutines.runBlocking { com.jonjonesbr.audiobookgen.data.BibliotecaStore.porChaveOrigem(c, livro.chave) != null } },
+                        isPronto = { false },
                         ocupadoBytes = { 0L },
                         download = { c, progresso -> com.jonjonesbr.audiobookgen.data.LivrosDownloads.guardar(c, livro, progresso) },
                         apagar = { },
-                        idiomas = com.jonjonesbr.audiobookgen.domain.IdiomaDownload.codigos(listOfNotNull(livro.idioma))
+                        idiomas = com.jonjonesbr.audiobookgen.domain.IdiomaDownload.codigos(
+                            listOfNotNull(livro.idioma)
+                        ),
+                        chaveOrigem = livro.chave
                     )
                 }
             }
@@ -150,13 +162,22 @@ object DownloadCentral {
 
     private fun item(context: Context, id: String): ItemBaixavel? = itens(context).firstOrNull { it.id == id }
 
-    /** Recalcula o que está pronto/ocupado em disco, sem mexer em quem está na fila ou baixando. */
-    suspend fun atualizar(context: Context) = withContext(Dispatchers.IO) {
-        val ctx = context.applicationContext
-        val medidos = itens(ctx).associate { item ->
-            val pronto = item.isPronto(ctx)
+    private suspend fun medirItens(ctx: Context): Map<String, Triple<Boolean, Long, Int?>> {
+        val lista = itens(ctx)
+        val chavesBiblioteca = if (lista.any { it.chaveOrigem != null }) {
+            listarChavesBiblioteca(ctx)
+        } else {
+            emptySet()
+        }
+        return lista.associate { item ->
+            val pronto = item.chaveOrigem?.let { it in chavesBiblioteca } ?: item.isPronto(ctx)
             item.id to Triple(pronto, item.ocupadoBytes(ctx), if (pronto) null else item.bloqueio(ctx))
         }
+    }
+
+    /** Recalcula o que está pronto/ocupado em disco, sem mexer em quem está na fila ou baixando. */
+    suspend fun atualizar(context: Context) = withContext(Dispatchers.IO) {
+        val medidos = medirItens(context.applicationContext)
         _andamento.update { atual ->
             val novo = HashMap(atual)
             // Item que deixou de existir (voz clonada/importada apagada) sai do mapa: a tela relê a lista.
@@ -221,13 +242,33 @@ object DownloadCentral {
         }
     }
 
+    private suspend fun estaPronto(ctx: Context, item: ItemBaixavel): Boolean {
+        val chave = item.chaveOrigem
+        return if (chave != null) livroExistePorChave(ctx, chave) else item.isPronto(ctx)
+    }
+
+    private fun marcarPronto(ctx: Context, item: ItemBaixavel) {
+        _andamento.update {
+            it + (item.id to AndamentoDownload(EstadoDownload.PRONTO, ocupadoBytes = item.ocupadoBytes(ctx)))
+        }
+        if (item.grupo == GrupoDownload.LIVROS) sumirDepois(item.id)
+    }
+
+    internal fun definirEstadoParaTeste(id: String, andamento: AndamentoDownload?) {
+        _andamento.update { atual -> if (andamento == null) atual - id else atual + (id to andamento) }
+    }
+
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun executar(
+    internal suspend fun executar(
         ctx: Context,
         item: ItemBaixavel,
         baixar: suspend (Context, ProgressoDownload) -> Unit
     ) {
         try {
+            if (item.chaveOrigem != null && livroExistePorChave(ctx, item.chaveOrigem)) {
+                marcarPronto(ctx, item)
+                return
+            }
             baixar(ctx) { _, _, bytes, total ->
                 _andamento.update { atual ->
                     val corrente = atual[item.id] ?: return@update atual
@@ -235,11 +276,11 @@ object DownloadCentral {
                     else atual + (item.id to corrente.copy(bytes = bytes, total = if (total > 0L) total else corrente.total))
                 }
             }
-            if (item.isPronto(ctx)) {
-                _andamento.update { it + (item.id to AndamentoDownload(EstadoDownload.PRONTO, ocupadoBytes = item.ocupadoBytes(ctx))) }
-                if (item.grupo == GrupoDownload.LIVROS) sumirDepois(item.id)
+            if (estaPronto(ctx, item)) {
+                marcarPronto(ctx, item)
             } else {
-                _andamento.update { it + (item.id to AndamentoDownload(EstadoDownload.ERRO, erro = ctx.getString(R.string.dl_central_erro_verificacao))) }
+                val erro = ctx.getString(R.string.dl_central_erro_verificacao)
+                _andamento.update { it + (item.id to AndamentoDownload(EstadoDownload.ERRO, erro = erro)) }
             }
         } catch (e: CancellationException) {
             // Pausar/cancelar já definiram o estado novo; aqui só deixa a corrotina morrer.
