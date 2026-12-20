@@ -1471,6 +1471,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="export_falha_copiar_downloads">Falha ao copiar para a pasta Downloads</string>
     <string name="export_falha_criar_pasta">Falha ao criar a pasta \'%1$s\'</string>
     <string name="export_falha_capitulos">Falha ao exportar %1$d de %2$d capítulos</string>
+    <string name="export_falha_limpeza_parcial">Alguns arquivos incompletos não puderam ser removidos.</string>
     <string name="backup_destino_indisponivel">Não foi possível abrir o destino.</string>
     <string name="video_sem_resolucao">Nenhuma resolução de vídeo disponível</string>
     <string name="video_duracao_desconhecida">Não foi possível determinar a duração do áudio</string>

@@ -121,13 +121,7 @@ private fun copiarEmBlocos(
 }
 
 private fun removerSemMascarar(porta: PortaDownloadsMediaStore, uri: Uri) {
-    try {
-        porta.remover(uri)
-    } catch (_: IOException) {
-        // Preserva o erro primário da publicação.
-    } catch (_: RuntimeException) {
-        // Preserva o erro primário da publicação.
-    }
+    runCatching { porta.remover(uri) }
 }
 
 /**
@@ -149,7 +143,7 @@ class DocumentExportUseCase(private val context: Context) {
                 val nomeDestino = nomeDoArquivoExportado(mp3.name, mime)
                 val destUri =
                     if (pastaSafUri != null) {
-                        copiarParaSafFolder(mp3, nomeDestino, pastaSafUri, mime)
+                        copiarParaSafFolder(mp3, nomeDestino, pastaSafUri, mime, verificarCancelamento)
                             ?: throw IOException(context.getString(R.string.export_falha_criar_saf))
                     } else {
                         copiarParaDownloads(mp3, nomeDestino, mime, verificarCancelamento)
@@ -208,7 +202,13 @@ class DocumentExportUseCase(private val context: Context) {
         return Uri.fromFile(dest)
     }
 
-    private fun copiarParaSafFolder(mp3: File, nomeDestino: String, folderUri: Uri, mimeType: String): Uri? {
+    private fun copiarParaSafFolder(
+        mp3: File,
+        nomeDestino: String,
+        folderUri: Uri,
+        mimeType: String,
+        verificarCancelamento: () -> Unit
+    ): Uri? {
         val docUri =
             DocumentsContract.buildDocumentUriUsingTree(
                 folderUri,
@@ -217,9 +217,13 @@ class DocumentExportUseCase(private val context: Context) {
         val fileUri =
             DocumentsContract.createDocument(contentResolver, docUri, mimeType, nomeDestino)
                 ?: return null
-        val out = contentResolver.openOutputStream(fileUri)
-        if (out != null) out.use { o -> mp3.inputStream().use { it.copyTo(o) } }
-        return if (out != null) fileUri else null
+        return gravarDocumentoSafRecemCriado(
+            documentoCriado = fileUri,
+            abrirSaida = contentResolver::openOutputStream,
+            removerDocumento = { uri -> DocumentsContract.deleteDocument(contentResolver, uri) }
+        ) { saida ->
+            mp3.inputStream().use { entrada -> copiarEmBlocos(entrada, saida, verificarCancelamento) }
+        }
     }
 
     /**
@@ -231,25 +235,34 @@ class DocumentExportUseCase(private val context: Context) {
         arquivos: List<Pair<String, String>>,
         pastaSafUri: Uri
     ): Result<Int> = withContext(Dispatchers.IO) {
+        val contextoCorrotina = coroutineContext
+        val verificarCancelamento = { contextoCorrotina.ensureActive() }
         runCatching {
             val pastaDestino = criarSubpastaSaf(pastaSafUri, nomeSubpasta)
                 ?: throw IOException(context.getString(R.string.export_falha_criar_pasta, nomeSubpasta))
-            val sucessos = arquivos.count { (nomeArquivo, conteudo) ->
-                gravarTextoNaPasta(pastaDestino, nomeArquivo, conteudo)
-            }
-            if (sucessos < arquivos.size) {
-                throw IOException(context.getString(R.string.export_falha_capitulos, arquivos.size - sucessos, arquivos.size))
-            }
-            sucessos
-        }
-    }
+            val porta = object : PortaSaf {
+                override fun criarDocumento(pastaUri: Uri, mimeType: String, nome: String): Uri? =
+                    DocumentsContract.createDocument(contentResolver, pastaUri, mimeType, nome)
 
-    private fun gravarTextoNaPasta(pastaDestino: Uri, nomeArquivo: String, conteudo: String): Boolean {
-        val fileUri = DocumentsContract.createDocument(contentResolver, pastaDestino, "text/plain", nomeArquivo)
-            ?: return false
-        val out = contentResolver.openOutputStream(fileUri)
-        if (out != null) out.bufferedWriter().use { it.write(conteudo) }
-        return out != null
+                override fun abrirSaida(uri: Uri): OutputStream? = contentResolver.openOutputStream(uri)
+
+                override fun removerDocumento(uri: Uri): Boolean =
+                    DocumentsContract.deleteDocument(contentResolver, uri)
+            }
+            val lote = exportarTextosViaPorta(porta, pastaDestino, arquivos, verificarCancelamento)
+            if (lote.falhas > 0) {
+                val base = context.getString(R.string.export_falha_capitulos, lote.falhas, lote.total)
+                val detalhe = if (lote.limpezasRecusadas > 0) {
+                    "$base ${context.getString(R.string.export_falha_limpeza_parcial)}"
+                } else {
+                    base
+                }
+                throw IOException(detalhe)
+            }
+            lote.gravados
+        }.onFailure { erro ->
+            if (erro is CancellationException) throw erro
+        }
     }
 
     private fun criarSubpastaSaf(pastaUri: Uri, nomePasta: String): Uri? {

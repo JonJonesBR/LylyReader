@@ -1458,6 +1458,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="export_falha_copiar_downloads">No se pudo copiar a la carpeta Descargas</string>
     <string name="export_falha_criar_pasta">No se pudo crear la carpeta \'%1$s\'</string>
     <string name="export_falha_capitulos">No se pudieron exportar %1$d de %2$d capítulos</string>
+    <string name="export_falha_limpeza_parcial">Algunos archivos incompletos no se pudieron eliminar.</string>
     <string name="backup_destino_indisponivel">No se pudo abrir el destino.</string>
     <string name="video_sem_resolucao">Ninguna resolución de video disponible</string>
     <string name="video_duracao_desconhecida">No se pudo determinar la duración del audio</string>
