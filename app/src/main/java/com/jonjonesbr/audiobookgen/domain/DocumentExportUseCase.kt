@@ -106,7 +106,7 @@ internal fun publicarNoMediaStore(
     }
 }
 
-private fun copiarEmBlocos(
+internal fun copiarEmBlocos(
     entrada: InputStream,
     saida: OutputStream,
     verificarCancelamento: () -> Unit
@@ -166,7 +166,7 @@ class DocumentExportUseCase(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             copiarParaDownloadsViaMediaStore(mp3, nomeDestino, mimeType, verificarCancelamento)
         } else {
-            copiarParaDownloadsLegado(mp3, nomeDestino)
+            copiarParaDownloadsLegado(mp3, nomeDestino, verificarCancelamento)
         }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -194,12 +194,13 @@ class DocumentExportUseCase(private val context: Context) {
     )
 
     @Suppress("DEPRECATION")
-    private fun copiarParaDownloadsLegado(mp3: File, nomeDestino: String): Uri {
+    private fun copiarParaDownloadsLegado(
+        mp3: File,
+        nomeDestino: String,
+        verificarCancelamento: () -> Unit
+    ): Uri {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        downloadDir.mkdirs()
-        val dest = File(downloadDir, nomeDestino)
-        mp3.copyTo(dest, overwrite = true)
-        return Uri.fromFile(dest)
+        return copiarParaDiretorioLegado(mp3, downloadDir, nomeDestino, verificarCancelamento)
     }
 
     private fun copiarParaSafFolder(
