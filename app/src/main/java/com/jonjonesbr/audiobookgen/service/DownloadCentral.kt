@@ -107,7 +107,9 @@ object DownloadCentral {
                         ocupadoBytes = { 0L },
                         download = { c, progresso -> com.jonjonesbr.audiobookgen.data.LivrosDownloads.guardar(c, livro, progresso) },
                         apagar = { },
-                        idiomas = com.jonjonesbr.audiobookgen.domain.IdiomaDownload.codigos(listOfNotNull(livro.idioma)),
+                        idiomas = com.jonjonesbr.audiobookgen.domain.IdiomaDownload.codigos(
+                            listOfNotNull(livro.idioma)
+                        ),
                         chaveOrigem = livro.chave
                     )
                 }
@@ -160,19 +162,22 @@ object DownloadCentral {
 
     private fun item(context: Context, id: String): ItemBaixavel? = itens(context).firstOrNull { it.id == id }
 
-    /** Recalcula o que está pronto/ocupado em disco, sem mexer em quem está na fila ou baixando. */
-    suspend fun atualizar(context: Context) = withContext(Dispatchers.IO) {
-        val ctx = context.applicationContext
+    private suspend fun medirItens(ctx: Context): Map<String, Triple<Boolean, Long, Int?>> {
         val lista = itens(ctx)
         val chavesBiblioteca = if (lista.any { it.chaveOrigem != null }) {
             listarChavesBiblioteca(ctx)
         } else {
             emptySet()
         }
-        val medidos = lista.associate { item ->
+        return lista.associate { item ->
             val pronto = item.chaveOrigem?.let { it in chavesBiblioteca } ?: item.isPronto(ctx)
             item.id to Triple(pronto, item.ocupadoBytes(ctx), if (pronto) null else item.bloqueio(ctx))
         }
+    }
+
+    /** Recalcula o que está pronto/ocupado em disco, sem mexer em quem está na fila ou baixando. */
+    suspend fun atualizar(context: Context) = withContext(Dispatchers.IO) {
+        val medidos = medirItens(context.applicationContext)
         _andamento.update { atual ->
             val novo = HashMap(atual)
             // Item que deixou de existir (voz clonada/importada apagada) sai do mapa: a tela relê a lista.
