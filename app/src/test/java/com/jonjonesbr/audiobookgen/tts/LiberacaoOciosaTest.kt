@@ -51,4 +51,37 @@ class LiberacaoOciosaTest {
         assertFalse(liberou)
         assertTrue("esperou $esperouMs ms", esperouMs < 1_000)
     }
+
+    @Test fun `nao libera com multiplas sinteses ativas`() {
+        val trava = ReentrantLock()
+        var liberou = false
+        assertFalse(trava.liberarSeLivre(AtomicInteger(2)) { liberou = true })
+        assertFalse(liberou)
+        assertFalse(trava.isLocked)
+    }
+
+    @Test fun `se excecao ao liberar solta a trava`() {
+        val trava = ReentrantLock()
+        val erro = runCatching {
+            trava.liberarSeLivre(AtomicInteger(0)) { error("falha ao liberar") }
+        }
+        assertTrue(erro.isFailure)
+        assertFalse(trava.isLocked)
+    }
+
+    @Test fun `nao libera quando emUso sobe entre a primeira checagem e a trava`() {
+        val emUso = AtomicInteger(0)
+        val trava = object : ReentrantLock() {
+            override fun tryLock(): Boolean {
+                val pegou = super.tryLock()
+                if (pegou) emUso.incrementAndGet()
+                return pegou
+            }
+        }
+        var liberou = false
+        assertFalse(trava.liberarSeLivre(emUso) { liberou = true })
+        assertFalse(liberou)
+        assertFalse(trava.isLocked)
+        assertEquals(1, emUso.get())
+    }
 }
