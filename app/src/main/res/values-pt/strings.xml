@@ -728,7 +728,7 @@
     <string name="backup_erro_versao_mais_nova">Este backup foi feito por uma versão mais nova do LylyReader. Atualize o app para restaurá-lo.</string>
     <string name="backup_erro_muito_grande">Este backup é grande demais para restaurar com segurança. Ele pode estar danificado ou ter mais dados do que o app consegue ler de uma vez.</string>
     <string name="dialog_importar_backup_sucesso_titulo">Backup Restaurado</string>
-    <string name="dialog_importar_backup_sucesso_mensagem">Restaurado: %1$d marcador(es), %2$d destaque(s), %3$d progressos de leitura adicionados. Nada que já existia neste aparelho foi alterado ou perdido.</string>
+    <string name="dialog_importar_backup_sucesso_mensagem">Restaurado: %1$d marcador(es), %2$d destaque(s), %3$d progressos de leitura e %4$d favorito(s)/coleção(ões) adicionados. Os arquivos dos livros não acompanham o ZIP. Nada que já existia neste aparelho foi alterado ou perdido.</string>
 
     <!-- Library Stats -->
     <string name="toast_importando_audio">Importando…</string>
@@ -1707,7 +1707,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="aj_restaurar">Restaurar</string>
     <string name="aj_restaurado">Padrão do som restaurado</string>
     <string name="aj_backup_fazer">Fazer backup</string>
-    <string name="aj_backup_fazer_sub">Salva um arquivo para guardar ou levar para outro celular (chaves e destino de IA ficam neste aparelho)</string>
+    <string name="aj_backup_fazer_sub">Salva um arquivo para guardar ou levar para outro celular (arquivos dos livros, chaves e destino de IA ficam neste aparelho)</string>
     <string name="aj_backup_restaurar">Restaurar um backup</string>
     <string name="aj_backup_restaurar_sub">Escolha um arquivo de backup do LylyReader</string>
     <string name="aj_backup_tudo">Tudo: configurações, marcadores, destaques e progresso (recomendado)</string>
@@ -1834,6 +1834,10 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="atualizacao_continuar_titulo">Atualização do LylyReader</string>
     <string name="atualizacao_continuar_texto">Toque para continuar a instalação da atualização.</string>
     <string name="backup_parcial">Seções danificadas: %1$s. Restaurar apenas as demais?</string>
+    <string name="backup_organizacao_confirmar_titulo">Aplicar favoritos e coleções?</string>
+    <string name="backup_organizacao_confirmar_mensagem">Este backup tem favoritos ou coleções para %1$d livro(s) ainda sem organização neste aparelho. Os arquivos dos livros não acompanham o ZIP. Deseja aplicá-los agora?</string>
+    <string name="backup_organizacao_aplicar">Aplicar</string>
+    <string name="backup_organizacao_manter">Manter como está</string>
     <string name="pron_grande">Escolha um dicionário de até 2 MiB.</string>
     <string name="pron_erro_leitura">Não foi possível ler este dicionário.</string>
     <string name="guia_iniciar_atual">Iniciar leitura guiada aqui</string>

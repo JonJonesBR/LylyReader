@@ -182,7 +182,7 @@ object BibliotecaStore {
                 }
                 existente?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let {
                     BackupLeitura.vincular(ctx, it)
-                    return@withLock it
+                    return@withLock aplicarOrganizacaoPendenteSobTrava(ctx, pasta, it)
                 }
 
                 pasta.deleteRecursively() // resto de importação interrompida sem livro.json
@@ -210,10 +210,10 @@ object BibliotecaStore {
                     abertoEm = null,
                     temCapa = temCapa
                 )
-                gravarLivro(pasta, livro)
-                BackupLeitura.vincular(ctx, livro)
+                val livroFinal = gravarComOrganizacaoPendenteSobTrava(ctx, pasta, livro)
+                BackupLeitura.vincular(ctx, livroFinal)
                 AppPrefs(ctx).registrarEvento(com.jonjonesbr.audiobookgen.domain.EventoAprendizado.LIVRO_IMPORTADO.id)
-                livro
+                livroFinal
             }
         } finally {
             temporario.delete()
@@ -282,6 +282,61 @@ object BibliotecaStore {
         listarSincrono(ctx).firstOrNull { it.chaveOrigem == chave }
     }
 
+    /**
+     * Aplica a organização do backup sob a mesma trava de [organizar] e [marcarAberto], sem chamar [organizar].
+     * Salva pendências para livros ausentes e só altera livros presentes sem organização quando confirmado.
+     */
+    internal suspend fun importarOrganizacao(
+        ctx: Context,
+        texto: String,
+        confirmadoSemOrganizacao: Boolean
+    ): Int = withContext(Dispatchers.IO) {
+        trava.withLock {
+            val plano = BackupOrganizacao.planejarImportacao(ctx, texto, confirmadoSemOrganizacao)
+            val pendentes = BackupOrganizacao.gravarPendentes(ctx, plano.pendentes)
+            var aplicados = 0
+            for (org in plano.aplicarNosLivros) {
+                val pasta = pastaDo(ctx, org.id)
+                val atual = lerLivro(pasta)?.takeIf { it.id == pasta.name && File(pasta, it.nomeArquivo).isFile }
+                    ?: continue
+                val atualizado = BackupOrganizacao.aplicarSeConservador(atual, org, confirmadoSemOrganizacao = true)
+                if (atualizado != atual) {
+                    gravarLivro(pasta, atualizado)
+                    aplicados++
+                }
+            }
+            pendentes + aplicados
+        }
+    }
+
+    private fun gravarComOrganizacaoPendenteSobTrava(
+        ctx: Context,
+        pasta: File,
+        livro: LivroBiblioteca
+    ): LivroBiblioteca {
+        val pendente = BackupOrganizacao.pendente(ctx, livro.id)
+        val livroFinal = if (pendente != null) {
+            BackupOrganizacao.aplicarSeConservador(livro, pendente, confirmadoSemOrganizacao = true)
+        } else {
+            livro
+        }
+        gravarLivro(pasta, livroFinal)
+        if (pendente != null) BackupOrganizacao.removerPendente(ctx, livro.id)
+        return livroFinal
+    }
+
+    private fun aplicarOrganizacaoPendenteSobTrava(
+        ctx: Context,
+        pasta: File,
+        livro: LivroBiblioteca
+    ): LivroBiblioteca {
+        val pendente = BackupOrganizacao.pendente(ctx, livro.id) ?: return livro
+        val atualizado = BackupOrganizacao.aplicarSeConservador(livro, pendente, confirmadoSemOrganizacao = true)
+        if (atualizado != livro) gravarLivro(pasta, atualizado)
+        BackupOrganizacao.removerPendente(ctx, livro.id)
+        return atualizado
+    }
+
     /** Relê os metadados sob a trava para preservar uma abertura simultânea. */
     suspend fun organizar(ctx: Context, id: String, alterar: (LivroBiblioteca) -> LivroBiblioteca) =
         withContext(Dispatchers.IO) {
@@ -317,6 +372,7 @@ object BibliotecaStore {
             val (caminhoOriginal, pastaRemovida) = destino
             withContext(NonCancellable) {
                 DadosDoLivro.remover(ctx, caminhoOriginal)
+                BackupOrganizacao.removerPendente(ctx, livro.id)
                 if (excluirPastaComSeguranca(pastaRemovida)) {
                     ResultadoExclusao.Removido
                 } else {
@@ -387,6 +443,7 @@ object BibliotecaStore {
             ?.takeIf { it.id == id && File(pastaAtual, it.nomeArquivo).isFile } != null
         if (!jaExisteValida) {
             DadosDoLivro.remover(ctx, File(pastaAtual, meta.nomeArquivo).absolutePath)
+            BackupOrganizacao.removerPendente(ctx, id)
         }
         return excluirPastaComSeguranca(pastaRemovida)
     }
