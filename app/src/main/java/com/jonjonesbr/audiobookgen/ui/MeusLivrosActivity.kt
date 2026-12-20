@@ -107,7 +107,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
         aoRecarregar = ::carregar,
     )
     private var aba = AbaBiblioteca.TODOS
-    private val estante = ColecoesBiblioteca(this, dialogos, ::carregar)
+    private var atualizandoAbas = false
+    private var filtroPendente: EstadoFiltroBiblioteca? = null
+    private val estante = ColecoesBiblioteca(this, dialogos, ::carregar) { atualizandoAbas = it }
     private val retomada: DetalhesDaRetomada by lazy {
         DetalhesDaRetomada(this, appPrefs) { if (caminhoContinuar == it) aplicar() }
     }
@@ -148,6 +150,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         avisoCofrePendente = savedInstanceState?.getBoolean(ESTADO_AVISO_COFRE, false) ?: false
+        filtroPendente = EstadoFiltroBiblioteca.restaurarDe(savedInstanceState)
         setContentView(R.layout.activity_meus_livros)
         configurarMiniPlayerBotoes()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.BIBLIOTECA)
@@ -212,19 +215,32 @@ class MeusLivrosActivity : BasePlayerActivity() {
         tabs.addTab(tabs.newTab().setText(R.string.bib_historico))
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
+                if (atualizandoAbas) return
+                filtroPendente = null
                 estante.colecao = tab.tag as? String
                 aba = AbaBiblioteca.values().getOrNull(tab.position) ?: AbaBiblioteca.TODOS
                 aplicar()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                if (atualizandoAbas || filtroPendente == null) return
+                filtroPendente = null
+                estante.colecao = tab.tag as? String
+                aba = AbaBiblioteca.values().getOrNull(tab.position) ?: AbaBiblioteca.TODOS
+                aplicar()
+            }
         })
 
+        filtroPendente?.let { pendente ->
+            buscando = aplicarBuscaRestaurada(pendente, tvTitulo, etBusca)
+            consulta = pendente.consulta
+        }
         etBusca.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
                 consulta = s?.toString().orEmpty()
+                filtroPendente = filtroPendente?.copy(consulta = consulta)
                 aplicar()
             }
         })
@@ -293,6 +309,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(ESTADO_AVISO_COFRE, avisoCofrePendente)
+        val estadoParaSalvar = filtroPendente?.copy(buscando = buscando, consulta = consulta)
+            ?: EstadoFiltroBiblioteca(aba, estante.colecao, buscando, consulta)
+        estadoParaSalvar.salvarEm(outState)
     }
 
     /**
@@ -370,11 +389,19 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 }
                 CargaBiblioteca(lista, prog, audio, audioDoContinuar)
             }
-            estante.atualizarColecoes(resultado.lista)
             todos = resultado.lista
             progressos = resultado.progressos
             audios = resultado.audios
             audioContinuar = resultado.audioContinuar
+            estante.atualizarColecoes(resultado.lista)
+            filtroPendente?.let { pendente ->
+                filtroPendente = null
+                val (novaAba, novaColecao) = aplicarAbaComListenerSilenciado(
+                    findViewById(R.id.tabsBib), pendente
+                ) { atualizandoAbas = it }
+                aba = novaAba
+                estante.colecao = novaColecao
+            }
             aplicar()
         }
     }
