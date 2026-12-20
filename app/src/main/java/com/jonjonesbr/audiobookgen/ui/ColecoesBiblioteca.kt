@@ -11,7 +11,7 @@ import com.jonjonesbr.audiobookgen.domain.AbaBiblioteca
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import kotlinx.coroutines.launch
 
-private const val MAX_NOME_COLECAO = 48
+internal const val MAX_NOME_COLECAO = 48
 
 internal class ColecoesBiblioteca(
     private val tela: MeusLivrosActivity,
