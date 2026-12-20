@@ -202,31 +202,43 @@ def _is_wav(path: str) -> bool:
 
 def _duracao_wav(caminho: str) -> float:
     """
-    Duração de um WAV pelo cabeçalho, sem decodificar o áudio. Cobre o WAV disfarçado de .mp3
-    (motor sem FFmpeg), que o mutagen não lê. Chunk 'data' com tamanho 0xFFFFFFFF ou maior que o
-    arquivo usa o tamanho real do arquivo. Devolve 0.0 se o cabeçalho não tiver fmt/data válidos.
+    Duração de um WAV pelo cabeçalho, sem carregar nem decodificar o áudio. Cobre o WAV disfarçado
+    de .mp3 (motor sem FFmpeg), que o mutagen não lê. Chunk 'data' com tamanho 0xFFFFFFFF ou maior
+    que o arquivo usa o tamanho real do arquivo. Devolve 0.0 se o cabeçalho não tiver fmt/data
+    válidos.
     """
     try:
         with open(caminho, 'rb') as f:
-            data = f.read()
-    except Exception:
+            tamanho_arquivo = os.fstat(f.fileno()).st_size
+            cabecalho = f.read(12)
+            if len(cabecalho) < 12 or cabecalho[:4] != b'RIFF' or cabecalho[8:12] != b'WAVE':
+                return 0.0
+            byte_rate = 0
+            tamanho_data = None
+            pos = 12  # mesmo percurso de chunks de _varrer_wav_puro
+            while pos + 8 <= tamanho_arquivo:
+                f.seek(pos)
+                chunk_hdr = f.read(8)
+                if len(chunk_hdr) < 8:
+                    return 0.0
+                chunk_id = chunk_hdr[:4]
+                chunk_size = struct.unpack('<I', chunk_hdr[4:8])[0]
+                corpo_pos = pos + 8
+                if chunk_id == b'fmt ' and chunk_size >= 16 and corpo_pos + 12 <= tamanho_arquivo:
+                    # fmt: audioFormat(H) channels(H) sampleRate(I) byteRate(I) ...
+                    fmt_inicio = f.read(12)
+                    if len(fmt_inicio) < 12:
+                        return 0.0
+                    byte_rate = struct.unpack('<I', fmt_inicio[8:12])[0]
+                if chunk_id == b'data':
+                    disponivel = tamanho_arquivo - corpo_pos
+                    tamanho_data = (
+                        disponivel if chunk_size == 0xFFFFFFFF or chunk_size > disponivel else chunk_size
+                    )
+                    break
+                pos = corpo_pos + chunk_size + (chunk_size % 2)  # chunks RIFF são word-aligned
+    except (OSError, struct.error):
         return 0.0
-    if data[:4] != b'RIFF' or data[8:12] != b'WAVE':
-        return 0.0
-    byte_rate = 0
-    tamanho_data = None
-    i = 12  # mesmo percurso de chunks de _concatenar_wav_puro
-    while i + 8 <= len(data):
-        chunk_id = data[i:i+4]
-        chunk_size = struct.unpack('<I', data[i+4:i+8])[0]
-        if chunk_id == b'fmt ' and chunk_size >= 16 and i + 20 <= len(data):
-            # fmt: audioFormat(H) channels(H) sampleRate(I) byteRate(I) ...
-            byte_rate = struct.unpack('<I', data[i+16:i+20])[0]
-        if chunk_id == b'data':
-            disponivel = len(data) - (i + 8)
-            tamanho_data = disponivel if chunk_size == 0xFFFFFFFF or chunk_size > disponivel else chunk_size
-            break
-        i += 8 + chunk_size + (chunk_size % 2)  # chunks RIFF são word-aligned
     if not byte_rate or tamanho_data is None:
         return 0.0
     return tamanho_data / byte_rate
