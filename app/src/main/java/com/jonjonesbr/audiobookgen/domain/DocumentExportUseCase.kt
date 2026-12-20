@@ -9,10 +9,15 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import com.jonjonesbr.audiobookgen.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.coroutines.coroutineContext
 
 data class ExportResult(val destUri: Uri, val nomePasta: String)
 
@@ -57,6 +62,74 @@ sealed class ExportStatus {
     data class Erro(val mensagem: String) : ExportStatus()
 }
 
+internal interface PortaDownloadsMediaStore {
+    fun inserir(values: ContentValues): Uri?
+    fun abrirSaida(uri: Uri): OutputStream?
+    fun publicar(uri: Uri, values: ContentValues): Int
+    fun remover(uri: Uri): Int
+}
+
+private const val BUFFER_COPIA = 64 * 1024
+
+/**
+ * Grava em MediaStore (Downloads) garantindo publicação atômica: fecha antes de publicar, exige
+ * `update == 1` e remove somente a URI inserida se não chegou a publicar (sem mascarar o erro primário).
+ */
+@RequiresApi(Build.VERSION_CODES.Q)
+internal fun publicarNoMediaStore(
+    porta: PortaDownloadsMediaStore,
+    mp3: File,
+    nomeDestino: String,
+    mimeType: String,
+    verificarCancelamento: () -> Unit = {}
+): Uri? {
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, nomeDestino)
+        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+        put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = porta.inserir(values) ?: return null
+    var publicado = false
+    try {
+        val out = porta.abrirSaida(uri) ?: throw IOException("Falha ao abrir saída em Downloads.")
+        out.use { saida ->
+            mp3.inputStream().use { entrada -> copiarEmBlocos(entrada, saida, verificarCancelamento) }
+        }
+        verificarCancelamento()
+        val update = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+        val atualizadas = porta.publicar(uri, update)
+        if (atualizadas != 1) throw IOException("Publicação em Downloads atualizou $atualizadas linha(s).")
+        publicado = true
+        return uri
+    } finally {
+        if (!publicado) removerSemMascarar(porta, uri)
+    }
+}
+
+private fun copiarEmBlocos(
+    entrada: InputStream,
+    saida: OutputStream,
+    verificarCancelamento: () -> Unit
+) {
+    val buffer = ByteArray(BUFFER_COPIA)
+    while (true) {
+        verificarCancelamento()
+        val lidos = entrada.read(buffer)
+        if (lidos < 0) break
+        saida.write(buffer, 0, lidos)
+    }
+}
+
+private fun removerSemMascarar(porta: PortaDownloadsMediaStore, uri: Uri) {
+    try {
+        porta.remover(uri)
+    } catch (_: IOException) {
+        // Preserva o erro primário da publicação.
+    } catch (_: RuntimeException) {
+        // Preserva o erro primário da publicação.
+    }
+}
+
 /**
  * UseCase responsável por toda a lógica de IO de exportação do MP3 gerado.
  * Isola MediaStore (Downloads) e operações SAF da camada de apresentação.
@@ -69,6 +142,8 @@ class DocumentExportUseCase(private val context: Context) {
     /** [mimeType] ausente: MIME pelo conteúdo do arquivo (MP4/AAC vira audio/mp4; o resto segue audio/mpeg). */
     suspend fun exportar(mp3: File, pastaSafUri: Uri?, mimeType: String? = null): Result<ExportResult> =
         withContext(Dispatchers.IO) {
+            val contextoCorrotina = coroutineContext
+            val verificarCancelamento = { contextoCorrotina.ensureActive() }
             runCatching {
                 val mime = mimeType ?: mimeDoAudioExportado(lerInicioDoArquivo(mp3))
                 val nomeDestino = nomeDoArquivoExportado(mp3.name, mime)
@@ -77,52 +152,52 @@ class DocumentExportUseCase(private val context: Context) {
                         copiarParaSafFolder(mp3, nomeDestino, pastaSafUri, mime)
                             ?: throw IOException(context.getString(R.string.export_falha_criar_saf))
                     } else {
-                        copiarParaDownloads(mp3, nomeDestino, mime)
+                        copiarParaDownloads(mp3, nomeDestino, mime, verificarCancelamento)
                             ?: throw IOException(context.getString(R.string.export_falha_copiar_downloads))
                     }
                 val nomePasta =
                     if (pastaSafUri != null) resolverNomePastaSaf(context, pastaSafUri) else "Downloads"
                 ExportResult(destUri, nomePasta)
+            }.onFailure { erro ->
+                if (erro is CancellationException) throw erro
             }
         }
 
-    private fun copiarParaDownloads(mp3: File, nomeDestino: String, mimeType: String): Uri? =
+    private fun copiarParaDownloads(
+        mp3: File,
+        nomeDestino: String,
+        mimeType: String,
+        verificarCancelamento: () -> Unit
+    ): Uri? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            copiarParaDownloadsViaMediaStore(mp3, nomeDestino, mimeType)
+            copiarParaDownloadsViaMediaStore(mp3, nomeDestino, mimeType, verificarCancelamento)
         } else {
             copiarParaDownloadsLegado(mp3, nomeDestino)
         }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun copiarParaDownloadsViaMediaStore(mp3: File, nomeDestino: String, mimeType: String): Uri? {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, nomeDestino)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-        val out = contentResolver.openOutputStream(uri)
-        if (out != null) {
-            try {
-                gravarAudioEPublicar(uri, out, mp3)
-            } catch (e: IOException) {
-                // Falhou no meio da cópia — remove a linha pendente em vez de deixar um
-                // audiobook fantasma (0 bytes) na biblioteca.
-                contentResolver.delete(uri, null, null)
-                throw e
-            }
-        } else {
-            contentResolver.delete(uri, null, null)
-        }
-        return if (out != null) uri else null
-    }
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun gravarAudioEPublicar(uri: Uri, out: java.io.OutputStream, mp3: File) {
-        out.use { o -> mp3.inputStream().use { it.copyTo(o) } }
-        // Só publica o item (IS_PENDING = 0) depois da cópia confirmada.
-        val update = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-        contentResolver.update(uri, update, null, null)
-    }
+    private fun copiarParaDownloadsViaMediaStore(
+        mp3: File,
+        nomeDestino: String,
+        mimeType: String,
+        verificarCancelamento: () -> Unit
+    ): Uri? = publicarNoMediaStore(
+        porta = object : PortaDownloadsMediaStore {
+            override fun inserir(values: ContentValues): Uri? =
+                contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+
+            override fun abrirSaida(uri: Uri): OutputStream? = contentResolver.openOutputStream(uri)
+
+            override fun publicar(uri: Uri, values: ContentValues): Int =
+                contentResolver.update(uri, values, null, null)
+
+            override fun remover(uri: Uri): Int = contentResolver.delete(uri, null, null)
+        },
+        mp3 = mp3,
+        nomeDestino = nomeDestino,
+        mimeType = mimeType,
+        verificarCancelamento = verificarCancelamento
+    )
 
     @Suppress("DEPRECATION")
     private fun copiarParaDownloadsLegado(mp3: File, nomeDestino: String): Uri {
