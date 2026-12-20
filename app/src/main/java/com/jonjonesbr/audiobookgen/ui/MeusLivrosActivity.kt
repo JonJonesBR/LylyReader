@@ -34,6 +34,8 @@ import com.jonjonesbr.audiobookgen.util.expandirEmPaisagem
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
+import com.jonjonesbr.audiobookgen.data.EstadoAudioDoLivro
+import com.jonjonesbr.audiobookgen.data.ResolutorAudioDoLivro
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.domain.AbaBiblioteca
@@ -95,6 +97,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     /** Audiobook pronto do livro do cartão "Continuar" (calculado em [aplicar], não a cada tique do player). */
     private var mp3Continuar: String? = null
+    private var audioContinuar: Pair<String, EstadoAudioDoLivro>? = null
     private var aba = AbaBiblioteca.TODOS
     private val estante = ColecoesBiblioteca(this, dialogos, ::carregar)
     private val retomada: DetalhesDaRetomada by lazy {
@@ -326,21 +329,31 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     // ── Dados ────────────────────────────────────────────────────────────────
 
+    private data class CargaBiblioteca(
+        val lista: List<LivroBiblioteca>,
+        val progressos: Map<String, Float?>,
+        val audios: Map<String, Boolean>,
+        val audioContinuar: Pair<String, EstadoAudioDoLivro>?,
+    )
+
     private fun carregar() {
         cargaJob?.cancel() // uma carga nova substitui a anterior, que não pode sobrescrever o resultado
         cargaJob = lifecycleScope.launch {
-            val (lista, prog, audio) = withContext(Dispatchers.IO) {
+            val resultado = withContext(Dispatchers.IO) {
                 val lista = BibliotecaStore.listar(applicationContext)
-                Triple(
-                    lista,
-                    lista.associate { it.id to BibliotecaStore.progressoDe(applicationContext, it) },
-                    lista.associate { it.id to BibliotecaStore.temAudio(applicationContext, it) }
-                )
+                val prog = lista.associate { it.id to BibliotecaStore.progressoDe(applicationContext, it) }
+                val audio = lista.associate { it.id to BibliotecaStore.temAudio(applicationContext, it) }
+                val candidato = continuar(lista) { prog[it.id] }
+                val audioDoContinuar = candidato?.let {
+                    it.id to ResolutorAudioDoLivro.resolver(applicationContext, it)
+                }
+                CargaBiblioteca(lista, prog, audio, audioDoContinuar)
             }
-            estante.atualizarColecoes(lista)
-            todos = lista
-            progressos = prog
-            audios = audio
+            estante.atualizarColecoes(resultado.lista)
+            todos = resultado.lista
+            progressos = resultado.progressos
+            audios = resultado.audios
+            audioContinuar = resultado.audioContinuar
             aplicar()
         }
     }
@@ -363,7 +376,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         if (aba == AbaBiblioteca.TODOS && estante.colecao == null && consulta.isBlank()) {
             continuar(todos) { prog[it.id] }?.let {
                 val caminho = caminhoDe(it)
-                mp3Continuar = AcoesDoLivro.audiobookPronto(this, it)
+                mp3Continuar = audioContinuar?.takeIf { par -> par.first == it.id }?.second?.caminhoDisponivel()
                 val tocando = (guiadaAbertaDe(caminho) && GuidedPlaybackBridge.activeState.value?.isPlaying == true) ||
                     audiobookTocandoDe(mp3Continuar)
                 retomada.preparar(caminho)
