@@ -139,23 +139,33 @@ object AtualizacaoAppRepository {
         totalProgresso: Long,
         onProgresso: (Int) -> Unit,
     ) {
-        var baixado = 0L
-        val buf = ByteArray(BUFFER_BYTES)
         entrada.use { stream ->
             parcial.outputStream().use { saida ->
-                var n = stream.read(buf)
-                while (n >= 0) {
-                    currentCoroutineContext().ensureActive()
-                    val novoTotal = baixado + n
-                    if (novoTotal > limiteBytes) {
-                        throw IOException("Transferência excedeu o limite esperado de $limiteBytes bytes")
-                    }
-                    saida.write(buf, 0, n)
-                    baixado = novoTotal
-                    notificarProgresso(baixado, totalProgresso, onProgresso)
-                    n = stream.read(buf)
-                }
+                copiarFluxoComLimite(stream, saida, limiteBytes, totalProgresso, onProgresso)
             }
+        }
+    }
+
+    private suspend fun copiarFluxoComLimite(
+        stream: java.io.InputStream,
+        saida: java.io.OutputStream,
+        limiteBytes: Long,
+        totalProgresso: Long,
+        onProgresso: (Int) -> Unit,
+    ) {
+        var baixado = 0L
+        val buf = ByteArray(BUFFER_BYTES)
+        var n = stream.read(buf)
+        while (n >= 0) {
+            currentCoroutineContext().ensureActive()
+            val novoTotal = baixado + n
+            if (novoTotal > limiteBytes) {
+                throw IOException("Transferência excedeu o limite esperado de $limiteBytes bytes")
+            }
+            saida.write(buf, 0, n)
+            baixado = novoTotal
+            notificarProgresso(baixado, totalProgresso, onProgresso)
+            n = stream.read(buf)
         }
     }
 
