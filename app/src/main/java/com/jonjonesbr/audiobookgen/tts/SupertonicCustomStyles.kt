@@ -44,24 +44,25 @@ object SupertonicCustomStyles {
         return File(dir(context), "$voiceId.json").takeIf { it.isFile && it.length() > 0L }
     }
 
-    private fun ler(context: Context): LeituraIndiceEstilos =
-        lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+    @Synchronized
+    fun indiceDanificado(context: Context): Boolean =
+        lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null } is LeituraIndiceEstilos.Invalido
 
     @Synchronized
-    fun indiceDanificado(context: Context): Boolean = ler(context) is LeituraIndiceEstilos.Invalido
-
-    @Synchronized
-    fun list(context: Context): List<Style> = when (val leitura = ler(context)) {
-        is LeituraIndiceEstilos.Ausente -> emptyList()
-        is LeituraIndiceEstilos.Valido -> leitura.estilos
-        is LeituraIndiceEstilos.Invalido -> leitura.validos
-    }
+    fun list(context: Context): List<Style> =
+        when (val leitura = lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }) {
+            is LeituraIndiceEstilos.Ausente -> emptyList()
+            is LeituraIndiceEstilos.Valido -> leitura.estilos
+            is LeituraIndiceEstilos.Invalido -> leitura.validos
+        }
 
     /** Valida e salva um JSON de estilo do Supertonic 3; devolve o registro criado. */
     @Synchronized
     fun add(context: Context, name: String, languageTag: String, isMale: Boolean, jsonBruto: String): Style {
         val validado = SupertonicCustomStyleValidator.validar(jsonBruto)
-        val atuais = exigirIndiceEditavel(ler(context))
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
         val idiomaNormalizado = if (languageTag == LANG_MULTILINGUAL) LANG_MULTILINGUAL else LANG_PT
         val sufixo = if (idiomaNormalizado == LANG_PT) "-pt" else ""
         val id = PREFIX + UUID.randomUUID().toString().replace("-", "").take(ID_HEX_LEN) + sufixo
@@ -69,11 +70,14 @@ object SupertonicCustomStyles {
         val destino = File(pasta, "$id.json")
         gravarTextoEstiloAtomicamente(pasta, destino, validado.toString(), substituirArquivo)
         val estilo = Style(id, name.trim().ifEmpty { id }, idiomaNormalizado, isMale, System.currentTimeMillis())
+        var indiceSalvo = false
         try {
-            salvar(context, atuais + estilo)
-        } catch (erro: Exception) {
-            runCatching { removerArquivo(destino) }
-            throw erro
+            gravarTextoEstiloAtomicamente(
+                pasta, index(context), serializarIndiceEstilos(atuais + estilo), substituirArquivo
+            )
+            indiceSalvo = true
+        } finally {
+            if (!indiceSalvo) runCatching { removerArquivo(destino) }
         }
         return estilo
     }
@@ -82,9 +86,16 @@ object SupertonicCustomStyles {
     fun rename(context: Context, voiceId: String, newName: String) {
         val limpo = newName.trim()
         if (limpo.isEmpty()) return
-        val atuais = exigirIndiceEditavel(ler(context))
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
         if (atuais.none { it.id == voiceId }) return
-        salvar(context, atuais.map { if (it.id == voiceId) it.copy(name = limpo) else it })
+        gravarTextoEstiloAtomicamente(
+            dir(context),
+            index(context),
+            serializarIndiceEstilos(atuais.map { if (it.id == voiceId) it.copy(name = limpo) else it }),
+            substituirArquivo
+        )
     }
 
     /**
@@ -93,9 +104,16 @@ object SupertonicCustomStyles {
      */
     @Synchronized
     fun remove(context: Context, voiceId: String): Boolean {
-        val atuais = exigirIndiceEditavel(ler(context))
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
         if (atuais.any { it.id == voiceId }) {
-            salvar(context, atuais.filterNot { it.id == voiceId })
+            gravarTextoEstiloAtomicamente(
+                dir(context),
+                index(context),
+                serializarIndiceEstilos(atuais.filterNot { it.id == voiceId }),
+                substituirArquivo
+            )
         }
         if (!idValido(voiceId)) return true
         val principal = File(dir(context), "$voiceId.json")
@@ -103,21 +121,5 @@ object SupertonicCustomStyles {
         val okPrincipal = !principal.exists() || runCatching { removerArquivo(principal) }.getOrDefault(false)
         val okTmp = !tmp.exists() || runCatching { removerArquivo(tmp) }.getOrDefault(false)
         return okPrincipal && okTmp
-    }
-
-    private fun exigirIndiceEditavel(leitura: LeituraIndiceEstilos): List<Style> = when (leitura) {
-        is LeituraIndiceEstilos.Ausente -> emptyList()
-        is LeituraIndiceEstilos.Valido -> leitura.estilos
-        is LeituraIndiceEstilos.Invalido ->
-            throw IllegalStateException("Índice de estilos Supertonic 3 danificado.")
-    }
-
-    private fun salvar(context: Context, estilos: List<Style>) {
-        gravarTextoEstiloAtomicamente(
-            dir(context),
-            index(context),
-            serializarIndiceEstilos(estilos),
-            substituirArquivo
-        )
     }
 }

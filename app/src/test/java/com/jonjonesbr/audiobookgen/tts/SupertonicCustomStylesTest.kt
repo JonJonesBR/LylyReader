@@ -94,7 +94,9 @@ class SupertonicCustomStylesTest {
 
     @Test
     fun `item malformado preserva estilo valido e bloqueia mutacoes`() {
-        val estiloA = SupertonicCustomStyles.add(context, "Alfa", SupertonicCustomStyles.LANG_PT, false, estiloJson(0.1))
+        val estiloA = SupertonicCustomStyles.add(
+            context, "Alfa", SupertonicCustomStyles.LANG_PT, false, estiloJson(0.1)
+        )
         val pasta = SupertonicCustomStyles.dir(context)
         File(pasta, "supertonic-v3-custom-deadbeef.json").writeText(estiloJson(0.3), Charsets.UTF_8)
         val corrompido = JSONArray()
@@ -165,7 +167,10 @@ class SupertonicCustomStylesTest {
         assertEquals(alfa.languageTag, aposRename.languageTag)
         assertEquals(alfa.isMale, aposRename.isMale)
         assertEquals(alfa.createdAt, aposRename.createdAt)
-        assertEquals(conteudoAlfa, requireNotNull(SupertonicCustomStyles.file(context, alfa.id)).readText(Charsets.UTF_8))
+        assertEquals(
+            conteudoAlfa,
+            requireNotNull(SupertonicCustomStyles.file(context, alfa.id)).readText(Charsets.UTF_8)
+        )
 
         SupertonicCustomStyles.removerArquivo = { false }
         val limpo = SupertonicCustomStyles.remove(context, beta.id)

@@ -43,14 +43,33 @@ internal fun gravarTextoEstiloAtomicamente(
     }
 }
 
+internal fun exigirIndiceEstilosEditavel(leitura: LeituraIndiceEstilos): List<SupertonicCustomStyles.Style> =
+    when (leitura) {
+        is LeituraIndiceEstilos.Ausente -> emptyList()
+        is LeituraIndiceEstilos.Valido -> leitura.estilos
+        is LeituraIndiceEstilos.Invalido -> error("Índice de estilos Supertonic 3 danificado.")
+    }
+
 internal fun lerIndiceEstilos(
     arquivo: File,
     idValido: (String) -> Boolean,
     arquivoEstiloExiste: (String) -> Boolean
-): LeituraIndiceEstilos {
-    if (!arquivo.isFile) return LeituraIndiceEstilos.Ausente
+): LeituraIndiceEstilos = if (!arquivo.isFile) {
+    LeituraIndiceEstilos.Ausente
+} else {
     val itens = runCatching { JSONArray(arquivo.readText(Charsets.UTF_8)) }.getOrNull()
-        ?: return LeituraIndiceEstilos.Invalido(emptyList())
+    if (itens == null) {
+        LeituraIndiceEstilos.Invalido(emptyList())
+    } else {
+        interpretarArrayEstilos(itens, idValido, arquivoEstiloExiste)
+    }
+}
+
+private fun interpretarArrayEstilos(
+    itens: JSONArray,
+    idValido: (String) -> Boolean,
+    arquivoEstiloExiste: (String) -> Boolean
+): LeituraIndiceEstilos {
     val validos = mutableListOf<SupertonicCustomStyles.Style>()
     val idsVistos = mutableSetOf<String>()
     var houveInvalido = false
