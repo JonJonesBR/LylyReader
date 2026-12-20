@@ -33,14 +33,13 @@ class DocumentosSafTest {
         private var seq = 0
 
         override fun criarDocumento(pastaUri: Uri, mimeType: String, nome: String): Uri? {
-            if (aoCriar != null) {
-                val uri = aoCriar.invoke(nome) ?: return null
-                criados[nome] = uri
-                return uri
+            val uri = if (aoCriar != null) {
+                aoCriar.invoke(nome)
+            } else {
+                seq++
+                Uri.parse("content://com.android.externalstorage.documents/document/doc_$seq")
             }
-            seq++
-            val uri = Uri.parse("content://com.android.externalstorage.documents/document/doc_$seq")
-            criados[nome] = uri
+            if (uri != null) criados[nome] = uri
             return uri
         }
 
@@ -175,5 +174,28 @@ class DocumentosSafTest {
         }
 
         assertEquals(listOf(docUri), removidos)
+    }
+
+    @Test
+    fun `excecao nao verificada do provedor remove parcial e nao interrompe o lote`() {
+        val arquivos = listOf(
+            "cap1.txt" to "Um",
+            "cap2.txt" to "Dois",
+            "cap3.txt" to "Três"
+        )
+        lateinit var porta: PortaSafFalsa
+        porta = PortaSafFalsa(
+            aoAbrir = { uri ->
+                if (uri == porta.criados["cap2.txt"]) {
+                    throw UnsupportedOperationException("provedor não suporta escrita")
+                }
+                ByteArrayOutputStream()
+            }
+        )
+
+        val resultado = exportarTextosViaPorta(porta, pastaUri, arquivos)
+
+        assertEquals(ResultadoLoteSaf(gravados = 2, total = 3, falhas = 1, limpezasRecusadas = 0), resultado)
+        assertEquals(listOf(porta.criados["cap2.txt"]), porta.removidos)
     }
 }
