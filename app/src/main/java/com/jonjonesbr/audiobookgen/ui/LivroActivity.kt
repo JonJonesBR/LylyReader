@@ -12,13 +12,17 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
+import com.jonjonesbr.audiobookgen.data.EstadoAudioDoLivro
+import com.jonjonesbr.audiobookgen.data.ResolutorAudioDoLivro
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeGeracao
 import com.jonjonesbr.audiobookgen.domain.tamanhoEstimadoMb
@@ -32,7 +36,9 @@ import com.jonjonesbr.audiobookgen.domain.posicaoDoRitmo
 import com.jonjonesbr.audiobookgen.domain.ritmoDaPosicao
 import com.jonjonesbr.audiobookgen.util.aplicarSnapVelocidade
 import com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore
+import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
+import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
 import com.jonjonesbr.audiobookgen.util.marcarComoBotao
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
@@ -40,6 +46,7 @@ import com.jonjonesbr.audiobookgen.util.abrirExpandida
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -54,6 +61,23 @@ class LivroActivity : BasePlayerActivity() {
     private val audiobookViewModel: AudiobookViewModel by viewModels()
     private val appPrefs by lazy { AppPrefs(this) }
     private var livro: LivroBiblioteca? = null
+    private var consultaAudioJob: Job? = null
+    private var consultaAudioToken: Long = 0L
+    private var livroParaRevincularAudio: LivroBiblioteca? = null
+    private val seletorAudioRevincular =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val alvo = livroParaRevincularAudio
+            livroParaRevincularAudio = null
+            if (uri != null && alvo != null) {
+                lifecycleScope.launch {
+                    vincularAudioSelecionado(this@LivroActivity, alvo, uri)
+                    if (!isFinishing && !isDestroyed) {
+                        val estado = ResolutorAudioDoLivro.resolver(applicationContext, alvo)
+                        if (livro?.id == alvo.id) mostrar(alvo, estado)
+                    }
+                }
+            }
+        }
 
     private val cloneVoiceFlow = CloneVoiceFlow(this, aoCriarVoz = ::aoCriarVozDoLivro)
 
@@ -92,8 +116,10 @@ class LivroActivity : BasePlayerActivity() {
                 medicoes = withContext(Dispatchers.IO) {
                     EstimativaDeGeracao.lerDoArquivo(File(filesDir, EstimativaDeGeracao.ARQUIVO))
                 }
+                val estadoAudio = ResolutorAudioDoLivro.resolver(applicationContext, encontrado)
+                if (isFinishing || isDestroyed) return@launch
                 livro = encontrado
-                mostrar(encontrado)
+                mostrar(encontrado, estadoAudio)
                 // O próximo passo provável é ler: adianta a extração do texto para o leitor abrir rápido.
                 com.jonjonesbr.audiobookgen.domain.PreparoDoLeitor.preparar(this@LivroActivity, caminho())
                 // Atalho de quem quer cair direto no painel de conversão (ex.: validação por adb).
@@ -115,7 +141,7 @@ class LivroActivity : BasePlayerActivity() {
         }
     }
 
-    private fun mostrar(l: LivroBiblioteca) {
+    private fun mostrar(l: LivroBiblioteca, estadoAudio: EstadoAudioDoLivro) {
         val capaView = findViewById<CapaView>(R.id.ivLivroCapaGrande)
         capaView.tag = l.id
         val serifa = runCatching { ResourcesCompat.getFont(this, R.font.literata) }.getOrNull()
@@ -151,23 +177,7 @@ class LivroActivity : BasePlayerActivity() {
             pct.text = getString(R.string.bib_progresso, (progresso * 100).toInt())
         }
 
-        val principal = findViewById<Button>(R.id.btnLivroContinuar)
-        val leituraGuiada = findViewById<Button>(R.id.btnLivroLeituraGuiada)
-        val mp3 = AcoesDoLivro.audiobookPronto(this, l)
-        // "Ouvir": com audiobook já gerado, toca o arquivo pronto (sem gerar a voz de novo);
-        // sem ele, abre a leitura guiada, que retoma de onde parou se o livro já foi iniciado.
-        principal.setText(if (iniciado && mp3 == null) R.string.livro_continuar_ouvindo else R.string.livro_ouvir)
-        principal.setOnClickListener {
-            if (mp3 != null) {
-                AcoesDoLivro.ouvirAudiobookPronto(this, l, mp3, abrirTexto = true)
-            } else {
-                AcoesDoLivro.abrirNoLeitor(this, l, continuar = true)
-            }
-        }
-        // Com audiobook, a leitura guiada é a forma de ouvir com outra voz.
-        // Sem ele, seria igual ao "Ouvir": fica oculta.
-        leituraGuiada.visibility = if (mp3 != null) View.VISIBLE else View.GONE
-        leituraGuiada.setOnClickListener { AcoesDoLivro.abrirNoLeitor(this, l, continuar = true) }
+        configurarBotoesAudio(l, iniciado, estadoAudio)
         findViewById<Button>(R.id.btnLivroLerSemAudio).setOnClickListener {
             AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, somenteLeitura = true)
         }
@@ -183,6 +193,77 @@ class LivroActivity : BasePlayerActivity() {
         findViewById<View>(R.id.linhaPronunciaLivro).setOnClickListener {
             AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, acaoInicial = ReaderActivity.ACAO_INICIAL_PRONUNCIA)
         }
+    }
+
+    private fun configurarBotoesAudio(l: LivroBiblioteca, iniciado: Boolean, estadoAudio: EstadoAudioDoLivro) {
+        val principal = findViewById<Button>(R.id.btnLivroContinuar)
+        val leituraGuiada = findViewById<Button>(R.id.btnLivroLeituraGuiada)
+        val temVinculo = estadoAudio != EstadoAudioDoLivro.SemVinculo
+        // "Ouvir": com audiobook vinculado, resolve em IO ao tocar (sem bloquear a UI nem sintetizar sozinho);
+        // sem vínculo, abre a leitura guiada, que retoma de onde parou se o livro já foi iniciado.
+        principal.setText(if (iniciado && !temVinculo) R.string.livro_continuar_ouvindo else R.string.livro_ouvir)
+        principal.isEnabled = true
+        principal.setOnClickListener { aoClicarOuvir(l, principal) }
+        // Com audiobook vinculado, a leitura guiada é a forma explícita de ouvir com outra voz.
+        // Sem vínculo, seria igual ao "Ouvir": fica oculta.
+        leituraGuiada.visibility = if (temVinculo) View.VISIBLE else View.GONE
+        leituraGuiada.setOnClickListener { AcoesDoLivro.abrirNoLeitor(this, l, continuar = true) }
+    }
+
+    override fun onPause() {
+        consultaAudioJob?.cancel()
+        consultaAudioJob = null
+        consultaAudioToken++
+        findViewById<Button>(R.id.btnLivroContinuar)?.isEnabled = true
+        super.onPause()
+    }
+
+    private fun aoClicarOuvir(l: LivroBiblioteca, botao: Button) {
+        consultaAudioJob?.cancel()
+        val token = ++consultaAudioToken
+        val inicial = snapshotSessaoAudioAtual(l.id)
+        botao.isEnabled = false
+        consultaAudioJob = lifecycleScope.launch {
+            try {
+                val estadoAudio = ResolutorAudioDoLivro.resolver(applicationContext, l)
+                val atual = snapshotSessaoAudioAtual(livro?.id)
+                val emPrimeiroPlano = !isFinishing && !isDestroyed &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                val valido = DecisaoAcaoAudio.retornoAindaValido(
+                    token, consultaAudioToken, emPrimeiroPlano, inicial, atual
+                )
+                if (!valido) return@launch
+                when (DecisaoAcaoAudio.decidirAcao(estadoAudio, atual.playerCaminho, permitirTogglePlayer = false)) {
+                    AcaoAposResolucaoAudio.ALTERNAR_PLAY_PAUSE_PLAYER,
+                    AcaoAposResolucaoAudio.INICIAR_AUDIOBOOK -> {
+                        val mp3 = estadoAudio.caminhoDisponivel() ?: return@launch
+                        AcoesDoLivro.ouvirAudiobookPronto(this@LivroActivity, l, mp3, abrirTexto = true)
+                    }
+                    AcaoAposResolucaoAudio.ABRIR_GUIADA ->
+                        AcoesDoLivro.abrirNoLeitor(this@LivroActivity, l, continuar = true)
+                    AcaoAposResolucaoAudio.OFERECER_ACESSO_INDISPONIVEL ->
+                        exibirAudioIndisponivel(l, acessoPerdido = true)
+                    AcaoAposResolucaoAudio.OFERECER_AUSENTE ->
+                        exibirAudioIndisponivel(l, acessoPerdido = false)
+                }
+            } finally {
+                if (token == consultaAudioToken) {
+                    botao.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun exibirAudioIndisponivel(l: LivroBiblioteca, acessoPerdido: Boolean) {
+        mostrarDialogoAudioIndisponivel(
+            activity = this,
+            acessoPerdido = acessoPerdido,
+            aoSelecionarNovamente = {
+                livroParaRevincularAudio = l
+                seletorAudioRevincular.launch(arrayOf("audio/*"))
+            },
+            aoUsarGuiada = { AcoesDoLivro.abrirNoLeitor(this, l, continuar = true) },
+        )
     }
 
     // ── Painel "Gerar audiobook" ─────────────────────────────────────────────

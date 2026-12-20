@@ -28,7 +28,8 @@ sealed interface ItemBiblioteca {
         val livro: LivroBiblioteca,
         val progresso: Float,
         val tocando: Boolean = false,
-        val detalhes: String = ""
+        val detalhes: String = "",
+        val verificandoAudio: Boolean = false,
     ) : ItemBiblioteca {
         override val chave get() = "continuar"
     }
@@ -105,6 +106,8 @@ class BibliotecaAdapter(
                 h.tocar.contentDescription = h.itemView.context.getString(
                     if (item.tocando) R.string.bib_continuar_pausar else R.string.bib_continuar_ouvir
                 )
+                h.tocar.isEnabled = !item.verificandoAudio
+                h.tocar.alpha = if (item.verificandoAudio) ALFA_DESABILITADO else ALFA_HABILITADO
                 h.tocar.setOnClickListener { onTocar(livro) }
             }
             is ItemBiblioteca.Livro -> {
@@ -161,6 +164,8 @@ class BibliotecaAdapter(
         const val TIPO_LIVRO = 1
         const val BARRA_MAX = 1000
         const val PCT = 100
+        const val ALFA_DESABILITADO = 0.5f
+        const val ALFA_HABILITADO = 1f
         val DIFF = object : DiffUtil.ItemCallback<ItemBiblioteca>() {
             override fun areItemsTheSame(a: ItemBiblioteca, b: ItemBiblioteca) = a.chave == b.chave
             override fun areContentsTheSame(a: ItemBiblioteca, b: ItemBiblioteca) = a == b

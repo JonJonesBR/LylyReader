@@ -861,6 +861,9 @@ class AudioPlayerService : MediaLibraryService() {
     private fun caminhoAceitoParaTocar(caminho: String): Boolean {
         val uri = Uri.parse(caminho)
         if (uri.scheme == "content") {
+            if (com.jonjonesbr.audiobookgen.data.LinkedBookStore.textoVinculado(this, caminho) != null) {
+                return true
+            }
             val raizesContent = buildList {
                 add("content://media")
                 add("content://com.android.externalstorage.documents")

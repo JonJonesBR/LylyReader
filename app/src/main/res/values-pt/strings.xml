@@ -1837,4 +1837,9 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="pron_erro_leitura">Não foi possível ler este dicionário.</string>
     <string name="guia_iniciar_atual">Iniciar leitura guiada aqui</string>
     <string name="guia_edicoes_pendentes">Salve ou descarte as edições antes de iniciar a leitura guiada.</string>
+    <string name="audio_indisponivel_titulo">Audiobook indisponível</string>
+    <string name="audio_acesso_perdido_msg">O acesso ao audiobook vinculado foi perdido ou o provedor está indisponível. Você pode selecionar o arquivo novamente ou usar a leitura guiada.</string>
+    <string name="audio_ausente_msg">O arquivo do audiobook vinculado não foi encontrado. Você pode selecionar o arquivo novamente ou usar a leitura guiada.</string>
+    <string name="audio_selecionar_novamente">Selecionar novamente</string>
+    <string name="audio_usar_guiada">Usar leitura guiada</string>
 </resources>

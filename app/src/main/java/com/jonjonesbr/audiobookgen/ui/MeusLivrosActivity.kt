@@ -99,6 +99,13 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private var mp3Continuar: String? = null
     private var audioContinuar: Pair<String, EstadoAudioDoLivro>? = null
     private var ultimoCaminhoPlayerObservado: String? = null
+    private val audioContinuarCtrl = ControladorAudioContinuar(
+        activity = this,
+        adapter = { adapter },
+        idContinuarAtual = { continuar(todos) { progressos[it.id] }?.id },
+        aoAbrirGuiada = { abrirLivro(it, continuarGuiada = true) },
+        aoRecarregar = ::carregar,
+    )
     private var aba = AbaBiblioteca.TODOS
     private val estante = ColecoesBiblioteca(this, dialogos, ::carregar)
     private val retomada: DetalhesDaRetomada by lazy {
@@ -336,6 +343,11 @@ class MeusLivrosActivity : BasePlayerActivity() {
         carregar() // a posição de leitura/progresso pode ter mudado no leitor
     }
 
+    override fun onPause() {
+        audioContinuarCtrl.cancelar()
+        super.onPause()
+    }
+
     // ── Dados ────────────────────────────────────────────────────────────────
 
     private data class CargaBiblioteca(
@@ -391,7 +403,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 retomada.preparar(caminho)
                 itens += ItemBiblioteca.Continuar(
                     it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando,
-                    retomada.detalhes(caminho, mp3Continuar != null)
+                    retomada.detalhes(caminho, mp3Continuar != null),
+                    verificandoAudio = it.id == audioContinuarCtrl.verificandoId,
                 )
                 idContinuar = it.id
                 caminhoContinuar = caminho
@@ -503,34 +516,10 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     /**
      * Botão do cartão "Continuar": com a leitura guiada deste livro já aberta (em segundo plano), pausa ou retoma
-     * ali mesmo, como fazia o mini-player; senão abre o leitor e continua de onde parou.
+     * ali mesmo; senão resolve o audiobook vinculado em IO e revalida o estado atual antes de agir.
      */
     private fun tocarContinuar(livro: LivroBiblioteca) {
-        val manager = GuidedPlaybackBridge.manager
-        if (manager != null && guiadaAbertaDe(caminhoDe(livro))) {
-            val estado = manager.state.value
-            if (estado.isPlaying) {
-                GuidedPlaybackBridge.cancelarRetomadaAutomatica()
-                manager.pause()
-            } else {
-                manager.resume()
-                // Não retomou (sessão sem como continuar daqui): abre o leitor, que continua de onde parou.
-                val depois = manager.state.value
-                if (!depois.isPlaying && !depois.isLoading) abrirLivro(livro, continuarGuiada = true)
-            }
-        } else {
-            val mp3 = AcoesDoLivro.audiobookPronto(this, livro)
-            when {
-                // Audiobook já gerado: toca/pausa o arquivo pronto ali mesmo, sem gerar a voz de novo.
-                mp3 != null && com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho == mp3 ->
-                    startService(
-                        Intent(this, com.jonjonesbr.audiobookgen.service.AudioPlayerService::class.java)
-                            .setAction(com.jonjonesbr.audiobookgen.service.PlayerNotificationManager.ACTION_PLAY_PAUSE)
-                    )
-                mp3 != null -> AcoesDoLivro.ouvirAudiobookPronto(this, livro, mp3, abrirTexto = false)
-                else -> abrirLivro(livro, continuarGuiada = true)
-            }
-        }
+        audioContinuarCtrl.aoTocar(livro, guiadaAbertaDe(caminhoDe(livro)))
     }
 
     /** Botão de tocar do cartão "Continuar" → leitura guiada; toque num livro (ou no cartão) → tela do livro. */
