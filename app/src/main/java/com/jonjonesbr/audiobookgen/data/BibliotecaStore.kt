@@ -173,9 +173,7 @@ object BibliotecaStore {
             val id = idDoConteudo(digest.digest().joinToString("") { "%02x".format(it) })
 
             trava.withLock {
-                if (!limparRemocoesPendentesSobTrava(ctx, id)) {
-                    throw IOException("Limpeza pendente do livro ainda não concluída.")
-                }
+                exigirSemPendenciasDeRemocaoSobTrava(ctx, id)
                 val pasta = pastaDo(ctx, id)
                 val arquivoJson = File(pasta, ARQUIVO_JSON)
                 val existente = lerLivro(pasta)
@@ -362,6 +360,12 @@ object BibliotecaStore {
     private fun temRemocoesPendentes(ctx: Context): Boolean =
         dir(ctx).listFiles { f -> f.isDirectory && f.name.startsWith(PREFIXO_REMOVENDO) }.orEmpty().isNotEmpty()
 
+    private fun exigirSemPendenciasDeRemocaoSobTrava(ctx: Context, id: String) {
+        if (!limparRemocoesPendentesSobTrava(ctx, id)) {
+            throw IOException("Limpeza pendente do livro ainda não concluída.")
+        }
+    }
+
     private fun limparRemocoesPendentesSobTrava(ctx: Context, idFiltro: String?): Boolean {
         val raiz = dir(ctx)
         val pendentes = raiz.listFiles { f ->
@@ -369,9 +373,9 @@ object BibliotecaStore {
         }.orEmpty()
         var tudoLimpo = true
         for (pasta in pendentes) {
-            val id = extrairIdDePastaRemovendo(pasta.name) ?: continue
-            if (idFiltro != null && id != idFiltro) continue
-            if (!concluirRemocaoPendenteSobTrava(ctx, id, pasta)) tudoLimpo = false
+            val id = extrairIdDePastaRemovendo(pasta.name)
+            val relevante = id != null && (idFiltro == null || id == idFiltro)
+            if (relevante && !concluirRemocaoPendenteSobTrava(ctx, id!!, pasta)) tudoLimpo = false
         }
         return tudoLimpo
     }
