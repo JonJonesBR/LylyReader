@@ -8,7 +8,12 @@ private const val OCIOSIDADE_MINUTOS = 3L
 private val limpeza = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
 
 /** A liberação nativa ocorre fora da UI e nunca se sobrepõe a uma síntese. */
-internal class ModeloOcioso(private val liberar: () -> Unit) {
+internal class ModeloOcioso(
+    private val agendarTarefa: (Runnable, Long, TimeUnit) -> ScheduledFuture<*> = { tarefa, atraso, unidade ->
+        limpeza.schedule(tarefa, atraso, unidade)
+    },
+    private val liberar: () -> Unit
+) {
     private var emUso = 0
     private var geracao = 0L
     private var encerrado = false
@@ -37,7 +42,7 @@ internal class ModeloOcioso(private val liberar: () -> Unit) {
     private fun agendar() {
         pendente?.cancel(false)
         val ficha = ++geracao
-        pendente = limpeza.schedule({
+        pendente = agendarTarefa({
             synchronized(this) {
                 if (geracao == ficha && emUso == 0) {
                     pendente = null
