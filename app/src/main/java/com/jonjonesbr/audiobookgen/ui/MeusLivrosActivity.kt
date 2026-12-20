@@ -222,7 +222,13 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 aplicar()
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                if (atualizandoAbas || filtroPendente == null) return
+                filtroPendente = null
+                estante.colecao = tab.tag as? String
+                aba = AbaBiblioteca.values().getOrNull(tab.position) ?: AbaBiblioteca.TODOS
+                aplicar()
+            }
         })
 
         filtroPendente?.let { pendente ->
@@ -303,7 +309,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(ESTADO_AVISO_COFRE, avisoCofrePendente)
-        EstadoFiltroBiblioteca(aba, estante.colecao, buscando, consulta).salvarEm(outState)
+        val estadoParaSalvar = filtroPendente?.copy(buscando = buscando, consulta = consulta)
+            ?: EstadoFiltroBiblioteca(aba, estante.colecao, buscando, consulta)
+        estadoParaSalvar.salvarEm(outState)
     }
 
     /**

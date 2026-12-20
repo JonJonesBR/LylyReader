@@ -49,17 +49,23 @@ internal fun aplicarAbaRestaurada(
     tabs: TabLayout,
     pendente: EstadoFiltroBiblioteca,
 ): Pair<AbaBiblioteca, String?> {
-    if (pendente.colecao != null) {
-        val idxColecao = (0 until tabs.tabCount).firstOrNull { tabs.getTabAt(it)?.tag == pendente.colecao }
-        if (idxColecao != null) {
-            tabs.getTabAt(idxColecao)?.select()
-            return AbaBiblioteca.TODOS to pendente.colecao
-        }
-        tabs.getTabAt(AbaBiblioteca.TODOS.ordinal)?.select()
-        return AbaBiblioteca.TODOS to null
+    val idxColecao = pendente.colecao?.let { nome ->
+        (0 until tabs.tabCount).firstOrNull { tabs.getTabAt(it)?.tag == nome }
     }
-    tabs.getTabAt(pendente.aba.ordinal)?.select()
-    return pendente.aba to null
+    return when {
+        idxColecao != null -> {
+            tabs.getTabAt(idxColecao)?.select()
+            AbaBiblioteca.TODOS to pendente.colecao
+        }
+        pendente.colecao != null -> {
+            tabs.getTabAt(AbaBiblioteca.TODOS.ordinal)?.select()
+            AbaBiblioteca.TODOS to null
+        }
+        else -> {
+            tabs.getTabAt(pendente.aba.ordinal)?.select()
+            pendente.aba to null
+        }
+    }
 }
 
 internal fun aplicarBuscaRestaurada(
