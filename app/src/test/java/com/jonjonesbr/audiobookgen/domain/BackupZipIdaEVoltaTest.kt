@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BackupOrganizacao
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
+import com.jonjonesbr.audiobookgen.data.GrupoPerfil
+import com.jonjonesbr.audiobookgen.data.PerfisSalvosStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -284,6 +286,44 @@ class BackupZipIdaEVoltaTest {
             }
         }
         assertTrue(BackupUseCase(contexto).importar(Uri.fromFile(semOrg)).isSuccess)
+    }
+
+    @Test
+    fun perfisSalvosSobrevivemAoBackupERejeitamSecaoInvalida() = runBlocking {
+        val leitura = ReaderUiState(tema = TemaLeitura.SEPIA, tamanhoFonte = 19f).salvarAparencia()
+        val audio = PerfilNarracao(PerfilAudioLivro(tomMeiosTons = 1, agudosDb = 6), 1.5f).salvar()
+        PerfisSalvosStore.salvar(contexto, GrupoPerfil.LEITURA, "MeuPerfil", leitura)
+        PerfisSalvosStore.salvar(contexto, GrupoPerfil.AUDIO, "MeuPerfil", audio)
+
+        val zipUri = Uri.fromFile(pasta.newFile("perfis.zip"))
+        BackupUseCase(contexto).exportar(zipUri).getOrThrow()
+        assertEquals("1", lerEntradaZip(zipUri, "versao.json"))
+        assertTrue(lerEntradaZip(zipUri, "perfis_salvos.json") != null)
+
+        PerfisSalvosStore.remover(contexto, GrupoPerfil.LEITURA, "MeuPerfil")
+        PerfisSalvosStore.remover(contexto, GrupoPerfil.AUDIO, "MeuPerfil")
+
+        val resumo = BackupUseCase(contexto).importar(zipUri).getOrThrow()
+        assertEquals(2, resumo.perfisImportados)
+        assertEquals(0, resumo.perfisIgnorados)
+        assertEquals(listOf("MeuPerfil"), PerfisSalvosStore.nomes(contexto, GrupoPerfil.LEITURA))
+        assertEquals(listOf("MeuPerfil"), PerfisSalvosStore.nomes(contexto, GrupoPerfil.AUDIO))
+
+        val repetido = BackupUseCase(contexto).importar(zipUri).getOrThrow()
+        assertEquals(0, repetido.perfisImportados)
+        assertEquals(2, repetido.perfisIgnorados)
+
+        val invalido = pasta.newFile("perfis-invalidos.zip")
+        ZipOutputStream(invalido.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("config.json"))
+            zip.write("""{"ritmo":$RITMO}""".toByteArray())
+            zip.putNextEntry(ZipEntry("perfis_salvos.json"))
+            zip.write("""{"desconhecido":[]}""".toByteArray())
+        }
+        AppPrefs(contexto).ritmo = AppPrefs.RITMO_DEFAULT
+        val aviso = BackupUseCase(contexto).importar(Uri.fromFile(invalido)).exceptionOrNull() as BackupParcial
+        assertEquals(setOf("perfis_salvos.json"), aviso.invalidas)
+        assertEquals(AppPrefs.RITMO_DEFAULT, AppPrefs(contexto).ritmo)
     }
 
     private fun lerEntradaZip(uri: Uri, nome: String): String? =

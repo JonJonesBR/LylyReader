@@ -15,6 +15,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.GrupoPerfil
 import com.jonjonesbr.audiobookgen.util.expandirEmPaisagem
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
 import com.jonjonesbr.audiobookgen.R
@@ -93,7 +94,9 @@ class ReaderAparenciaController(
         configurarBarrasDoLeitor(view, appPrefs)
 
         view.findViewById<Button>(R.id.btnPerfisLeitura).setOnClickListener {
-            PerfisDialog(activity, R.string.perfil_leitura, "leitura", { viewModel.uiState.value.salvarAparencia() }) {
+            PerfisDialog(
+                activity, R.string.perfil_leitura, GrupoPerfil.LEITURA, { viewModel.uiState.value.salvarAparencia() }
+            ) {
                 viewModel.aplicarAparencia(it)
                 dialog.dismiss()
             }.abrir()

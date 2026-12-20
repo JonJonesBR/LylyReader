@@ -11,6 +11,7 @@ import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.BookmarkStore
 import com.jonjonesbr.audiobookgen.data.HighlightStore
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
+import com.jonjonesbr.audiobookgen.data.PerfisSalvosStore
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.service.ChapterMarksStore
 import com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore
@@ -36,6 +37,7 @@ private const val ENTRADA_ESTATISTICAS = "estatisticas.json"
 private const val ENTRADA_CAPITULOS = "capitulos.json"
 private const val ENTRADA_VINCULOS = "vinculos.json"
 private const val ENTRADA_PERFIS_VOZ = "perfis_voz.json"
+private const val ENTRADA_PERFIS_SALVOS = "perfis_salvos.json"
 private const val ENTRADA_VERSAO = "versao.json"
 
 /** Versão do formato de backup que este app grava e sabe ler. Backup sem `versao.json` é antigo (aceito). */
@@ -43,7 +45,7 @@ internal const val VERSAO_BACKUP = 1
 
 private val ENTRADAS_CONTEUDO = setOf(
     ENTRADA_LEITURA, ENTRADA_ORGANIZACAO, ENTRADA_CONFIG, ENTRADA_BOOKMARKS, ENTRADA_HIGHLIGHTS, ENTRADA_PROGRESSO,
-    ENTRADA_ESTATISTICAS, ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ
+    ENTRADA_ESTATISTICAS, ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ, ENTRADA_PERFIS_SALVOS
 )
 
 /** Só estas entradas são lidas do ZIP; as outras são puladas sem ocupar memória. */
@@ -72,7 +74,9 @@ class BackupUseCase(private val context: Context) {
         val bookmarks: Int,
         val highlights: Int,
         val progresso: Int,
-        val organizacao: Int = 0
+        val organizacao: Int = 0,
+        val perfisImportados: Int = 0,
+        val perfisIgnorados: Int = 0
     )
 
     fun exportar(destino: Uri): Result<Unit> = runCatching {
@@ -99,6 +103,7 @@ class BackupUseCase(private val context: Context) {
                 escreverEntrada(ENTRADA_CAPITULOS, mapaParaJson(ChapterMarksStore.exportarTudo(context)))
                 escreverEntrada(ENTRADA_VINCULOS, mapaParaJson(LinkedBookStore.exportarTudo(context)))
                 escreverEntrada(ENTRADA_PERFIS_VOZ, mapaParaJson(GuidedBookPrefsStore.exportarTudo(context)))
+                escreverEntrada(ENTRADA_PERFIS_SALVOS, PerfisSalvosStore.exportar(context))
             }
             val out = context.contentResolver.openOutputStream(destino, "wt")
                 ?: error(context.getString(R.string.backup_destino_indisponivel))
@@ -178,7 +183,16 @@ class BackupUseCase(private val context: Context) {
         val organizacao = entradas[ENTRADA_ORGANIZACAO]?.let {
             BibliotecaStore.importarOrganizacao(context, it, confirmarOrganizacao)
         } ?: 0
-        return ImportSummary(temConfig, bookmarksNovos, highlightsNovos, progressoNovos + leituras, organizacao)
+        val perfis = entradas[ENTRADA_PERFIS_SALVOS]?.let { PerfisSalvosStore.importarMerge(context, it) }
+        return ImportSummary(
+            temConfig,
+            bookmarksNovos,
+            highlightsNovos,
+            progressoNovos + leituras,
+            organizacao,
+            perfis?.importados ?: 0,
+            perfis?.ignorados ?: 0
+        )
     }
 
     // ── ZIP I/O ───────────────────────────────────────────────────────────
@@ -328,6 +342,7 @@ internal fun secoesInvalidas(entradas: Map<String, String>): Set<String> =
                 ENTRADA_ORGANIZACAO -> BackupOrganizacao.valido(texto)
                 ENTRADA_PROGRESSO -> progressoDeBackup(texto)?.size == JSONArray(texto).length()
                 ENTRADA_CAPITULOS, ENTRADA_VINCULOS, ENTRADA_PERFIS_VOZ -> mapaDeBackup(texto) != null
+                ENTRADA_PERFIS_SALVOS -> PerfisSalvosStore.valido(texto)
                 else -> true
             }
         } catch (_: org.json.JSONException) {

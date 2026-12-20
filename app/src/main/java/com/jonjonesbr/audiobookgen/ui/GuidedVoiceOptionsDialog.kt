@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.GrupoPerfil
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.QualidadeDaVoz
@@ -76,7 +77,7 @@ object GuidedVoiceOptionsDialog {
         conteudo.addView(android.widget.Button(activity).apply {
             setText(R.string.perfil_audio)
             setOnClickListener {
-                PerfisDialog(activity, R.string.perfil_audio, "audio", {
+                PerfisDialog(activity, R.string.perfil_audio, GrupoPerfil.AUDIO, {
                     PerfilNarracao(manager.ajustesDeAudio(), manager.playbackSpeedMultiplier).salvar()
                 }) {
                     val perfil = PerfilNarracao.ler(it)
