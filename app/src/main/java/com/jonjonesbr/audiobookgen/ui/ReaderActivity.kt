@@ -290,10 +290,7 @@ class ReaderActivity : BasePlayerActivity() {
             activity = this,
             callbacks = ReaderSonecaController.Callbacks(
                 obterTokenSessaoGuided = { guidedPlayerManager?.sessionToken },
-                pausarGuided = {
-                    GuidedPlaybackBridge.cancelarRetomadaAutomatica()
-                    guidedPlayerManager?.pause()
-                },
+                pausarGuided = { GuidedPlaybackBridge.cancelarRetomadaAutomatica(); guidedPlayerManager?.pause() },
                 pausarPlayerSeTocando = {
                     if (playerService?.state?.value?.isPlaying == true) {
                         playerService?.alternarPlayPause()
