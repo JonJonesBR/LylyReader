@@ -1466,6 +1466,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="export_falha_copiar_downloads">Could not copy to the Downloads folder</string>
     <string name="export_falha_criar_pasta">Could not create the folder \'%1$s\'</string>
     <string name="export_falha_capitulos">Could not export %1$d of %2$d chapters</string>
+    <string name="export_falha_limpeza_parcial">Some incomplete files could not be removed.</string>
     <string name="backup_destino_indisponivel">Could not open the destination.</string>
     <string name="video_sem_resolucao">No video resolution available</string>
     <string name="video_duracao_desconhecida">Could not determine the audio length</string>
