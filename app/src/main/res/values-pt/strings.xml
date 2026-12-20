@@ -728,7 +728,7 @@
     <string name="backup_erro_versao_mais_nova">Este backup foi feito por uma versão mais nova do LylyReader. Atualize o app para restaurá-lo.</string>
     <string name="backup_erro_muito_grande">Este backup é grande demais para restaurar com segurança. Ele pode estar danificado ou ter mais dados do que o app consegue ler de uma vez.</string>
     <string name="dialog_importar_backup_sucesso_titulo">Backup Restaurado</string>
-    <string name="dialog_importar_backup_sucesso_mensagem">Restaurado: %1$d marcador(es), %2$d destaque(s), %3$d progressos de leitura e %4$d favorito(s)/coleção(ões) adicionados. Os arquivos dos livros não acompanham o ZIP. Nada que já existia neste aparelho foi alterado ou perdido.</string>
+    <string name="dialog_importar_backup_sucesso_mensagem">Restaurado: %1$d marcador(es), %2$d destaque(s), %3$d progressos de leitura, %4$d favorito(s)/coleção(ões), %5$d perfil(is) importado(s) (%6$d ignorado(s)). Os arquivos dos livros não acompanham o ZIP. Nada que já existia neste aparelho foi alterado ou perdido.</string>
 
     <!-- Library Stats -->
     <string name="toast_importando_audio">Importando…</string>

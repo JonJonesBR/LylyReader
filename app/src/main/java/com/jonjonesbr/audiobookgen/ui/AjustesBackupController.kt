@@ -235,7 +235,9 @@ class AjustesBackupController(
                     resumo.bookmarks,
                     resumo.highlights,
                     resumo.progresso,
-                    resumo.organizacao
+                    resumo.organizacao,
+                    resumo.perfisImportados,
+                    resumo.perfisIgnorados
                 )
             )
             .setPositiveButton(R.string.dialog_ok, null)
