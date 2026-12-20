@@ -198,7 +198,9 @@ class AjustesBackupController(
                     backupUseCase.contarOrganizacaoParaConfirmar(uri, ignorar)
                 }
                 if (pendentesConfirmacao > 0) {
-                    confirmarAplicarOrganizacao(uri, ignorar, pendentesConfirmacao)
+                    mostrarConfirmacaoOrganizacao(activity, dialogos, pendentesConfirmacao) { aplicar ->
+                        restaurarBackupCompleto(uri, ignorar, confirmarOrganizacao = aplicar)
+                    }
                     return@launch
                 }
             }
@@ -208,19 +210,6 @@ class AjustesBackupController(
             resultado.onSuccess { resumo -> mostrarResumoBackupImportado(resumo) }
                 .onFailure { e -> tratarErroBackupCompleto(uri, e) }
         }
-    }
-
-    private fun confirmarAplicarOrganizacao(uri: Uri, ignorar: Set<String>, quantidade: Int) {
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.backup_organizacao_confirmar_titulo)
-            .setMessage(activity.getString(R.string.backup_organizacao_confirmar_mensagem, quantidade))
-            .setNegativeButton(R.string.backup_organizacao_manter) { _, _ ->
-                restaurarBackupCompleto(uri, ignorar, confirmarOrganizacao = false)
-            }
-            .setPositiveButton(R.string.backup_organizacao_aplicar) { _, _ ->
-                restaurarBackupCompleto(uri, ignorar, confirmarOrganizacao = true)
-            }
-            .let { dialogos.mostrar(it) }
     }
 
     private fun tratarErroBackupCompleto(uri: Uri, e: Throwable) {
@@ -278,6 +267,20 @@ class AjustesBackupController(
  * Lê e parseia o JSON do Uri. Roda em IO; devolve (json, erro) para a main mostrar o erro.
  * Uma única saída (ReturnCount do detekt): o `try` já é a expressão devolvida.
  */
+private fun mostrarConfirmacaoOrganizacao(
+    activity: AppCompatActivity,
+    dialogos: DialogosAbertos,
+    quantidade: Int,
+    aoDecidir: (Boolean) -> Unit
+) {
+    AlertDialog.Builder(activity)
+        .setTitle(R.string.backup_organizacao_confirmar_titulo)
+        .setMessage(activity.getString(R.string.backup_organizacao_confirmar_mensagem, quantidade))
+        .setNegativeButton(R.string.backup_organizacao_manter) { _, _ -> aoDecidir(false) }
+        .setPositiveButton(R.string.backup_organizacao_aplicar) { _, _ -> aoDecidir(true) }
+        .let { dialogos.mostrar(it) }
+}
+
 private fun lerJsonDeUri(resolver: ContentResolver, uri: Uri): Pair<JSONObject?, Exception?> {
     return try {
         val jsonStr = resolver.openInputStream(uri)?.lerTextoComLimite(LIMITE_CONFIG_JSON_BYTES)
