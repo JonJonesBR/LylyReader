@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -112,7 +113,7 @@ class ResolutorAudioDoLivroTest {
         val liberar = CountDownLatch(1)
         val arquivo = File(tmp.root, "lento.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
 
-        val tarefa = async {
+        val tarefa = async(Dispatchers.Default) {
             ResolutorAudioDoLivro.resolverCaminho(
                 mp3 = "content://x/lento",
                 abrirDescritor = {

@@ -98,6 +98,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
     /** Audiobook pronto do livro do cartão "Continuar" (calculado em [aplicar], não a cada tique do player). */
     private var mp3Continuar: String? = null
     private var audioContinuar: Pair<String, EstadoAudioDoLivro>? = null
+    private var ultimoCaminhoPlayerObservado: String? = null
     private var aba = AbaBiblioteca.TODOS
     private val estante = ColecoesBiblioteca(this, dialogos, ::carregar)
     private val retomada: DetalhesDaRetomada by lazy {
@@ -255,7 +256,15 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state
                     .map { st -> st.isPlaying to st.caminho }
                     .distinctUntilChanged()
-                    .collect { if (cargaJob?.isCompleted == true) aplicar() }
+                    .collect { (_, caminho) ->
+                        val novoAudio = caminho.isNotEmpty() &&
+                            caminho != ultimoCaminhoPlayerObservado &&
+                            caminho != mp3Continuar
+                        ultimoCaminhoPlayerObservado = caminho.ifEmpty { null }
+                        if (cargaJob?.isCompleted == true) {
+                            if (novoAudio) carregar() else aplicar()
+                        }
+                    }
             }
         }
 
