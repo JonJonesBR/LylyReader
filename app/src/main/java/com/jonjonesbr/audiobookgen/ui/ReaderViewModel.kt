@@ -70,6 +70,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun carregarArquivo(caminho: String) {
         caminhoArquivoAtual = caminho
+        buscaGeracao++
+        buscaJob?.cancel()
         _uiState.update { it.copy(carregando = true, erro = null, texto = null) }
         viewModelScope.launch {
             when (val result = extractUseCase.invoke(caminho)) {
@@ -436,6 +438,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleBusca() {
         val visivel = !_uiState.value.buscaVisivel
+        buscaGeracao++
         buscaJob?.cancel()
         _uiState.update {
             it.copy(
@@ -458,8 +461,10 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun buscarTexto(query: String, paragrafoNaTela: Int = 0) {
         val texto = textoEfetivo() ?: return
+        val paragrafos = texto.paragrafos
         _uiState.update { it.copy(buscaQuery = query) }
         buscaJob?.cancel()
+        val geracao = ++buscaGeracao
         val consulta = normalizarConsulta(query)
         if (consulta.isEmpty()) {
             _uiState.update { it.copy(buscaResultados = emptyList(), buscaIndiceAtual = -1) }
@@ -471,9 +476,15 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         }
         buscaJob = viewModelScope.launch {
             delay(DEBOUNCE_BUSCA_MS)
-            val trechos = withContext(Dispatchers.Default) {
-                val preparados = textoPreparadoParaBusca(texto.paragrafos)
-                buildMap<Int, List<IntRange>> {
+            val resultado = withContext(Dispatchers.Default) {
+                val cacheValido = synchronized(lockCacheBusca) {
+                    cacheBusca?.takeIf { it.origem === paragrafos }
+                }
+                val preparados = cacheValido?.preparados ?: prepararParagrafosParaBusca(
+                    paragrafos = paragrafos,
+                    conferirCancelamento = ::ensureActive
+                )
+                val trechos = buildMap<Int, List<IntRange>> {
                     preparados.forEachIndexed { i, p ->
                         // Cada tecla cancela a busca anterior; o laço precisa conferir isso, senão roda até o fim.
                         if (i % BUSCA_CONFERE_CANCELAMENTO_A_CADA == 0) ensureActive()
@@ -481,31 +492,33 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                         if (achados.isNotEmpty()) put(i, achados)
                     }
                 }
+                ResultadoBusca(preparados, cacheValido == null, trechos)
             }
-            val resultados = trechos.keys.sorted()
-            val indiceAtual = indiceInicialBusca(resultados, paragrafoNaTela)
-            _uiState.update {
-                it.copy(buscaResultados = resultados, buscaIndiceAtual = indiceAtual)
-            }
-            adapter?.let {
-                it.buscaResultados = resultados; it.buscaIndiceAtual = indiceAtual; it.buscaTrechos = trechos
-                it.notifyDataSetChanged()
+            if (geracao == buscaGeracao && textoEfetivo()?.paragrafos === paragrafos) {
+                if (resultado.preparouAgora) {
+                    synchronized(lockCacheBusca) {
+                        cacheBusca = CacheBuscaPreparada(paragrafos, resultado.preparados)
+                    }
+                }
+                val resultados = resultado.trechos.keys.sorted()
+                val indiceAtual = indiceInicialBusca(resultados, paragrafoNaTela)
+                _uiState.update {
+                    it.copy(buscaResultados = resultados, buscaIndiceAtual = indiceAtual)
+                }
+                adapter?.let {
+                    it.buscaResultados = resultados
+                    it.buscaIndiceAtual = indiceAtual
+                    it.buscaTrechos = resultado.trechos
+                    it.notifyDataSetChanged()
+                }
             }
         }
     }
 
-    // Parágrafos já preparados para a busca, guardados para não refazer o trabalho a cada tecla.
-    private var buscaPreparadaDe: List<Paragrafo>? = null
-    private var buscaPreparada: List<TextoBuscavel> = emptyList()
-
-    @Synchronized
-    private fun textoPreparadoParaBusca(paragrafos: List<Paragrafo>): List<TextoBuscavel> {
-        if (buscaPreparadaDe !== paragrafos) {
-            buscaPreparada = paragrafos.map { prepararParaBusca(it.texto) }
-            buscaPreparadaDe = paragrafos
-        }
-        return buscaPreparada
-    }
+    // Par (referência original + preparados) guardado para não refazer o trabalho a cada tecla.
+    private val lockCacheBusca = Any()
+    private var cacheBusca: CacheBuscaPreparada? = null
+    private var buscaGeracao: Long = 0L
 
     fun navegarBusca(direcao: Int) {
         val resultados = _uiState.value.buscaResultados
@@ -550,7 +563,38 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** Espera após a última tecla antes de filtrar os parágrafos (ms). */
         private const val DEBOUNCE_BUSCA_MS = 250L
-        /** Parágrafos entre duas conferências de cancelamento na busca (cada tecla cancela a anterior). */
-        private const val BUSCA_CONFERE_CANCELAMENTO_A_CADA = 200
     }
 }
+
+/** Parágrafos entre duas conferências de cancelamento na busca (cada tecla cancela a anterior). */
+internal const val BUSCA_CONFERE_CANCELAMENTO_A_CADA = 200
+
+/**
+ * Prepara os parágrafos para busca construindo uma lista local, conferindo cancelamento
+ * a cada [intervaloCancelamento] parágrafos. Não segura monitor nem devolve lista parcial.
+ */
+internal fun prepararParagrafosParaBusca(
+    paragrafos: List<Paragrafo>,
+    intervaloCancelamento: Int = BUSCA_CONFERE_CANCELAMENTO_A_CADA,
+    conferirCancelamento: () -> Unit = {},
+    preparar: (String) -> TextoBuscavel = ::prepararParaBusca
+): List<TextoBuscavel> {
+    require(intervaloCancelamento > 0) { "intervaloCancelamento deve ser positivo" }
+    val preparados = ArrayList<TextoBuscavel>(paragrafos.size)
+    paragrafos.forEachIndexed { i, paragrafo ->
+        if (i % intervaloCancelamento == 0) conferirCancelamento()
+        preparados.add(preparar(paragrafo.texto))
+    }
+    return preparados
+}
+
+private class CacheBuscaPreparada(
+    val origem: List<Paragrafo>,
+    val preparados: List<TextoBuscavel>
+)
+
+private class ResultadoBusca(
+    val preparados: List<TextoBuscavel>,
+    val preparouAgora: Boolean,
+    val trechos: Map<Int, List<IntRange>>
+)
