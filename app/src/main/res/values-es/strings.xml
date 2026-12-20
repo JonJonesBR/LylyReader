@@ -1824,4 +1824,9 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="pron_erro_leitura">No se pudo leer este diccionario.</string>
     <string name="guia_iniciar_atual">Iniciar lectura guiada aquí</string>
     <string name="guia_edicoes_pendentes">Guarda o descarta las ediciones antes de iniciar la lectura guiada.</string>
+    <string name="audio_indisponivel_titulo">Audiolibro no disponible</string>
+    <string name="audio_acesso_perdido_msg">Se perdió el permiso de acceso al audiolibro vinculado o el proveedor no está disponible. Puedes seleccionar el archivo de nuevo o usar la lectura guiada.</string>
+    <string name="audio_ausente_msg">No se encontró el archivo del audiolibro vinculado. Puedes seleccionar el archivo de nuevo o usar la lectura guiada.</string>
+    <string name="audio_selecionar_novamente">Seleccionar de nuevo</string>
+    <string name="audio_usar_guiada">Usar lectura guiada</string>
 </resources>

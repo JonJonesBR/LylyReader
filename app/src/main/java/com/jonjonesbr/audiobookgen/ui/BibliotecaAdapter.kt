@@ -28,7 +28,8 @@ sealed interface ItemBiblioteca {
         val livro: LivroBiblioteca,
         val progresso: Float,
         val tocando: Boolean = false,
-        val detalhes: String = ""
+        val detalhes: String = "",
+        val verificandoAudio: Boolean = false,
     ) : ItemBiblioteca {
         override val chave get() = "continuar"
     }
@@ -105,6 +106,8 @@ class BibliotecaAdapter(
                 h.tocar.contentDescription = h.itemView.context.getString(
                     if (item.tocando) R.string.bib_continuar_pausar else R.string.bib_continuar_ouvir
                 )
+                h.tocar.isEnabled = !item.verificandoAudio
+                h.tocar.alpha = if (item.verificandoAudio) 0.5f else 1f
                 h.tocar.setOnClickListener { onTocar(livro) }
             }
             is ItemBiblioteca.Livro -> {

@@ -1830,4 +1830,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="pron_erro_leitura">Could not read this dictionary.</string>
     <string name="guia_iniciar_atual">Start guided reading here</string>
     <string name="guia_edicoes_pendentes">Save or discard your edits before starting guided reading.</string>
+    <string name="audio_indisponivel_titulo">Audiobook unavailable</string>
+    <string name="audio_acesso_perdido_msg">Permission to access the linked audiobook was lost or the provider is unavailable. You can select the file again or use guided reading.</string>
+    <string name="audio_ausente_msg">The linked audiobook file could not be found. You can select the file again or use guided reading.</string>
+    <string name="audio_selecionar_novamente">Select again</string>
+    <string name="audio_usar_guiada">Use guided reading</string>
 </resources>
