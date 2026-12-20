@@ -92,14 +92,7 @@ internal object BackupOrganizacao {
             }
         }
         prefs(ctx).all.forEach { (chave, valor) ->
-            if (chave.startsWith(PENDENTE) && valor is String) {
-                val id = chave.removePrefix(PENDENTE)
-                if (id !in presentes && idDeLivroValido(id)) {
-                    runCatching { decodificar("[$valor]")[id] }.getOrNull()?.let { org ->
-                        if (org.temOrganizacao) lista.put(org.paraJson())
-                    }
-                }
-            }
+            decodificarPendente(chave, valor, presentes)?.let { org -> lista.put(org.paraJson()) }
         }
         return lista.toString()
     }
@@ -137,15 +130,36 @@ internal object BackupOrganizacao {
         return gravados
     }
 
-    fun pendente(ctx: Context, id: String): OrganizacaoLivro? {
-        if (!idDeLivroValido(id)) return null
-        val json = prefs(ctx).getString(PENDENTE + id, null) ?: return null
-        return runCatching { decodificar("[$json]")[id] }.getOrNull()
-    }
+    fun pendente(ctx: Context, id: String): OrganizacaoLivro? =
+        if (!idDeLivroValido(id)) {
+            null
+        } else {
+            prefs(ctx).getString(PENDENTE + id, null)?.let { json ->
+                runCatching { decodificar("[$json]")[id] }.getOrNull()
+            }
+        }
 
     fun removerPendente(ctx: Context, id: String) {
         if (!idDeLivroValido(id)) return
         prefs(ctx).edit().remove(PENDENTE + id).apply()
+    }
+}
+
+private fun decodificarPendente(
+    chave: String,
+    valor: Any?,
+    presentes: Set<String>
+): BackupOrganizacao.OrganizacaoLivro? {
+    val prefixo = "organizacao_pendente_"
+    val id = chave.removePrefix(prefixo)
+    val elegivel = chave.startsWith(prefixo) &&
+        valor is String &&
+        id !in presentes &&
+        idDeLivroValido(id)
+    return if (!elegivel) {
+        null
+    } else {
+        runCatching { BackupOrganizacao.decodificar("[$valor]")[id] }.getOrNull()?.takeIf { it.temOrganizacao }
     }
 }
 
