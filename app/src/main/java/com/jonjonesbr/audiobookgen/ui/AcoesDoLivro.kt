@@ -2,7 +2,6 @@ package com.jonjonesbr.audiobookgen.ui
 
 import android.app.ActivityOptions
 import android.content.Intent
-import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.widget.Toast
@@ -11,14 +10,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
-import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.data.ResultadoExclusao
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import java.util.Date
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Ações de um livro da biblioteca, usadas pela Biblioteca e pela tela do livro (um só comportamento). */
 object AcoesDoLivro {
@@ -59,38 +55,6 @@ object AcoesDoLivro {
         }
         androidx.core.content.ContextCompat.startForegroundService(activity, servico)
         if (abrirTexto) abrirNoLeitor(activity, livro, continuar = false)
-    }
-
-    /**
-     * Quando o audiobook vinculado não pode ser acessado ou sumiu, oferece escolha explícita:
-     * selecionar o arquivo novamente ou usar leitura guiada, sem iniciar síntese online sozinho.
-     */
-    fun mostrarDialogoAudioIndisponivel(
-        activity: AppCompatActivity,
-        acessoPerdido: Boolean,
-        aoSelecionarNovamente: () -> Unit,
-        aoUsarGuiada: () -> Unit,
-    ) {
-        val msgRes = if (acessoPerdido) R.string.audio_acesso_perdido_msg else R.string.audio_ausente_msg
-        activity.mostrarDialogo(
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.audio_indisponivel_titulo)
-                .setMessage(msgRes)
-                .setPositiveButton(R.string.audio_selecionar_novamente) { _, _ -> aoSelecionarNovamente() }
-                .setNeutralButton(R.string.audio_usar_guiada) { _, _ -> aoUsarGuiada() }
-                .setNegativeButton(android.R.string.cancel, null)
-        )
-    }
-
-    /** Persiste a permissão de leitura (quando suportada) e revincula [uri] ao texto de [livro] em IO. */
-    suspend fun vincularAudioSelecionado(activity: AppCompatActivity, livro: LivroBiblioteca, uri: Uri) {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val caminhoTexto = BibliotecaStore.arquivoDo(activity.applicationContext, livro).absolutePath
-            LinkedBookStore.vincular(activity.applicationContext, caminhoTexto, uri.toString())
-        }
     }
 
     fun abrirNoLeitor(

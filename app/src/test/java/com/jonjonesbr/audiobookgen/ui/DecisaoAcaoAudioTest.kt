@@ -8,7 +8,7 @@ import org.junit.Test
 
 class DecisaoAcaoAudioTest {
 
-    private val snapshotBase = SessaoAudioSnapshot(
+    private val inicial = SessaoAudioSnapshot(
         livroId = "livro-1",
         guidedAtiva = false,
         guidedCaminho = null,
@@ -17,98 +17,35 @@ class DecisaoAcaoAudioTest {
 
     @Test
     fun retornoValidoQuandoNadaMudou() {
-        assertTrue(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 3L,
-                tokenAtual = 3L,
-                emPrimeiroPlano = true,
-                livroIdAtual = "livro-1",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = false,
-                guidedCaminhoAgora = null,
-                playerCaminhoAgora = null,
-            )
-        )
+        assertTrue(DecisaoAcaoAudio.retornoAindaValido(3L, 3L, emPrimeiroPlano = true, inicial, inicial))
     }
 
     @Test
     fun ignoraTokenDesatualizado() {
-        assertFalse(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 2L,
-                tokenAtual = 3L,
-                emPrimeiroPlano = true,
-                livroIdAtual = "livro-1",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = false,
-                guidedCaminhoAgora = null,
-                playerCaminhoAgora = null,
-            )
-        )
+        assertFalse(DecisaoAcaoAudio.retornoAindaValido(2L, 3L, emPrimeiroPlano = true, inicial, inicial))
     }
 
     @Test
     fun ignoraQuandoSaiuDoPrimeiroPlano() {
-        assertFalse(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 1L,
-                tokenAtual = 1L,
-                emPrimeiroPlano = false,
-                livroIdAtual = "livro-1",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = false,
-                guidedCaminhoAgora = null,
-                playerCaminhoAgora = null,
-            )
-        )
+        assertFalse(DecisaoAcaoAudio.retornoAindaValido(1L, 1L, emPrimeiroPlano = false, inicial, inicial))
     }
 
     @Test
     fun ignoraRespostaAtrasadaDeOutroLivro() {
-        assertFalse(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 1L,
-                tokenAtual = 1L,
-                emPrimeiroPlano = true,
-                livroIdAtual = "livro-2",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = false,
-                guidedCaminhoAgora = null,
-                playerCaminhoAgora = null,
-            )
-        )
+        val atual = inicial.copy(livroId = "livro-2")
+        assertFalse(DecisaoAcaoAudio.retornoAindaValido(1L, 1L, emPrimeiroPlano = true, inicial, atual))
     }
 
     @Test
     fun ignoraQuandoOutraSessaoGuiadaIniciouDuranteEspera() {
-        assertFalse(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 1L,
-                tokenAtual = 1L,
-                emPrimeiroPlano = true,
-                livroIdAtual = "livro-1",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = true,
-                guidedCaminhoAgora = "/livros/outro.epub",
-                playerCaminhoAgora = null,
-            )
-        )
+        val atual = inicial.copy(guidedAtiva = true, guidedCaminho = "/livros/outro.epub")
+        assertFalse(DecisaoAcaoAudio.retornoAindaValido(1L, 1L, emPrimeiroPlano = true, inicial, atual))
     }
 
     @Test
     fun ignoraQuandoOutroAudiobookIniciouDuranteEspera() {
-        assertFalse(
-            DecisaoAcaoAudio.retornoAindaValido(
-                tokenSolicitado = 1L,
-                tokenAtual = 1L,
-                emPrimeiroPlano = true,
-                livroIdAtual = "livro-1",
-                snapshotInicial = snapshotBase,
-                guidedAtivaAgora = false,
-                guidedCaminhoAgora = null,
-                playerCaminhoAgora = "/audios/outro.mp3",
-            )
-        )
+        val atual = inicial.copy(playerCaminho = "/audios/outro.mp3")
+        assertFalse(DecisaoAcaoAudio.retornoAindaValido(1L, 1L, emPrimeiroPlano = true, inicial, atual))
     }
 
     @Test

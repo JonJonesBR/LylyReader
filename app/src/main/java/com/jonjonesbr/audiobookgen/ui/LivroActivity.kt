@@ -70,7 +70,7 @@ class LivroActivity : BasePlayerActivity() {
             livroParaRevincularAudio = null
             if (uri != null && alvo != null) {
                 lifecycleScope.launch {
-                    AcoesDoLivro.vincularAudioSelecionado(this@LivroActivity, alvo, uri)
+                    vincularAudioSelecionado(this@LivroActivity, alvo, uri)
                     if (!isFinishing && !isDestroyed) {
                         val estado = ResolutorAudioDoLivro.resolver(applicationContext, alvo)
                         if (livro?.id == alvo.id) mostrar(alvo, estado)
@@ -177,18 +177,7 @@ class LivroActivity : BasePlayerActivity() {
             pct.text = getString(R.string.bib_progresso, (progresso * 100).toInt())
         }
 
-        val principal = findViewById<Button>(R.id.btnLivroContinuar)
-        val leituraGuiada = findViewById<Button>(R.id.btnLivroLeituraGuiada)
-        val temVinculo = estadoAudio != EstadoAudioDoLivro.SemVinculo
-        // "Ouvir": com audiobook vinculado, resolve em IO ao tocar (sem bloquear a UI nem sintetizar sozinho);
-        // sem vínculo, abre a leitura guiada, que retoma de onde parou se o livro já foi iniciado.
-        principal.setText(if (iniciado && !temVinculo) R.string.livro_continuar_ouvindo else R.string.livro_ouvir)
-        principal.isEnabled = true
-        principal.setOnClickListener { aoClicarOuvir(l, principal) }
-        // Com audiobook vinculado, a leitura guiada é a forma explícita de ouvir com outra voz.
-        // Sem vínculo, seria igual ao "Ouvir": fica oculta.
-        leituraGuiada.visibility = if (temVinculo) View.VISIBLE else View.GONE
-        leituraGuiada.setOnClickListener { AcoesDoLivro.abrirNoLeitor(this, l, continuar = true) }
+        configurarBotoesAudio(l, iniciado, estadoAudio)
         findViewById<Button>(R.id.btnLivroLerSemAudio).setOnClickListener {
             AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, somenteLeitura = true)
         }
@@ -206,6 +195,21 @@ class LivroActivity : BasePlayerActivity() {
         }
     }
 
+    private fun configurarBotoesAudio(l: LivroBiblioteca, iniciado: Boolean, estadoAudio: EstadoAudioDoLivro) {
+        val principal = findViewById<Button>(R.id.btnLivroContinuar)
+        val leituraGuiada = findViewById<Button>(R.id.btnLivroLeituraGuiada)
+        val temVinculo = estadoAudio != EstadoAudioDoLivro.SemVinculo
+        // "Ouvir": com audiobook vinculado, resolve em IO ao tocar (sem bloquear a UI nem sintetizar sozinho);
+        // sem vínculo, abre a leitura guiada, que retoma de onde parou se o livro já foi iniciado.
+        principal.setText(if (iniciado && !temVinculo) R.string.livro_continuar_ouvindo else R.string.livro_ouvir)
+        principal.isEnabled = true
+        principal.setOnClickListener { aoClicarOuvir(l, principal) }
+        // Com audiobook vinculado, a leitura guiada é a forma explícita de ouvir com outra voz.
+        // Sem vínculo, seria igual ao "Ouvir": fica oculta.
+        leituraGuiada.visibility = if (temVinculo) View.VISIBLE else View.GONE
+        leituraGuiada.setOnClickListener { AcoesDoLivro.abrirNoLeitor(this, l, continuar = true) }
+    }
+
     override fun onPause() {
         consultaAudioJob?.cancel()
         consultaAudioJob = null
@@ -217,39 +221,28 @@ class LivroActivity : BasePlayerActivity() {
     private fun aoClicarOuvir(l: LivroBiblioteca, botao: Button) {
         consultaAudioJob?.cancel()
         val token = ++consultaAudioToken
-        val snapshot = SessaoAudioSnapshot(
-            livroId = l.id,
-            guidedAtiva = GuidedPlaybackBridge.activeState.value != null,
-            guidedCaminho = GuidedPlaybackBridge.caminhoArquivo,
-            playerCaminho = PlayerStateHolder.state.value.caminho,
-        )
+        val inicial = snapshotSessaoAudioAtual(l.id)
         botao.isEnabled = false
         consultaAudioJob = lifecycleScope.launch {
             try {
                 val estadoAudio = ResolutorAudioDoLivro.resolver(applicationContext, l)
-                val playerAgora = PlayerStateHolder.state.value.caminho
-                val valido = DecisaoAcaoAudio.retornoAindaValido(
-                    tokenSolicitado = token,
-                    tokenAtual = consultaAudioToken,
-                    emPrimeiroPlano = !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-                    livroIdAtual = livro?.id,
-                    snapshotInicial = snapshot,
-                    guidedAtivaAgora = GuidedPlaybackBridge.activeState.value != null,
-                    guidedCaminhoAgora = GuidedPlaybackBridge.caminhoArquivo,
-                    playerCaminhoAgora = playerAgora,
-                )
+                val atual = snapshotSessaoAudioAtual(livro?.id)
+                val emPrimeiroPlano = !isFinishing && !isDestroyed &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                val valido = DecisaoAcaoAudio.retornoAindaValido(token, consultaAudioToken, emPrimeiroPlano, inicial, atual)
                 if (!valido) return@launch
-                when (DecisaoAcaoAudio.decidirAcao(estadoAudio, playerAgora, permitirTogglePlayer = false)) {
+                when (DecisaoAcaoAudio.decidirAcao(estadoAudio, atual.playerCaminho, permitirTogglePlayer = false)) {
                     AcaoAposResolucaoAudio.ALTERNAR_PLAY_PAUSE_PLAYER,
                     AcaoAposResolucaoAudio.INICIAR_AUDIOBOOK -> {
                         val mp3 = estadoAudio.caminhoDisponivel() ?: return@launch
                         AcoesDoLivro.ouvirAudiobookPronto(this@LivroActivity, l, mp3, abrirTexto = true)
                     }
-                    AcaoAposResolucaoAudio.ABRIR_GUIADA -> AcoesDoLivro.abrirNoLeitor(this@LivroActivity, l, continuar = true)
+                    AcaoAposResolucaoAudio.ABRIR_GUIADA ->
+                        AcoesDoLivro.abrirNoLeitor(this@LivroActivity, l, continuar = true)
                     AcaoAposResolucaoAudio.OFERECER_ACESSO_INDISPONIVEL ->
-                        mostrarDialogoAudioIndisponivel(l, acessoPerdido = true)
+                        exibirAudioIndisponivel(l, acessoPerdido = true)
                     AcaoAposResolucaoAudio.OFERECER_AUSENTE ->
-                        mostrarDialogoAudioIndisponivel(l, acessoPerdido = false)
+                        exibirAudioIndisponivel(l, acessoPerdido = false)
                 }
             } finally {
                 if (token == consultaAudioToken) {
@@ -259,8 +252,8 @@ class LivroActivity : BasePlayerActivity() {
         }
     }
 
-    private fun mostrarDialogoAudioIndisponivel(l: LivroBiblioteca, acessoPerdido: Boolean) {
-        AcoesDoLivro.mostrarDialogoAudioIndisponivel(
+    private fun exibirAudioIndisponivel(l: LivroBiblioteca, acessoPerdido: Boolean) {
+        mostrarDialogoAudioIndisponivel(
             activity = this,
             acessoPerdido = acessoPerdido,
             aoSelecionarNovamente = {

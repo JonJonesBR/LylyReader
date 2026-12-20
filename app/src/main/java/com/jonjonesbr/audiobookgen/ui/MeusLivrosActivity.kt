@@ -130,7 +130,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
             livroParaRevincularAudio = null
             if (uri != null && alvo != null) {
                 lifecycleScope.launch {
-                    AcoesDoLivro.vincularAudioSelecionado(this@MeusLivrosActivity, alvo, uri)
+                    vincularAudioSelecionado(this@MeusLivrosActivity, alvo, uri)
                     if (!isFinishing && !isDestroyed) carregar()
                 }
             }
@@ -535,58 +535,32 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private fun tocarContinuar(livro: LivroBiblioteca) {
         val manager = GuidedPlaybackBridge.manager
         if (manager != null && guiadaAbertaDe(caminhoDe(livro))) {
-            val estado = manager.state.value
-            if (estado.isPlaying) {
-                GuidedPlaybackBridge.cancelarRetomadaAutomatica()
-                manager.pause()
-            } else {
-                manager.resume()
-                // Não retomou (sessão sem como continuar daqui): abre o leitor, que continua de onde parou.
-                val depois = manager.state.value
-                if (!depois.isPlaying && !depois.isLoading) abrirLivro(livro, continuarGuiada = true)
-            }
+            alternarGuiadaOuAbrir(manager) { abrirLivro(livro, continuarGuiada = true) }
             return
         }
         consultaAudioJob?.cancel()
         val token = ++consultaAudioToken
-        val snapshot = SessaoAudioSnapshot(
-            livroId = livro.id,
-            guidedAtiva = GuidedPlaybackBridge.activeState.value != null,
-            guidedCaminho = GuidedPlaybackBridge.caminhoArquivo,
-            playerCaminho = com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho,
-        )
+        val inicial = snapshotSessaoAudioAtual(livro.id)
         livroVerificandoAudioId = livro.id
         atualizarEstadoVerificacaoContinuar(livro.id, true)
         consultaAudioJob = lifecycleScope.launch {
             try {
                 val estadoAudio = ResolutorAudioDoLivro.resolver(applicationContext, livro)
-                val playerAgora = com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho
-                val idContinuarAtual = continuar(todos) { progressos[it.id] }?.id
-                val valido = DecisaoAcaoAudio.retornoAindaValido(
-                    tokenSolicitado = token,
-                    tokenAtual = consultaAudioToken,
-                    emPrimeiroPlano = !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-                    livroIdAtual = idContinuarAtual,
-                    snapshotInicial = snapshot,
-                    guidedAtivaAgora = GuidedPlaybackBridge.activeState.value != null,
-                    guidedCaminhoAgora = GuidedPlaybackBridge.caminhoArquivo,
-                    playerCaminhoAgora = playerAgora,
-                )
-                if (!valido) return@launch
-                when (DecisaoAcaoAudio.decidirAcao(estadoAudio, playerAgora, permitirTogglePlayer = true)) {
-                    AcaoAposResolucaoAudio.ALTERNAR_PLAY_PAUSE_PLAYER -> startService(
-                        Intent(this@MeusLivrosActivity, com.jonjonesbr.audiobookgen.service.AudioPlayerService::class.java)
-                            .setAction(com.jonjonesbr.audiobookgen.service.PlayerNotificationManager.ACTION_PLAY_PAUSE)
+                val atual = snapshotSessaoAudioAtual(continuar(todos) { progressos[it.id] }?.id)
+                val ativo = !isFinishing && !isDestroyed &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (DecisaoAcaoAudio.retornoAindaValido(token, consultaAudioToken, ativo, inicial, atual)) {
+                    despacharAcaoAudioContinuar(
+                        activity = this@MeusLivrosActivity,
+                        livro = livro,
+                        estadoAudio = estadoAudio,
+                        playerAgora = atual.playerCaminho,
+                        aoAbrirGuiada = { abrirLivro(livro, continuarGuiada = true) },
+                        aoSelecionarNovamente = {
+                            livroParaRevincularAudio = livro
+                            seletorAudioRevincular.launch(arrayOf("audio/*"))
+                        },
                     )
-                    AcaoAposResolucaoAudio.INICIAR_AUDIOBOOK -> {
-                        val mp3 = estadoAudio.caminhoDisponivel() ?: return@launch
-                        AcoesDoLivro.ouvirAudiobookPronto(this@MeusLivrosActivity, livro, mp3, abrirTexto = false)
-                    }
-                    AcaoAposResolucaoAudio.ABRIR_GUIADA -> abrirLivro(livro, continuarGuiada = true)
-                    AcaoAposResolucaoAudio.OFERECER_ACESSO_INDISPONIVEL ->
-                        mostrarDialogoAudioIndisponivel(livro, acessoPerdido = true)
-                    AcaoAposResolucaoAudio.OFERECER_AUSENTE ->
-                        mostrarDialogoAudioIndisponivel(livro, acessoPerdido = false)
                 }
             } finally {
                 if (token == consultaAudioToken) {
@@ -603,18 +577,6 @@ class MeusLivrosActivity : BasePlayerActivity() {
         val cartao = lista.getOrNull(i) as? ItemBiblioteca.Continuar ?: return
         if (cartao.verificandoAudio == verificando) return
         adapter.submitList(lista.toMutableList().also { it[i] = cartao.copy(verificandoAudio = verificando) })
-    }
-
-    private fun mostrarDialogoAudioIndisponivel(livro: LivroBiblioteca, acessoPerdido: Boolean) {
-        AcoesDoLivro.mostrarDialogoAudioIndisponivel(
-            activity = this,
-            acessoPerdido = acessoPerdido,
-            aoSelecionarNovamente = {
-                livroParaRevincularAudio = livro
-                seletorAudioRevincular.launch(arrayOf("audio/*"))
-            },
-            aoUsarGuiada = { abrirLivro(livro, continuarGuiada = true) },
-        )
     }
 
     /** Botão de tocar do cartão "Continuar" → leitura guiada; toque num livro (ou no cartão) → tela do livro. */
