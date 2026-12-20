@@ -51,7 +51,7 @@ class ModeloOciosoTest {
     fun iniciarETerminarLiberaAposPrazoDeOciosidade() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.terminar()
@@ -69,7 +69,7 @@ class ModeloOciosoTest {
     fun novaSinteseAntesDoPrazoCancelaTimerAntigoENaoLibera() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.terminar()
@@ -93,7 +93,7 @@ class ModeloOciosoTest {
     fun duasSintesesSobrepostasSoAgendamQuandoUltimaTermina() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.iniciar()
@@ -110,7 +110,7 @@ class ModeloOciosoTest {
     fun encerrarEmUsoNaoLiberaAteTerminar() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.encerrar()
@@ -128,7 +128,7 @@ class ModeloOciosoTest {
     fun encerrarDuasVezesLiberaNoMaximoUmaVez() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.terminar()
@@ -154,7 +154,7 @@ class ModeloOciosoTest {
     fun novaSinteseDepoisDeEncerrarReativaPrazoNormal() {
         val agendador = AgendadorFake()
         var liberacoes = 0
-        val modelo = ModeloOcioso({ liberacoes++ }, agendador::agendar)
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
 
         modelo.iniciar()
         modelo.terminar()
