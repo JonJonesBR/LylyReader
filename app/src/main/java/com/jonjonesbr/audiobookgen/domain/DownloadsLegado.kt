@@ -35,11 +35,8 @@ internal fun copiarParaDiretorioLegado(
     nomeDestino: String,
     verificarCancelamento: () -> Unit = {}
 ): Uri {
-    if (!diretorio.exists() && !diretorio.mkdirs()) {
+    if (!diretorio.isDirectory && !diretorio.mkdirs() && !diretorio.isDirectory) {
         throw IOException("Pasta de destino indisponível.")
-    }
-    if (!diretorio.isDirectory) {
-        throw IOException("Pasta de destino inválida.")
     }
     val reservado = reservarArquivoExclusivo(diretorio, nomeDestino)
     var concluido = false
