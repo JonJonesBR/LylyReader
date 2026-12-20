@@ -3,7 +3,7 @@ package com.jonjonesbr.audiobookgen.service
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.jonjonesbr.audiobookgen.LeitorTesteApplication
+import com.jonjonesbr.audiobookgen.ui.LeitorTesteApplication
 import com.jonjonesbr.audiobookgen.domain.EstadoDownload
 import kotlinx.coroutines.runBlocking
 import org.junit.After
