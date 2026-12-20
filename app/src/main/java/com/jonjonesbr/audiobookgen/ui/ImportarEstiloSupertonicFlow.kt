@@ -95,11 +95,24 @@ class ImportarEstiloSupertonicFlow(
                 val novoNome = campo.text.toString().trim()
                 if (novoNome.isNotEmpty()) {
                     activity.lifecycleScope.launch {
-                        withContext(Dispatchers.IO) {
-                            SupertonicCustomStyles.rename(activity.applicationContext, estilo.id, novoNome)
-                            SupertonicCustomStyleCatalog.registrarTodas(activity.applicationContext)
+                        val ctx = activity.applicationContext
+                        val resultado = withContext(Dispatchers.IO) {
+                            runCatching {
+                                SupertonicCustomStyles.rename(ctx, estilo.id, novoNome)
+                                SupertonicCustomStyleCatalog.registrarTodas(ctx)
+                            }
                         }
-                        aoMudar()
+                        resultado.onSuccess {
+                            aoMudar()
+                        }.onFailure { erro ->
+                            Log.w(TAG, "Erro ao renomear estilo Supertonic 3", erro)
+                            val res = if (erro is IllegalStateException) {
+                                R.string.st3_estilo_erro_indice
+                            } else {
+                                R.string.st3_estilo_erro_leitura
+                            }
+                            activity.mostrarErro(res)
+                        }
                     }
                 }
             }
@@ -188,7 +201,12 @@ class ImportarEstiloSupertonicFlow(
                 aoMudar()
             }.onFailure { erro ->
                 Log.w(TAG, "Erro ao salvar estilo Supertonic 3", erro)
-                activity.mostrarErro(R.string.st3_estilo_erro_leitura)
+                val res = if (erro is IllegalStateException) {
+                    R.string.st3_estilo_erro_indice
+                } else {
+                    R.string.st3_estilo_erro_leitura
+                }
+                activity.mostrarErro(res)
             }
         }
     }

@@ -396,8 +396,11 @@ class DownloadCentralActivity : BasePlayerActivity() {
     /** Renomear voz clonada ou estilo importado do Supertonic 3; a lista se atualiza ao salvar. */
     private fun aoToqueRenomear(linha: LinhaDownload) {
         if (SupertonicCustomStyles.isCustom(linha.item.id)) {
-            SupertonicCustomStyles.list(this).firstOrNull { it.id == linha.item.id }?.let {
-                importarEstiloFlow.renomear(it)
+            lifecycleScope.launch {
+                val estilo = withContext(Dispatchers.IO) {
+                    SupertonicCustomStyles.list(applicationContext).firstOrNull { it.id == linha.item.id }
+                }
+                estilo?.let { importarEstiloFlow.renomear(it) }
             }
         } else {
             PocketCustomVoices.list(this).firstOrNull { it.id == linha.item.id }?.let {

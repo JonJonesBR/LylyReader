@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
+import android.util.Log
 import com.jonjonesbr.audiobookgen.util.PacoteVozes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
@@ -52,8 +53,9 @@ object SupertonicCustomStyleCatalog {
                 }
             },
             delete = { ctx ->
-                SupertonicCustomStyles.remove(ctx, estilo.id)
+                val limpo = SupertonicCustomStyles.remove(ctx, estilo.id)
                 VoiceCatalog.removerPacoteLocal(estilo.id)
+                if (!limpo) Log.w("SupertonicStyleCatalog", "Resíduo mantido ao remover ${estilo.id}")
             }
         )
     }

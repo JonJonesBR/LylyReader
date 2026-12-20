@@ -371,7 +371,16 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         val ctx = requireContext()
         if (amostra.faseDa(voice.id) != FaseDaAmostra.PARADA) pedirParada()
         if (SupertonicCustomStyles.isCustom(voice.id)) {
-            SupertonicCustomStyles.remove(ctx, voice.id)
+            val removido = runCatching { SupertonicCustomStyles.remove(ctx, voice.id) }
+            if (removido.isFailure) {
+                val res = if (removido.exceptionOrNull() is IllegalStateException) {
+                    R.string.st3_estilo_erro_indice
+                } else {
+                    R.string.st3_estilo_erro_leitura
+                }
+                Toast.makeText(ctx, res, Toast.LENGTH_LONG).show()
+                return
+            }
         } else {
             PocketCustomVoices.remove(ctx, voice.id)
         }

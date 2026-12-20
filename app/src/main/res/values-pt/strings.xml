@@ -1567,6 +1567,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="st3_estilo_erro_dimensao">As dimensões do estilo não batem com o Supertonic 3 (esperado [1, 50, 256] e [1, 8, 16]).</string>
     <string name="st3_estilo_erro_valor">O estilo contém valores inválidos ou não numéricos.</string>
     <string name="st3_estilo_erro_leitura">Não foi possível ler ou salvar o arquivo de estilo.</string>
+    <string name="st3_estilo_erro_indice">O índice de estilos personalizados está danificado e não foi sobrescrito.</string>
     <string name="settings_avancado_mostrar">Mostrar ajustes avançados</string>
     <string name="settings_avancado_esconder">Esconder ajustes avançados</string>
     <string name="settings_avancado_desc">Para quem entende de motores de voz: qualidade do áudio, passos de síntese, pausa entre blocos e pré-carregamento. Os valores padrão servem bem para a maioria.</string>

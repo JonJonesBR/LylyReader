@@ -1,8 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
@@ -21,6 +19,9 @@ object SupertonicCustomStyles {
     private const val INDEX_FILE = "index.json"
     private const val ID_HEX_LEN = 8
     private val ID_REGEX = Regex("^${PREFIX}[a-f0-9]{$ID_HEX_LEN}(-pt)?$")
+
+    internal var substituirArquivo: (File, File) -> Unit = ::moverEstiloAtomicamente
+    internal var removerArquivo: (File) -> Boolean = { it.delete() }
 
     data class Style(
         val id: String,
@@ -44,42 +45,40 @@ object SupertonicCustomStyles {
     }
 
     @Synchronized
-    fun list(context: Context): List<Style> {
-        val arquivo = index(context)
-        if (!arquivo.isFile) return emptyList()
-        return runCatching {
-            val itens = JSONArray(arquivo.readText(Charsets.UTF_8))
-            (0 until itens.length()).mapNotNull { i ->
-                val o = itens.getJSONObject(i)
-                val estilo = Style(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    languageTag = o.optString("language", LANG_PT),
-                    isMale = o.optBoolean("isMale", false),
-                    createdAt = o.optLong("created")
-                )
-                estilo.takeIf { file(context, it.id) != null }
-            }
-        }.getOrDefault(emptyList())
-    }
+    fun indiceDanificado(context: Context): Boolean =
+        lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null } is LeituraIndiceEstilos.Invalido
+
+    @Synchronized
+    fun list(context: Context): List<Style> =
+        when (val leitura = lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }) {
+            is LeituraIndiceEstilos.Ausente -> emptyList()
+            is LeituraIndiceEstilos.Valido -> leitura.estilos
+            is LeituraIndiceEstilos.Invalido -> leitura.validos
+        }
 
     /** Valida e salva um JSON de estilo do Supertonic 3; devolve o registro criado. */
     @Synchronized
     fun add(context: Context, name: String, languageTag: String, isMale: Boolean, jsonBruto: String): Style {
         val validado = SupertonicCustomStyleValidator.validar(jsonBruto)
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
         val idiomaNormalizado = if (languageTag == LANG_MULTILINGUAL) LANG_MULTILINGUAL else LANG_PT
         val sufixo = if (idiomaNormalizado == LANG_PT) "-pt" else ""
         val id = PREFIX + UUID.randomUUID().toString().replace("-", "").take(ID_HEX_LEN) + sufixo
-        val pasta = dir(context).apply { mkdirs() }
+        val pasta = dir(context)
         val destino = File(pasta, "$id.json")
-        val tmp = File(pasta, "$id.json.tmp")
-        tmp.writeText(validado.toString(), Charsets.UTF_8)
-        if (!tmp.renameTo(destino)) {
-            tmp.copyTo(destino, overwrite = true)
-            tmp.delete()
-        }
+        gravarTextoEstiloAtomicamente(pasta, destino, validado.toString(), substituirArquivo)
         val estilo = Style(id, name.trim().ifEmpty { id }, idiomaNormalizado, isMale, System.currentTimeMillis())
-        salvar(context, list(context) + estilo)
+        var indiceSalvo = false
+        try {
+            gravarTextoEstiloAtomicamente(
+                pasta, index(context), serializarIndiceEstilos(atuais + estilo), substituirArquivo
+            )
+            indiceSalvo = true
+        } finally {
+            if (!indiceSalvo) runCatching { removerArquivo(destino) }
+        }
         return estilo
     }
 
@@ -87,31 +86,40 @@ object SupertonicCustomStyles {
     fun rename(context: Context, voiceId: String, newName: String) {
         val limpo = newName.trim()
         if (limpo.isEmpty()) return
-        salvar(context, list(context).map { if (it.id == voiceId) it.copy(name = limpo) else it })
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
+        if (atuais.none { it.id == voiceId }) return
+        gravarTextoEstiloAtomicamente(
+            dir(context),
+            index(context),
+            serializarIndiceEstilos(atuais.map { if (it.id == voiceId) it.copy(name = limpo) else it }),
+            substituirArquivo
+        )
     }
 
+    /**
+     * Remove o estilo persistindo primeiro o índice sem [voiceId] e só depois tentando remover
+     * os arquivos. Devolve `false` se algum arquivo residual não pôde ser removido.
+     */
     @Synchronized
-    fun remove(context: Context, voiceId: String) {
-        if (idValido(voiceId)) {
-            File(dir(context), "$voiceId.json").delete()
-            File(dir(context), "$voiceId.json.tmp").delete()
-        }
-        salvar(context, list(context).filterNot { it.id == voiceId })
-    }
-
-    private fun salvar(context: Context, estilos: List<Style>) {
-        val itens = JSONArray()
-        estilos.forEach {
-            itens.put(
-                JSONObject()
-                    .put("id", it.id)
-                    .put("name", it.name)
-                    .put("language", it.languageTag)
-                    .put("isMale", it.isMale)
-                    .put("created", it.createdAt)
+    fun remove(context: Context, voiceId: String): Boolean {
+        val atuais = exigirIndiceEstilosEditavel(
+            lerIndiceEstilos(index(context), ::idValido) { file(context, it) != null }
+        )
+        if (atuais.any { it.id == voiceId }) {
+            gravarTextoEstiloAtomicamente(
+                dir(context),
+                index(context),
+                serializarIndiceEstilos(atuais.filterNot { it.id == voiceId }),
+                substituirArquivo
             )
         }
-        dir(context).mkdirs()
-        index(context).writeText(itens.toString(), Charsets.UTF_8)
+        if (!idValido(voiceId)) return true
+        val principal = File(dir(context), "$voiceId.json")
+        val tmp = File(dir(context), "$voiceId.json.tmp")
+        val okPrincipal = !principal.exists() || runCatching { removerArquivo(principal) }.getOrDefault(false)
+        val okTmp = !tmp.exists() || runCatching { removerArquivo(tmp) }.getOrDefault(false)
+        return okPrincipal && okTmp
     }
 }
