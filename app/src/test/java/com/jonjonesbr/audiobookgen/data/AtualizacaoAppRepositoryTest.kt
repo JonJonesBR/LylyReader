@@ -49,7 +49,7 @@ class AtualizacaoAppRepositoryTest {
     }
 
     @Test
-    fun `aceita copia N menos 1 mas conferirApkBaixado rejeita`() = runBlocking {
+    fun `aceita copia N menos 1 mas conferirApkBaixado rejeita`(): Unit = runBlocking {
         val n = 10L
         val conteudo = ByteArray((n - 1).toInt()) { 0x41 }
         val parcial = pasta.newFile("menor.apk.part")
