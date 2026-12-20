@@ -734,7 +734,7 @@
     <string name="backup_erro_versao_mais_nova">This backup was made by a newer version of LylyReader. Update the app to restore it.</string>
     <string name="backup_erro_muito_grande">This backup is too large to restore safely. It may be damaged, or it may hold more data than the app can read at once.</string>
     <string name="dialog_importar_backup_sucesso_titulo">Backup Restored</string>
-    <string name="dialog_importar_backup_sucesso_mensagem">Restored: %1$d bookmark(s), %2$d highlight(s), %3$d reading-progress entries added. Nothing already on this device was changed or lost.</string>
+    <string name="dialog_importar_backup_sucesso_mensagem">Restored: %1$d bookmark(s), %2$d highlight(s), %3$d reading-progress entries and %4$d favorite/collection entries added. Book files are not included in the backup ZIP. Nothing already on this device was changed or lost.</string>
 
     <!-- Library Stats -->
     <string name="toast_importando_audio">Importing…</string>
@@ -1701,7 +1701,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_restaurar">Restore</string>
     <string name="aj_restaurado">Default sound restored</string>
     <string name="aj_backup_fazer">Make a backup</string>
-    <string name="aj_backup_fazer_sub">Saves a file to keep or take to another phone (keys and AI destination stay on this device)</string>
+    <string name="aj_backup_fazer_sub">Saves a file to keep or take to another phone (book files, keys and AI destination stay on this device)</string>
     <string name="aj_backup_restaurar">Restore a backup</string>
     <string name="aj_backup_restaurar_sub">Choose a LylyReader backup file</string>
     <string name="aj_backup_tudo">Everything: settings, bookmarks, highlights and progress (recommended)</string>
@@ -1827,6 +1827,10 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="atualizacao_continuar_titulo">LylyReader update</string>
     <string name="atualizacao_continuar_texto">Tap to continue installing the update.</string>
     <string name="backup_parcial">Damaged sections: %1$s. Restore only the remaining sections?</string>
+    <string name="backup_organizacao_confirmar_titulo">Apply favorites and collections?</string>
+    <string name="backup_organizacao_confirmar_mensagem">This backup has saved favorites or collections for %1$d book(s) currently without organization on this device. Book files are not included in the backup ZIP. Apply them now?</string>
+    <string name="backup_organizacao_aplicar">Apply</string>
+    <string name="backup_organizacao_manter">Keep as is</string>
     <string name="pron_grande">Choose a dictionary of up to 2 MiB.</string>
     <string name="pron_erro_leitura">Could not read this dictionary.</string>
     <string name="guia_iniciar_atual">Start guided reading here</string>

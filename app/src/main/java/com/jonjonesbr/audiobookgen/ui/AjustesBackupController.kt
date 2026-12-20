@@ -187,32 +187,31 @@ class AjustesBackupController(
         }
     }
 
-    private fun restaurarBackupCompleto(uri: Uri, ignorar: Set<String> = emptySet()) {
+    private fun restaurarBackupCompleto(
+        uri: Uri,
+        ignorar: Set<String> = emptySet(),
+        confirmarOrganizacao: Boolean? = null
+    ) {
         activity.lifecycleScope.launch {
-            val resultado = withContext(Dispatchers.IO) { backupUseCase.importar(uri, ignorar) }
+            if (confirmarOrganizacao == null) {
+                val pendentesConfirmacao = withContext(Dispatchers.IO) {
+                    backupUseCase.contarOrganizacaoParaConfirmar(uri, ignorar)
+                }
+                if (pendentesConfirmacao > 0) {
+                    mostrarConfirmacaoOrganizacao(activity, dialogos, pendentesConfirmacao) { aplicar ->
+                        restaurarBackupCompleto(uri, ignorar, confirmarOrganizacao = aplicar)
+                    }
+                    return@launch
+                }
+            }
+            val resultado = withContext(Dispatchers.IO) {
+                backupUseCase.importar(uri, ignorar, confirmarOrganizacao == true)
+            }
             resultado.onSuccess { resumo -> mostrarResumoBackupImportado(resumo) }
                 .onFailure { e ->
-                    if (e is BackupParcial) {
-                        AlertDialog.Builder(activity)
-                            .setMessage(activity.getString(R.string.backup_parcial, e.invalidas.joinToString()))
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(android.R.string.ok) { _, _ ->
-                                restaurarBackupCompleto(uri, e.invalidas)
-                            }
-                            .let { dialogos.mostrar(it) }
-                        return@onFailure
+                    tratarErroBackupCompleto(activity, dialogos, e) { invalidas ->
+                        restaurarBackupCompleto(uri, invalidas)
                     }
-                    Log.w("SettingsActivity", "Erro ao importar backup completo", e)
-                    val motivo = (e as? BackupException)?.motivo
-                    val msg = when (motivo) {
-                        MotivoBackup.ARQUIVO_INVALIDO -> activity.getString(R.string.backup_erro_arquivo_invalido)
-                        MotivoBackup.VERSAO_MAIS_NOVA -> activity.getString(R.string.backup_erro_versao_mais_nova)
-                        MotivoBackup.MUITO_GRANDE -> activity.getString(R.string.backup_erro_muito_grande)
-                        null -> activity.getString(
-                            R.string.toast_erro_importar_backup, activity.getString(mensagemDeErro(e))
-                        )
-                    }
-                    activity.mostrarErro(msg)
                 }
         }
     }
@@ -235,7 +234,8 @@ class AjustesBackupController(
                     R.string.dialog_importar_backup_sucesso_mensagem,
                     resumo.bookmarks,
                     resumo.highlights,
-                    resumo.progresso
+                    resumo.progresso,
+                    resumo.organizacao
                 )
             )
             .setPositiveButton(R.string.dialog_ok, null)
@@ -247,6 +247,47 @@ class AjustesBackupController(
  * Lê e parseia o JSON do Uri. Roda em IO; devolve (json, erro) para a main mostrar o erro.
  * Uma única saída (ReturnCount do detekt): o `try` já é a expressão devolvida.
  */
+private fun tratarErroBackupCompleto(
+    activity: AppCompatActivity,
+    dialogos: DialogosAbertos,
+    e: Throwable,
+    aoConfirmarParcial: (Set<String>) -> Unit
+) {
+    if (e is BackupParcial) {
+        AlertDialog.Builder(activity)
+            .setMessage(activity.getString(R.string.backup_parcial, e.invalidas.joinToString()))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> aoConfirmarParcial(e.invalidas) }
+            .let { dialogos.mostrar(it) }
+        return
+    }
+    Log.w("SettingsActivity", "Erro ao importar backup completo", e)
+    val motivo = (e as? BackupException)?.motivo
+    val msg = when (motivo) {
+        MotivoBackup.ARQUIVO_INVALIDO -> activity.getString(R.string.backup_erro_arquivo_invalido)
+        MotivoBackup.VERSAO_MAIS_NOVA -> activity.getString(R.string.backup_erro_versao_mais_nova)
+        MotivoBackup.MUITO_GRANDE -> activity.getString(R.string.backup_erro_muito_grande)
+        null -> activity.getString(
+            R.string.toast_erro_importar_backup, activity.getString(mensagemDeErro(e))
+        )
+    }
+    activity.mostrarErro(msg)
+}
+
+private fun mostrarConfirmacaoOrganizacao(
+    activity: AppCompatActivity,
+    dialogos: DialogosAbertos,
+    quantidade: Int,
+    aoDecidir: (Boolean) -> Unit
+) {
+    AlertDialog.Builder(activity)
+        .setTitle(R.string.backup_organizacao_confirmar_titulo)
+        .setMessage(activity.getString(R.string.backup_organizacao_confirmar_mensagem, quantidade))
+        .setNegativeButton(R.string.backup_organizacao_manter) { _, _ -> aoDecidir(false) }
+        .setPositiveButton(R.string.backup_organizacao_aplicar) { _, _ -> aoDecidir(true) }
+        .let { dialogos.mostrar(it) }
+}
+
 private fun lerJsonDeUri(resolver: ContentResolver, uri: Uri): Pair<JSONObject?, Exception?> {
     return try {
         val jsonStr = resolver.openInputStream(uri)?.lerTextoComLimite(LIMITE_CONFIG_JSON_BYTES)
