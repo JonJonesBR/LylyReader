@@ -5,6 +5,7 @@ import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.RegraDaPaginaDoParagrafo
 import com.jonjonesbr.audiobookgen.domain.RegraDasPaginasDoLeitor
+import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.service.GuidedState
 import com.jonjonesbr.audiobookgen.data.RecentReadingsStore
@@ -275,6 +276,7 @@ class GuidedReadingBarController(
             // carregamento segue podendo retomar (estaPausado).
             if (state.isLoading && !state.isPlaying && !guidedPlayerManager.estaPausado) return@setOnClickListener
             if (state.isPlaying) {
+                GuidedPlaybackBridge.cancelarRetomadaAutomatica()
                 guidedPlayerManager.pause()
             } else {
                 guidedPlayerManager.resume()

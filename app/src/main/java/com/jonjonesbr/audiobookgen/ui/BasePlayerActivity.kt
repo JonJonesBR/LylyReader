@@ -410,10 +410,16 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         }
         root.findViewById<ImageButton?>(R.id.guidedIndicatorPlayPause)?.setOnClickListener {
             val m = GuidedPlaybackBridge.manager
-            if (m?.state?.value?.isPlaying == true) m.pause() else m?.resume()
+            if (m?.state?.value?.isPlaying == true) {
+                GuidedPlaybackBridge.cancelarRetomadaAutomatica()
+                m.pause()
+            } else {
+                m?.resume()
+            }
         }
         // Mesmo efeito do "Parar" da notificação: a barra e a notificação somem; o leitor guarda onde parou.
         root.findViewById<ImageButton?>(R.id.guidedIndicatorFechar)?.setOnClickListener {
+            GuidedPlaybackBridge.cancelarRetomadaAutomatica()
             GuidedPlaybackBridge.manager?.stop()
         }
         observarIndicadorGuided()
