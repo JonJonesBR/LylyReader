@@ -16,7 +16,8 @@ private const val MAX_NOME_COLECAO = 48
 internal class ColecoesBiblioteca(
     private val tela: MeusLivrosActivity,
     private val dialogos: DialogosAbertos,
-    private val carregar: () -> Unit
+    private val carregar: () -> Unit,
+    private val aoAtualizarAbas: (Boolean) -> Unit = {},
 ) {
     private var colecoes = emptyList<String>()
     var colecao: String? = null
@@ -29,17 +30,24 @@ internal class ColecoesBiblioteca(
 
     fun atualizarColecoes(lista: List<LivroBiblioteca>) {
         val nomes = lista.mapNotNull { it.colecao }.distinct().sorted()
-        if (nomes == colecoes) return
-        val tabs = tela.findViewById<TabLayout>(R.id.tabsBib)
         val ativa = colecao
-        if (ativa != null) tabs.getTabAt(0)?.select()
-        val fixas = AbaBiblioteca.values().size
-        while (tabs.tabCount > fixas) tabs.removeTabAt(tabs.tabCount - 1)
-        colecoes = nomes
-        nomes.forEach { nome ->
-            val rotulo = tela.getString(R.string.bib_colecao_nome, nome)
-            val tab = tabs.newTab().setText(rotulo).setTag(nome)
-            tabs.addTab(tab, nome == ativa)
+        val ativaRemovida = ativa != null && ativa !in nomes
+        if (nomes == colecoes && !ativaRemovida) return
+        val tabs = tela.findViewById<TabLayout>(R.id.tabsBib)
+        aoAtualizarAbas(true)
+        try {
+            if (ativa != null) tabs.getTabAt(0)?.select()
+            val fixas = AbaBiblioteca.values().size
+            while (tabs.tabCount > fixas) tabs.removeTabAt(tabs.tabCount - 1)
+            colecoes = nomes
+            nomes.forEach { nome ->
+                val rotulo = tela.getString(R.string.bib_colecao_nome, nome)
+                val tab = tabs.newTab().setText(rotulo).setTag(nome)
+                tabs.addTab(tab, nome == ativa)
+            }
+            if (ativaRemovida) colecao = null
+        } finally {
+            aoAtualizarAbas(false)
         }
     }
 
