@@ -168,16 +168,7 @@ class BackupUseCase(private val context: Context) {
         val progressoNovos = PlaybackProgressStore.exportarTudo(context).size - progressoAntes
 
         entradas[ENTRADA_ESTATISTICAS]?.let { StatsStore.importarMerge(context, it) }
-
-        entradas[ENTRADA_CAPITULOS]?.let {
-            ChapterMarksStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
-        }
-        entradas[ENTRADA_VINCULOS]?.let {
-            LinkedBookStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
-        }
-        entradas[ENTRADA_PERFIS_VOZ]?.let {
-            GuidedBookPrefsStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
-        }
+        aplicarMapas(entradas)
 
         val leituras = entradas[ENTRADA_LEITURA]?.let { BackupLeitura.importar(context, it) } ?: 0
         val organizacao = entradas[ENTRADA_ORGANIZACAO]?.let {
@@ -193,6 +184,18 @@ class BackupUseCase(private val context: Context) {
             perfis?.importados ?: 0,
             perfis?.ignorados ?: 0
         )
+    }
+
+    private fun aplicarMapas(entradas: Map<String, String>) {
+        entradas[ENTRADA_CAPITULOS]?.let {
+            ChapterMarksStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
+        entradas[ENTRADA_VINCULOS]?.let {
+            LinkedBookStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
+        entradas[ENTRADA_PERFIS_VOZ]?.let {
+            GuidedBookPrefsStore.importarMerge(context, requireNotNull(mapaDeBackup(it)))
+        }
     }
 
     // ── ZIP I/O ───────────────────────────────────────────────────────────
