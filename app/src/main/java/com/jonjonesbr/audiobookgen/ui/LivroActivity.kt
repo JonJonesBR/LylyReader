@@ -229,7 +229,9 @@ class LivroActivity : BasePlayerActivity() {
                 val atual = snapshotSessaoAudioAtual(livro?.id)
                 val emPrimeiroPlano = !isFinishing && !isDestroyed &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                val valido = DecisaoAcaoAudio.retornoAindaValido(token, consultaAudioToken, emPrimeiroPlano, inicial, atual)
+                val valido = DecisaoAcaoAudio.retornoAindaValido(
+                    token, consultaAudioToken, emPrimeiroPlano, inicial, atual
+                )
                 if (!valido) return@launch
                 when (DecisaoAcaoAudio.decidirAcao(estadoAudio, atual.playerCaminho, permitirTogglePlayer = false)) {
                     AcaoAposResolucaoAudio.ALTERNAR_PLAY_PAUSE_PLAYER,
