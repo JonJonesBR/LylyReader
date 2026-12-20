@@ -473,7 +473,8 @@ class ReaderActivity : BasePlayerActivity() {
         if (redirecionarSeAFilaAvancou(savedInstanceState)) return
         // Livro da biblioteca: registra a abertura (ordena "recentes" e alimenta o cartão Continuar).
         lifecycleScope.launch {
-            com.jonjonesbr.audiobookgen.data.BibliotecaStore.marcarAberto(applicationContext, caminhoArquivo)
+            try { com.jonjonesbr.audiobookgen.data.BibliotecaStore.marcarAberto(applicationContext, caminhoArquivo) }
+            catch (e: java.io.IOException) { android.util.Log.w("ReaderActivity", "Falha ao marcar aberto", e) }
         }
         // Livro da biblioteca: usa o título dele (com acentos), não o nome do arquivo (Dom_Casmurro).
         val tituloCompleto = com.jonjonesbr.audiobookgen.data.BibliotecaStore.tituloPorCaminho(this, caminhoArquivo)
