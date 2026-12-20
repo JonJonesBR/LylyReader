@@ -6,7 +6,9 @@
     android:layout_height="wrap_content"
     android:layout_weight="1"
     android:orientation="vertical"
-    android:gravity="center_horizontal">
+    android:gravity="center_horizontal"
+    android:focusable="true"
+    android:importantForAccessibility="yes">
 
     <TextView
         android:id="@+id/tvDiaMinutos"
@@ -15,20 +17,23 @@
         android:textSize="11sp"
         android:textColor="@color/color_on_surface_muted"
         android:layout_marginBottom="2dp"
+        android:importantForAccessibility="no"
         tools:text="12"/>
 
     <FrameLayout
         android:id="@+id/containerBarraDia"
         android:layout_width="20dp"
         android:layout_height="90dp"
-        android:background="@color/color_surface_variant">
+        android:background="@color/color_surface_variant"
+        android:importantForAccessibility="no">
 
         <View
             android:id="@+id/barraDia"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_gravity="bottom"
-            android:background="?attr/colorPrimary"/>
+            android:background="?attr/colorPrimary"
+            android:importantForAccessibility="no"/>
 
     </FrameLayout>
 
@@ -39,6 +44,7 @@
         android:textSize="11sp"
         android:textColor="@color/color_on_surface_dim"
         android:layout_marginTop="4dp"
+        android:importantForAccessibility="no"
         tools:text="24"/>
 
 </LinearLayout>

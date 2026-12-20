@@ -237,6 +237,7 @@
     <string name="stats_compartilhar_erro">Could not create the image.</string>
     <string name="stats_compartilhar_cabecalho">My reading on LylyReader:</string>
     <string name="stats_compartilhar_ultimos_7_dias">Last 7 days (min): %1$s</string>
+    <string name="stats_dia_acessibilidade">%1$s: %2$s, %3$s</string>
     <plurals name="stats_compartilhar_minutos_ouvidos">
         <item quantity="one">%1$d minute listened</item>
         <item quantity="other">%1$d minutes listened</item>

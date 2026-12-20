@@ -25,6 +25,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.FormatStyle
 
 /**
  * Estatísticas de leitura/escuta — 100% locais, ver [StatsStore]. Sem gráfico de biblioteca:
@@ -59,7 +63,10 @@ class StatisticsActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnVoltarStats).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnCompartilharStats).setOnClickListener { escolherFormatoCompartilhar() }
         llGraficoDias = findViewById(R.id.llGraficoDias)
+    }
 
+    override fun onResume() {
+        super.onResume()
         carregarEstatisticas()
     }
 
@@ -91,6 +98,7 @@ class StatisticsActivity : AppCompatActivity() {
             val barra = item.findViewById<View>(R.id.barraDia)
             val alturaPx = (alturaMaximaPx * totalDia / maxMinutos).coerceAtLeast(if (totalDia > 0) 2 else 0)
             barra.layoutParams = barra.layoutParams.apply { height = alturaPx }
+            item.contentDescription = descricaoAcessivelDia(dia)
 
             llGrafico.addView(item)
         }
@@ -102,6 +110,20 @@ class StatisticsActivity : AppCompatActivity() {
      */
     private fun pluralSemZeroNoSingular(id: Int, quantidade: Int): String =
         resources.getQuantityString(id, if (quantidade == 0) 2 else quantidade, quantidade)
+
+    internal fun descricaoAcessivelDia(dia: StatsStore.DiaStats): String {
+        val dataFormatada = dataExtenso(dia.data)
+        val lidos = pluralSemZeroNoSingular(R.plurals.stats_compartilhar_minutos_lidos, dia.minutosLidos)
+        val ouvidos = pluralSemZeroNoSingular(R.plurals.stats_compartilhar_minutos_ouvidos, dia.minutosOuvidos)
+        return getString(R.string.stats_dia_acessibilidade, dataFormatada, lidos, ouvidos)
+    }
+
+    private fun dataExtenso(dataIso: String): String = try {
+        val locale = resources.configuration.locales[0]
+        LocalDate.parse(dataIso).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+    } catch (_: DateTimeParseException) {
+        dataIso
+    }
 
     /** Dia do mês (ex.: "24") extraído de uma data "yyyy-MM-dd" — rótulo simples, sem depender de locale. */
     private fun diaDoMes(dataIso: String): String =
