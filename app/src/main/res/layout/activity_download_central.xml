@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <!-- Topo enxuto: título, espaço livre e ⋮ (vozes: baixar todas, downloads ao mesmo tempo; livros: baixar todos os resultados).
@@ -64,14 +64,14 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <!-- Vozes | Livros grátis: a busca de livros ficava escondida no ⋮. -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabsDownloads"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/color_background"
+        android:background="?attr/lylyFundo"
         app:tabIndicatorColor="?attr/colorPrimary"
         app:tabSelectedTextColor="?attr/colorPrimary"
         app:tabTextColor="@color/color_on_surface_muted"
@@ -92,7 +92,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <FrameLayout
         android:layout_width="match_parent"

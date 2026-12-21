@@ -9,7 +9,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <!-- Toolbar: a seta só aparece dentro de uma página (volta para a aba). -->
@@ -20,7 +20,7 @@
         android:paddingStart="4dp"
         android:paddingEnd="12dp"
         android:gravity="center_vertical"
-        android:background="@color/color_background">
+        android:background="?attr/lylyFundo">
 
         <ImageButton
             android:id="@+id/btnVoltarSettings"
@@ -58,13 +58,13 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabsSettings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/color_background"
+        android:background="?attr/lylyFundo"
         app:tabIndicatorColor="?attr/colorPrimary"
         app:tabSelectedTextColor="?attr/colorPrimary"
         app:tabTextColor="@color/color_on_surface_muted"
@@ -102,7 +102,7 @@
         android:id="@+id/divisorTabsSettings"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollSettings"
@@ -243,7 +243,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowVozesAparelho"
                         style="@style/AjusteLinha">
@@ -270,7 +270,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowPronuncias"
                         style="@style/AjusteLinha">
@@ -297,7 +297,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowBlacklist"
                         style="@style/AjusteLinha">
@@ -364,7 +364,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowEstatisticas"
                         style="@style/AjusteLinha">
@@ -685,7 +685,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowBackupRestaurar"
                         style="@style/AjusteLinha">
@@ -767,7 +767,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -887,7 +887,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowPermissoesApp"
                         style="@style/AjusteLinha">
@@ -918,7 +918,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowAbrirTutorial"
                         style="@style/AjusteLinha">
@@ -946,7 +946,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowReverDicas"
                         style="@style/AjusteLinha">
@@ -1007,7 +1007,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowSobre"
                         style="@style/AjusteLinha">
@@ -1627,7 +1627,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
-                        android:background="@color/color_divider_faint"/>
+                        android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
                         android:id="@+id/rowPlayerAudioTrack"
                         style="@style/AjusteLinha">
@@ -2019,7 +2019,7 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:background="@color/color_divider_faint"
+                        android:background="?attr/lylyDivisorFraco"
                         android:layout_marginBottom="12dp"/>
 
                     <TextView
@@ -2041,7 +2041,7 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:background="@color/color_divider_faint"
+                        android:background="?attr/lylyDivisorFraco"
                         android:layout_marginTop="12dp"
                         android:layout_marginBottom="4dp"/>
 

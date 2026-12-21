@@ -23,7 +23,7 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:padding="12dp"
-        android:background="@color/color_surface_variant"
+        android:background="?attr/lylySuperficie2"
         android:clickable="true"
         android:focusable="true">
 

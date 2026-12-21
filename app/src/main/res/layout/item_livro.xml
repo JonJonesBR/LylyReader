@@ -15,7 +15,7 @@
         android:layout_height="60dp"
         android:layout_marginEnd="12dp"
         android:scaleType="centerCrop"
-        android:background="@color/color_surface_variant"
+        android:background="?attr/lylySuperficie2"
         android:contentDescription="@null"/>
 
     <LinearLayout

@@ -24,7 +24,7 @@
         android:id="@+id/containerBarraDia"
         android:layout_width="20dp"
         android:layout_height="90dp"
-        android:background="@color/color_surface_variant"
+        android:background="?attr/lylySuperficie2"
         android:importantForAccessibility="no">
 
         <View
