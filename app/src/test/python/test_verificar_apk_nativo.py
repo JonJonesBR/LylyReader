@@ -1,0 +1,139 @@
+"""Testes unitários de scripts/ci/verificar-apk-nativo.py com ZIPs sintéticos."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import sys
+import zipfile
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[4]
+SCRIPT = RAIZ / "scripts" / "ci" / "verificar-apk-nativo.py"
+
+SPEC = importlib.util.spec_from_file_location("verificar_apk_nativo", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+MOD = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MOD
+SPEC.loader.exec_module(MOD)
+
+READELF_16K = """
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x001000 0x001000 R   0x4000
+  LOAD           0x004000 0x0000000000004000 0x0000000000004000 0x001000 0x001000 R E 0x4000
+"""
+
+READELF_4K = """
+Program Headers:
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x001000 0x001000 R   0x1000
+"""
+
+READELF_64K = """
+Program Headers:
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x001000 0x001000 R   0x10000
+"""
+
+
+def _criar_apk(
+    destino: Path,
+    perfil: str = "ui",
+    abis: tuple[str, ...] = MOD.ABIS_ESPERADAS,
+    extras: list[tuple[str, bytes]] | None = None,
+    omitir: set[str] | None = None,
+    vazia: str | None = None,
+) -> Path:
+    omitir = omitir or set()
+    with zipfile.ZipFile(destino, "w") as zf:
+        for abi in abis:
+            for nome in sorted(MOD.BIBLIOTECAS_POR_PERFIL[perfil]):
+                chave = f"{abi}/{nome}"
+                if chave in omitir:
+                    continue
+                dados = b"" if chave == vazia else b"\x7fELF-fake-" + nome.encode()
+                zf.writestr(f"lib/{abi}/{nome}", dados)
+        for caminho, dados in extras or []:
+            zf.writestr(caminho, dados)
+    return destino
+
+
+def test_perfil_ui_passa_sem_phonon(tmp_path: Path) -> None:
+    apk = _criar_apk(tmp_path / "ui.apk", perfil="ui")
+    entradas, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert erros == []
+    assert len(entradas) == len(MOD.BIBLIOTECAS_COMUNS) * 2
+    assert all(e.nome != "libptts_ffi.so" for e in entradas)
+
+
+def test_perfil_completo_exige_phonon_nas_duas_abis(tmp_path: Path) -> None:
+    apk_ok = _criar_apk(tmp_path / "completo.apk", perfil="completo")
+    _, erros_ok = MOD.verificar_apk_nativo(apk_ok, "completo", executor_readelf=lambda _: READELF_64K)
+    assert erros_ok == []
+
+    apk_sem_phonon = _criar_apk(tmp_path / "sem-phonon.apk", perfil="ui")
+    _, erros = MOD.verificar_apk_nativo(
+        apk_sem_phonon, "completo", executor_readelf=lambda _: READELF_16K
+    )
+    assert any("arm64-v8a/libptts_ffi.so" in e for e in erros)
+    assert any("x86_64/libptts_ffi.so" in e for e in erros)
+
+
+def test_recusa_falta_de_abi(tmp_path: Path) -> None:
+    apk = _criar_apk(tmp_path / "so-arm64.apk", abis=("arm64-v8a",))
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("ABI ausente no APK: x86_64" in e for e in erros)
+
+
+def test_recusa_abi_divergente(tmp_path: Path) -> None:
+    apk = _criar_apk(
+        tmp_path / "abi-extra.apk",
+        extras=[("lib/armeabi-v7a/libsupertonic_tts.so", b"\x7fELF")],
+    )
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("armeabi-v7a" in e for e in erros)
+
+
+def test_recusa_biblioteca_ausente_vazia_e_duplicada(tmp_path: Path) -> None:
+    apk = _criar_apk(
+        tmp_path / "problemas.apk",
+        omitir={"arm64-v8a/libsupertonic_tts.so"},
+        vazia="x86_64/libonnxruntime_supertonic.so",
+        extras=[("lib/x86_64/libkitten_jni.so", b"\x7fELF-dup")],
+    )
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("arm64-v8a/libsupertonic_tts.so" in e for e in erros)
+    assert any("Biblioteca vazia no APK: x86_64/libonnxruntime_supertonic.so" in e for e in erros)
+    assert any("Biblioteca duplicada no APK: x86_64/libkitten_jni.so" in e for e in erros)
+
+
+def test_recusa_caminho_traversal_sem_extrair(tmp_path: Path) -> None:
+    apk = _criar_apk(
+        tmp_path / "traversal.apk",
+        extras=[("lib/../evil.so", b"\x7fELF")],
+    )
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("inseguro" in e for e in erros)
+    assert not (tmp_path / "evil.so").exists()
+
+
+@pytest.mark.parametrize(
+    "saida, trecho",
+    [
+        (READELF_4K, "0x1000"),
+        ("Program Headers:\n  GNU_STACK 0x0 0x0 0x0 0x0 0x0 RW 0\n", "nenhum segmento LOAD"),
+        ("  LOAD 0x0 0x0 0x0 0x1 0x1 R ???\n", "inválido"),
+    ],
+)
+def test_recusa_alinhamento_invalido(tmp_path: Path, saida: str, trecho: str) -> None:
+    apk = _criar_apk(tmp_path / "alinhamento.apk")
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: saida)
+    assert any(trecho in e for e in erros)
+
+
+def test_readelf_real_nas_libs_supertonic_versionadas() -> None:
+    readelf_bin = MOD.localizar_readelf()
+    for abi in MOD.ABIS_ESPERADAS:
+        so = RAIZ / "app" / "src" / "main" / "jniLibs" / abi / "libsupertonic_tts.so"
+        saida = MOD._executar_readelf(readelf_bin, so)
+        assert MOD.verificar_alinhamento_load(saida, f"{abi}/libsupertonic_tts.so") == []
