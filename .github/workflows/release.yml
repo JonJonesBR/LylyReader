@@ -236,6 +236,11 @@ jobs:
           echo "APK_ASSET=$OUT" >> "$GITHUB_ENV"
           echo "Asset: $OUT (origem: $APK)"
 
+      - name: Verificar contrato nativo do APK publicado (perfil completo)
+        run: |
+          set -euo pipefail
+          python scripts/ci/verificar-apk-nativo.py --apk "$APK_ASSET" --perfil completo
+
       - name: Publish GitHub Release (cria a tag v<versão> no commit disparado)
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:

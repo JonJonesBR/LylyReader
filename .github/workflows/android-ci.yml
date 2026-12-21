@@ -178,6 +178,13 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/lylyreader-debug.p12" "$RUNNER_TEMP/debug-signing.properties"
 
+      - name: Verificar contrato nativo do APK (perfil completo)
+        run: |
+          set -euo pipefail
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
+          test -n "$APK"
+          python scripts/ci/verificar-apk-nativo.py --apk "$APK" --perfil completo
+
       - name: Upload debug APK
         # continue-on-error: a cota de armazenamento de Artifacts (500MB) já estourou antes e
         # volta a estourar com uso normal (recálculo leva 6-12h) — quando isso acontece, o
