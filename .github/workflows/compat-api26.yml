@@ -1,0 +1,238 @@
+name: Compatibilidade Android 8 (API 26)
+
+# Ensaio manual de compatibilidade (minSdk 26) limitado a um único emulador x86_64, sem segredos.
+# Verifica disponibilidade da imagem API 26 x86_64 antes de subir o emulador e valida exatamente
+# o subconjunto previsto com scripts/ci/conferir-subconjunto-ui.py.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: compat-api26-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  ORT_SUPERTONIC_VERSION: "1.26.0"
+  # SHA-256 do onnxruntime-android-1.26.0.aar do Maven Central. Trocar junto com checks.yml, ui-tests.yml, android-ci.yml e release.yml.
+  ORT_SUPERTONIC_SHA256: "09c0780ae8d734ef2774bdf498b624729a855e6f9a8e488a0e7398a4e7396032"
+  SHERPA_ONNX_VERSION: "1.13.7"
+  SHERPA_ONNX_SHA256: "220d7cb25ac6e57ec34082bc2551ebd7ec7d4d96cbfea520839e208f92347837"
+  API_COMPAT: "26"
+  ARCH_COMPAT: "x86_64"
+  TARGET_COMPAT: "google_apis"
+  TESTES_COMPAT: >-
+    com.jonjonesbr.audiobookgen.ui.LeitorNoAparelhoTest#c01_abreNoSoLer,
+    com.jonjonesbr.audiobookgen.ui.GuiadaNoAparelhoTest#guiadaTocaEPausa,
+    com.jonjonesbr.audiobookgen.ui.SupertonicNativoTest#carregaBibliotecasEChamaRustSemBaixarModelo
+
+jobs:
+  api26:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools"
+
+      - name: Conferir imagem API 26 x86_64 no SDK do runner
+        run: |
+          set -euo pipefail
+          IMAGEM="system-images;android-${API_COMPAT};${TARGET_COMPAT};${ARCH_COMPAT}"
+          LISTA="$(sdkmanager --list | grep 'system-images;android-' | grep "${ARCH_COMPAT}" || true)"
+          echo "$LISTA" | head -n 30
+          if ! echo "$LISTA" | grep -qF "$IMAGEM"; then
+            echo "::error::Imagem $IMAGEM não encontrada no SDK do runner. Não introduzir ABI 32 bits; manter API 26 no roteiro físico."
+            exit 1
+          fi
+          echo "Imagem encontrada: $IMAGEM"
+
+      - name: Set up Python for Chaquopy
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Fetch libonnxruntime_supertonic.so (ONNX Runtime para o Supertonic)
+        run: bash scripts/fetch-onnxruntime.sh
+
+      - name: Fetch sherpa-onnx AAR (motor Kokoro no aparelho)
+        run: |
+          set -e
+          mkdir -p app/libs
+          curl -fsSL --retry 6 --retry-max-time 300 -o "app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar"
+          echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
+            || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
+
+      - name: Cache Gradle
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Cache pip (Chaquopy)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: Build do APK de teste e dos testes de interface
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Verificar contrato nativo do APK (perfil ui)
+        run: |
+          set -euo pipefail
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
+          test -n "$APK"
+          python scripts/ci/verificar-apk-nativo.py --apk "$APK" --perfil ui
+
+      - name: Enable KVM (aceleração do emulador)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Registrar início
+        run: echo "INICIO_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Executar subconjunto no emulador API 26
+        id: emulador
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -u
+            CLASSES="$(echo "$TESTES_COMPAT" | tr -d ' ')"
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace \
+              --init-script scripts/ci/reusar-apks.gradle \
+              -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+              "-Pandroid.testInstrumentationRunnerArguments.class=${CLASSES}" 2>&1 | tee compat-gradle.txt
+            STATUS=${PIPESTATUS[0]}
+            timeout 60 adb logcat -d > logcat-compat.txt || true
+            if [ "$STATUS" -ne 0 ]; then
+              if [ "$(timeout 30 adb get-state 2>/dev/null || true)" != "device" ] \
+                && grep -qE 'waiting for device|device offline|DeviceException|ShellCommandUnresponsiveException|Failed to install|device not found|Test run failed to complete' compat-gradle.txt; then
+                exit 1
+              fi
+              echo falhou > compat-resultado.txt
+            fi
+            exit 0
+
+      - name: Limpar 1ª tentativa (falha de infraestrutura)
+        if: steps.emulador.outcome == 'failure'
+        run: |
+          rm -rf compat-resultado.txt logcat-compat.txt compat-gradle.txt
+          rm -rf app/build/outputs/androidTest-results app/build/reports/androidTests
+          echo "::warning::Emulador API 26 falhou por infraestrutura; nova tentativa."
+
+      - name: Executar subconjunto no emulador API 26 (nova tentativa)
+        id: emulador2
+        if: steps.emulador.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -u
+            CLASSES="$(echo "$TESTES_COMPAT" | tr -d ' ')"
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace \
+              --init-script scripts/ci/reusar-apks.gradle \
+              -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+              "-Pandroid.testInstrumentationRunnerArguments.class=${CLASSES}" 2>&1 | tee compat-gradle.txt
+            STATUS=${PIPESTATUS[0]}
+            timeout 60 adb logcat -d > logcat-compat.txt || true
+            if [ "$STATUS" -ne 0 ]; then
+              echo falhou > compat-resultado.txt
+            fi
+            exit 0
+
+      - name: Validar subconjunto nos XMLs
+        if: steps.emulador.outcome == 'success' || steps.emulador2.outcome == 'success'
+        run: |
+          set -euo pipefail
+          if [ -f compat-resultado.txt ]; then
+            echo "Pulando validação estrita: já houve falha registrada em compat-resultado.txt."
+            exit 0
+          fi
+          python3 scripts/ci/conferir-subconjunto-ui.py
+
+      - name: Registrar resumo da execução
+        if: always()
+        run: |
+          DURACAO=$(( $(date +%s) - ${INICIO_EPOCH:-$(date +%s)} ))
+          {
+            echo "### Compatibilidade Android 8"
+            echo "- API: ${API_COMPAT} (${TARGET_COMPAT})"
+            echo "- ABI: ${ARCH_COMPAT}"
+            echo "- SHA: ${GITHUB_SHA}"
+            echo "- Duração do emulador: ${DURACAO}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload relatórios e logcat
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: compat-api26
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/
+            logcat-compat.txt
+            compat-gradle.txt
+
+      - name: Resultado final
+        if: always()
+        env:
+          OUT1: ${{ steps.emulador.outcome }}
+          OUT2: ${{ steps.emulador2.outcome }}
+        run: |
+          if [ -f compat-resultado.txt ]; then
+            echo "::error::Subconjunto API 26 falhou (ver compat-gradle.txt e logcat-compat.txt)."
+            exit 1
+          fi
+          if [ "$OUT1" = "failure" ] && [ "$OUT2" != "success" ]; then
+            echo "::error::Emulador API 26 falhou nas duas tentativas."
+            exit 1
+          fi
