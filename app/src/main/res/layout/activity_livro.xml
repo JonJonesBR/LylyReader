@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <LinearLayout
@@ -248,7 +248,7 @@
                     android:importantForAccessibility="no"/>
             </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_divider"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/lylyDivisor"/>
 
             <LinearLayout
                 android:id="@+id/linhaPersonagensLivro"
@@ -278,7 +278,7 @@
                     android:importantForAccessibility="no"/>
             </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_divider"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/lylyDivisor"/>
 
             <LinearLayout
                 android:id="@+id/linhaPronunciaLivro"
@@ -308,7 +308,7 @@
                     android:importantForAccessibility="no"/>
             </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_divider"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/lylyDivisor"/>
 
             <LinearLayout
                 android:id="@+id/linhaTimbreLivro"

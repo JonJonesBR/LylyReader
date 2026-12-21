@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <!-- Cabeçalho (aba raiz: sem seta de voltar) -->
@@ -16,7 +16,7 @@
         android:paddingStart="16dp"
         android:paddingEnd="4dp"
         android:gravity="center_vertical"
-        android:background="@color/color_background">
+        android:background="?attr/lylyFundo">
 
         <ImageButton
             android:id="@+id/btnVoltarLibrary"
@@ -102,7 +102,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <include layout="@layout/view_cartao_gerando_agora"/>
 

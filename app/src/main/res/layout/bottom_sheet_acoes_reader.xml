@@ -23,7 +23,7 @@
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="10dp"
         android:layout_marginBottom="4dp"
-        android:background="@color/color_divider"
+        android:background="?attr/lylyDivisor"
         android:backgroundTintMode="src_atop"/>
 
     <!-- ═══ LEITURA ═══ -->
@@ -367,7 +367,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider_faint"
+        android:background="?attr/lylyDivisorFraco"
         android:layout_marginTop="4dp"/>
 
     <!-- "Mais opções": cabeçalho que abre e fecha o grupo de texto e arquivo (fechado por padrão) -->
@@ -572,7 +572,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_divider_faint"
+        android:background="?attr/lylyDivisorFraco"
         android:layout_marginTop="4dp"/>
 
     <!-- Ajuda: sempre visível, no rodapé -->

@@ -20,7 +20,7 @@
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="10dp"
         android:layout_marginBottom="8dp"
-        android:background="@color/color_divider"/>
+        android:background="?attr/lylyDivisor"/>
 
     <TextView
         android:id="@+id/tvSonecaTitulo"
@@ -148,7 +148,7 @@
         android:layout_marginStart="20dp"
         android:layout_marginEnd="20dp"
         android:layout_marginTop="8dp"
-        android:background="@color/color_divider_faint"/>
+        android:background="?attr/lylyDivisorFraco"/>
 
     <TextView
         android:id="@+id/tvSonecaPersonalizada"

@@ -6,7 +6,7 @@
     android:id="@+id/readerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <!-- rb-66 (passo 2): o cabeçalho fica por cima do conteúdo (é o 1º filho do Coordinator, para o TalkBack e o
@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:background="@color/color_background"
+        android:background="?attr/lylyFundo"
         android:elevation="4dp"
         android:outlineProvider="none"
         android:importantForAccessibility="yes"
@@ -36,7 +36,7 @@
             android:paddingStart="4dp"
             android:paddingEnd="8dp"
             android:gravity="center_vertical"
-            android:background="@color/color_background">
+            android:background="?attr/lylyFundo">
 
             <ImageButton
                 android:id="@+id/btnReaderVoltar"
@@ -98,7 +98,7 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/color_divider"/>
+            android:background="?attr/lylyDivisor"/>
 
         <!-- ── Search bar (inicialmente oculta) ───────────────────────── -->
         <LinearLayout
@@ -109,7 +109,7 @@
             android:gravity="center_vertical"
             android:paddingStart="8dp"
             android:paddingEnd="4dp"
-            android:background="@color/color_surface_variant"
+            android:background="?attr/lylySuperficie2"
             android:visibility="gone">
 
             <EditText

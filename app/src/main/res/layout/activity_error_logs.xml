@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/color_background"
+    android:background="?attr/lylyFundo"
     android:fitsSystemWindows="true">
 
     <!-- Toolbar -->
@@ -17,7 +17,7 @@
         android:paddingStart="8dp"
         android:paddingEnd="12dp"
         android:gravity="center_vertical"
-        android:background="@color/color_background">
+        android:background="?attr/lylyFundo">
 
         <ImageButton
             android:id="@+id/btnVoltarLogs"
