@@ -17,6 +17,7 @@ import android.util.AttributeSet
 import android.util.LruCache
 import androidx.appcompat.widget.AppCompatImageView
 import com.jonjonesbr.audiobookgen.domain.corDaCapa
+import com.jonjonesbr.audiobookgen.domain.linhasQueCabem
 import com.jonjonesbr.audiobookgen.domain.tamanhoRelativoDoTitulo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,9 +62,6 @@ class CapaTipografica(
 
         val margem = largura * 0.10f
         val util = (largura - 2 * margem).toInt().coerceAtLeast(1)
-        paintTitulo.textSize = largura * tamanhoRelativoDoTitulo(titulo)
-        val layoutTitulo = montar(titulo, paintTitulo, util, MAX_LINHAS_TITULO, 1.05f)
-
         var alturaAutor = 0f
         var layoutAutor: StaticLayout? = null
         if (!autor.isNullOrBlank()) {
@@ -72,14 +70,23 @@ class CapaTipografica(
             alturaAutor = layoutAutor.height.toFloat()
         }
 
+        // O título só ocupa o que sobra acima do filete (ou da margem, sem autor): na capa quadrada da lista de
+        // audiobooks cabem menos linhas, e as que sobram viram reticências.
+        val yAutor = area.bottom - margem - alturaAutor
+        val yFilete = yAutor - margem * 0.5f
+        val fimDoTitulo = if (layoutAutor != null) yFilete else yAutor
+        paintTitulo.textSize = largura * tamanhoRelativoDoTitulo(titulo)
+        var layoutTitulo = montar(titulo, paintTitulo, util, MAX_LINHAS_TITULO, 1.05f)
+        val fundos = IntArray(layoutTitulo.lineCount) { layoutTitulo.getLineBottom(it) }
+        val linhas = linhasQueCabem(fundos, fimDoTitulo - area.top - margem)
+        if (linhas < fundos.size) layoutTitulo = montar(titulo, paintTitulo, util, linhas, 1.05f)
+
         canvas.save()
         canvas.translate(area.left + margem, area.top + margem)
         layoutTitulo.draw(canvas)
         canvas.restore()
 
         if (layoutAutor != null) {
-            val yAutor = area.bottom - margem - alturaAutor
-            val yFilete = yAutor - margem * 0.5f
             canvas.drawRect(area.left + margem, yFilete, area.left + margem + util, yFilete + maxOf(1f, largura * 0.006f), paintFilete)
             canvas.save()
             canvas.translate(area.left + margem, yAutor)
