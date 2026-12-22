@@ -765,13 +765,14 @@ class TelaPequenaNoAparelhoTest {
             "Fechar" to R.id.btnGuidedClose,
         )
 
-        /** Os cinco rótulos da barra da seleção com áudio (rb-61), com o nome das mensagens de falha. */
+        /** Os seis rótulos da barra da seleção com áudio (rb-61), com o nome das mensagens de falha. */
         val ROTULOS_DA_BARRA = listOf(
             "Gerar áudio" to R.id.btnSelecaoTextoGerar,
             "Destacar" to R.id.btnSelecaoTextoDestacar,
             "Pronúncia" to R.id.btnSelecaoTextoPronuncia,
             "Definir" to R.id.btnSelecaoTextoDefinir,
             "Vários parágrafos" to R.id.btnSelecaoTextoVarios,
+            "Comparar vozes" to R.id.btnSelecaoTextoComparar,
         )
     }
 }

@@ -101,7 +101,7 @@ class SelecaoDoLeitorTest {
     }
 
     @Test
-    fun barraComAudioTemCincoAcoesEmOrdem() {
+    fun barraComAudioTemSeisAcoesEmOrdem() {
         assertEquals(
             listOf(
                 AcaoDaBarraDeSelecao.GERAR_AUDIO,
@@ -109,6 +109,7 @@ class SelecaoDoLeitorTest {
                 AcaoDaBarraDeSelecao.PRONUNCIA,
                 AcaoDaBarraDeSelecao.DEFINIR,
                 AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS,
+                AcaoDaBarraDeSelecao.COMPARAR_VOZES,
             ),
             acoesDaBarraDeSelecao(comAudio = true),
         )

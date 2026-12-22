@@ -91,15 +91,21 @@ class VoiceSelectionDelegate(
         )
     }
 
-    private fun VoiceBottomSheet.configurarLivro(amostra: AmostraLivro?, idiomaVoz: String?) {
+    private fun VoiceBottomSheet.configurarLivro(amostra: AmostraLivro?, idiomaVoz: String?, selecao: String? = null) {
         definirIdiomas(amostra?.idioma, idiomaVoz)
         if (restorable && obterCaminhoDoLivro != null) {
-            val trecho = (trechoAtual?.invoke() ?: amostra?.trecho).orEmpty()
+            val trecho = trechoInicialDaComparacao(selecao, { trechoAtual?.invoke() }, amostra?.trecho)
             requireArguments().putString(TRECHO_INICIAL, trecho)
+            // Seleção explícita já entra fixada, com a revisão (e o aviso das vozes online) aberta.
+            trechoParaComparar(selecao)?.let {
+                requireArguments().putString(TRECHO_FIXO, it)
+                requireArguments().putBoolean(REVISAR_TRECHO, true)
+            }
         }
     }
 
-    fun abrirSeletorVozes() {
+    /** [selecao]: trecho marcado no texto ("Comparar vozes"); vale só para esta abertura. */
+    fun abrirSeletorVozes(selecao: String? = null) {
         // Montar a lista lê arquivos e pode esperar a reidratação do catálogo (até 5 s): isso roda
         // fora da thread principal, com o aviso "Carregando vozes…" enquanto termina.
         if (abrindoSeletor) return
@@ -132,7 +138,7 @@ class VoiceSelectionDelegate(
                     onCloneVoiceRequested = onCloneVoiceRequested,
                     restorable = restorable
                 )
-                configurarLivro(amostraLivro, idiomaDaVoz(combinedVoices, vozAtual))
+                configurarLivro(amostraLivro, idiomaDaVoz(combinedVoices, vozAtual), selecao)
             }.show(fm, "voice_bottom_sheet")
         }
     }

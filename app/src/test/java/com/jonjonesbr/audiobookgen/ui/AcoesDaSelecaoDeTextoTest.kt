@@ -19,6 +19,7 @@ class AcoesDaSelecaoDeTextoTest {
         excluirOcorrencias = { chamadas += "excluir:$it" },
         aoAbrir = {},
         aoFechar = {},
+        compararVozes = { chamadas += "comparar:$it" },
     )
 
     private val trecho = TrechoSelecionado(1, 6, "Irene")
@@ -34,8 +35,11 @@ class AcoesDaSelecaoDeTextoTest {
         executar(AcaoDaBarraDeSelecao.PRONUNCIA)
         executar(AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS)
         executar(AcaoDaBarraDeSelecao.DEFINIR)
+        executar(AcaoDaBarraDeSelecao.COMPARAR_VOZES)
         assertEquals(
-            listOf("gerar:Irene", "destacar:4:1:6", "pronuncia:Irene", "varios:4", "definir:Irene"),
+            listOf(
+                "gerar:Irene", "destacar:4:1:6", "pronuncia:Irene", "varios:4", "definir:Irene", "comparar:Irene",
+            ),
             chamadas,
         )
     }
@@ -47,6 +51,7 @@ class AcoesDaSelecaoDeTextoTest {
         assertNull(acoes.acaoDaBarra(AcaoDaBarraDeSelecao.GERAR_AUDIO, vazio, 4))
         assertNull(acoes.acaoDaBarra(AcaoDaBarraDeSelecao.PRONUNCIA, vazio, 4))
         assertNull(acoes.acaoDaBarra(AcaoDaBarraDeSelecao.DEFINIR, vazio, 4))
+        assertNull(acoes.acaoDaBarra(AcaoDaBarraDeSelecao.COMPARAR_VOZES, vazio, 4))
         assertNotNull(acoes.acaoDaBarra(AcaoDaBarraDeSelecao.DESTACAR, vazio, 4))
     }
 

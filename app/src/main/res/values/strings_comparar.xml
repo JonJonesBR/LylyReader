@@ -5,4 +5,6 @@
     <string name="comparar_aviso">Edit the excerpt, then play each voice at normal speed. Download local voices first. Online voices send this text to their provider and may incur charges.</string>
     <string name="comparar_usar">Use excerpt</string>
     <string name="comparar_desativar">Turn off</string>
+    <string name="comparar_vazio">Type the excerpt to compare.</string>
+    <string name="barra_selecao_texto_comparar">Compare</string>
 </resources>

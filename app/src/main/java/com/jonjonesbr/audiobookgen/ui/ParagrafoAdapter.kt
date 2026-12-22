@@ -59,6 +59,8 @@ class ParagrafoAdapter(
     private val onDefinirPronuncia: (String) -> Unit = {},
     // "Gerar áudio" do trecho marcado no menu da seleção (rb-30)
     private val onGerarAudioDoTrecho: (String) -> Unit = {},
+    // "Comparar vozes" com o trecho marcado (só com áudio)
+    private val onCompararVozes: (String) -> Unit = {},
     // "Ler sem áudio": sem Gerar áudio, Selecionar vários e Pronúncia (que toca o texto) no menu da seleção
     private val comAudio: Boolean = true,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -113,6 +115,7 @@ class ParagrafoAdapter(
 
     private val acoesDoMenu: AcoesDaSelecaoDeTexto = AcoesDaSelecaoDeTexto(
         gerarAudio = onGerarAudioDoTrecho,
+        compararVozes = onCompararVozes,
         selecionarVarios = { posicao ->
             onLongPress(posicao)
             com.google.android.material.snackbar.Snackbar.make(

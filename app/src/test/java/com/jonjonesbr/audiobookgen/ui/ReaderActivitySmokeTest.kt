@@ -15,6 +15,7 @@ import android.text.Spannable
 import android.view.ActionMode
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MotionEvent
@@ -29,6 +30,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -500,6 +502,17 @@ class ReaderActivitySmokeTest {
     }
 
     @Test
+    fun barraDaSelecaoTemCompararNasDuasOrientacoes() {
+        // Retrato, paisagem estreita (duas linhas) e paisagem larga (uma linha).
+        listOf("w360dp-h640dp-port", "w640dp-h360dp-land", "w800dp-h360dp-land").forEach { tela ->
+            RuntimeEnvironment.setQualifiers(tela)
+            val tema = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Context>(), R.style.AppTheme)
+            val barra = LayoutInflater.from(tema).inflate(R.layout.barra_selecao_texto, FrameLayout(tema), false)
+            assertNotNull("sem Comparar em $tela", barra.findViewById<View?>(R.id.btnSelecaoTextoComparar))
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pageDownRolaUmaTela() {
         val intent = Intent(app, ReaderActivity::class.java)
@@ -717,6 +730,7 @@ class ReaderActivitySmokeTest {
                 assertFalse(botaoVisivel(a, R.id.btnSelecaoTextoGerar))
                 assertFalse(botaoVisivel(a, R.id.btnSelecaoTextoPronuncia))
                 assertFalse(botaoVisivel(a, R.id.btnSelecaoTextoVarios))
+                assertFalse(botaoVisivel(a, R.id.btnSelecaoTextoComparar))
             }
 
             // Destacar: o menu fecha, a barra some e o diálogo de destaque abre.

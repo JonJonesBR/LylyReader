@@ -5,4 +5,6 @@
     <string name="comparar_aviso">Edita el fragmento y pulsa ▶ en cada voz para escuchar a velocidad normal. Descarga primero las voces locales. Las voces en línea envían el texto al proveedor y pueden generar cargos.</string>
     <string name="comparar_usar">Usar fragmento</string>
     <string name="comparar_desativar">Desactivar</string>
+    <string name="comparar_vazio">Escribe el fragmento para comparar.</string>
+    <string name="barra_selecao_texto_comparar">Comparar</string>
 </resources>

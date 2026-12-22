@@ -49,16 +49,19 @@ internal fun pedidoDeMostrarTrechoVale(modoDeToque: Boolean, comFoco: Boolean, c
 // Regras da barra própria da seleção e das repinturas seguradas durante o toque (rb-38).
 
 /** Ações da barra do Leitor que aparece enquanto há seleção nativa de texto, na ordem em que aparecem. */
-internal enum class AcaoDaBarraDeSelecao { GERAR_AUDIO, DESTACAR, PRONUNCIA, DEFINIR, VARIOS_PARAGRAFOS }
+internal enum class AcaoDaBarraDeSelecao {
+    GERAR_AUDIO, DESTACAR, PRONUNCIA, DEFINIR, VARIOS_PARAGRAFOS, COMPARAR_VOZES
+}
 
 /**
- * Com áudio: as cinco ações, na ordem da barra. Definir fica na barra e não no ⋮ do sistema (rb-61): o usuário não o
+ * Com áudio: as seis ações, na ordem da barra. Definir fica na barra e não no ⋮ do sistema (rb-61): o usuário não o
  * achava lá. Só ler: Destacar e Definir (sem o que toca o texto).
  */
 internal fun acoesDaBarraDeSelecao(comAudio: Boolean): List<AcaoDaBarraDeSelecao> =
     if (comAudio) {
         listOf(AcaoDaBarraDeSelecao.GERAR_AUDIO, AcaoDaBarraDeSelecao.DESTACAR,
-            AcaoDaBarraDeSelecao.PRONUNCIA, AcaoDaBarraDeSelecao.DEFINIR, AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS)
+            AcaoDaBarraDeSelecao.PRONUNCIA, AcaoDaBarraDeSelecao.DEFINIR, AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS,
+            AcaoDaBarraDeSelecao.COMPARAR_VOZES)
     } else {
         listOf(AcaoDaBarraDeSelecao.DESTACAR, AcaoDaBarraDeSelecao.DEFINIR)
     }

@@ -21,6 +21,7 @@ private const val MENU_ITEM_DESTACAR = 1003
 private const val MENU_ITEM_DEFINIR = 1004
 private const val MENU_ITEM_PRONUNCIA = 1005
 private const val MENU_ITEM_GERAR_AUDIO = 1006
+private const val MENU_ITEM_COMPARAR_VOZES = 1007
 
 /** Ações do menu da seleção de texto do Leitor. Só lambdas: o ParagrafoAdapter liga cada uma ao que ela faz. */
 internal data class AcoesDaSelecaoDeTexto(
@@ -37,12 +38,13 @@ internal data class AcoesDaSelecaoDeTexto(
     val aoSoltarAlca: (MenuDaSelecaoDeTexto) -> Unit = {},
     // Chamado quando um passo de arraste da alça chega com um reajuste pedido ainda esperando (rb-67/8).
     val aoArrastarAlca: (MenuDaSelecaoDeTexto) -> Unit = {},
+    val compararVozes: (String) -> Unit = {},
 )
 
 /**
  * Menu da seleção nativa de um parágrafo (rb-30). Os itens de ação ficam na barra própria do Leitor (rb-38),
- * que abre junto com este menu (com áudio: Gerar áudio, Destacar, Pronúncia, Definir e Vários parágrafos; no Só ler:
- * Destacar e Definir). Aqui o ⋮ só ganha o que a barra não tem: Apagar frase (rb-49, rb-61).
+ * que abre junto com este menu (com áudio: Gerar áudio, Destacar, Pronúncia, Definir, Vários parágrafos e Comparar;
+ * no Só ler: Destacar e Definir). Aqui o ⋮ só ganha o que a barra não tem: Apagar frase (rb-49, rb-61).
  * Copiar, Compartilhar, Traduzir e Selecionar tudo são os do sistema, e vêm depois destes itens.
  */
 internal class MenuDaSelecaoDeTexto(
@@ -179,6 +181,7 @@ internal class MenuDaSelecaoDeTexto(
         AcaoDaBarraDeSelecao.PRONUNCIA -> MENU_ITEM_PRONUNCIA
         AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS -> MENU_ITEM_SELECIONAR_PARAGRAFO
         AcaoDaBarraDeSelecao.DEFINIR -> MENU_ITEM_DEFINIR
+        AcaoDaBarraDeSelecao.COMPARAR_VOZES -> MENU_ITEM_COMPARAR_VOZES
     }
 
     /** A ação do item tocado, ou nulo quando ela não se aplica ao trecho (sem texto ou sem parágrafo). */
@@ -212,6 +215,7 @@ internal fun AcoesDaSelecaoDeTexto.acaoDaBarra(
         AcaoDaBarraDeSelecao.PRONUNCIA -> if (comTexto) ({ pronuncia(texto) }) else null
         AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS -> if (comParagrafo) ({ selecionarVarios(pos) }) else null
         AcaoDaBarraDeSelecao.DEFINIR -> if (comTexto) ({ definir(texto) }) else null
+        AcaoDaBarraDeSelecao.COMPARAR_VOZES -> if (comTexto) ({ compararVozes(texto) }) else null
     }
 }
 
