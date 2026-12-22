@@ -33,15 +33,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -432,5 +436,263 @@ class GuidedPlayerManagerInicioRapidoTest {
         testDispatcher.scheduler.advanceTimeBy(2_000)
         aguardar { manager.state.value.index == 1 }
         assertFalse(manager.modoOracoesParaTeste())
+    }
+
+    // ── Sincronia do destaque: três parágrafos de duas orações, o segundo carregando devagar ──
+
+    private val pA1 = "A primeira oração do parágrafo A abre a cena com uma frase longa o bastante " +
+        "para começar a fala."
+    private val pA2 = "A segunda oração do parágrafo A completa a ideia e fecha o trecho antes " +
+        "da leitura seguir adiante."
+    private val pB1 = "A primeira oração do parágrafo B demora a chegar porque o motor ainda " +
+        "sintetiza este bloco inteiro."
+    private val pB2 = "A segunda oração do parágrafo B já estaria pronta, mas só toca depois " +
+        "que o primeiro trecho acabar."
+    private val pC1 = "A primeira oração do parágrafo C volta a tocar sem repetir nada do trecho " +
+        "anterior, com a voz normal."
+    private val pC2 = "A segunda oração do parágrafo C é a última frase deste teste e encerra " +
+        "o livro sem avançar mais."
+    private val paragrafoA = "$pA1 $pA2"
+    private val paragrafoB = "$pB1 $pB2"
+    private val paragrafoC = "$pC1 $pC2"
+
+    // Fim de A e espera de B: nada toca, o destaque fica em B carregando e a última referência de trecho segue.
+    private fun esperarSegundoParagrafo(manager: GuidedPlayerManager, tocou: List<File>) {
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { manager.state.value.index == 1 && manager.state.value.isLoading }
+        testDispatcher.scheduler.advanceTimeBy(5_000)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(2, tocou.size)
+        assertFalse(manager.state.value.isPlaying)
+        assertNull(manager.state.value.error)
+        val ultimoTrecho = manager.trechoNaSessao.value
+        assertNotNull(ultimoTrecho)
+        assertEquals(ultimoTrecho!!.duracaoMs, ultimoTrecho.posicaoMs)
+        assertEquals(0f, ultimoTrecho.velocidade, 0f)
+    }
+
+    private fun capturarToques(tocou: MutableList<File>) {
+        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } answers {
+            tocou += firstArg<File>()
+        }
+    }
+
+    // Voz falsa do cenário: o parágrafo B só fica pronto quando [bLiberado] é completado.
+    private fun sintetizadorDoCenario(audios: List<File>, bLiberado: CompletableDeferred<String?>) {
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        every { TtsSynthesizer.para("edge", any(), any(), any(), any()) } returns synthesizer
+        coEvery { synthesizer.synthesize(pA1, any(), 100) } returns audios[0].absolutePath
+        coEvery { synthesizer.synthesize(pA2, any(), 100) } returns audios[1].absolutePath
+        coEvery { synthesizer.synthesize(pB1, any(), 100) } coAnswers { bLiberado.await() }
+        coEvery { synthesizer.synthesize(pB2, any(), 100) } returns audios[3].absolutePath
+        coEvery { synthesizer.synthesize(pC1, any(), 100) } returns audios[4].absolutePath
+        coEvery { synthesizer.synthesize(pC2, any(), 100) } returns audios[5].absolutePath
+        // Pré-carregamento dos parágrafos seguintes fica pendente até a leitura trocar de parágrafo.
+        coEvery { synthesizer.synthesize(paragrafoB, any(), 100) } coAnswers { awaitCancellation() }
+        coEvery { synthesizer.synthesize(paragrafoC, any(), 100) } coAnswers { awaitCancellation() }
+    }
+
+    @Test
+    fun tresParagrafosComSegundoLentoMantemDestaqueEFechaOLivroSemRepetir() {
+        val audios = List(6) { tempAudio("sinc-$it-") }
+        val tocou = mutableListOf<File>()
+        val bLiberado = CompletableDeferred<String?>()
+        capturarToques(tocou)
+        sintetizadorDoCenario(audios, bLiberado)
+
+        val manager = createManager("edge", "pt-BR-ThalitaMultilingualNeural")
+        manager.setParagraphs(listOf(paragrafoA, paragrafoB, paragrafoC).map { Paragrafo(it, 0, 0) })
+
+        // Parágrafo A: começa no índice 0 e a 2ª oração entra sem mudar o destaque.
+        manager.play(0)
+        aguardar { tocou.size == 1 && manager.state.value.isPlaying }
+        assertEquals(audios[0], tocou[0])
+        assertEquals(0, manager.state.value.index)
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { tocou.size == 2 }
+        assertEquals(audios[1], tocou[1])
+        assertEquals(0, manager.state.value.index)
+
+        // Fim de A: o destaque vai para B em carregamento, sem tocar nada enquanto B é sintetizado.
+        esperarSegundoParagrafo(manager, tocou)
+
+        // B chega: começa pela 1ª oração com o destaque em B.
+        bLiberado.complete(audios[2].absolutePath)
+        aguardar { tocou.size == 3 && manager.state.value.isPlaying }
+        assertEquals(audios[2], tocou[2])
+        assertEquals(1, manager.state.value.index)
+        assertFalse(manager.state.value.isLoading)
+
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { tocou.size == 4 }
+        assertEquals(audios[3], tocou[3])
+        assertEquals(1, manager.state.value.index)
+
+        // Fim de B: o destaque vai para C, e a leitura de C começa no índice 2.
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { tocou.size == 5 && manager.state.value.index == 2 && manager.state.value.isPlaying }
+        assertEquals(audios[4], tocou[4])
+
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { tocou.size == 6 }
+        assertEquals(audios[5], tocou[5])
+        assertEquals(2, manager.state.value.index)
+
+        // Fim de C: último parágrafo do livro, concluído sem nova reprodução nem trecho na sessão.
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { manager.state.value.index == -1 }
+        assertTrue(manager.state.value.livroConcluido)
+        assertEquals(6, tocou.size)
+        assertNull(manager.trechoNaSessao.value)
+    }
+
+    @Test
+    fun pausaNoMeioEAvancoDevolvemResultadoAntigoPorUltimoSemRepetirNemAvancarSozinho() {
+        val audioA1 = tempAudio("antigo-a1-")
+        val audioAntigo = tempAudio("antigo-a2-")
+        val audioB1 = tempAudio("antigo-b1-")
+        val tocou = mutableListOf<File>()
+        val antigoLiberado = CompletableDeferred<String?>()
+        val bLiberado = CompletableDeferred<String?>()
+        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } answers {
+            tocou += firstArg<File>()
+        }
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        every { TtsSynthesizer.para("edge", any(), any(), any(), any()) } returns synthesizer
+        coEvery { synthesizer.synthesize(pA1, any(), 100) } returns audioA1.absolutePath
+        val antigoEntregue = CompletableDeferred<Unit>()
+        // Síntese antiga que ignora o cancelamento: só termina quando o teste libera, depois de B tocar.
+        coEvery { synthesizer.synthesize(pA2, any(), 100) } coAnswers {
+            withContext(NonCancellable) { antigoLiberado.await() }.also { antigoEntregue.complete(Unit) }
+        }
+        coEvery { synthesizer.synthesize(pB1, any(), 100) } coAnswers { bLiberado.await() }
+
+        val manager = createManager("edge", "pt-BR-ThalitaMultilingualNeural")
+        manager.setParagraphs(listOf(paragrafoA, paragrafoB).map { Paragrafo(it, 0, 0) })
+
+        manager.play(0)
+        aguardar { tocou.size == 1 && manager.state.value.isPlaying }
+        manager.pause()
+        assertFalse(manager.state.value.isPlaying)
+
+        // Pulo para B enquanto a síntese do restante de A ainda corre: a síntese antiga é cancelada.
+        manager.next()
+        aguardar { manager.state.value.index == 1 && manager.state.value.isLoading }
+
+        bLiberado.complete(audioB1.absolutePath)
+        aguardar { tocou.size == 2 && manager.state.value.isPlaying }
+        assertEquals(audioB1, tocou[1])
+        assertEquals(1, manager.state.value.index)
+
+        // O resultado antigo chega por último: não toca, não repete e não avança sozinho.
+        antigoLiberado.complete(audioAntigo.absolutePath)
+        aguardar { antigoEntregue.isCompleted }
+        testDispatcher.scheduler.advanceTimeBy(5_000)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(listOf(audioA1, audioB1), tocou)
+        assertFalse(tocou.contains(audioAntigo))
+        assertEquals(1, manager.state.value.index)
+        assertTrue(manager.state.value.isPlaying)
+    }
+
+    @Test
+    fun falhaNoSegundoParagrafoPublicaErroESemAvancarParaOTerceiro() {
+        val audioA1 = tempAudio("falha-a1-")
+        val audioA2 = tempAudio("falha-a2-")
+        val tocou = mutableListOf<File>()
+        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } answers {
+            tocou += firstArg<File>()
+        }
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        every { TtsSynthesizer.para("edge", any(), any(), any(), any()) } returns synthesizer
+        coEvery { synthesizer.synthesize(pA1, any(), 100) } returns audioA1.absolutePath
+        coEvery { synthesizer.synthesize(pA2, any(), 100) } returns audioA2.absolutePath
+        coEvery { synthesizer.synthesize(pB1, any(), 100) } returns null
+        coEvery { synthesizer.synthesize(paragrafoB, any(), 100) } coAnswers { awaitCancellation() }
+
+        val manager = createManager("edge", "pt-BR-ThalitaMultilingualNeural")
+        manager.setParagraphs(listOf(paragrafoA, paragrafoB, paragrafoC).map { Paragrafo(it, 0, 0) })
+
+        manager.play(0)
+        aguardar { tocou.size == 1 && manager.state.value.isPlaying }
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { tocou.size == 2 }
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        aguardar { manager.state.value.error != null }
+        testDispatcher.scheduler.advanceTimeBy(5_000)
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(2, tocou.size)
+        assertEquals(1, manager.state.value.index)
+        assertFalse(manager.state.value.isPlaying)
+        assertFalse(manager.state.value.isLoading)
+        coVerify(exactly = 0) { synthesizer.synthesize(pC1, any(), any()) }
+    }
+
+    @Test
+    fun fimDeAudioDepoisDoStopNaoRepublicaTrechoNemAvancaASessaoEncerrada() {
+        val audio = tempAudio("encerrada-")
+        val tocou = mutableListOf<File>()
+        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } answers {
+            tocou += firstArg<File>()
+        }
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        coEvery { synthesizer.synthesize(any(), any(), 100) } returns audio.absolutePath
+        every { TtsSynthesizer.para("android", any(), any(), any(), any()) } returns synthesizer
+
+        val manager = createManager("android", "android::pkg::pt-BR")
+        manager.setParagraphs(listOf("Primeiro.", "Segundo.").map { Paragrafo(it, 0, 0) })
+
+        manager.play(0)
+        aguardar { manager.state.value.let { it.index == 0 && it.isPlaying } }
+        manager.stop()
+        assertNull(manager.trechoNaSessao.value)
+
+        // O player termina o áudio já parado: o fim não pode criar trecho na sessão nem avançar a leitura.
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        testDispatcher.scheduler.runCurrent()
+        assertNull(manager.trechoNaSessao.value)
+        assertEquals(-1, manager.state.value.index)
+        assertFalse(manager.state.value.isPlaying)
+        assertEquals(1, tocou.size)
+    }
+
+    @Test
+    fun fimTardioDaSessaoAnteriorDepoisDeNovoPlayNaoMudaNada() {
+        val audio = tempAudio("sessao-antiga-")
+        val tocou = mutableListOf<File>()
+        capturarToques(tocou)
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        coEvery { synthesizer.synthesize(any(), any(), 100) } returns audio.absolutePath
+        every { TtsSynthesizer.para("android", any(), any(), any(), any()) } returns synthesizer
+
+        val manager = createManager("android", "android::pkg::pt-BR")
+        manager.setParagraphs(listOf("Primeiro.", "Segundo.").map { Paragrafo(it, 0, 0) })
+
+        manager.play(0)
+        aguardar { manager.state.value.let { it.index == 0 && it.isPlaying } }
+        val listenerAntigo = lastCompletionListener
+        manager.stop()
+        manager.play(0)
+        aguardar { tocou.size == 2 && manager.state.value.let { it.index == 0 && it.isPlaying } }
+        val trechoAntes = manager.trechoNaSessao.value
+
+        // Fim do player da 1ª sessão, depois de a 2ª já tocar: não republica trecho, não avança nem para a 2ª.
+        listenerAntigo()
+        testDispatcher.scheduler.advanceTimeBy(3_000)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(trechoAntes, manager.trechoNaSessao.value)
+        assertEquals(0, manager.state.value.index)
+        assertTrue(manager.state.value.isPlaying)
+        assertEquals(2, tocou.size)
     }
 }
