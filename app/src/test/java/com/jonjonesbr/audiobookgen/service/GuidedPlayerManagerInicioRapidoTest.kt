@@ -235,8 +235,8 @@ class GuidedPlayerManagerInicioRapidoTest {
         mockkObject(DiagnosticoSintese)
         every { DiagnosticoSintese.ativo(any()) } returns true
         every { DiagnosticoSintese.registrar(any(), any(), *anyVararg()) } just Runs
-        every { DiagnosticoSintese.registrar(any(), "guiada.transicao", *anyVararg()) } answers {
-            eventos += arg<Array<Pair<String, Any?>>>(2).toMap()
+        every { DiagnosticoSintese.registrarCampos(any(), "guiada.transicao", any()) } answers {
+            eventos += thirdArg<List<Pair<String, Any?>>>().toMap()
         }
 
         val audio = tempAudio("transicoes-")

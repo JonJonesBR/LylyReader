@@ -1108,7 +1108,7 @@ class GuidedPlayerManager(
             "tipo" to medida.tipo.id, "intervalo_ms" to medida.intervaloMs,
             "pausa_ms" to medida.pausaMs, "origem" to origem
         ) + listOfNotNull(medida.excessoMs?.let { "excesso_ms" to it })
-        DiagnosticoSintese.registrar(context, "guiada.transicao", *campos.toTypedArray())
+        DiagnosticoSintese.registrarCampos(context, "guiada.transicao", campos)
     }
 
     /**

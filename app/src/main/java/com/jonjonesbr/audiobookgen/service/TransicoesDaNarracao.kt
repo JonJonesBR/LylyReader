@@ -88,9 +88,7 @@ internal class TransicoesDaNarracao(private val agoraNs: () -> Long = System::na
         jaTocouNoLivro = true
         val atual = pedido ?: return null
         pedido = null
-        if (atual.posicao != posicao) return null
-        tocando = posicao
-        return atual.medir(inicioNs)
+        return atual.takeIf { it.posicao == posicao }?.also { tocando = posicao }?.medir(inicioNs)
     }
 
     fun terminar(atual: PosicaoDaNarracao, fimNs: Long, pausaMs: Int?) {
