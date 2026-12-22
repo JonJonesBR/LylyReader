@@ -405,5 +405,6 @@ class SettingsActivity : BasePlayerActivity() {
         /** Aba inicial (0 = Voz e leitura, 1 = Som, 2 = Dados, 3 = Ajuda). */
         const val EXTRA_ABA = "extra_aba"
         const val ABA_SOM = 1
+        const val ABA_DADOS = 2
     }
 }

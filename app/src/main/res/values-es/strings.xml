@@ -1287,6 +1287,10 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="conv_cartao_conexao_lenta">Conexión lenta: la conversión tardará más.</string>
 
     <string name="gerar_fila">Añadir a la cola</string>
+    <string name="espaco_conversao_titulo">Poco espacio libre</string>
+    <string name="espaco_conversao_risco">Esta conversión puede necesitar unos %1$s de espacio temporal, y el almacenamiento de la aplicación tiene %2$s libres.</string>
+    <string name="espaco_conversao_liberar">Liberar espacio</string>
+    <string name="espaco_conversao_iniciar">Iniciar de todos modos</string>
     <string name="gerar_fila_ok">Añadido a la cola (%1$d en espera)</string>
     <string name="gerar_fila_ja">Este libro ya está en la cola.</string>
     <string name="gerar_avancadas">Opciones avanzadas</string>

@@ -1296,6 +1296,10 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="conv_cartao_conexao_lenta">Slow connection: the conversion will take longer.</string>
 
     <string name="gerar_fila">Add to queue</string>
+    <string name="espaco_conversao_titulo">Low free space</string>
+    <string name="espaco_conversao_risco">This conversion may need about %1$s of temporary space, and the app storage has %2$s free.</string>
+    <string name="espaco_conversao_liberar">Free up space</string>
+    <string name="espaco_conversao_iniciar">Start anyway</string>
     <string name="gerar_fila_ok">Added to the queue (%1$d waiting)</string>
     <string name="gerar_fila_ja">This book is already in the queue.</string>
     <string name="gerar_avancadas">Advanced options</string>
