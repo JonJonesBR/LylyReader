@@ -52,7 +52,11 @@ class AmostraVozUseCase(
         motor: String,
         chaveGemini: String,
         texto: String = "",
-        comparar: Boolean = false
+        comparar: Boolean = false,
+        /** Estilo de narração; só o caminho Python o aplica. */
+        estilo: String = "padrao",
+        /** Recusa no caminho Python se uma conversão começou enquanto a amostra esperava a vez. */
+        recusarComConversao: Boolean = false
     ): ResultadoAmostra {
         val velStr = TtsRate.fromRitmo(ritmo)
 
@@ -212,7 +216,12 @@ class AmostraVozUseCase(
 
         // Mesma fila da síntese Python da leitura (rb-25): o caminho Python não aguenta duas chamadas em paralelo.
         val resultadoPython = PythonTtsSynthesizer.chamadaUnica.withLock {
-            pythonEngine.gerarPreviewVoz(voz, velStr, motorEfetivo, chaveGemini, texto)
+            if (recusarComConversao && PythonEngineUseCase.conversaoAtiva()) {
+                // O "⚠ " é reposto abaixo, como nos demais erros deste caminho.
+                PreviewResult.Error(app.getString(R.string.previa_inicio_conversao).removePrefix("⚠ "))
+            } else {
+                pythonEngine.gerarPreviewVoz(voz, velStr, motorEfetivo, chaveGemini, texto, estilo)
+            }
         }
         return when (val result = resultadoPython) {
             is PreviewResult.Success -> ResultadoAmostra.Pronta(result.caminho)

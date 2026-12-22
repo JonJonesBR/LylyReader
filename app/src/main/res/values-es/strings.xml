@@ -1138,6 +1138,18 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="gerar_velocidade">Velocidad</string>
     <string name="gerar_aviso_personagens">Este libro tiene voces de personajes. El audiolibro del libro completo ya las usa.</string>
     <string name="gerar_dica">El audiolibro se genera en Conversiones, donde sigues el progreso.</string>
+    <string name="previa_inicio_ouvir">Escuchar el fragmento inicial</string>
+    <string name="previa_inicio_cancelar">Cancelar fragmento</string>
+    <string name="previa_inicio_parar">Detener fragmento</string>
+    <string name="previa_inicio_nota">Vista previa aproximada del audiolibro.</string>
+    <string name="previa_inicio_sem_texto">⚠ No hay texto para una vista previa.</string>
+    <string name="previa_inicio_sem_chave">⚠ Esta voz necesita una clave de API. Agrégala en Ajustes o cambia de voz.</string>
+    <string name="previa_inicio_sem_pacote">⚠ Descarga el paquete de esta voz o cambia de voz.</string>
+    <string name="previa_inicio_sem_conexao">⚠ Sin conexión. Vuelve a intentarlo conectado o cambia de voz.</string>
+    <string name="previa_inicio_conversao">⚠ Espera a que termine la conversión en curso.</string>
+    <string name="previa_inicio_envio_titulo">¿Enviar un fragmento?</string>
+    <string name="previa_inicio_envio_corpo">Un fragmento de este libro se enviará al servicio de voz. Esto puede consumir tus créditos o tu cuota.</string>
+    <string name="previa_inicio_enviar">Enviar</string>
     <string name="gerar_agora">Generar ahora</string>
 
     <string name="dl_buscar_livros">Buscar libros gratuitos</string>

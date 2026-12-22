@@ -160,7 +160,7 @@ def diagnostico_edge() -> dict:
         return {}
 
 
-def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "") -> dict:
+def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo: str = "padrao") -> dict:
     """
     Sintetiza uma frase curta com a voz selecionada para preview (~5s).
     Chame sempre de uma thread de background.
@@ -185,6 +185,11 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "") -> dict
                 "Olá! Esta é uma amostra da voz selecionada para o seu audiobook. "
                 "Espero que goste!"
             )
+
+    # Mesmo pré-processamento que a conversão faz quando há estilo de narração escolhido.
+    if estilo and estilo != "padrao":
+        from text_processor import NarrationStyler
+        texto = NarrationStyler.apply(texto, estilo)
 
     saida = os.path.join(_cfg.TEMP_DIR, f"preview_{uuid.uuid4().hex[:8]}.mp3")
 

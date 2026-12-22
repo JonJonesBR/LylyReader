@@ -91,6 +91,8 @@ class LivroActivity : BasePlayerActivity() {
         onCloneVoiceRequested = { cloneVoiceFlow.iniciar() }
     ).paraLivro { caminho() }
 
+    private val previaDoInicio: PreviaDoInicioController by lazy { PreviaDoInicioController(this, audiobookViewModel) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_livro)
@@ -332,7 +334,6 @@ class LivroActivity : BasePlayerActivity() {
         painelPasta = vista.findViewById(R.id.tvGerarPasta)
         atualizarRotuloPasta()
         folha.setOnDismissListener { aoFecharPainel(fecharAoSair) }
-        vista.findViewById<View>(R.id.btnGerarTrocarVoz).setOnClickListener { seletorDeVoz.abrirSeletorVozes() }
 
         val seek = vista.findViewById<android.widget.SeekBar>(R.id.seekGerarRitmo)
         val rotulo = vista.findViewById<TextView>(R.id.tvGerarRitmo)
@@ -344,6 +345,7 @@ class LivroActivity : BasePlayerActivity() {
                 rotulo.text = "${ritmoDaPosicao(progress)}%"
                 ViewCompat.setStateDescription(sb, rotulo.text)
                 ritmoDoPainel = ritmoDaPosicao(progress)
+                previaDoInicio.invalidar()
                 atualizarLivroInteiro()
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar) = Unit
@@ -377,6 +379,7 @@ class LivroActivity : BasePlayerActivity() {
         vista.findViewById<View>(R.id.layoutGerarEstilo).visibility = if (usaEstilo) View.VISIBLE else View.GONE
         fun estiloEscolhido(): String? = if (usaEstilo) estilosDeNarracao[spinnerEstilo.selectedItemPosition] else null
 
+        ligarPreviaDoInicio(vista) { ritmoDaPosicao(seek.progress) to (estiloEscolhido() ?: "padrao") }
         vista.findViewById<View>(R.id.btnGerarAgora).setOnClickListener {
             val ritmo = ritmoDaPosicao(seek.progress)
             appPrefs.ritmo = ritmo
@@ -392,13 +395,30 @@ class LivroActivity : BasePlayerActivity() {
         folha.show()
     }
 
+    /** Trocar voz e "Ouvir trecho do início"; [ritmoEEstilo] lê o painel no momento do clique, como a geração. */
+    private fun ligarPreviaDoInicio(vista: View, ritmoEEstilo: () -> Pair<Int, String>) {
+        vista.findViewById<View>(R.id.btnGerarTrocarVoz).setOnClickListener {
+            previaDoInicio.invalidar()
+            seletorDeVoz.abrirSeletorVozes()
+        }
+        previaDoInicio.ligar(vista) {
+            val (voz, motor) = vozDoLivro()
+            val (ritmo, estilo) = ritmoEEstilo()
+            val ajustes = audiobookViewModel.ajustesDoLivro(caminho(), voz, motor, ritmo)
+            val motorEfetivo = VoiceCatalog.effectiveEngine(ajustes.voz, ajustes.motor)
+            PedidoDePreviaDoInicio(caminho(), ajustes.voz, motorEfetivo, ajustes.ritmo, estilo)
+        }
+    }
+
     private fun aoFecharPainel(fecharTela: Boolean) {
+        previaDoInicio.invalidar()
         painelVozNome = null; painelVozDetalhe = null; painelPasta = null; painelTempo = null
         painelLivroInteiro = null
         if (fecharTela) finish()
     }
 
     private fun atualizarPainelVoz() {
+        previaDoInicio.invalidar()
         val (vozId, motor) = vozDoLivro()
         val opcao = VoiceCatalog.findAny(vozId)
         painelVozNome?.text = opcao?.name ?: vozId
