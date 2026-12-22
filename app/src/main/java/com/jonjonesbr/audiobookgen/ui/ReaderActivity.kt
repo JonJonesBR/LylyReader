@@ -934,7 +934,7 @@ class ReaderActivity : BasePlayerActivity() {
         val paragrafosExibidos = state.textoLimpo?.paragrafos ?: texto.paragrafos
         if (ultimoTextoExibido !== paragrafosExibidos) {
             ultimoTextoExibido = paragrafosExibidos
-            guidedPlayerManager?.setParagraphs(paragrafosExibidos)
+            guidedPlayerManager?.setParagraphs(paragrafosExibidos, texto.capitulos)
             // Análise de falantes serve às vozes (TTS): não roda no modo "Ler sem áudio".
             if (!somenteLeitura) personagensController.prepararAtribuicaoDeFalantes(paragrafosExibidos)
             marcacoesController.carregarDestaques()

@@ -48,30 +48,38 @@ object DiagnosticoSintese {
     private const val SEGUNDOS_PREVISAO_TERMICA = 10
 
     @Volatile private var ativoCache: Boolean? = null
-    private val lock = Any()
     private val executor by lazy { Executors.newSingleThreadExecutor() }
 
     fun ativo(context: Context): Boolean =
         ativoCache ?: context.packageName.endsWith(SUFIXO_APK_DE_TESTE).also { ativoCache = it }
 
-    /** Registra uma linha. [campos] vira `chave=valor` separados por espaço. Nunca lança. */
+    /** Guarda a hora do evento e grava [campos] como `chave=valor` fora da reprodução. */
     fun registrar(context: Context, assunto: String, vararg campos: Pair<String, Any?>) {
         if (!ativo(context)) return
+        val app = context.applicationContext
+        val instanteMs = System.currentTimeMillis()
+        executor.execute { registrarNoInstante(app, assunto, instanteMs, campos) }
+    }
+
+    private fun registrarNoInstante(
+        context: Context,
+        assunto: String,
+        instanteMs: Long,
+        campos: Array<out Pair<String, Any?>>
+    ) {
         runCatching {
             val linha = montarLinha(
-                hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date()),
+                hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(instanteMs)),
                 processo = Process.myPid(),
                 assunto = assunto,
                 campos = campos.toList(),
                 aparelho = estadoDoAparelho(context)
             )
             val arquivo = File(CrashLogWriter.getLogsDir(context), NOME_ARQUIVO)
-            synchronized(lock) {
-                if (arquivo.length() > TAMANHO_MAX) {
-                    arquivo.writeText(aparar(arquivo.readText(), TAMANHO_MAX / 2))
-                }
-                FileOutputStream(arquivo, true).use { it.write(linha.toByteArray(Charsets.UTF_8)) }
+            if (arquivo.length() > TAMANHO_MAX) {
+                arquivo.writeText(aparar(arquivo.readText(), TAMANHO_MAX / 2))
             }
+            FileOutputStream(arquivo, true).use { it.write(linha.toByteArray(Charsets.UTF_8)) }
         }.onFailure { Log.w(TAG, "Falha ao registrar diagnóstico", it) }
     }
 

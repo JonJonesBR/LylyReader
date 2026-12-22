@@ -1,6 +1,9 @@
 package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.domain.Capitulo
+import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
@@ -10,6 +13,7 @@ import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
 import com.jonjonesbr.audiobookgen.util.MapeadorPalavraEdge
 import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
+import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
@@ -84,6 +88,7 @@ class GuidedPlayerManager(
     private val TAG = "GuidedPlayerManager"
 
     private val appPrefs = AppPrefs(context)
+    private val transicoesDaNarracao = if (DiagnosticoSintese.ativo(context)) TransicoesDaNarracao() else null
 
     private val perfil: PerfilDaLeituraGuiada = PerfilDaLeituraGuiada(
         context,
@@ -91,6 +96,7 @@ class GuidedPlayerManager(
         PerfilDaLeituraGuiada.Callbacks(
             cancelarPreparo = { cancelarPreparo() },
             aplicarVelocidadeAoVivo = { mult ->
+                transicoesDaNarracao?.invalidar()
                 try { playerEngine?.setPlaybackSpeed(currentBaseSpeed * mult) } catch (e: Exception) {
                     Log.w(TAG, "Falha ao aplicar velocidade guiada", e)
                 }
@@ -129,6 +135,7 @@ class GuidedPlayerManager(
 
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String) {
+        transicoesDaNarracao?.invalidar()
         perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
     }
 
@@ -138,6 +145,7 @@ class GuidedPlayerManager(
      */
     fun recarregarPerfilDoLivro() {
         perfil.recarregarPerfilDoLivro(caminhoArquivo)
+        conferirConfigDaTransicao()
     }
 
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
@@ -157,6 +165,7 @@ class GuidedPlayerManager(
     // perfil de voz/velocidade salvo para este livro, se houver (T4.3).
     var caminhoArquivo: String = ""
         set(value) {
+            if (field != value) transicoesDaNarracao?.reiniciar()
             field = value
             perfil.carregarPara(value)
         }
@@ -207,8 +216,15 @@ class GuidedPlayerManager(
         com.jonjonesbr.audiobookgen.util.DiagnosticoSintese.exportarAudio(
             context, audioFile, "p$currentIndex", texto
         )
-        playerEngine?.play(audioFile, velocidade)
-        if (!trechoFalhou) publicarTrecho(tocando = true)
+        val player = playerEngine
+        fimDoTrechoNs = null
+        inicioDoTrechoNs = null
+        player?.play(audioFile, velocidade)
+        if (!trechoFalhou) {
+            // Ambos os players iniciam no play() síncrono, inclusive no caminho de reserva.
+            if (transicoesDaNarracao != null && player != null) inicioDoTrechoNs = System.nanoTime()
+            publicarTrecho(tocando = true)
+        }
     }
 
     // ── Fila "Ler tudo" ─────────────────────────────────────────────────────────
@@ -263,6 +279,7 @@ class GuidedPlayerManager(
             textoFinalDoParagrafo = { padrao -> paragraphs.getOrNull(currentIndex)?.texto ?: padrao },
             velocidadeEfetiva = { currentBaseSpeed * speedMultiplier },
             aguardarRetomada = { aguardarRetomada() },
+            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
             aoConcluirParagrafo = { minhaGeracao ->
                 if (geracaoDeReproducao == minhaGeracao) onPlaybackCompleted()
             },
@@ -291,6 +308,7 @@ class GuidedPlayerManager(
                 !trechoFalhou
             },
             publicarErro = { indice, mensagem ->
+                transicoesDaNarracao?.invalidar()
                 _state.update {
                     GuidedState(indice, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -331,6 +349,7 @@ class GuidedPlayerManager(
                 !trechoFalhou
             },
             aoIniciarPrimeiroSegmento = { speedVal ->
+                registrarTransicaoDeParagrafo("direta")
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
                 startProgressPolling()
@@ -338,7 +357,9 @@ class GuidedPlayerManager(
             pausaDepoisDoSegmento = { textoSegmento, textoParagrafo, ultimo, speedVal ->
                 pausaDepoisDe(textoSegmento, textoParagrafo, ultimo, speedVal)
             },
+            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
             publicarErro = { mensagem ->
+                transicoesDaNarracao?.invalidar()
                 _state.update {
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -413,9 +434,11 @@ class GuidedPlayerManager(
             pausaDepoisDe = { textoTrecho, textoParagrafo, ultimo, speedVal ->
                 pausaDepoisDe(textoTrecho, textoParagrafo, ultimo, speedVal)
             },
+            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
             motorPlayerEmUso = { playerEngine?.motorEmUso },
             aguardarRetomada = { aguardarRetomada() },
             publicarErro = { mensagem ->
+                transicoesDaNarracao?.invalidar()
                 _state.update {
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -548,7 +571,11 @@ class GuidedPlayerManager(
         perfil.aplicarTimbre()
         // Motor novo a cada parágrafo: herda o volume do fade da soneca em curso (o motor novo começaria em 1.0).
         if (GuidedPlaybackBridge.manager === this) playerEngine?.setVolume(SleepTimerManager.volumeFactor.value)
-        playerEngine?.setCompletionListener {
+        val playerDaGeracao = playerEngine
+        playerDaGeracao?.setCompletionListener {
+            if (transicoesDaNarracao != null && playerEngine === playerDaGeracao) {
+                fimDoTrechoNs = System.nanoTime()
+            }
             palavrasDoTrecho = emptyList()
             _state.update { if (it.palavraAtual != null) it.copy(palavraAtual = null) else it }
             // O trecho acabou: a barra fica no fim, inclusive na pausa entre frases e na síntese da próxima.
@@ -562,7 +589,8 @@ class GuidedPlayerManager(
                 aoTerminarParagrafoInteiro()
             }
         }
-        playerEngine?.setErrorListener { erroCru ->
+        playerDaGeracao?.setErrorListener { erroCru ->
+            if (playerEngine === playerDaGeracao) transicoesDaNarracao?.invalidar()
             Log.e(TAG, "Player error: $erroCru")
             CrashLogWriter.log(null, "GuidedPlayerManager.playerError", message = erroCru)
             trechoFalhou = true
@@ -678,7 +706,8 @@ class GuidedPlayerManager(
         _state.update { it.copy(progressPct = 0f, palavraAtual = null) }
     }
 
-    fun setParagraphs(newParagraphs: List<Paragrafo>) {
+    fun setParagraphs(newParagraphs: List<Paragrafo>, capitulos: List<Capitulo> = emptyList()) {
+        atualizarCapitulosDaTransicao(newParagraphs, capitulos)
         // Idempotente: se o conteúdo é o mesmo (ex.: reconexão ao reabrir o leitor), apenas
         // atualiza as referências sem limpar o prefetch já em andamento nem o índice atual.
         val mesmoConteudo = newParagraphs.size == paragraphs.size &&
@@ -738,13 +767,17 @@ class GuidedPlayerManager(
         texto.lowercase().filter { it.isLetterOrDigit() }
 
     fun setSpeakerAttribution(result: SpeakerAttributionResult?) {
+        transicoesDaNarracao?.invalidar()
         reproducaoPorFalantes.definirAtribuicao(result)
     }
 
-    // Fluxo sequencial coeso (setup -> síntese -> playback -> erro); só cresceu 3 linhas por
-    // causa do log de diagnóstico de falha silenciosa, não vale fragmentar agora.
-    @Suppress("LongMethod")
-    fun play(index: Int) {
+    fun play(index: Int, saltoDeCapitulo: Boolean = false) {
+        iniciarParagrafo(index, automatico = false, saltoDeCapitulo = saltoDeCapitulo)
+    }
+
+    // Fluxo sequencial existente: configuração, síntese, reprodução e publicação de erro.
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
+    private fun iniciarParagrafo(index: Int, automatico: Boolean, saltoDeCapitulo: Boolean = false) {
         comandosDeReproducao++
         // Já liberado (ex.: leitor antigo ainda na pilha depois de outro livro tocar): o escopo cancelado
         // nunca rodaria o playJob e a barra ficaria presa em "carregando".
@@ -760,6 +793,10 @@ class GuidedPlayerManager(
         pausaDaLeitura.limpar()
         trechoFalhou = false
         geracaoDeReproducao++
+        if (transicoesDaNarracao != null) {
+            conferirConfigDaTransicao()
+            transicoesDaNarracao.preparar(posicaoDaNarracao(), automatico, saltoDeCapitulo)
+        }
         // Zera já o estado da sequência anterior: a nova assume o controle agora.
         modoOracoes = false
         oracaoCompletada = null
@@ -807,6 +844,7 @@ class GuidedPlayerManager(
             val speedVal = ritmo / RITMO_BASE
 
             val (voz, motor) = vozEMotorAtuais()
+            conferirConfigDaTransicao()
             registrarConfigDaLeituraUmaVez(voz, motor)
 
             val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
@@ -930,6 +968,7 @@ class GuidedPlayerManager(
                             prefetchParagrafos.agendar(currentIndex + 1)
                         }
                     } else {
+                        transicoesDaNarracao?.invalidar()
                         _state.update {
                             GuidedState(
                                 index,
@@ -943,6 +982,7 @@ class GuidedPlayerManager(
                     // synthesize() retornou null sem lançar exceção (ex.: timeout do motor,
                     // voz não encontrada) — registra mesmo assim, senão a causa raiz só aparece
                     // no logcat e nunca chega ao arquivo de log que o usuário consegue enviar.
+                    transicoesDaNarracao?.invalidar()
                     val motivo = synthesizer.ultimoErro() ?: "motivo desconhecido"
                     CrashLogWriter.log(
                         null, "play",
@@ -958,6 +998,7 @@ class GuidedPlayerManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                transicoesDaNarracao?.invalidar()
                 Log.e(TAG, "Error in play workflow", e)
                 CrashLogWriter.log(e, "play", "index=$index, voz=$voz, motor=$motorEfetivo")
                 _state.update {
@@ -1019,6 +1060,56 @@ class GuidedPlayerManager(
     private var inicioDoPlayNs = 0L
     private var fimDoParagrafoAnteriorNs = 0L
     private var configDaLeituraRegistrada = false
+    private var inicioDoTrechoNs: Long? = null
+    private var fimDoTrechoNs: Long? = null
+    private var configDaTransicao: ConfigDaTransicao? = null
+    private var capitulosDaTransicao: List<Capitulo> = emptyList()
+
+    private data class ConfigDaTransicao(
+        val vozEMotor: Pair<String, String>,
+        val ritmo: Int,
+        val velocidade: Float,
+        val estilo: EstiloDeRitmo
+    )
+
+    private fun atualizarCapitulosDaTransicao(novosParagrafos: List<Paragrafo>, capitulos: List<Capitulo>) {
+        val transicoes = transicoesDaNarracao ?: return
+        if (novosParagrafos != paragraphs || capitulos != capitulosDaTransicao) transicoes.invalidar()
+        capitulosDaTransicao = capitulos
+    }
+
+    private fun posicaoDaNarracao(): PosicaoDaNarracao {
+        val indice = NavegacaoCapitulos.indiceDoCapitulo(capitulosDaTransicao, currentIndex)
+        // O índice no parágrafo pode ter vindo do valor padrão 0 da extração. Exige um intervalo conhecido.
+        val intervalo = capitulosDaTransicao.getOrNull(indice)
+        val capitulo = indice.takeIf { intervalo != null && currentIndex <= intervalo.indiceParagrafoFim }
+        return PosicaoDaNarracao(currentIndex, capitulo, geracaoDeReproducao, comandosDeReproducao)
+    }
+
+    private fun conferirConfigDaTransicao() {
+        val transicoes = transicoesDaNarracao ?: return
+        val atual = ConfigDaTransicao(vozEMotorAtuais(), appPrefs.ritmo, speedMultiplier, appPrefs.estiloDeRitmo)
+        if (configDaTransicao != atual) transicoes.invalidar()
+        configDaTransicao = atual
+    }
+
+    private fun registrarFimAntesDaPausa(pausaPlanejadaMs: Int?) {
+        val transicoes = transicoesDaNarracao ?: return
+        val fimNs = fimDoTrechoNs ?: return
+        conferirConfigDaTransicao()
+        transicoes.terminar(posicaoDaNarracao(), fimNs, pausaPlanejadaMs)
+    }
+
+    private fun registrarTransicaoDeParagrafo(origem: String) {
+        val inicioNs = inicioDoTrechoNs ?: return
+        conferirConfigDaTransicao()
+        val medida = transicoesDaNarracao?.iniciar(posicaoDaNarracao(), inicioNs) ?: return
+        val campos: List<Pair<String, Any?>> = listOf(
+            "tipo" to medida.tipo.id, "intervalo_ms" to medida.intervaloMs,
+            "pausa_ms" to medida.pausaMs, "origem" to origem
+        ) + listOfNotNull(medida.excessoMs?.let { "excesso_ms" to it })
+        DiagnosticoSintese.registrar(context, "guiada.transicao", *campos.toTypedArray())
+    }
 
     /**
      * Diagnóstico: o parágrafo começou a tocar. [caminho] é o jeito de tocar (oracoes ou unico) e [origem] diz se o
@@ -1028,6 +1119,7 @@ class GuidedPlayerManager(
      */
     private fun registrarInicioDeParagrafo(caminho: String, origem: String) {
         val agora = System.nanoTime()
+        registrarTransicaoDeParagrafo(origem)
         val desdeFimMs = if (fimDoParagrafoAnteriorNs > 0L) {
             (agora - fimDoParagrafoAnteriorNs) / NS_POR_MS_DIAGNOSTICO
         } else {
@@ -1075,6 +1167,7 @@ class GuidedPlayerManager(
 
     fun pause() {
         comandosDeReproducao++
+        transicoesDaNarracao?.invalidar()
         val iniciou = pausaDaLeitura.pausar(_state.value.progressPct) {
             !trechoFalhou && playerEngine?.isPlaying() == true
         }
@@ -1087,6 +1180,7 @@ class GuidedPlayerManager(
 
     fun resume() {
         comandosDeReproducao++
+        transicoesDaNarracao?.invalidar()
         // Troca de livro em andamento: a pessoa tocou em "tocar" enquanto o próximo livro carrega. Não há o que
         // tocar ainda; a troca segue sozinha quando o livro abrir.
         if (trocandoDeLivro) {
@@ -1123,6 +1217,7 @@ class GuidedPlayerManager(
 
     /** Para o áudio e os laços de síntese, sem mexer na sessão (bridge, estado, serviço). */
     private fun interromperAudio() {
+        transicoesDaNarracao?.reiniciar()
         playJob?.cancel()
         pausaDaLeitura.limpar()
         stopProgressPolling()
@@ -1160,12 +1255,16 @@ class GuidedPlayerManager(
     }
 
     fun next() {
+        avancarParagrafo(automatico = false)
+    }
+
+    private fun avancarParagrafo(automatico: Boolean) {
         // Sem leitura em curso (-1): "próximo" não tem de onde avançar; antes tocava o 1º parágrafo.
         if (currentIndex < 0) return
         // Livro seguinte da fila ainda carregando: o "próximo" da notificação não faz nada.
         if (trocandoDeLivro) return
         if (currentIndex < paragraphs.size - 1) {
-            play(currentIndex + 1)
+            iniciarParagrafo(currentIndex + 1, automatico)
         } else {
             registrarFimDoLivro()
             if (filaSequencia.isNotEmpty()) fila.iniciarTroca() else stop(livroConcluido = true)
@@ -1189,7 +1288,7 @@ class GuidedPlayerManager(
         trackName = livro.titulo
         // O setter carrega voz, velocidade e perfil de áudio deste livro.
         caminhoArquivo = livro.caminho
-        setParagraphs(livro.texto.paragrafos)
+        setParagraphs(livro.texto.paragrafos, livro.texto.capitulos)
         play(
             ReadingStartDetector.indiceParaFilaSequencia(
                 appPrefs.posicaoLeitura(livro.caminho, -1), livro.texto.paragrafos.size, livro.texto.capitulos
@@ -1313,12 +1412,14 @@ class GuidedPlayerManager(
         val indice = currentIndex
         val texto = paragraphs.getOrNull(indice)?.texto
         if (texto == null) {
+            registrarFimAntesDaPausa(null)
             onPlaybackCompleted()
             return
         }
         val pausaMs = PausasNaturais.aposParagrafo(
             texto, currentBaseSpeed * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
         )
+        registrarFimAntesDaPausa(pausaMs)
         playJob = coroutineScope.launch {
             delay(pausaMs.toLong())
             aguardarRetomada()
@@ -1330,7 +1431,7 @@ class GuidedPlayerManager(
         fimDoParagrafoAnteriorNs = System.nanoTime()
         Log.d(TAG, "Playback completed for paragraph $currentIndex")
         if (segurarPelaSonecaDeCapitulo()) return
-        next()
+        avancarParagrafo(automatico = true)
     }
 
     /**
@@ -1353,7 +1454,7 @@ class GuidedPlayerManager(
         val geracao = geracaoDeReproducao
         playJob = coroutineScope.launch {
             aguardarRetomada()
-            if (geracaoDeReproducao == geracao) next()
+            if (geracaoDeReproducao == geracao) avancarParagrafo(automatico = true)
         }
         return true
     }
