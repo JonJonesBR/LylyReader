@@ -2,7 +2,6 @@
     <string name="leitor_ouvir_aqui">Listen from here</string>
     <string name="leitor_adicionar_marcador">Add bookmark</string>
     <string name="leitor_remover_marcador">Remove bookmark</string>
-    <string name="leitor_ouvir_pronuncia">Hear pronunciation</string>
     <string name="leitor_continuar_silencioso">Continue reading without audio</string>
     <string name="leitor_salvar_edicoes">Save or discard edits before switching reading modes.</string>
 </resources>

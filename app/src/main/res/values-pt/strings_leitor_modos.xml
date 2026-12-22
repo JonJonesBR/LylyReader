@@ -2,7 +2,6 @@
     <string name="leitor_ouvir_aqui">Ouvir daqui</string>
     <string name="leitor_adicionar_marcador">Adicionar marcador</string>
     <string name="leitor_remover_marcador">Remover marcador</string>
-    <string name="leitor_ouvir_pronuncia">Ouvir pronúncia</string>
     <string name="leitor_continuar_silencioso">Continuar lendo sem áudio</string>
     <string name="leitor_salvar_edicoes">Salve ou descarte as edições antes de mudar o modo de leitura.</string>
 </resources>
