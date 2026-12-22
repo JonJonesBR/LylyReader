@@ -12,4 +12,8 @@
     <string name="bib_voz_ritmo">%1$s · %2$.2f×</string>
     <string name="bib_posicao_capitulo">Capítulo %1$d/%2$d</string>
     <string name="bib_tempo_restante">≈ %1$d min restantes</string>
+    <string name="bib_audio_restante_min">%1$d min de áudio restantes</string>
+    <string name="bib_audio_restante_h">%1$d h de áudio restantes</string>
+    <string name="bib_audio_restante_h_min">%1$d h %2$d min de áudio restantes</string>
+    <string name="bib_audio_concluido">Áudio concluído</string>
 </resources>

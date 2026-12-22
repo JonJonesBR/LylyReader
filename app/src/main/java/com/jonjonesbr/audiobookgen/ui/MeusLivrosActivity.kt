@@ -430,7 +430,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 retomada.preparar(caminho)
                 itens += ItemBiblioteca.Continuar(
                     it, progressoAoVivo(caminho) ?: prog[it.id] ?: 0f, tocando,
-                    retomada.detalhes(caminho, mp3Continuar != null),
+                    retomada.detalhes(caminho, mp3Continuar),
                     verificandoAudio = it.id == audioContinuarCtrl.verificandoId,
                 )
                 idContinuar = it.id
@@ -512,29 +512,29 @@ class MeusLivrosActivity : BasePlayerActivity() {
      * Progresso do livro [caminho] enquanto ele toca: parágrafo atual da leitura guiada, ou posição no
      * audiobook pronto. Null quando nada dele está tocando (vale o progresso salvo).
      */
-    private fun progressoAoVivo(caminho: String): Float? {
-        val guiada = GuidedPlaybackBridge.activeState.value
-        if (guiada != null && guiada.index >= 0 && guiadaAbertaDe(caminho)) {
-            val total = appPrefs.totalParagrafosLeitura(caminho)
-            if (total > 0) return (guiada.index.toFloat() / total).coerceIn(0f, 1f)
-        }
-        val player = com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value
-        if (mp3Continuar != null && player.caminho == mp3Continuar && player.duration > 0) {
-            return (player.currentPosition.toFloat() / player.duration).coerceIn(0f, 1f)
-        }
-        return null
+    private fun progressoAoVivo(caminho: String): Float? =
+        progressoDaGuiada(caminho) ?: progressoDoAudioNoPlayer(this, mp3Continuar)
+
+    private fun progressoDaGuiada(caminho: String): Float? {
+        val indice = GuidedPlaybackBridge.activeState.value?.index
+            ?.takeIf { it >= 0 && guiadaAbertaDe(caminho) } ?: return null
+        val total = appPrefs.totalParagrafosLeitura(caminho)
+        return if (total > 0) (indice.toFloat() / total).coerceIn(0f, 1f) else null
     }
 
     /** Só a porcentagem do cartão "Continuar" muda: troca o item, sem refazer a lista inteira. */
     private fun atualizarProgressoContinuar() {
         val caminho = caminhoContinuar ?: return
-        val novo = progressoAoVivo(caminho) ?: return
+        val daGuiada = progressoDaGuiada(caminho)
+        val novo = daGuiada ?: progressoDoAudioNoPlayer(this, mp3Continuar) ?: return
         val lista = adapter.currentList
         val i = lista.indexOfFirst { it is ItemBiblioteca.Continuar }
         val cartao = lista.getOrNull(i) as? ItemBiblioteca.Continuar ?: return
-        if (cartao.progresso == novo) return
-        progressos = progressos + (cartao.livro.id to novo)
-        val atualizado = cartao.copy(progresso = novo, detalhes = retomada.detalhes(caminho, mp3Continuar != null))
+        // A lista do adaptador pode ainda mostrar o livro anterior.
+        if (caminhoDe(cartao.livro) != caminho || cartao.progresso == novo) return
+        // A posição no áudio não é a da leitura: gravada aqui, o áudio concluído tiraria o livro do cartão.
+        if (daGuiada != null) progressos = progressos + (cartao.livro.id to novo)
+        val atualizado = cartao.copy(progresso = novo, detalhes = retomada.detalhes(caminho, mp3Continuar))
         adapter.submitList(lista.toMutableList().also { it[i] = atualizado })
     }
 
