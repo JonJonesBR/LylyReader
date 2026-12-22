@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,5 +152,60 @@ class AppPrefsBackupTest {
         assertEquals("", appPrefs.iaPersonalizadaUrl)
         assertEquals("", appPrefs.iaPersonalizadaModelo)
         assertEquals(90, appPrefs.ritmo)
+    }
+
+    @Test
+    fun `favoritas de voz sao unidas e restaurar duas vezes nao muda o resultado`() {
+        val (origem, _) = prefs()
+        origem.vozesFavoritas = setOf("voz-a", "voz-b")
+        val json = JSONObject(AppPrefsBackup.paraJson(origem).toString())
+        val (destino, _) = prefs(File(pasta.root, "favoritas"))
+        destino.vozesFavoritas = setOf("voz-b", "voz-c")
+
+        AppPrefsBackup.aplicar(destino, json)
+        AppPrefsBackup.aplicar(destino, json)
+
+        assertEquals(setOf("voz-a", "voz-b", "voz-c"), destino.vozesFavoritas)
+    }
+
+    @Test
+    fun `backup antigo sem favoritas preserva as locais`() {
+        val (appPrefs, _) = prefs()
+        appPrefs.vozesFavoritas = setOf("voz-c")
+        appPrefs.vozSelecionada = "voz-escolhida"
+
+        AppPrefsBackup.aplicar(appPrefs, JSONObject().put("ritmo", 90))
+
+        assertEquals(setOf("voz-c"), appPrefs.vozesFavoritas)
+        assertEquals("voz-escolhida", appPrefs.vozSelecionada)
+    }
+
+    @Test
+    fun `favoritas malformadas nao alteram as locais`() {
+        val (appPrefs, _) = prefs()
+        appPrefs.vozesFavoritas = setOf("voz-c")
+        val invalidos = listOf<Any>(
+            "voz-a",
+            JSONObject(),
+            JSONArray().put("voz-a").put(1),
+            JSONArray().put("voz-a").put(JSONObject.NULL),
+            JSONArray().put("voz-a").put(" "),
+            JSONArray().put("voz-a").put("voz-a"),
+            JSONArray().put("v".repeat(MAX_ID_VOZ_FAVORITA + 1)),
+            JSONArray((0..MAX_VOZES_FAVORITAS).map { "voz-$it" })
+        )
+
+        invalidos.forEach { AppPrefsBackup.aplicar(appPrefs, JSONObject().put("vozes_favoritas", it)) }
+
+        assertEquals(setOf("voz-c"), appPrefs.vozesFavoritas)
+    }
+
+    @Test
+    fun `favorita de voz indisponivel neste aparelho e mantida`() {
+        val (appPrefs, _) = prefs()
+
+        AppPrefsBackup.aplicar(appPrefs, JSONObject().put("vozes_favoritas", JSONArray().put("voz-inexistente")))
+
+        assertEquals(setOf("voz-inexistente"), appPrefs.vozesFavoritas)
     }
 }
