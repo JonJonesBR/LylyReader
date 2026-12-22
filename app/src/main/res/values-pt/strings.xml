@@ -1300,6 +1300,10 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="conv_cartao_conexao_lenta">Conexão lenta: a conversão vai demorar mais.</string>
 
     <string name="gerar_fila">Adicionar à fila</string>
+    <string name="espaco_conversao_titulo">Pouco espaço livre</string>
+    <string name="espaco_conversao_risco">Esta conversão pode precisar de cerca de %1$s de espaço temporário, e o armazenamento do app tem %2$s livres.</string>
+    <string name="espaco_conversao_liberar">Liberar espaço</string>
+    <string name="espaco_conversao_iniciar">Iniciar mesmo assim</string>
     <string name="gerar_fila_ok">Adicionado à fila (%1$d aguardando)</string>
     <string name="gerar_fila_ja">Este livro já está na fila.</string>
     <string name="gerar_avancadas">Opções avançadas</string>

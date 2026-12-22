@@ -92,6 +92,7 @@ class LivroActivity : BasePlayerActivity() {
     ).paraLivro { caminho() }
 
     private val previaDoInicio: PreviaDoInicioController by lazy { PreviaDoInicioController(this, audiobookViewModel) }
+    private val avisoDeEspaco = AvisoDeEspaco(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +110,7 @@ class LivroActivity : BasePlayerActivity() {
 
     override fun onResume() {
         super.onResume()
+        avisoDeEspaco.reavaliar() // o usuário pode ter liberado espaço nos Ajustes
         // Recarrega sempre: o progresso e o vínculo com o audiobook mudam no leitor / na conversão.
         val id = intent.getStringExtra(EXTRA_ID)
         lifecycleScope.launch {
@@ -329,6 +331,7 @@ class LivroActivity : BasePlayerActivity() {
         painelVozDetalhe = vista.findViewById(R.id.tvGerarVozDetalhe)
         painelTempo = vista.findViewById(R.id.tvGerarTempo)
         painelLivroInteiro = vista.findViewById(R.id.tvGerarLivroInteiro)
+        avisoDeEspaco.ligar(vista)
         ritmoDoPainel = ritmoDaPosicao(posicaoDoRitmo(appPrefs.ritmo))
         atualizarPainelVoz()
         painelPasta = vista.findViewById(R.id.tvGerarPasta)
@@ -414,6 +417,7 @@ class LivroActivity : BasePlayerActivity() {
         previaDoInicio.invalidar()
         painelVozNome = null; painelVozDetalhe = null; painelPasta = null; painelTempo = null
         painelLivroInteiro = null
+        avisoDeEspaco.desligar()
         if (fecharTela) finish()
     }
 
@@ -524,6 +528,8 @@ class LivroActivity : BasePlayerActivity() {
         }
         linha.text = resumo + "\n" + resumoDaSaida(duracao)
         linha.visibility = View.VISIBLE
+        val (voz, salvo) = vozDoLivro()
+        avisoDeEspaco.mostrar(duracao, voz, VoiceCatalog.effectiveEngine(voz, salvo))
     }
 
     private fun resumoDaSaida(duracao: kotlin.time.Duration): String {

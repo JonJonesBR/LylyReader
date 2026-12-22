@@ -24,6 +24,7 @@ import androidx.work.WorkManager
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.ConversaoPausadaStore
+import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueStatus
 import com.jonjonesbr.audiobookgen.data.nomeNormalizadoParaDedupe
 import com.jonjonesbr.audiobookgen.domain.AudiobookLibraryUseCase
@@ -60,6 +61,7 @@ import kotlin.coroutines.resume
 class ConversoesActivity : AppCompatActivity() {
 
     private val dialogos = DialogosAbertos(this)
+    private val avisoDeEspaco = AvisoDeEspaco(this)
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
 
     private val viewModel: AudiobookViewModel by viewModels()
@@ -413,18 +415,14 @@ class ConversoesActivity : AppCompatActivity() {
     /** Processa o próximo item pendente da fila; ao terminar (ver [aoConcluirNaFila]) segue para o seguinte. */
     private fun rodarFila() {
         lifecycleScope.launch {
-            if (bloqueadoPorPausada()) return@launch
-            if (jaHaConversao()) {
-                mostrarErro(R.string.conv_ja_andando)
-                return@launch
-            }
+            if (bloqueadoPorPausada() || bloqueadoPorConversaoAndando()) return@launch
             val proximo = QueueManager.proximoPendente()
             if (proximo == null) {
                 Toast.makeText(this@ConversoesActivity, R.string.conv_fila_vazia, Toast.LENGTH_SHORT).show()
                 atualizarFila()
                 return@launch
             }
-            if (bloqueadoPorFaltaDeRede(proximo.caminhoLocal, null, null, null)) return@launch
+            if (!liberadoParaIniciar(proximo)) return@launch
             val inicio = coordenador.startNext(AppPrefs(applicationContext).motorTts) ?: return@launch
             resultadoLocal = null
             salvarFila()
@@ -441,6 +439,24 @@ class ConversoesActivity : AppCompatActivity() {
             avisosAoIniciar()
             atualizarFila()
         }
+    }
+
+    private suspend fun bloqueadoPorConversaoAndando(): Boolean {
+        val andando = jaHaConversao()
+        if (andando) mostrarErro(R.string.conv_ja_andando)
+        return andando
+    }
+
+    /**
+     * Rede e espaço antes de iniciar [item]. O aviso de espaço só alerta (o item segue pendente se o usuário desistir),
+     * mas espera a resposta: pausa, conversão em andamento e o próximo da fila são conferidos de novo depois.
+     */
+    private suspend fun liberadoParaIniciar(item: QueueItem): Boolean {
+        val confirmado = !bloqueadoPorFaltaDeRede(item.caminhoLocal, null, null, null) &&
+            avisoDeEspaco.podeIniciarDaFila(item.caminhoLocal) &&
+            !bloqueadoPorPausada() &&
+            !bloqueadoPorConversaoAndando()
+        return confirmado && QueueManager.proximoPendente()?.id == item.id
     }
 
     /**

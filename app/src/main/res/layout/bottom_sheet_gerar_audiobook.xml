@@ -127,6 +127,25 @@
         android:textSize="13sp"
         android:visibility="gone"/>
 
+    <TextView
+        android:id="@+id/tvGerarEspaco"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/color_on_surface"
+        android:textSize="13sp"
+        android:visibility="gone"/>
+
+    <Button
+        android:id="@+id/btnGerarEspaco"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/espaco_conversao_liberar"
+        android:textAllCaps="false"
+        android:visibility="gone"/>
+
     <Button
         android:id="@+id/btnGerarOuvirInicio"
         style="@style/Widget.Material3.Button.TonalButton"
