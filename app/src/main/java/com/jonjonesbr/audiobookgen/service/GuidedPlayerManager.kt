@@ -573,7 +573,11 @@ class GuidedPlayerManager(
         if (GuidedPlaybackBridge.manager === this) playerEngine?.setVolume(SleepTimerManager.volumeFactor.value)
         val playerDaGeracao = playerEngine
         playerDaGeracao?.setCompletionListener {
-            if (transicoesDaNarracao != null && playerEngine === playerDaGeracao) {
+            // Proteção defensiva (não há falha vista em produção): o fim de um áudio não pode republicar o trecho
+            // nem avançar a leitura quando a sessão já foi encerrada (stop() zera o índice) ou quando o player
+            // é de outra geração (cada play() cria um player novo, e o antigo pode terminar depois).
+            if (currentIndex < 0 || playerEngine !== playerDaGeracao) return@setCompletionListener
+            if (transicoesDaNarracao != null) {
                 fimDoTrechoNs = System.nanoTime()
             }
             palavrasDoTrecho = emptyList()
