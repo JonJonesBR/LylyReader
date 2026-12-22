@@ -798,7 +798,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Agora é possível importar estilos de voz personalizados (.json) no Supertonic 3.\n• Lista de vozes do Edge TTS atualizada, removendo vozes indisponíveis.\n• Livros e preferências com vozes antigas do Edge passam automaticamente para vozes ativas.</string>
+    <string name="release_notes_corpo">• O Kitten Pico agora começa em 1x, como o Kitten Nano. Suas velocidades salvas continuam valendo.\n• O backup agora inclui favoritos, coleções e perfis de leitura e áudio.\n• Melhoramos a conversão de audiolivros e corrigimos um travamento no Android 8.0.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
