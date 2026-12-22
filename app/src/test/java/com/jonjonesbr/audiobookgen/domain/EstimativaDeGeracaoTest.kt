@@ -139,6 +139,71 @@ class EstimativaDeGeracaoTest {
     }
 
     @Test
+    fun historicoVazioUsaReferenciaAproximada() {
+        val arquivo = File(pasta.root, EstimativaDeGeracao.ARQUIVO)
+        for (conteudo in listOf("", "  \n", "{}")) {
+            arquivo.writeText(conteudo)
+            val e = EstimativaDeGeracao.lerDoArquivo(arquivo)
+            assertNull(e.estimar(1000, "piper"))
+            val estimativa = e.estimativa(1000, "piper")
+            assertEquals(20_000.milliseconds, estimativa?.duracao)
+            assertTrue(estimativa!!.aproximada)
+        }
+    }
+
+    @Test
+    fun arquivoInvalidoUsaReferenciaAproximada() {
+        val arquivo = File(pasta.root, EstimativaDeGeracao.ARQUIVO)
+        for (conteudo in listOf("{\"edge\": ", "[1, 2]", "{\"edge\": 12}", "{\"edge\": {\"amostras\": 3}}")) {
+            arquivo.writeText(conteudo)
+            val estimativa = EstimativaDeGeracao.lerDoArquivo(arquivo).estimativa(1000, "edge")
+            assertEquals(conteudo, 1500.milliseconds, estimativa?.duracao)
+            assertTrue(conteudo, estimativa!!.aproximada)
+        }
+        // Um diretório no lugar do arquivo também vira "sem medições".
+        assertNull(EstimativaDeGeracao.lerDoArquivo(pasta.newFolder()).estimar(1000, "edge"))
+    }
+
+    @Test
+    fun medicaoDeUmMotorNaoValeParaOutro() {
+        val e = EstimativaDeGeracao.parse("""{"piper": {"ms_por_char": 7, "amostras": 4}}""")
+        assertNull(e.estimar(1000, "paradee"))
+        val estimativa = e.estimativa(1000, "paradee")
+        assertEquals(8000.milliseconds, estimativa?.duracao)
+        assertTrue(estimativa!!.aproximada)
+    }
+
+    @Test
+    fun duracaoCurtaMostraUmMinutoSemAvisoDeLentidao() {
+        val curta = EstimativaDeGeracao.parse(null).estimativa(10, "kokoro")!!.duracao
+        assertEquals(1100.milliseconds, curta)
+        assertEquals("1 minutos", EstimativaDeGeracao.formatar(curta, formatoPt, minutosPt, juntarPt))
+        assertFalse(EstimativaDeGeracao.deveAvisarLento("kokoro", curta))
+    }
+
+    @Test
+    fun trocaDeRitmoMudaAudioETamanhoMasNaoOTempoDeGeracao() {
+        val e = EstimativaDeGeracao.parse("""{"onnx": {"ms_por_char": 20, "amostras": 1}}""")
+        val geracao = e.estimativa(50_000, "onnx")?.duracao
+        val normal = estimarDuracaoDoAudio(9000, 100)
+        val dobro = estimarDuracaoDoAudio(9000, 200)
+        assertEquals(1.hours, normal)
+        assertEquals(30.minutes, dobro)
+        assertTrue(tamanhoEstimadoMb(dobro, "onnx") < tamanhoEstimadoMb(normal, "onnx"))
+        // O trabalho de gerar depende do texto e do motor; o ritmo não entra na estimativa.
+        assertEquals(1000.seconds, geracao)
+    }
+
+    @Test
+    fun motorSemPrevisaoNaoInventaPrazo() {
+        val e = EstimativaDeGeracao.parse("""{"edge": {"ms_por_char": 2, "amostras": 5}}""")
+        for (motor in listOf("gemini", "openrouter", "elevenlabs", "desconhecido")) {
+            assertNull(motor, e.estimar(1000, motor))
+            assertNull(motor, e.estimativa(1000, motor))
+        }
+    }
+
+    @Test
     fun estimarComZeroCaracteresDevolveZero() {
         val e = EstimativaDeGeracao.parse("""{"edge": {"ms_por_char": 5}}""")
         assertEquals(0.milliseconds, e.estimar(0, "edge"))
