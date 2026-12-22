@@ -28,6 +28,11 @@ class NarrationNormalizerTest(unittest.TestCase):
             normalized,
         )
 
+    def test_does_not_split_decimal_or_grouped_numbers(self):
+        for number in ("4,7 km", "4.7 km", "1.500 km", "12,5%", "3.5 %", "1.234,5%"):
+            with self.subTest(number=number):
+                self.assertEqual("mede " + number + ".", normalize_for_narration("mede " + number + ".", "pt"))
+
     def test_removes_decorative_lines_and_broken_hyphenation(self):
         normalized = normalize_for_narration("inter-\nnacional\n***\n_\u00eanfase_", "pt")
         self.assertEqual("internacional\n\n\u00eanfase", normalized)

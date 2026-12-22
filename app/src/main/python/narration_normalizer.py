@@ -88,6 +88,7 @@ def _normalize_pt(text: str) -> str:
         text,
         flags=re.IGNORECASE,
     )
+    # Porcentagem e km só com inteiro: num "4,7 km" sobraria "4,sete". Decimais ficam para o text_normalizer.
     replacements = (
         (r"\bDr\.\s+", "doutor "),
         (r"\bDra\.\s+", "doutora "),
@@ -95,8 +96,8 @@ def _normalize_pt(text: str) -> str:
         (r"\bSra\.\s+", "senhora "),
         (r"\bcap\.\s*(\d+)\b", lambda m: "cap\u00edtulo " + number_pt(int(m.group(1)))),
         (r"\bn[\u00ba\u00b0]\s*(\d+)\b", lambda m: "n\u00famero " + number_pt(int(m.group(1)))),
-        (r"\b(\d+)\s*%", lambda m: number_pt(int(m.group(1))) + " por cento"),
-        (r"\b(\d+)\s*km\b", lambda m: number_pt(int(m.group(1))) + " quil\u00f4metros"),
+        (r"\b(?<!\d[.,])(\d+)\s*%", lambda m: number_pt(int(m.group(1))) + " por cento"),
+        (r"\b(?<!\d[.,])(\d+)\s*km\b", lambda m: number_pt(int(m.group(1))) + " quil\u00f4metros"),
     )
     for pattern, replacement in replacements:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
