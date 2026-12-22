@@ -18,6 +18,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.jonjonesbr.audiobookgen.domain.pedidoDaAmostra
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
@@ -607,10 +608,10 @@ class LivroActivity : BasePlayerActivity() {
         audiobookViewModel.prepararConfiguracoesPython(voz.engine, chave, appPrefs.pausaMs)
         lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val comparacao = comparacaoAtual()
-            val ritmo = if (comparacao != null) RITMO_COMPARACAO else appPrefs.ritmo
+            avisarRitmoDaComparacao(voz, comparacao)
+            val amostra = pedidoDaAmostra(comparacao, appPrefs.ritmo) { VoiceCatalog.previewSampleText(voz) }
             val pedido = audiobookViewModel.gerarAmostra(
-                voz.id, ritmo, voz.engine, chave, comparacao ?: VoiceCatalog.previewSampleText(voz),
-                comparar = comparacao != null
+                voz.id, amostra.ritmo, voz.engine, chave, amostra.texto, amostra.comparar
             )
             if (pedido == null) aoMudar(FaseDaAmostra.PARADA)
             else audiobookViewModel.acompanharAmostra(pedido, aoMudar)

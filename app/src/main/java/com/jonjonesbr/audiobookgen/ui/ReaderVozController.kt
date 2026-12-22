@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.jonjonesbr.audiobookgen.domain.pedidoDaAmostra
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
@@ -249,15 +250,17 @@ class ReaderVozController(
         val segura = pausaParaOuvir.segurar()
         audiobookViewModel.pararPreview()
         val comparacao = activity.comparacaoAtual()
-        val ritmo = if (comparacao != null) RITMO_COMPARACAO else appPrefs.ritmo
+        activity.avisarRitmoDaComparacao(voice, comparacao)
         val chave = SecurePreferences.getGeminiKeys(activity)
         audiobookViewModel.prepararConfiguracoesPython(voice.engine, chave, appPrefs.pausaMs, caminhoArquivo)
-        val previewText = comparacao ?: trechoAtual() ?: VoiceCatalog.previewSampleText(voice)
+        val amostra = pedidoDaAmostra(comparacao, appPrefs.ritmo) {
+            trechoAtual() ?: VoiceCatalog.previewSampleText(voice)
+        }
         // UNDISPATCHED: o finally solta a segurada mesmo com o escopo já cancelado (giro de tela).
         activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 val pedido = audiobookViewModel.gerarAmostra(
-                    voice.id, ritmo, voice.engine, chave, previewText, comparar = comparacao != null
+                    voice.id, amostra.ritmo, voice.engine, chave, amostra.texto, amostra.comparar
                 )
                 if (pedido == null) aoMudar(FaseDaAmostra.PARADA)
                 else audiobookViewModel.acompanharAmostra(pedido, aoMudar, ESPERA_MAXIMA_DA_PREVIA_MS)

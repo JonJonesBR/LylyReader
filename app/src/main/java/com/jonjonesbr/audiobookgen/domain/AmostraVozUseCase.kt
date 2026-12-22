@@ -4,6 +4,7 @@ import android.app.Application
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
+import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.TtsRate
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import kotlinx.coroutines.Dispatchers
@@ -194,6 +195,18 @@ class AmostraVozUseCase(
                 ResultadoAmostra.Pronta(caminho)
             } else {
                 ResultadoAmostra.Falha(synthesizer.ultimoErro() ?: app.getString(R.string.preview_kokoro_falha))
+            }
+        }
+
+        // Na comparação o ritmo é o escolhido: a ponte Python da ElevenLabs usaria o ritmo global.
+        if (comparar && motorEfetivo == "elevenlabs") {
+            val synthesizer = com.jonjonesbr.audiobookgen.tts.ElevenLabsTtsSynthesizer(app)
+            val caminho = withContext(Dispatchers.IO) { synthesizer.synthesize(texto, voz, ritmo) }
+            return if (caminho != null) {
+                ResultadoAmostra.Pronta(caminho)
+            } else {
+                val erro = TtsErrorMapper.toUserMessageRes(synthesizer.ultimoErro().orEmpty())
+                ResultadoAmostra.Falha("⚠ " + app.getString(erro))
             }
         }
 

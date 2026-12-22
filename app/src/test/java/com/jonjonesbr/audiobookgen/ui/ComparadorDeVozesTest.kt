@@ -1,5 +1,10 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.Comparacao
+import com.jonjonesbr.audiobookgen.domain.PedidoDeAmostra
+import com.jonjonesbr.audiobookgen.domain.SuporteDoRitmo
+import com.jonjonesbr.audiobookgen.domain.pedidoDaAmostra
+import com.jonjonesbr.audiobookgen.domain.suporteDoRitmo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,5 +48,40 @@ class ComparadorDeVozesTest {
     fun selecaoDe301CaracteresCabeEm300() {
         val cortado = trechoParaComparar("a".repeat(299) + "\uD83D\uDE00")
         assertEquals("a".repeat(299) + "…", cortado)
+    }
+
+    @Test
+    fun doisMotoresRecebemOMesmoPedidoDaComparacao() {
+        val comparacao = Comparacao("marcado", 120)
+        val falado = mutableMapOf<String, PedidoDeAmostra>()
+        listOf("motorA", "motorB").forEach { motor ->
+            falado[motor] = pedidoDaAmostra(comparacao, ritmoGlobal = 80) { "padrão de $motor" }
+        }
+        assertEquals(PedidoDeAmostra("marcado", 120, comparar = true), falado["motorA"])
+        assertEquals(falado["motorA"], falado["motorB"])
+    }
+
+    @Test
+    fun foraDaComparacaoValemORitmoGlobalEOTextoPadrao() {
+        assertEquals(PedidoDeAmostra("padrão", 80, comparar = false), pedidoDaAmostra(null, 80) { "padrão" })
+    }
+
+    @Test
+    fun comparacaoComecaEmCemPorCento() {
+        assertEquals(100, Comparacao("x").ritmo)
+    }
+
+    @Test
+    fun avisaQuandoOMotorNaoSegueORitmo() {
+        listOf("pocket", "phonon", "gemini", "openrouter").forEach {
+            assertEquals(SuporteDoRitmo.SEM_AJUSTE, suporteDoRitmo(it, 120))
+            assertEquals(SuporteDoRitmo.COMPLETO, suporteDoRitmo(it, 100))
+        }
+        listOf("android", "onnx", "kokoro", "edge").forEach {
+            assertEquals(SuporteDoRitmo.COMPLETO, suporteDoRitmo(it, 200))
+        }
+        assertEquals(SuporteDoRitmo.COMPLETO, suporteDoRitmo("elevenlabs", 120))
+        assertEquals(SuporteDoRitmo.LIMITADO, suporteDoRitmo("elevenlabs", 121))
+        assertEquals(SuporteDoRitmo.LIMITADO, suporteDoRitmo("elevenlabs", 50))
     }
 }
