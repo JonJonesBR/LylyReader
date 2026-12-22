@@ -144,7 +144,7 @@ internal fun Activity.aplicarPaletaNasBarrasDoLeitor(p: PaletaLeitor) {
     ).forEach { findViewById<ImageView>(it)?.imageTintList = secundaria }
     listOf(R.id.tvReaderTitulo, R.id.tvCapituloAtual, R.id.tvReaderErro)
         .forEach { findViewById<TextView>(it)?.setTextColor(p.texto) }
-    listOf(R.id.tvProgressoLeitura, R.id.tvCarregandoReader, R.id.tvBuscaContador)
+    listOf(R.id.tvProgressoLeitura, R.id.tvProgressoDiscreto, R.id.tvCarregandoReader, R.id.tvBuscaContador)
         .forEach { findViewById<TextView>(it)?.setTextColor(p.suave) }
     findViewById<EditText>(R.id.etBuscaReader)?.apply {
         setTextColor(p.texto)

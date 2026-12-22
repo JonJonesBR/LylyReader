@@ -467,6 +467,23 @@
             </LinearLayout>
 
 
+            <!-- Percentual lido com as barras ocultas (IndicadorDeProgressoDiscreto). Não recebe toque. A altura é a
+                 folga do fim da página (16dp); por isso o tamanho do texto é em dp, para caber com fonte ampliada. -->
+            <TextView
+                android:id="@+id/tvProgressoDiscreto"
+                android:layout_width="match_parent"
+                android:layout_height="16dp"
+                android:layout_gravity="bottom"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textSize="12dp"
+                android:textColor="@color/color_on_surface_dim"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                tools:ignore="SpUsage"
+                tools:text="42% lido"/>
+
             <!-- ── Barra das ações da seleção de texto (rb-38): aparece com o menu da seleção aberto. ──
                  Cabe na largura da tela (rb-43): cada ação divide a largura, com o ícone em cima e o rótulo
                  embaixo.
