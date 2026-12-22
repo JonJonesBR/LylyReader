@@ -82,6 +82,7 @@ internal class ReproducaoInicioRapidoEdge(
         val textoFinalDoParagrafo: (padrao: String) -> String,
         val velocidadeEfetiva: () -> Float,
         val aguardarRetomada: suspend () -> Unit,
+        val aoPlanejarPausaFinal: (Int) -> Unit,
         val aoConcluirParagrafo: (minhaGeracao: Int) -> Unit,
         val reproduzirParte: suspend (TrechoDeParte, () -> Unit) -> Boolean,
         val publicarErro: (indice: Int, mensagem: String) -> Unit
@@ -166,6 +167,7 @@ internal class ReproducaoInicioRapidoEdge(
         val pausaFimMs = PausasNaturais.aposParagrafo(
             textoFinal, callbacks.velocidadeEfetiva(), fator = appPrefs.estiloDeRitmo.fator
         )
+        callbacks.aoPlanejarPausaFinal(pausaFimMs)
         if (pausaFimMs > 0) delay(pausaFimMs.toLong())
         callbacks.aguardarRetomada()
         callbacks.aoConcluirParagrafo(minhaGeracao)

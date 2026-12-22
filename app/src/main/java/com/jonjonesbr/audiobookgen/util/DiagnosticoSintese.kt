@@ -48,31 +48,36 @@ object DiagnosticoSintese {
     private const val SEGUNDOS_PREVISAO_TERMICA = 10
 
     @Volatile private var ativoCache: Boolean? = null
-    private val lock = Any()
     private val executor by lazy { Executors.newSingleThreadExecutor() }
 
     fun ativo(context: Context): Boolean =
         ativoCache ?: context.packageName.endsWith(SUFIXO_APK_DE_TESTE).also { ativoCache = it }
 
-    /** Registra uma linha. [campos] vira `chave=valor` separados por espaço. Nunca lança. */
     fun registrar(context: Context, assunto: String, vararg campos: Pair<String, Any?>) {
+        registrarCampos(context, assunto, campos.asList())
+    }
+
+    /** Guarda a hora do evento e grava [campos] como `chave=valor` fora da reprodução. */
+    internal fun registrarCampos(context: Context, assunto: String, campos: List<Pair<String, Any?>>) {
         if (!ativo(context)) return
-        runCatching {
-            val linha = montarLinha(
-                hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date()),
-                processo = Process.myPid(),
-                assunto = assunto,
-                campos = campos.toList(),
-                aparelho = estadoDoAparelho(context)
-            )
-            val arquivo = File(CrashLogWriter.getLogsDir(context), NOME_ARQUIVO)
-            synchronized(lock) {
+        val app = context.applicationContext
+        val instanteMs = System.currentTimeMillis()
+        executor.execute {
+            runCatching {
+                val linha = montarLinha(
+                    hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(instanteMs)),
+                    processo = Process.myPid(),
+                    assunto = assunto,
+                    campos = campos,
+                    aparelho = estadoDoAparelho(app)
+                )
+                val arquivo = File(CrashLogWriter.getLogsDir(app), NOME_ARQUIVO)
                 if (arquivo.length() > TAMANHO_MAX) {
                     arquivo.writeText(aparar(arquivo.readText(), TAMANHO_MAX / 2))
                 }
                 FileOutputStream(arquivo, true).use { it.write(linha.toByteArray(Charsets.UTF_8)) }
-            }
-        }.onFailure { Log.w(TAG, "Falha ao registrar diagnóstico", it) }
+            }.onFailure { Log.w(TAG, "Falha ao registrar diagnóstico", it) }
+        }
     }
 
     /**
@@ -99,9 +104,11 @@ object DiagnosticoSintese {
     /** Cria o [nome] em [PASTA_AUDIOS] pelo MediaStore (sem permissão no Android 10+) e copia o [arquivo]. */
     private fun copiarParaDownloads(context: Context, arquivo: File, nome: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        // A extensão é preservada na cópia (MP3 para vozes do Python, WAV para as outras).
+        val mime = if (arquivo.extension.equals("mp3", ignoreCase = true)) "audio/mpeg" else "audio/x-wav"
         val valores = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nome)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeDoAudio(arquivo))
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, PASTA_AUDIOS)
         }
         val resolver = context.contentResolver
@@ -110,9 +117,6 @@ object DiagnosticoSintese {
         saida?.use { out -> arquivo.inputStream().use { it.copyTo(out) } }
         return saida != null
     }
-
-    private fun mimeDoAudio(arquivo: File): String =
-        if (arquivo.extension.equals("mp3", ignoreCase = true)) "audio/mpeg" else "audio/x-wav"
 
     /** Apaga os áudios de diagnóstico além dos [MAX_AUDIOS] mais recentes (só os que o próprio app criou). */
     private fun apararAudios(context: Context) {
