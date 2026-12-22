@@ -15,3 +15,7 @@ fun tamanhoRelativoDoTitulo(titulo: String): Float = when {
     titulo.length > 32 -> 0.115f
     else -> 0.14f
 }
+
+/** Quantas linhas (pela base de cada uma, em px) cabem na altura; nunca menos de 1. */
+fun linhasQueCabem(basesDasLinhas: IntArray, altura: Float): Int =
+    basesDasLinhas.count { it <= altura }.coerceAtLeast(1)
