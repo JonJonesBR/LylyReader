@@ -1,8 +1,12 @@
 <resources>
     <string name="comparar_vozes">Comparar voces</string>
-    <string name="comparando_vozes">Comparando a 1× · Editar</string>
+    <string name="comparando_vozes">Comparando al %1$d%% · Editar</string>
     <string name="comparar_trecho">Fragmento del libro</string>
-    <string name="comparar_aviso">Edita el fragmento y pulsa ▶ en cada voz para escuchar a velocidad normal. Descarga primero las voces locales. Las voces en línea envían el texto al proveedor y pueden generar cargos.</string>
+    <string name="comparar_aviso">Ajusta el fragmento y el ritmo y pulsa ▶ en cada voz. Descarga primero las voces locales. Las voces en línea envían el texto al proveedor y pueden generar cargos.</string>
+    <string name="comparar_ritmo">Ritmo: %1$d%%</string>
+    <string name="comparar_ritmo_descricao">Ritmo de la comparación</string>
+    <string name="comparar_ritmo_sem_ajuste">Esta voz no cambia el ritmo aquí; suena a su propio ritmo.</string>
+    <string name="comparar_ritmo_limitado">Esta voz solo va del %1$d%% al %2$d%%.</string>
     <string name="comparar_usar">Usar fragmento</string>
     <string name="comparar_desativar">Desactivar</string>
     <string name="comparar_vazio">Escribe el fragmento para comparar.</string>

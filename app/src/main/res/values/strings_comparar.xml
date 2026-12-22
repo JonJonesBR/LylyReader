@@ -1,8 +1,12 @@
 <resources>
     <string name="comparar_vozes">Compare voices</string>
-    <string name="comparando_vozes">Comparing at 1× · Edit</string>
+    <string name="comparando_vozes">Comparing at %1$d%% · Edit</string>
     <string name="comparar_trecho">Book excerpt</string>
-    <string name="comparar_aviso">Edit the excerpt, then play each voice at normal speed. Download local voices first. Online voices send this text to their provider and may incur charges.</string>
+    <string name="comparar_aviso">Edit the excerpt and pace, then play each voice. Download local voices first. Online voices send this text to their provider and may incur charges.</string>
+    <string name="comparar_ritmo">Pace: %1$d%%</string>
+    <string name="comparar_ritmo_descricao">Comparison pace</string>
+    <string name="comparar_ritmo_sem_ajuste">This voice can\'t change pace here; it plays at its own pace.</string>
+    <string name="comparar_ritmo_limitado">This voice only goes from %1$d%% to %2$d%%.</string>
     <string name="comparar_usar">Use excerpt</string>
     <string name="comparar_desativar">Turn off</string>
     <string name="comparar_vazio">Type the excerpt to compare.</string>

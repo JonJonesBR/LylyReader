@@ -35,4 +35,11 @@ class AmostraVozUseCaseTest {
             nomeArquivoCacheAmostra("onnx", "voz", "texto")
         )
     }
+
+    @Test
+    fun `ritmo e texto da comparacao isolam o cache`() {
+        val nomes = listOf("onnx_100" to "um", "onnx_120" to "um", "onnx_100" to "dois", "onnx_120" to "dois")
+            .map { (prefixo, texto) -> nomeArquivoCacheAmostra(prefixo, "voz", texto) }
+        assertEquals(nomes.size, nomes.toSet().size)
+    }
 }

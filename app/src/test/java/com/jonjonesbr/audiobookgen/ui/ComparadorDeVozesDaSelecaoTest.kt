@@ -4,10 +4,14 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
+import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.domain.Comparacao
+import com.jonjonesbr.audiobookgen.domain.posicaoDoRitmo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -106,6 +110,54 @@ class ComparadorDeVozesDaSelecaoTest {
         assertEquals(TelaDeTesteDoComparador.VISIVEL, nova.requireArguments().getString(TRECHO_INICIAL))
         assertNull(revisaoAberta())
     }
+
+    @Test
+    fun ritmoEscolhidoVaiNoPedidoSobreviveAEdicaoEGiroEReaberturaVoltaACem() {
+        val controle = Robolectric.buildActivity(TelaDeTesteDoComparador::class.java).setup()
+        controle.get().seletor.abrirSeletorVozes(MARCADO)
+        esperar { revisaoAberta() != null }
+        confirmarCom(ritmo = 120)
+        assertEquals(Comparacao(MARCADO, 120), controle.get().comparacaoAtual())
+
+        // Editar de novo traz o ritmo fixado; cancelar não muda nada.
+        botaoComparar(controle).performClick()
+        ocioso()
+        val edicao = checkNotNull(revisaoAberta())
+        assertEquals(posicaoDoRitmo(120), barraDe(edicao).progress)
+        barraDe(edicao).progress = posicaoDoRitmo(150)
+        edicao.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        ocioso()
+        assertEquals(Comparacao(MARCADO, 120), controle.get().comparacaoAtual())
+        assertTrue(botaoComparar(controle).text.contains("120%"))
+
+        controle.recreate()
+        esperar { folha(controle)?.view != null }
+        ocioso()
+        assertEquals(Comparacao(MARCADO, 120), controle.get().comparacaoAtual())
+
+        checkNotNull(folha(controle)).dismiss()
+        esperar { folha(controle) == null }
+        controle.get().seletor.abrirSeletorVozes()
+        esperar { folha(controle)?.view != null }
+        ocioso()
+        assertNull(controle.get().comparacaoAtual())
+        botaoComparar(controle).performClick()
+        ocioso()
+        assertEquals(posicaoDoRitmo(100), barraDe(checkNotNull(revisaoAberta())).progress)
+    }
+
+    private fun confirmarCom(ritmo: Int) {
+        val revisao = checkNotNull(revisaoAberta())
+        barraDe(revisao).progress = posicaoDoRitmo(ritmo)
+        revisao.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ocioso()
+    }
+
+    private fun barraDe(dialogo: AlertDialog): SeekBar =
+        checkNotNull(dialogo.findViewById<SeekBar>(R.id.sbRitmoComparacao))
+
+    private fun botaoComparar(controle: ActivityController<TelaDeTesteDoComparador>): Button =
+        checkNotNull(folha(controle)?.view).findViewById(R.id.btnCompararVozes)
 
     private fun folha(controle: ActivityController<TelaDeTesteDoComparador>): VoiceBottomSheet? =
         controle.get().supportFragmentManager.findFragmentByTag("voice_bottom_sheet") as? VoiceBottomSheet
