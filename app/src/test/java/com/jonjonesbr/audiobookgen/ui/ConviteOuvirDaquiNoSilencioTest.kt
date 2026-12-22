@@ -44,7 +44,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * "Ouvir daqui" da folha do parágrafo no modo silencioso, pelo [ReaderRetornoController]
- * (sem tocar na tela de paragrafos): cancelar mantém o silêncio, confirmar abre a guiada no parágrafo tocado, edição pendente bloqueia a troca,
+ * (sem tocar na tela de paragrafos): cancelar mantém o silêncio, confirmar abre a
+ * guiada no parágrafo tocado, edição pendente bloqueia a troca,
  * girar não inicia player, e a posição de cada livro fica separada. O toque real no parágrafo fica nos
  * instrumentados.
  */
