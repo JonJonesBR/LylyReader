@@ -1,0 +1,34 @@
+id	idioma	texto	limites_utf16	normalizacao	roteiro
+R1	pt	A noite caiu. A janela, ainda aberta, bateu duas vezes.	0-55	espacos_entre_blocos	Frases curtas e vírgulas.
+R2	pt	O sol baixou. A porta, quase fechada, rangeu lentamente.	0-56	espacos_entre_blocos	Mudança de ritmo e pausa.
+R3	pt	A chuva parou. No jardim, uma folha caiu diante dela.	0-53	espacos_entre_blocos	Respiração entre frases.
+D1	pt	— Já voltou? — perguntou Lia. — Voltei!	0-39	espacos_entre_blocos	Alternância de pergunta e exclamação.
+D2	pt	— Onde está? — pediu Ana. — Aqui!	0-33	espacos_entre_blocos	Distinguir as falas e a pergunta.
+D3	pt	— Você vem? — disse Rui. — Vou agora!	0-37	espacos_entre_blocos	Preservar a intenção das falas.
+T1	pt	O módulo mede 2,5 cm. O Dr. Silva anotou 18%.	0-45	espacos_entre_blocos	Decimal, unidade, abreviação e porcentagem.
+T2	pt	A peça mede 3,2 mm. A Dra. Lima anotou 12%.	0-43	espacos_entre_blocos	Decimal e tratamento antes de nome.
+T3	pt	O cabo mede 4,7 km. O Prof. Costa anotou 25%.	0-45	espacos_entre_blocos	Unidade e porcentagem.
+J1	pt	Art. 3º, inciso IV. Em 21/12/2026 foram pagos R$ 1.234,56.	0-58	espacos_entre_blocos	Ordinal, romano, data e moeda.
+J2	pt	Art. 2º, inciso II. Em 10/05/2025 foram pagos R$ 200,00.	0-56	espacos_entre_blocos	Número romano e data.
+J3	pt	Art. 5º, inciso VI. Em 02/03/2024 foram pagos R$ 75,50.	0-55	espacos_entre_blocos	Valor e ordinal.
+N1	pt	Chloe encontrou Sean. Sean voltou.	0-34	espacos_entre_blocos	Ouvir nomes com e sem dicionário do livro.
+N2	pt	Eleanor encontrou Hugh. Hugh sorriu.	0-36	espacos_entre_blocos	Ouvir nomes com e sem dicionário do livro.
+N3	pt	Siobhan encontrou Niamh. Niamh saiu.	0-36	espacos_entre_blocos	Ouvir nomes com e sem dicionário do livro.
+X1	en	I read chapter IV. The train arrived.	0-37	espacos_entre_blocos	Preservar idioma inglês.
+X2	es	El día 3 llegó Ana. Ella sonrió.	0-32	espacos_entre_blocos	Preservar idioma espanhol.
+X3	en	The doctor saw 12 birds. They flew away.	0-40	espacos_entre_blocos	Não expandir números em português.
+F1	pt	Ela disse: “Olá!” 😀 Depois viu o café crescer.	0-48	espacos_entre_blocos	Pontuação, emoji e acento combinado.
+F2	pt	A luz piscou e ela continuou sem ponto final	0-44	espacos_entre_blocos	Preservar última palavra sem ponto final.
+F3	pt	INICIO a caminhada prosseguiu através da floresta enquanto as árvores dançavam, SENTINELA o caminho desceu lentamente até a margem onde os viajantes descansaram junto ao rio FIM	0-79,80-177	espacos_entre_blocos	Conferir início, sentinela, fim e continuidade.
+F4	pt	A leitora seguiu pelo corredor comprido ouvindo os passos e viu uma placa 😀, café estava escrito no aviso que todos poderiam ler assim que chegassem ao final	0-77,78-159	espacos_entre_blocos	Emoji antes do corte e acento combinado depois do corte.
+X4	es	Dr. Silva recorrió 12 km.	0-25	espacos_entre_blocos	Não aplicar abreviações e unidades portuguesas.
+H1A	pt	Lia abriu a janela ao amanhecer. A carta estava sobre a mesa.	0-61	espacos_entre_blocos	Começar a história e ouvir a mudança de parágrafo.
+H1B	pt	— Você recebeu notícias? — perguntou Rui. — Ainda não!	0-54	espacos_entre_blocos	Duas falas após o parágrafo de abertura.
+H2A	pt	No caminho, Lia encontrou o carteiro perto da estação.	0-54	espacos_entre_blocos	Transição para o segundo capítulo.
+H2B	pt	Ele entregou um envelope azul. O endereço parecia familiar.	0-59	espacos_entre_blocos	Manter a ordem das duas frases.
+H3A	pt	Lia leu a carta devagar. A irmã chegaria naquela tarde.	0-55	espacos_entre_blocos	Transição para o terceiro capítulo.
+H3B	pt	— Vamos buscá-la? — disse Rui. — Vamos!	0-39	espacos_entre_blocos	Escutar pergunta e resposta.
+H4A	pt	Na estação, os dois esperaram junto à plataforma.	0-49	espacos_entre_blocos	Transição para o quarto capítulo.
+H4B	pt	O trem parou. A irmã sorriu, e a família voltou para casa.	0-58	espacos_entre_blocos	Concluir a história sem omitir palavras.
+F5	pt	primeiraprimeiraprimeiraprimeiraprimeiraprimeiraprimeiraprimeiraprimeira segundasegundasegundasegundasegundasegundasegundasegundasegundasegunda	0-72,73-143	espacos_entre_blocos	Continuação sem pontuação, preservando as duas palavras.
+F6	pt	A viajante olhou pela janela e avistou o jardim coberto de flores 😀! Café recém passado aguardava sobre a mesa perto da porta aberta.	0-69,70-135	espacos_entre_blocos	Fim de frase com emoji e começo com acento combinado.
