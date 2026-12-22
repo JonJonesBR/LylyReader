@@ -206,7 +206,7 @@ class ReaderCapitulosController(
         viewModel.navegarParaCapitulo(indice)
         val guiada = callbacks.obterBarraGuiada()
         if (guiada != null && callbacks.obterIndiceGuiada() >= 0) {
-            guiada.playGuidedFrom(capitulo.indiceParagrafoInicio)
+            guiada.playGuidedFrom(capitulo.indiceParagrafoInicio, saltoDeCapitulo = true)
         } else {
             (views.recyclerView.layoutManager as? LinearLayoutManager)
                 ?.scrollToPositionWithOffset(capitulo.indiceParagrafoInicio, 0)

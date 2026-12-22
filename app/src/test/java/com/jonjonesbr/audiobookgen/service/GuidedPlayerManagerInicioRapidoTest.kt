@@ -6,6 +6,7 @@ import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
+import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
@@ -13,6 +14,7 @@ import com.jonjonesbr.audiobookgen.player.MediaPlayerEngineImpl
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.VocabularioDoLivro
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
+import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.util.SynthesisWakeLock
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -225,6 +227,51 @@ class GuidedPlayerManagerInicioRapidoTest {
         lastCompletionListener()
         testDispatcher.scheduler.advanceTimeBy(2_000)
         aguardar { manager.state.value.index == 1 }
+    }
+
+    @Test
+    fun diagnosticoSeparaViradaAutomaticaPausaESaltoManual() {
+        val eventos = mutableListOf<Map<String, Any?>>()
+        mockkObject(DiagnosticoSintese)
+        every { DiagnosticoSintese.ativo(any()) } returns true
+        every { DiagnosticoSintese.registrar(any(), any(), *anyVararg()) } just Runs
+        every { DiagnosticoSintese.registrarCampos(any(), "guiada.transicao", any()) } answers {
+            eventos += thirdArg<List<Pair<String, Any?>>>().toMap()
+        }
+
+        val audio = tempAudio("transicoes-")
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        coEvery { synthesizer.synthesize(any(), any(), 100) } returns audio.absolutePath
+        every { TtsSynthesizer.para("android", any(), any(), any(), any()) } returns synthesizer
+        val manager = createManager("android", "android::pkg::pt-BR")
+        manager.setParagraphs(
+            listOf("Primeiro.", "Segundo.", "Terceiro.", "Quarto.").map { Paragrafo(it, 0, 0) },
+            (0..3).map { Capitulo("Capítulo sintético", it, it) }
+        )
+
+        manager.play(0)
+        aguardar { manager.state.value.let { it.index == 0 && it.isPlaying } }
+        assertEquals(listOf("primeira"), eventos.map { it["tipo"] })
+
+        lastCompletionListener()
+        testDispatcher.scheduler.advanceTimeBy(2_000)
+        aguardar { manager.state.value.let { it.index == 1 && it.isPlaying } }
+        assertEquals(listOf("primeira", "capitulo"), eventos.map { it["tipo"] })
+        assertTrue((eventos.last()["pausa_ms"] as Int) > 0)
+        assertEquals(setOf("tipo", "intervalo_ms", "pausa_ms", "excesso_ms", "origem"), eventos.last().keys)
+
+        lastCompletionListener()
+        manager.pause()
+        testDispatcher.scheduler.advanceTimeBy(2_000)
+        assertEquals(1, manager.state.value.index)
+        manager.resume()
+        aguardar { manager.state.value.let { it.index == 2 && it.isPlaying } }
+        assertEquals(listOf("primeira", "capitulo"), eventos.map { it["tipo"] })
+
+        manager.play(3, saltoDeCapitulo = true)
+        aguardar { manager.state.value.let { it.index == 3 && it.isPlaying } }
+        assertEquals(listOf("primeira", "capitulo", "salto_capitulo"), eventos.map { it["tipo"] })
+        assertFalse(eventos.last().containsKey("excesso_ms"))
     }
 
     @Test

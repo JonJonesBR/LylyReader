@@ -66,6 +66,7 @@ internal class ReproducaoPorFalantes(
             ultimo: Boolean,
             speedVal: Float
         ) -> Int,
+        val aoPlanejarPausaFinal: (Int) -> Unit,
         val publicarErro: (mensagem: String) -> Unit,
         val aoConcluirParagrafo: () -> Unit
     )
@@ -211,6 +212,7 @@ internal class ReproducaoPorFalantes(
             position == pedido.segments.lastIndex,
             pedido.speedVal
         )
+        if (position == pedido.segments.lastIndex) callbacks.aoPlanejarPausaFinal(pausaMs)
         if (pausaMs > 0) delay(pausaMs.toLong())
         return true
     }

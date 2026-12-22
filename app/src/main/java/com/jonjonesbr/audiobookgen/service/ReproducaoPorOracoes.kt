@@ -128,6 +128,7 @@ internal class ReproducaoPorOracoes(
         val reproduzirUnidade: suspend (UnidadeParaReproduzir, () -> Unit) -> ResultadoDaUnidade?,
         val aoIniciarPrimeiraOracao: (speedVal: Float, origemDoAudio: String) -> Unit,
         val pausaDepoisDe: (textoTrecho: String, textoParagrafo: String, ultimo: Boolean, speedVal: Float) -> Int,
+        val aoPlanejarPausaFinal: (Int) -> Unit,
         val motorPlayerEmUso: () -> String?,
         val aguardarRetomada: suspend () -> Unit,
         val publicarErro: (mensagem: String) -> Unit,
@@ -409,6 +410,7 @@ private suspend fun registrarEPausar(
     val pausaPlanejada = pausaDaUnidade(
         pedido.oracoes, posicao, pedido, ambiente.callbacks
     )
+    if (posicao == pedido.oracoes.lastIndex) ambiente.callbacks.aoPlanejarPausaFinal(pausaPlanejada)
     val pausa = PausaMedida(
         atrasoMs = atrasoMs,
         atrasoEstimadoMs = atrasoDoPlayer.estimativaMs(),

@@ -178,7 +178,7 @@ class GuidedReadingBarController(
         lm.scrollToPositionWithOffset(indice, margem)
     }
 
-    fun playGuidedFrom(indice: Int) {
+    fun playGuidedFrom(indice: Int, saltoDeCapitulo: Boolean = false) {
         callbacks.fecharPlayerService()
         desligarRolagemManual()
         // rb-65: o toque ou o capítulo pode cair no parágrafo que já está sendo narrado; então a lista pode subir até
@@ -191,7 +191,7 @@ class GuidedReadingBarController(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && recyclerView.isInTouchMode) {
             (recyclerView.findFocus() as? TextView)?.takeIf { !it.hasSelection() }?.clearFocus()
         }
-        guidedPlayerManager.play(indice)
+        guidedPlayerManager.play(indice, saltoDeCapitulo)
     }
 
     fun obterIndiceInicioLeitura(): Int {
