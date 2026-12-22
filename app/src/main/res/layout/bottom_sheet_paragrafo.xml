@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ações do parágrafo tocado no "Ler sem áudio" (ver ui/FolhaDoParagrafo). Rola na paisagem. -->
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/itemParagrafoOuvir"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_player_play"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/leitor_ouvir_aqui"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:clickable="true"
+            android:focusable="true"/>
+
+        <TextView
+            android:id="@+id/itemParagrafoMarcador"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_bookmark_border"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/leitor_adicionar_marcador"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:clickable="true"
+            android:focusable="true"/>
+
+        <TextView
+            android:id="@+id/itemParagrafoDestacar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_marca_texto"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/menu_destacar_trecho"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:clickable="true"
+            android:focusable="true"/>
+
+        <TextView
+            android:id="@+id/itemParagrafoPronuncia"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_pronuncia"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/leitor_ouvir_pronuncia"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:clickable="true"
+            android:focusable="true"/>
+
+        <TextView
+            android:id="@+id/itemParagrafoCopiar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_copiar"
+            android:drawablePadding="16dp"
+            app:drawableTint="?attr/colorPrimary"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="@string/logs_btn_copiar"
+            android:textSize="14sp"
+            android:textColor="@color/color_on_surface"
+            android:clickable="true"
+            android:focusable="true"/>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.ui
 import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,6 +52,7 @@ class FocoNoFlingTest {
         regras.fecharDialogosDoSistema()
         val ponto = Gestos.pontoDaPalavra(scenario, 0, PALAVRA)
         Gestos.toqueCurto(ponto.x, ponto.y)
+        fecharFolhaDoParagrafo(scenario)
         if (!tvDoParagrafo0Focado(scenario)) {
             scenario.onActivity { a -> Gestos.textoDoParagrafo(a, 0).requestFocus() }
             Capturas.anotar("c23", "foco pedido por código: o toque curto não deu foco ao parágrafo 0")
@@ -106,6 +108,13 @@ class FocoNoFlingTest {
                 "Stacks: ${resumirStacks(negativos)}",
             negativos.isEmpty(),
         )
+    }
+
+    /** No Só ler o toque curto abre a folha de ações do parágrafo: fecha com Voltar antes do gesto seguinte. */
+    private fun fecharFolhaDoParagrafo(scenario: ActivityScenario<ReaderActivity>) {
+        esperarAte(scenario, "folha do parágrafo aberta") { a -> !a.hasWindowFocus() }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        esperarAte(scenario, "Leitor de volta ao foco") { a -> a.hasWindowFocus() }
     }
 
     /** Abre o livro de teste no Só ler, com os textos de sempre repetidos três vezes (30 parágrafos, vários telas). */

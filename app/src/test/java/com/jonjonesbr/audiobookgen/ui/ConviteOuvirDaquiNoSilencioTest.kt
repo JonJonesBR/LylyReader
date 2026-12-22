@@ -10,7 +10,7 @@ import android.widget.TextView
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import com.google.android.material.R as MaterialR
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BlacklistStore
@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.lang.reflect.Modifier
@@ -42,8 +43,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Convite "Ouvir daqui" do modo silencioso, pelo [ReaderRetornoController] (sem tocar na tela de paragrafos):
- * cancelar mantém o silêncio, confirmar abre a guiada no parágrafo tocado, edição pendente bloqueia a troca,
+ * "Ouvir daqui" da folha do parágrafo no modo silencioso, pelo [ReaderRetornoController]
+ * (sem tocar na tela de paragrafos): cancelar mantém o silêncio, confirmar abre a guiada no parágrafo tocado, edição pendente bloqueia a troca,
  * girar não inicia player, e a posição de cada livro fica separada. O toque real no parágrafo fica nos
  * instrumentados.
  */
@@ -91,16 +92,15 @@ class ConviteOuvirDaquiNoSilencioTest {
     }
 
     @Test
-    fun toqueSilenciosoMostraOConviteSemIniciarANarracao() {
+    fun toqueSilenciosoAbreAFolhaSemIniciarANarracao() {
         val livro = gravarLivroNoCache()
         ActivityScenario.launch<ReaderActivity>(intencaoSilenciosa(livro)).use { scenario ->
             esperarTextoCarregado(scenario)
             scenario.onActivity { controladorDo(it, livro).toqueSilencioso(3) }
-            // Snackbar.show() só enfileira: a view aparece depois que a fila da main looper roda.
             shadowOf(Looper.getMainLooper()).idle()
             scenario.onActivity { a ->
-                val convite = a.findViewById<TextView>(MaterialR.id.snackbar_text)
-                assertEquals(a.getString(R.string.leitor_ouvir_aqui), convite?.text?.toString())
+                val item = requireNotNull(folha().findViewById<TextView>(R.id.itemParagrafoOuvir))
+                assertEquals(a.getString(R.string.leitor_ouvir_aqui), item.text.toString())
                 assertNull(shadowOf(a).nextStartedActivity)
                 assertNull(GuidedPlaybackBridge.manager)
             }
@@ -109,21 +109,16 @@ class ConviteOuvirDaquiNoSilencioTest {
     }
 
     @Test
-    fun conviteSemAcaoMantemOSilencio() {
+    fun cancelarAFolhaMantemOSilencio() {
         val livro = gravarLivroNoCache()
         ActivityScenario.launch<ReaderActivity>(intencaoSilenciosa(livro)).use { scenario ->
             esperarTextoCarregado(scenario)
             scenario.onActivity { controladorDo(it, livro).toqueSilencioso(3) }
             shadowOf(Looper.getMainLooper()).idle()
+            scenario.onActivity { folha().cancel() }
+            shadowOf(Looper.getMainLooper()).idle()
             scenario.onActivity { a ->
-                // Antes do tempo: o convite está na tela.
-                assertTrue(a.findViewById<TextView>(MaterialR.id.snackbar_text) != null)
-            }
-            // LENGTH_LONG do Snackbar: o convite some sozinho, sem ação do usuário.
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
-            scenario.onActivity { a ->
-                // Depois do tempo: o texto saiu da tela (removido ou escondido).
-                assertFalse(a.findViewById<TextView>(MaterialR.id.snackbar_text)?.isShown == true)
+                assertFalse(folha().isShowing)
                 assertNull(shadowOf(a).nextStartedActivity)
                 assertNull(ShadowToast.getLatestToast())
                 assertNull(GuidedPlaybackBridge.manager)
@@ -134,13 +129,13 @@ class ConviteOuvirDaquiNoSilencioTest {
     }
 
     @Test
-    fun confirmarOConviteAbreAGuiadaNoParagrafoTocado() {
+    fun ouvirDaquiAbreAGuiadaNoParagrafoTocado() {
         val livro = gravarLivroNoCache()
         ActivityScenario.launch<ReaderActivity>(intencaoSilenciosa(livro)).use { scenario ->
             esperarTextoCarregado(scenario)
             scenario.onActivity { controladorDo(it, livro).toqueSilencioso(4) }
             shadowOf(Looper.getMainLooper()).idle()
-            scenario.onActivity { it.findViewById<View>(MaterialR.id.snackbar_action).performClick() }
+            scenario.onActivity { tocarEmOuvirDaqui() }
             scenario.onActivity { a ->
                 val pedido = requireNotNull(shadowOf(a).nextStartedActivity) { "A troca devia abrir o Leitor" }
                 assertEquals(4, pedido.getIntExtra(EXTRA_INICIO_EXPLICITO, -1))
@@ -162,9 +157,7 @@ class ConviteOuvirDaquiNoSilencioTest {
                 controladorDo(a, livro).toqueSilencioso(4)
             }
             shadowOf(Looper.getMainLooper()).idle()
-            scenario.onActivity { a ->
-                a.findViewById<View>(MaterialR.id.snackbar_action).performClick()
-            }
+            scenario.onActivity { tocarEmOuvirDaqui() }
             scenario.onActivity { a ->
                 assertNull(shadowOf(a).nextStartedActivity)
                 assertFalse(a.isFinishing)
@@ -190,6 +183,13 @@ class ConviteOuvirDaquiNoSilencioTest {
             }
         }
         verificarSemFalhas()
+    }
+
+    private fun folha(): BottomSheetDialog =
+        ShadowDialog.getShownDialogs().filterIsInstance<BottomSheetDialog>().last()
+
+    private fun tocarEmOuvirDaqui() {
+        requireNotNull(folha().findViewById<View>(R.id.itemParagrafoOuvir)).performClick()
     }
 
     private fun intencaoSilenciosa(livro: File): Intent =
@@ -234,7 +234,10 @@ class ConviteOuvirDaquiNoSilencioTest {
         while (System.nanoTime() < fim) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
             var pronto = false
-            scenario.onActivity { pronto = modeloDe(it).uiState.value.texto != null }
+            scenario.onActivity {
+                val estado = modeloDe(it).uiState.value
+                pronto = estado.texto != null && !estado.limpandoTexto
+            }
             if (pronto) return
             Thread.sleep(10)
         }
