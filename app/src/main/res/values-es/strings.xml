@@ -1488,6 +1488,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="marcacoes_percentual">%1$d%%</string>
     <string name="cd_marcacao_remover">Quitar marcador o destacado</string>
     <string name="acao_dicionario_pronuncia">Diccionario de pronunciación</string>
+    <string name="leitor_pronuncia_escolher_palavra">¿Qué palabra?</string>
     <string name="acao_gerar_audiobook">Generar audiolibro</string>
     <string name="gerar_audiobook_titulo">Generar audiolibro</string>
     <string name="gerar_audiobook_livro">Libro completo (elegir voz y velocidad)</string>

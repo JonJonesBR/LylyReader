@@ -8,12 +8,14 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.chip.Chip
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BlacklistStore
@@ -26,6 +28,7 @@ import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.service.AudioPlayerService
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.util.PythonInicio
+import com.jonjonesbr.audiobookgen.util.palavrasDoTexto
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +73,7 @@ class AcoesDoParagrafoTest {
     private lateinit var iniciarPythonOriginal: (Context) -> Unit
     private var handlerOriginal: Thread.UncaughtExceptionHandler? = null
     private val falhas = CopyOnWriteArrayList<Throwable>()
+    private val palavrasEscolhidas = mutableListOf<String>()
 
     @Before
     fun setUp() {
@@ -132,15 +136,61 @@ class AcoesDoParagrafoTest {
     }
 
     @Test
-    fun pronunciaAbreOFluxoECancelarNaoGeraAudio() = comLeitor { scenario, _, controlador ->
+    fun pronunciaMostraAsPalavrasDoParagrafoECancelarNaoGeraAudio() = comLeitor { scenario, _, controlador ->
         tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
         scenario.onActivity {
-            val dialogo = ShadowDialog.getLatestDialog()
-            assertTrue(dialogo is AlertDialog && dialogo.isShowing)
-            dialogo.cancel()
+            val dialogo = dialogoAberto()
+            val palavras = chips(dialogo).map { chip -> chip.text.toString() }
+            assertEquals(palavrasDoTexto(TEXTOS[4]), palavras)
+            dialogo.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        }
+        ocioso()
+        assertTrue(palavrasEscolhidas.isEmpty())
+        assertNull(GuidedPlaybackBridge.manager)
+    }
+
+    @Test
+    fun tocarNumaPalavraFechaEAbreAPronunciaDela() = comLeitor { scenario, _, controlador ->
+        tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
+        lateinit var dialogo: AlertDialog
+        scenario.onActivity {
+            dialogo = dialogoAberto()
+            chips(dialogo).first { chip -> chip.text.toString() == "chuva" }.performClick()
+        }
+        ocioso()
+        assertFalse(dialogo.isShowing)
+        assertEquals(listOf("chuva"), palavrasEscolhidas)
+        assertNull(GuidedPlaybackBridge.manager)
+    }
+
+    @Test
+    fun botaoDoDialogoDePalavrasAbreODicionario() = comLeitor { scenario, _, controlador ->
+        tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
+        lateinit var palavras: AlertDialog
+        scenario.onActivity {
+            palavras = dialogoAberto()
+            palavras.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        ocioso()
+        scenario.onActivity {
+            val dicionario = dialogoAberto()
+            assertTrue(dicionario !== palavras)
+            dicionario.cancel()
         }
         ocioso()
         assertNull(GuidedPlaybackBridge.manager)
+    }
+
+    @Test
+    fun entrarEmEdicaoFechaODialogoDePalavras() = comLeitor { scenario, _, controlador ->
+        tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
+        lateinit var dialogo: AlertDialog
+        scenario.onActivity {
+            dialogo = dialogoAberto()
+            modeloDe(it).ativarModoEdicao()
+        }
+        ocioso()
+        assertFalse(dialogo.isShowing)
     }
 
     @Test
@@ -220,6 +270,18 @@ class AcoesDoParagrafoTest {
 
     private fun ocioso() = shadowOf(Looper.getMainLooper()).idle()
 
+    private fun dialogoAberto(): AlertDialog =
+        (ShadowDialog.getLatestDialog() as AlertDialog).also { assertTrue(it.isShowing) }
+
+    private fun chips(dialogo: AlertDialog): List<Chip> {
+        fun buscar(view: View): List<Chip> = when (view) {
+            is Chip -> listOf(view)
+            is ViewGroup -> (0 until view.childCount).flatMap { buscar(view.getChildAt(it)) }
+            else -> emptyList()
+        }
+        return buscar(requireNotNull(dialogo.window).decorView)
+    }
+
     private fun rotulo(item: Int) = folha().findViewById<TextView>(item)?.text?.toString()
 
     private fun folhasAbertas() =
@@ -270,6 +332,7 @@ class AcoesDoParagrafoTest {
                 primeiroVisivel = { null },
                 total = { TEXTOS.size },
                 onAbrirPronuncia = { PronunciationDialog.showManager(a, livro.absolutePath) },
+                onAbrirPronunciaDaPalavra = { palavrasEscolhidas.add(it) },
                 onAbrirAparencia = {},
                 onAbrirSleepTimer = {},
                 marcacoes = { marcacoes.acoesPorIndice() },

@@ -361,6 +361,7 @@ class ReaderActivity : BasePlayerActivity() {
                 onAbrirMarcacoes = { marcacoesController.mostrarDialogListarMarcacoes() },
                 marcacoes = { marcacoesController.acoesPorIndice() },
                 onAbrirPronuncia = { vozController.abrirDicionarioPronuncia() },
+                onAbrirPronunciaDaPalavra = { vozController.abrirPronunciaDaPalavra(it) },
                 onAbrirAparencia = { aparenciaController.mostrarBottomSheet() },
                 onAbrirSleepTimer = { sonecaController.mostrarDialogoSleepTimer() },
                 onPrepararCapitulo = { preparoController.abrir() },
