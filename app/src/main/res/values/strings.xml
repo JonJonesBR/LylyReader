@@ -795,7 +795,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Import custom voice styles (.json) into Supertonic 3.\n• Updated the Edge TTS voice list, removing voices no longer available.\n• Saved books and preferences using removed Edge voices switch automatically to active voices.</string>
+    <string name="release_notes_corpo">• Kitten Pico now starts at 1x, just like Kitten Nano. Your saved speeds stay the same.\n• Backups now include favorites, collections, and reading and audio profiles.\n• Improved audiobook conversion and fixed a crash on Android 8.0.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
