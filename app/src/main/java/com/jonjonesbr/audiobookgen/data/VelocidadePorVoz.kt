@@ -35,7 +35,7 @@ object VelocidadePorVoz {
         PARADEE to MEDIA,
         TINYVOCA_HAPLE to MEDIA,
         TINYVOCA_SEMFENCE to MEDIA,
-        KITTEN_PICO to MEDIA,
+        KITTEN_PICO to NORMAL,
         KITTEN_NANO to NORMAL,
         PIPER to MAIS_LENTA,
         POCKET to LENTA,

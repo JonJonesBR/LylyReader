@@ -25,7 +25,7 @@ class VelocidadePorVozTest {
         assertEquals(0.9f, padrao("kokoro", ParadeeVozes.todas.first().voiceId), 1e-6f)
         assertEquals(0.9f, padrao("kokoro", "tinyvoca-haple-f"), 1e-6f)
         assertEquals(0.9f, padrao("kokoro", "tinyvoca-semfence-m"), 1e-6f)
-        assertEquals(0.9f, padrao("kokoro", "kitten-pico-pt-juliana"), 1e-6f)
+        assertEquals(1.0f, padrao("kokoro", "kitten-pico-pt-juliana"), 1e-6f)
         assertEquals(1.0f, padrao("kokoro", "kitten-nano-pt-juliana"), 1e-6f)
         assertEquals(0.8f, padrao("kokoro", "piper-ptbr-cadu::main-pt"), 1e-6f)
         assertEquals(0.85f, padrao("pocket", "pocket-ptbr-rafael"), 1e-6f)
@@ -41,10 +41,9 @@ class VelocidadePorVozTest {
     }
 
     @Test
-    fun `todas as vozes kitten caem em pico ou nano`() {
+    fun `todas as vozes kitten comecam em 1x`() {
         KittenVozes.todas.forEach { voz ->
-            val esperado = if (voz.voiceId.startsWith("kitten-nano-")) 1.0f else 0.9f
-            assertEquals(voz.voiceId, esperado, padrao("kokoro", voz.voiceId), 1e-6f)
+            assertEquals(voz.voiceId, 1.0f, padrao("kokoro", voz.voiceId), 1e-6f)
         }
     }
 
@@ -70,8 +69,17 @@ class VelocidadePorVozTest {
         prefs.lembrarVelocidadeGuiada("kokoro", "piper-ptbr-cadu::main-pt", 0.9f)
 
         assertEquals(0.9f, prefs.guidedSpeedMultPara("kokoro", "piper-ptbr-faber::main-pt"), 1e-6f)
-        assertEquals(0.9f, prefs.guidedSpeedMultPara("kokoro", "kitten-pico-pt-caio"), 1e-6f)
+        assertEquals(1.0f, prefs.guidedSpeedMultPara("kokoro", "kitten-pico-pt-caio"), 1e-6f)
         assertEquals(1.0f, prefs.guidedSpeedMultPara("kokoro", "kitten-nano-pt-caio"), 1e-6f)
         assertEquals(mapOf(VelocidadePorVoz.PIPER to 0.9f), prefs.velocidadesGuiadasPorFamilia())
+    }
+
+    @Test
+    fun `ajuste manual de pico nao altera o padrao de nano`() {
+        val prefs = appPrefs()
+        prefs.lembrarVelocidadeGuiada("kokoro", "kitten-pico-pt-caio", 0.9f)
+
+        assertEquals(0.9f, prefs.guidedSpeedMultPara("kokoro", "kitten-pico-pt-juliana"), 1e-6f)
+        assertEquals(1.0f, prefs.guidedSpeedMultPara("kokoro", "kitten-nano-pt-caio"), 1e-6f)
     }
 }
