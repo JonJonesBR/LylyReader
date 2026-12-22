@@ -1496,6 +1496,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="marcacoes_percentual">%1$d%%</string>
     <string name="cd_marcacao_remover">Remove bookmark or highlight</string>
     <string name="acao_dicionario_pronuncia">Pronunciation dictionary</string>
+    <string name="leitor_pronuncia_escolher_palavra">Which word?</string>
     <string name="acao_gerar_audiobook">Generate audiobook</string>
     <string name="gerar_audiobook_titulo">Generate audiobook</string>
     <string name="gerar_audiobook_livro">Whole book (choose voice and speed)</string>

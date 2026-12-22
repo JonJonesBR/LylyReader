@@ -1501,6 +1501,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="marcacoes_percentual">%1$d%%</string>
     <string name="cd_marcacao_remover">Remover marcador ou destaque</string>
     <string name="acao_dicionario_pronuncia">Dicionário de pronúncia</string>
+    <string name="leitor_pronuncia_escolher_palavra">Qual palavra?</string>
     <string name="acao_gerar_audiobook">Gerar audiobook</string>
     <string name="gerar_audiobook_titulo">Gerar audiobook</string>
     <string name="gerar_audiobook_livro">Livro inteiro (escolher voz e velocidade)</string>

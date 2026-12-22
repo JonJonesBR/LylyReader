@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +18,7 @@ import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.util.expandirEmPaisagem
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
 import com.jonjonesbr.audiobookgen.util.marcarComoBotao
+import com.jonjonesbr.audiobookgen.util.palavrasDoTexto
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -41,6 +43,7 @@ class FolhaDoParagrafo(
         val ouvirDaqui: (indice: Int) -> Unit,
         val marcacoes: () -> AcoesDeMarcacao,
         val abrirPronuncia: () -> Unit,
+        val abrirPronunciaDaPalavra: (palavra: String) -> Unit,
     )
 
     private var folha: BottomSheetDialog? = null
@@ -85,19 +88,44 @@ class FolhaDoParagrafo(
         item(R.id.itemParagrafoOuvir) { callbacks.ouvirDaqui(indice) }
         item(R.id.itemParagrafoMarcador) { marcacoes.alternarMarcador(indice) }
         item(R.id.itemParagrafoDestacar) { marcacoes.destacar(indice, 0, it.length) }
-        item(R.id.itemParagrafoPronuncia) { callbacks.abrirPronuncia() }
+        item(R.id.itemParagrafoPronuncia) { escolherPalavra(it, indice, caminho, texto) }
         item(R.id.itemParagrafoCopiar) { copiar(it) }
 
+        fecharSeMudar(dialogo, texto) { if (folha === dialogo) folha = null }
+        folha = dialogo
+        dialogo.show()
+    }
+
+    /** Fecha [dialogo] se o texto trocar ou a tela entrar em seleção, edição ou alterações. */
+    private fun fecharSeMudar(dialogo: Dialog, texto: TextoExtraido, aoFechar: () -> Unit = {}) {
         val vigia = activity.lifecycleScope.launch {
             viewModel.uiState.first { emModoEspecial(it) || (it.textoLimpo ?: it.texto) !== texto }
             dialogo.dismiss()
         }
         dialogo.setOnDismissListener {
             vigia.cancel()
-            if (folha === dialogo) folha = null
+            aoFechar()
         }
-        folha = dialogo
-        dialogo.show()
+    }
+
+    /** Palavras do parágrafo para ajustar a pronúncia; sem nenhuma, vai direto ao dicionário do livro. */
+    private fun escolherPalavra(paragrafo: String, indice: Int, caminho: String, texto: TextoExtraido) {
+        val palavras = palavrasDoTexto(paragrafo)
+        if (palavras.isEmpty()) {
+            callbacks.abrirPronuncia()
+            return
+        }
+        fun seAindaVale(acao: () -> Unit) {
+            if (paragrafoValido(indice, caminho, texto) != null) acao()
+        }
+        val dialogo = criarDialogoDePalavras(
+            activity,
+            palavras,
+            aoEscolher = { palavra -> seAindaVale { callbacks.abrirPronunciaDaPalavra(palavra) } },
+            aoAbrirDicionario = { seAindaVale { callbacks.abrirPronuncia() } },
+        )
+        fecharSeMudar(dialogo, texto)
+        activity.mostrarDialogo(dialogo)
     }
 
     private fun emModoEspecial(estado: ReaderUiState) =
