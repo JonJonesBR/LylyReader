@@ -67,7 +67,7 @@ fun garantirParagrafoNaTela(scenario: ActivityScenario<ReaderActivity>, indicePa
 private const val FOLGA_DA_AREA_OCUPADA_DP = 8f
 
 /** Quantos arrastes da lista [garantirPalavraVisivel] faz antes de desistir. */
-private const val ARRASTES_DA_LISTA_MAXIMOS = 3
+private const val ARRASTES_DA_LISTA_MAXIMOS = 4
 
 /** Quantas medidas [garantirPalavraVisivel] faz no total (um Snackbar que some também conta). */
 private const val MEDIDAS_DE_VISIBILIDADE_MAXIMAS = 6
