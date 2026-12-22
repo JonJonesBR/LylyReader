@@ -2,9 +2,12 @@
 
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
+import com.jonjonesbr.audiobookgen.util.OrdemDasVozes
+import com.jonjonesbr.audiobookgen.util.SecaoDaVoz
 import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
@@ -107,6 +110,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private var voices: List<VoiceOption> = emptyList()
     private var confirmacaoDeExclusao: AlertDialog? = null
     private var selectedVoiceId: String? = null
+    /** Lidas uma vez ao abrir; a estrela atualiza esta cópia e a preferência. */
+    private var favoritas: Set<String> = emptySet()
     private var onVoiceSelected: ((VoiceOption) -> Unit)? = null
     // aoMudar deve ser chamado pelo caller com a fase da amostra (rb-29): GERANDO, TOCANDO e, no fim (sozinha,
     // pelo ■ ou por falha), PARADA. É o que troca o ▶ / círculo / ■ da linha.
@@ -155,6 +160,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         }
         selectedVoiceId = savedInstanceState?.getString(STATE_SELECTED_VOICE)
             ?: selectedVoiceId ?: arguments?.getString(ARG_SELECTED_VOICE)
+        favoritas = AppPrefs(requireContext()).vozesFavoritas
     }
 
     private enum class FiltroCategoria { TODAS, PRONTAS, OFFLINE, ONLINE }
@@ -449,12 +455,6 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     }
 
     /** Seções da lista de vozes do idioma do app. */
-    private enum class SecaoVoz(val titulo: Int) {
-        SUAS_VOZES(R.string.voice_section_suas),
-        NO_APARELHO(R.string.voice_section_aparelho),
-        ONLINE(R.string.voice_section_online)
-    }
-
     private sealed class VoiceRow {
         data class Section(
             val label: String,
@@ -466,7 +466,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         data class Voice(
             val option: VoiceOption,
             val comIdioma: Boolean = false,
-            val mostrarConexao: Boolean = false
+            val mostrarConexao: Boolean = false,
+            val favorita: Boolean = false
         ) : VoiceRow()
     }
 
@@ -489,6 +490,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
             val name: TextView = itemView.findViewById(R.id.tvVoiceName)
             val meta: TextView = itemView.findViewById(R.id.tvVoiceMeta)
+            val favoriteBtn: ImageButton = itemView.findViewById(R.id.btnVoiceFavorite)
             val deleteBtn: ImageButton = itemView.findViewById(R.id.btnVoiceDelete)
             val previewContainer: View = itemView.findViewById(R.id.flVoicePreview)
             val preview: Button = itemView.findViewById(R.id.btnVoicePreview)
@@ -631,7 +633,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             if (vozAtual != null) {
                 val emOutrosIdiomas = grupos.outras.any { it.id == vozAtual.id }
                 result += VoiceRow.Section(getString(R.string.voice_section_em_uso))
-                result += VoiceRow.Voice(vozAtual, comIdioma = emOutrosIdiomas, mostrarConexao = true)
+                result += linhaDaVoz(vozAtual, comIdioma = emOutrosIdiomas, mostrarConexao = true)
             }
 
             if (semFiltro && grupos.recomendadas.isEmpty() && alternativas.isNotEmpty()) {
@@ -642,42 +644,27 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     )
                 )
             }
-            // Vozes do idioma do app em seções (Suas vozes, No aparelho, Online). As do Android não têm
-            // seção: ficam sob o título do idioma, com o idioma na linha de detalhe.
-            for (secao in SecaoVoz.values()) {
-                val filtradas = recomendadas.filter { secaoDaVoz(it) == secao }
-                if (filtradas.isEmpty()) continue
-                val ordenadas = if (secao == SecaoVoz.NO_APARELHO) {
-                    TextoDaListaDeVozes.ordenarProntasPrimeiro(filtradas, ::isModeloPronto)
-                } else {
-                    filtradas
+            // Vozes do idioma: a ordem das seções e das vozes vem de OrdemDasVozes.emSecoes. Favoritas e as do
+            // Android (sem seção) mostram a conexão; nas do Android o idioma vai na linha de detalhe.
+            OrdemDasVozes.emSecoes(recomendadas, favoritas, ::ehPropria, ::isModeloPronto).forEach { grupo ->
+                val semSecao = grupo.secao == SecaoDaVoz.SEM_SECAO
+                val comConexao = semSecao || grupo.secao == SecaoDaVoz.FAVORITAS
+                result += VoiceRow.Section(tituloDaSecao(grupo.secao))
+                result += grupo.vozes.map {
+                    linhaDaVoz(it, comIdioma = it.engine == "android", mostrarConexao = comConexao)
                 }
-                result += VoiceRow.Section(getString(secao.titulo))
-                result += ordenadas.map { VoiceRow.Voice(it) }
-            }
-            val semSecao = recomendadas.filter { secaoDaVoz(it) == null }
-            if (semSecao.isNotEmpty()) {
-                result += VoiceRow.Section(
-                    getString(
-                        R.string.voice_recommended_for_language,
-                        nomeDoIdioma(grupos.idiomaPreferido)
-                    )
-                )
-                result += semSecao.map { VoiceRow.Voice(it, comIdioma = true, mostrarConexao = true) }
             }
 
             if (alternativas.isNotEmpty()) {
                 val expandido = !semFiltro || outrasExpandidas
-                val ordenadas = TextoDaListaDeVozes.ordenarProntasPrimeiro(alternativas) { voz ->
-                    NetworkStatus.engineRequiresNetwork(voz.engine) || isModeloPronto(voz)
-                }
+                val ordenadas = OrdemDasVozes.ordenar(alternativas, favoritas, ::estaPronta)
                 result += VoiceRow.Section(
                     label = getString(R.string.voice_other_languages_count, ordenadas.size),
                     expandable = semFiltro,
                     expanded = expandido
                 )
                 if (expandido) {
-                    result += ordenadas.map { VoiceRow.Voice(it, comIdioma = true, mostrarConexao = true) }
+                    result += ordenadas.map { linhaDaVoz(it, comIdioma = true, mostrarConexao = true) }
                 }
             }
 
@@ -693,6 +680,61 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
                     antigos[oldPos] == result[newPos]
             }).dispatchUpdatesTo(this)
+        }
+
+        // A favorita faz parte da linha: assim o DiffUtil redesenha a estrela quando ela muda.
+        private fun linhaDaVoz(voice: VoiceOption, comIdioma: Boolean = false, mostrarConexao: Boolean = false) =
+            VoiceRow.Voice(voice, comIdioma, mostrarConexao, favorita = voice.id in favoritas)
+
+        private fun estaPronta(voice: VoiceOption): Boolean = OrdemDasVozes.estaPronta(voice, ::isModeloPronto)
+
+        private fun tituloDaSecao(secao: SecaoDaVoz): String = when (secao) {
+            SecaoDaVoz.FAVORITAS -> getString(R.string.voice_section_favoritas)
+            SecaoDaVoz.SUAS_VOZES -> getString(R.string.voice_section_suas)
+            SecaoDaVoz.NO_APARELHO -> getString(R.string.voice_section_aparelho)
+            SecaoDaVoz.ONLINE -> getString(R.string.voice_section_online)
+            SecaoDaVoz.SEM_SECAO -> getString(
+                R.string.voice_recommended_for_language,
+                nomeDoIdioma(grupos.idiomaPreferido)
+            )
+        }
+
+        /** Marca ou desmarca a estrela, sem selecionar a voz, tocar amostra nem baixar nada. */
+        private fun alternarFavorita(vozId: String) {
+            favoritas = if (vozId in favoritas) favoritas - vozId else favoritas + vozId
+            AppPrefs(requireContext()).vozesFavoritas = favoritas
+            val lista = view?.findViewById<RecyclerView>(R.id.rvVozes)
+            val noTopo = lista?.canScrollVertically(-1) == false
+            rebuildRows()
+            // A seção Favoritas pode nascer acima da primeira linha visível: no topo, continua no topo.
+            if (noTopo) lista?.scrollToPosition(0)
+            anunciarFavorita(lista, vozId)
+        }
+
+        // A linha muda de seção ao marcar: o anúncio dá o retorno ao TalkBack onde quer que o foco fique.
+        @Suppress("DEPRECATION") // announceForAccessibility: descontinuado no Android 16, sem troca direta.
+        private fun anunciarFavorita(lista: RecyclerView?, vozId: String) {
+            val voz = (grupos.recomendadas + grupos.outras).firstOrNull { it.id == vozId } ?: return
+            val nome = TextoDaListaDeVozes.nomeSemMotor(
+                voz.nomeExibido(requireContext()), rotuloDoMotor(voz).orEmpty()
+            )
+            val aviso = if (vozId in favoritas) R.string.voice_favoritada else R.string.voice_desfavoritada
+            lista?.announceForAccessibility(getString(aviso, nome))
+        }
+
+        private fun bindFavorita(holder: VH, row: VoiceRow.Voice, nome: String) {
+            holder.favoriteBtn.setImageResource(
+                if (row.favorita) R.drawable.ic_estrela_cheia else R.drawable.ic_estrela_vazia
+            )
+            holder.favoriteBtn.imageTintList = ContextCompat.getColorStateList(
+                requireContext(),
+                if (row.favorita) R.color.color_primary else R.color.color_on_surface_dim
+            )
+            holder.favoriteBtn.contentDescription = getString(
+                if (row.favorita) R.string.voice_desfavoritar_desc else R.string.voice_favoritar_desc,
+                nome
+            )
+            holder.favoriteBtn.setOnClickListener { alternarFavorita(row.option.id) }
         }
 
         // Identidade estável da linha: seção pelo rótulo, voz pelo id.
@@ -725,14 +767,6 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         /** Rótulo do motor na linha de detalhe; null para vozes do Android, que não mostram motor. */
         private fun rotuloDoMotor(voice: VoiceOption): String? =
             TextoDaListaDeVozes.rotuloDoMotor(voice, getString(R.string.voice_motor_importada))
-
-        /** Seção da voz no idioma do app; null para vozes do Android (ficam sob o título do idioma). */
-        private fun secaoDaVoz(voice: VoiceOption): SecaoVoz? = when {
-            voice.engine == "android" -> null
-            ehPropria(voice) -> SecaoVoz.SUAS_VOZES
-            NetworkStatus.engineRequiresNetwork(voice.engine) -> SecaoVoz.ONLINE
-            else -> SecaoVoz.NO_APARELHO
-        }
 
         /** Clonada pelo usuário, estilo Supertonic importado ou BYOM: o pacote é dela, não do catálogo. */
         private fun ehPropria(voice: VoiceOption): Boolean {
@@ -789,6 +823,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 voice.nomeExibido(requireContext()), rotuloDoMotor(voice).orEmpty()
             )
             holder.name.text = if (isSelected) "✓ $nome" else nome
+            bindFavorita(holder, row, nome)
             holder.name.setTextColor(
                 ContextCompat.getColor(
                     requireContext(),

@@ -42,6 +42,14 @@
 
     </LinearLayout>
 
+    <!-- Favorita: ícone e descrição definidos no código; não seleciona a voz. -->
+    <ImageButton
+        android:id="@+id/btnVoiceFavorite"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:src="@drawable/ic_estrela_vazia"
+        android:background="?attr/selectableItemBackgroundBorderless" />
+
     <ImageButton
         android:id="@+id/btnVoiceDelete"
         android:layout_width="40dp"

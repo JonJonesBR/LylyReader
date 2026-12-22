@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Textos, busca e ordenação da lista de vozes (folha "Selecionar voz"), em funções puras para testar sem o Android.
+ * Textos e busca da lista de vozes (folha "Selecionar voz"), em funções puras para testar sem o Android.
  * Cada voz ocupa duas linhas: o nome na primeira; motor, gênero e conexão na segunda.
  */
 object TextoDaListaDeVozes {
@@ -57,12 +57,6 @@ object TextoDaListaDeVozes {
         val termos = normalizada.split(ESPACOS).filter { it.isNotEmpty() }
         val camposNormalizados = campos.mapNotNull { it?.takeIf(String::isNotBlank)?.let(::normalizarBusca) }
         return termos.all { termo -> camposNormalizados.any { campo -> campo.contains(termo) } }
-    }
-
-    /** Mantém a ordem relativa, mas traz para o início as vozes prontas para uso imediato. */
-    fun <T> ordenarProntasPrimeiro(itens: List<T>, estaPronta: (T) -> Boolean): List<T> {
-        val (prontas, pendentes) = itens.partition(estaPronta)
-        return prontas + pendentes
     }
 
     /** Rótulo do motor mostrado na linha de detalhe e usado na busca; null para vozes do Android. */

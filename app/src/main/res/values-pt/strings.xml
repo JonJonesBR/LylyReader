@@ -430,6 +430,11 @@
     <string name="preview_voz_parar_desc">Parar amostra da voz</string>
     <string name="hint_filtrar_vozes">Buscar por nome ou motor…</string>
     <string name="voice_section_em_uso">Em uso</string>
+    <string name="voice_section_favoritas">Favoritas</string>
+    <string name="voice_favoritada">%1$s adicionada às favoritas</string>
+    <string name="voice_desfavoritada">%1$s removida das favoritas</string>
+    <string name="voice_favoritar_desc">Adicionar %1$s às favoritas</string>
+    <string name="voice_desfavoritar_desc">%1$s está nas favoritas. Remover das favoritas</string>
     <string name="voice_filtro_todas">Todas</string>
     <string name="voice_filtro_prontas">Prontas</string>
     <string name="voice_filtro_offline">Offline</string>

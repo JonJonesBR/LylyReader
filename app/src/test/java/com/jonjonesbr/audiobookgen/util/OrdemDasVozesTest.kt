@@ -1,0 +1,71 @@
+package com.jonjonesbr.audiobookgen.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrdemDasVozesTest {
+
+    private fun voz(id: String, idioma: String = "pt-BR", motor: String = "edge") =
+        VoiceOption(id, id, idioma, false, motor)
+
+    private fun ids(vozes: List<VoiceOption>) = vozes.map { it.id }
+
+    @Test fun atualDepoisFavoritaProntaFavoritaAusenteInstaladaEDemais() {
+        val vozes = listOf(
+            voz("outra"), voz("instalada"), voz("fav-ausente"), voz("atual", "en-US"), voz("fav-pronta")
+        )
+        val idioma = IdiomaDoSeletor.resolver(vozes, "pt-BR", "en-US", "en-US")
+        val grupos = VoiceCatalog.agruparPorIdiomaPreferido(vozes, idioma)
+        val atual = "atual"
+        val prontas = setOf("instalada", "fav-pronta", atual)
+
+        val ordenadas = OrdemDasVozes.ordenar(
+            grupos.recomendadas.filterNot { it.id == atual }, setOf("fav-ausente", "fav-pronta")
+        ) { it.id in prontas }
+
+        assertEquals(listOf("fav-pronta", "fav-ausente", "instalada", "outra"), ids(ordenadas))
+        assertEquals(listOf("atual"), ids(grupos.outras))
+    }
+
+    @Test fun empatesMantemAOrdemRecebida() {
+        val vozes = listOf(voz("c"), voz("a"), voz("b"), voz("d"))
+        assertEquals(listOf("c", "a", "b", "d"), ids(OrdemDasVozes.ordenar(vozes, emptySet()) { true }))
+        assertEquals(listOf("a", "d", "c", "b"), ids(OrdemDasVozes.ordenar(vozes, setOf("d", "a")) { false }))
+    }
+
+    @Test fun variantesRegionaisDoEspanholFicamNoMesmoGrupo() {
+        val vozes = listOf(voz("mx", "es-MX"), voz("br"), voz("ar", "es-AR"))
+        val idioma = IdiomaDoSeletor.resolver(vozes, "es-ES", "pt-BR", "en-US")
+        val grupos = VoiceCatalog.agruparPorIdiomaPreferido(vozes, idioma)
+        assertEquals(listOf("ar", "mx"), ids(OrdemDasVozes.ordenar(grupos.recomendadas, setOf("ar", "br")) { true }))
+    }
+
+    @Test fun idiomaVazioECatalogoVazio() {
+        val vozes = listOf(voz("a"), voz("b"))
+        val semIdioma = VoiceCatalog.agruparPorIdiomaPreferido(vozes, "")
+        assertTrue(semIdioma.recomendadas.isEmpty())
+        assertEquals(listOf("b", "a"), ids(OrdemDasVozes.ordenar(semIdioma.outras, setOf("b")) { true }))
+        assertTrue(OrdemDasVozes.emSecoes(emptyList(), setOf("sumida"), { false }) { true }.isEmpty())
+    }
+
+    @Test fun prontasAntesValeDentroDaSecaoENaoEntreSecoes() {
+        val vozes = listOf(
+            voz("online"), voz("por-baixar", motor = "onnx"), voz("baixada", motor = "onnx"),
+            voz("sistema", motor = "android"), voz("minha", motor = "pocket"), voz("fav")
+        )
+
+        val secoes = OrdemDasVozes.emSecoes(vozes, setOf("fav"), { it.id == "minha" }) { it.id != "por-baixar" }
+
+        assertEquals(
+            listOf(
+                SecaoDaVoz.FAVORITAS to listOf("fav"),
+                SecaoDaVoz.SUAS_VOZES to listOf("minha"),
+                SecaoDaVoz.NO_APARELHO to listOf("baixada", "por-baixar"),
+                SecaoDaVoz.ONLINE to listOf("online"),
+                SecaoDaVoz.SEM_SECAO to listOf("sistema")
+            ),
+            secoes.map { it.secao to ids(it.vozes) }
+        )
+    }
+}
