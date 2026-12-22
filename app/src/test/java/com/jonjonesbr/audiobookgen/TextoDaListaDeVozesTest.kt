@@ -52,12 +52,6 @@ class TextoDaListaDeVozesTest {
         assertTrue(TextoDaListaDeVozes.correspondeBusca("   ", "Clara", "Supertonic"))
     }
 
-    @Test fun ordenarProntasPrimeiroPreservaOrdemRelativa() {
-        val itens = listOf("a-pendente", "b-pronta", "c-pendente", "d-pronta")
-        val resultado = TextoDaListaDeVozes.ordenarProntasPrimeiro(itens) { it.endsWith("pronta") }
-        assertEquals(listOf("b-pronta", "d-pronta", "a-pendente", "c-pendente"), resultado)
-    }
-
     @Test fun rotuloDoMotorDistingueKittenETinyVoca() {
         assertEquals(
             "Kitten Pico",

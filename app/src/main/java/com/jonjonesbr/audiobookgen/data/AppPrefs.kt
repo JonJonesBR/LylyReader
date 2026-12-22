@@ -85,6 +85,11 @@ class AppPrefs(context: Context) {
 
     fun marcarDicaVista(id: String) { dicasVistas = dicasVistas + id }
 
+    /** Ids ([com.jonjonesbr.audiobookgen.util.VoiceOption.id]) das vozes marcadas com a estrela. */
+    var vozesFavoritas: Set<String>
+        get() = p.getStringSet("vozes_favoritas", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("vozes_favoritas", v.toSet()).apply()
+
     /** Id (na biblioteca) do livro de exemplo da Fase J, para não oferecê-lo de novo enquanto existir. */
     var livroExemploId: String?
         get() = p.getString("livro_exemplo_id", null)
