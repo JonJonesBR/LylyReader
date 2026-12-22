@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
+import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,6 +201,14 @@ class TelaDoLeitorTest {
     fun minutosLidosContaMinutoCompletoEDescartaSobra() {
         assertEquals(1, minutosLidos(1_000L, 1_000L + 61_000L))
         assertEquals(2, minutosLidos(1_000L, 1_000L + 125_000L))
+    }
+
+    @Test
+    fun minutosLidosRespeitaORegistroPausadoEReligado() {
+        val pausado = RegistroDeEstatisticas(ligado = false, mudouEmMs = 61_000L)
+        assertEquals(0, minutosLidos(1_000L, 361_000L, pausado))
+        val religado = RegistroDeEstatisticas(mudouEmMs = 361_000L)
+        assertEquals(1, minutosLidos(1_000L, 421_000L, religado))
     }
 
     private val textoComDoisParagrafos = TextoExtraido(

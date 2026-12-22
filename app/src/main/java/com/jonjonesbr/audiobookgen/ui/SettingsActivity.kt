@@ -208,6 +208,17 @@ class SettingsActivity : BasePlayerActivity() {
         buffering.configurar()
 
         armazenamento.configurar()
+        configurarRegistroDeEstatisticas()
+    }
+
+    /** Pausar as estatísticas preserva o histórico e o progresso (ver AppPrefs.registroDeEstatisticas). */
+    private fun configurarRegistroDeEstatisticas() {
+        val chave = findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+            R.id.swRegistrarEstatisticas
+        )
+        chave.isChecked = appPrefs.registroDeEstatisticas.ligado
+        chave.setOnCheckedChangeListener { _, ligado -> appPrefs.definirRegistroDeEstatisticas(ligado) }
+        findViewById<View>(R.id.rowRegistrarEstatisticas).setOnClickListener { chave.toggle() }
     }
 
     /** Cada linha abre a sua escolha, diálogo ou página. */

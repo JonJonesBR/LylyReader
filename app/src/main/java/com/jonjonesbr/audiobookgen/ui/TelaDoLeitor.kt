@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.ui
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
+import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 
 // Cálculo puro do estado da tela do leitor (rb-8): sem nada de Android, testado na JVM.
@@ -186,6 +187,13 @@ private const val MS_POR_MINUTO = 60_000L
  * registrado. Simplificação deliberada: conta a tela visível mesmo com a leitura guiada tocando, por isso um
  * mesmo intervalo também entra em "minutos ouvidos" (GuidedPlayerManager). É engajamento aproximado, não uma
  * partição exata do tempo da pessoa.
+ * Com o [registro] pausado nada conta; religado com a tela visível, conta a partir de quando religou.
  */
-internal fun minutosLidos(desdeMs: Long, agoraMs: Long): Int =
-    if (desdeMs <= 0L) 0 else ((agoraMs - desdeMs) / MS_POR_MINUTO).toInt()
+internal fun minutosLidos(
+    desdeMs: Long,
+    agoraMs: Long,
+    registro: RegistroDeEstatisticas = RegistroDeEstatisticas()
+): Int {
+    val inicio = registro.inicioContavel(desdeMs, agoraMs)
+    return if (inicio <= 0L) 0 else ((agoraMs - inicio) / MS_POR_MINUTO).toInt()
+}

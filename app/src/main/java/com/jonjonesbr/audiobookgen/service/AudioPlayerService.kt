@@ -4,6 +4,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.data.StatsStore
+import com.jonjonesbr.audiobookgen.domain.ContadorDeEscuta
 import com.jonjonesbr.audiobookgen.domain.AudiobookLibraryUseCase
 import com.jonjonesbr.audiobookgen.domain.CapituloAudio
 import com.jonjonesbr.audiobookgen.domain.EsperaPrimeiroReady
@@ -165,7 +166,7 @@ class AudioPlayerService : MediaLibraryService() {
     // (só para esse caminho, e uma vez).
     private var posicaoPedida: Pair<String, Long>? = null
     private var ultimoSalvarProgressoMs = 0L
-    private var msOuvidoAcumulado = 0L
+    private val contadorDeEscuta = ContadorDeEscuta { appPrefs.registroDeEstatisticas }
     private var capitulosAtual: List<CapituloAudio> = emptyList()
     // Último estado enviado ao widget pelo tick: só redesenha quando tocando ou o nome mudam
     // (antes era a cada 500ms, mesmo sem mudança, gastando bateria).
@@ -913,7 +914,7 @@ class AudioPlayerService : MediaLibraryService() {
         // capítulos do livro ANTERIOR (skip de capítulo saltava pra marca errada) e continuava
         // somando minutos ouvidos do livro anterior nas estatísticas do novo.
         capitulosAtual = emptyList()
-        msOuvidoAcumulado = 0L
+        contadorDeEscuta.zerar()
         ultimoSalvarProgressoMs = 0L
         _state.value = PlayerState(isVisible = true, trackName = nome, caminho = caminho, speed = _state.value.speed)
     }
@@ -1113,11 +1114,8 @@ class AudioPlayerService : MediaLibraryService() {
 
     /** Acumula tempo realmente tocando (tick/interação) e credita minuto inteiro nas estatísticas. */
     private fun registrarTickDeEscuta() {
-        msOuvidoAcumulado += TICK_INTERVAL_MS
-        if (msOuvidoAcumulado >= MS_POR_MINUTO) {
-            StatsStore.registrarMinutosOuvidos(applicationContext, (msOuvidoAcumulado / MS_POR_MINUTO).toInt())
-            msOuvidoAcumulado %= MS_POR_MINUTO
-        }
+        val minutos = contadorDeEscuta.somar(TICK_INTERVAL_MS)
+        if (minutos > 0) StatsStore.registrarMinutosOuvidos(applicationContext, minutos)
     }
 
     private fun monitorarArquivo(caminho: String) {

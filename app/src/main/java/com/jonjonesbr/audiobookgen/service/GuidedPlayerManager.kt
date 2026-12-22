@@ -16,6 +16,7 @@ import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
+import com.jonjonesbr.audiobookgen.domain.ContadorDeEscuta
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
@@ -66,7 +67,6 @@ class GuidedPlayerManager(
 ) {
     companion object {
         private const val PROGRESS_POLL_INTERVAL_MS = 50L
-        private const val MS_POR_MINUTO = 60_000L
 
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
@@ -117,7 +117,7 @@ class GuidedPlayerManager(
     private var textoAncora: String? = null
     private val speedMultiplier: Float get() = perfil.speedMultiplier
     private var currentBaseSpeed: Float = 1.0f
-    private var msOuvidoAcumulado = 0L
+    private val contadorDeEscuta = ContadorDeEscuta { appPrefs.registroDeEstatisticas }
 
     val playbackSpeedMultiplier: Float get() = speedMultiplier
 
@@ -697,11 +697,8 @@ class GuidedPlayerManager(
 
     /** Acumula tempo realmente tocando (tick de polling) e credita minutos inteiros nas estatísticas. */
     private fun registrarTickDeEscuta() {
-        msOuvidoAcumulado += PROGRESS_POLL_INTERVAL_MS
-        if (msOuvidoAcumulado >= MS_POR_MINUTO) {
-            StatsStore.registrarMinutosOuvidos(context, (msOuvidoAcumulado / MS_POR_MINUTO).toInt())
-            msOuvidoAcumulado %= MS_POR_MINUTO
-        }
+        val minutos = contadorDeEscuta.somar(PROGRESS_POLL_INTERVAL_MS)
+        if (minutos > 0) StatsStore.registrarMinutosOuvidos(context, minutos)
     }
 
     private fun stopProgressPolling() {
@@ -736,7 +733,7 @@ class GuidedPlayerManager(
             }
             // Sem isso, minutos acumulados do livro anterior eram creditados às estatísticas
             // do livro novo assim que o tick de escuta cruzasse o próximo minuto inteiro.
-            msOuvidoAcumulado = 0L
+            contadorDeEscuta.zerar()
             com.jonjonesbr.audiobookgen.tts.VocabularioDoLivro.registrar(
                 context, "leitura", newParagraphs.joinToString("\n") { it.texto }
             )

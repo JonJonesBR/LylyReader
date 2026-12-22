@@ -1662,6 +1662,8 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_tema_sub">Claro, oscuro o igual que el teléfono</string>
     <string name="aj_estatisticas">Estadísticas de lectura</string>
     <string name="aj_estatisticas_sub">Cuánto leíste y escuchaste (queda solo en el dispositivo)</string>
+    <string name="aj_registrar_estatisticas">Registrar estadísticas de lectura y escucha</string>
+    <string name="aj_registrar_estatisticas_sub">Pausar conserva el historial y el progreso. Solo en este dispositivo</string>
     <string name="aj_tom">Tono de la voz</string>
     <string name="aj_tom_sub">Hace la voz más grave o más aguda</string>
     <string name="aj_retomar">Al volver a escuchar, repetir unos segundos</string>
