@@ -1150,6 +1150,18 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="gerar_velocidade">Speed</string>
     <string name="gerar_aviso_personagens">This book has character voices. The full-book audiobook uses them.</string>
     <string name="gerar_dica">The audiobook is generated in Conversions, where you follow the progress.</string>
+    <string name="previa_inicio_ouvir">Hear the opening excerpt</string>
+    <string name="previa_inicio_cancelar">Cancel excerpt</string>
+    <string name="previa_inicio_parar">Stop excerpt</string>
+    <string name="previa_inicio_nota">Approximate preview of the audiobook.</string>
+    <string name="previa_inicio_sem_texto">⚠ No text available for a preview.</string>
+    <string name="previa_inicio_sem_chave">⚠ This voice needs an API key. Add it in Settings or change the voice.</string>
+    <string name="previa_inicio_sem_pacote">⚠ Download this voice pack first or change the voice.</string>
+    <string name="previa_inicio_sem_conexao">⚠ No connection. Try again online or change the voice.</string>
+    <string name="previa_inicio_conversao">⚠ Wait for the current conversion to finish.</string>
+    <string name="previa_inicio_envio_titulo">Send an excerpt online?</string>
+    <string name="previa_inicio_envio_corpo">An excerpt of this book will be sent to the voice service. This may use your credits or quota.</string>
+    <string name="previa_inicio_enviar">Send</string>
     <string name="gerar_agora">Generate now</string>
 
     <string name="dl_buscar_livros">Search free books</string>

@@ -1151,6 +1151,18 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="gerar_velocidade">Velocidade</string>
     <string name="gerar_aviso_personagens">Este livro tem vozes de personagens. O audiobook do livro inteiro já as usa.</string>
     <string name="gerar_dica">O audiobook é gerado em Conversões, onde você acompanha o andamento.</string>
+    <string name="previa_inicio_ouvir">Ouvir trecho do início</string>
+    <string name="previa_inicio_cancelar">Cancelar trecho</string>
+    <string name="previa_inicio_parar">Parar trecho</string>
+    <string name="previa_inicio_nota">Prévia aproximada do audiobook.</string>
+    <string name="previa_inicio_sem_texto">⚠ Não há texto para uma prévia.</string>
+    <string name="previa_inicio_sem_chave">⚠ Esta voz precisa de chave de API. Adicione nos Ajustes ou troque a voz.</string>
+    <string name="previa_inicio_sem_pacote">⚠ Baixe o pacote desta voz ou troque a voz.</string>
+    <string name="previa_inicio_sem_conexao">⚠ Sem conexão. Tente de novo conectado ou troque a voz.</string>
+    <string name="previa_inicio_conversao">⚠ Espere a conversão em andamento terminar.</string>
+    <string name="previa_inicio_envio_titulo">Enviar um trecho?</string>
+    <string name="previa_inicio_envio_corpo">Um trecho deste livro será enviado ao serviço de voz. Isso pode consumir seus créditos ou sua cota.</string>
+    <string name="previa_inicio_enviar">Enviar</string>
     <string name="gerar_agora">Gerar agora</string>
 
     <string name="dl_buscar_livros">Buscar livros gratuitos</string>

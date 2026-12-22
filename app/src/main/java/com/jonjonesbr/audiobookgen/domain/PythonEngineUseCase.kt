@@ -176,12 +176,14 @@ class PythonEngineUseCase(private val context: Context) {
     /**
      * Gera um preview (amostra) da voz solicitada.
      */
+    @Suppress("LongParameterList")
     suspend fun gerarPreviewVoz(
         voz: String,
         velocidade: String,
         motor: String,
         chaveGemini: String,
-        texto: String = ""
+        texto: String = "",
+        estilo: String = "padrao"
     ): PreviewResult = withContext(Dispatchers.IO) {
         SynthesisWakeLock.acquire(context)
         try {
@@ -194,7 +196,7 @@ class PythonEngineUseCase(private val context: Context) {
             mod.callAttr("set_motor", motor)
             mod.callAttr("set_gemini_keys", chaveGemini)
             
-            val res = mod.callAttr("preview_voz_sync", voz, velocidade, texto)
+            val res = mod.callAttr("preview_voz_sync", voz, velocidade, texto, estilo)
             val ok = res.callAttr("get", "ok")?.toBoolean() ?: false
             
             if (ok) {
