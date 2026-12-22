@@ -100,7 +100,7 @@ internal fun cortarNoFimDeFrase(texto: String, maxCaracteres: Int): String {
     return when {
         fim != null -> janela.substring(0, fim + 1)
         espaco > 0 -> janela.substring(0, espaco).trimEnd() + "…"
-        else -> janela.dropLast(1) + "…"
+        else -> texto.substring(0, corteSemPartirCaractere(texto, maxCaracteres - 1)) + "…"
     }
 }
 

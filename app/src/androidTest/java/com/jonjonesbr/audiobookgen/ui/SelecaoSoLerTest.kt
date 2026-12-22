@@ -846,9 +846,10 @@ class SelecaoSoLerTest {
             "Pronúncia" to R.id.btnSelecaoTextoPronuncia,
             "Vários parágrafos" to R.id.btnSelecaoTextoVarios,
             "Definir" to R.id.btnSelecaoTextoDefinir,
+            "Comparar vozes" to R.id.btnSelecaoTextoComparar,
         )
 
-        /** O que o Só ler mostra na barra: Gerar áudio, Pronúncia e Vários parágrafos ficam de fora. */
+        /** O que o Só ler mostra na barra: Gerar áudio, Pronúncia, Vários parágrafos e Comparar ficam de fora. */
         val BOTOES_SO_LER = setOf(R.id.btnSelecaoTextoDestacar, R.id.btnSelecaoTextoDefinir)
     }
 }

@@ -11,8 +11,8 @@ import kotlin.math.roundToInt
  * Barra própria do Leitor com as ações da seleção nativa de texto (rb-38). Existe porque o menu da seleção é do
  * sistema: alguns fabricantes (ex.: Xiaomi/HyperOS) mandam os itens do app para o ⋮ ou nem os mostram. A barra
  * fica sobreposta no topo da lista (no modo páginas, embaixo: ver rb-26b abaixo) e não empurra o texto. Cabe na
- * largura da tela, sem rolar (rb-43). Quem decide quais botões aparecem é [acoesDaBarraDeSelecao]; aqui só se liga
- * cada botão à sua ação.
+ * largura da tela, sem rolar (rb-43), em uma ou duas linhas conforme o layout. Quem decide quais botões aparecem é
+ * [acoesDaBarraDeSelecao]; aqui só se liga cada botão à sua ação.
  *
  * Quando a seleção começa sob a barra, a lista desce por translação só o necessário, com uma margem que também
  * abre espaço para o menu flutuante do sistema (fica acima da seleção). Volta ao lugar quando a barra some (rb-48).
@@ -277,6 +277,7 @@ internal class BarraDaSelecaoDeTexto(
             AcaoDaBarraDeSelecao.PRONUNCIA to R.id.btnSelecaoTextoPronuncia,
             AcaoDaBarraDeSelecao.DEFINIR to R.id.btnSelecaoTextoDefinir,
             AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS to R.id.btnSelecaoTextoVarios,
+            AcaoDaBarraDeSelecao.COMPARAR_VOZES to R.id.btnSelecaoTextoComparar,
         )
 
         // Espaço que o menu flutuante da seleção ocupa acima dela: 48 dp do menu e 8 dp de margem em cima e

@@ -721,9 +721,8 @@ class ReaderActivity : BasePlayerActivity() {
                 else guidedReadingBarController?.onParagrafoToque(indice)
             },
             onDestacarTrecho = { i, inicio, fim -> marcacoesController.mostrarDialogDestacarTrecho(i, inicio, fim) },
-            onDefinirPronuncia = { palavra ->
-                vozController.abrirPronunciaDaPalavra(palavra)
-            },
+            onDefinirPronuncia = { vozController.abrirPronunciaDaPalavra(it) },
+            onCompararVozes = { voiceSelectionDelegate.abrirSeletorVozes(it) },
             onGerarAudioDoTrecho = { trecho -> retornoController.gerarAudioDoTrecho(trecho) },
             comAudio = !somenteLeitura,
         )

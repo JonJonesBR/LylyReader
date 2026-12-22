@@ -428,13 +428,13 @@ class SelecaoComGuiadaTest {
     }
 
     /**
-     * C04b (rb-61): com a guiada tocando e a fonte 1.3, a barra da seleção mostra as cinco ações com áudio (Gerar
-     * áudio, Destacar, Pronúncia, Definir e Vários parágrafos). Cada botão tem de caber inteiro na tela, sem
-     * reticências, em no máximo duas linhas e sem quebrar palavra no meio. Todas as medidas vão para medidas.txt; a
-     * falha lista cada problema.
+     * C04b (rb-61): com a guiada tocando e a fonte 1.3, a barra da seleção mostra as seis ações com áudio (Gerar
+     * áudio, Destacar, Definir, Pronúncia, Vários parágrafos e Comparar vozes). Cada botão tem de caber
+     * inteiro na tela, sem reticências, em no máximo duas linhas e sem quebrar palavra no meio. Todas as medidas vão
+     * para medidas.txt; a falha lista cada problema.
      */
     @Test
-    fun c04b_barraComAudioTemCincoBotoesComFonteMaior() {
+    fun c04b_barraComAudioTemSeisBotoesComFonteMaior() {
         regras.comandoDoShell("settings put system font_scale 1.3")
         val fonteAplicada = regras.comandoDoShell("settings get system font_scale").trim()
         val scenario = abrirTocando()
@@ -443,7 +443,7 @@ class SelecaoComGuiadaTest {
             "Sem seleção depois do toque longo em '$PALAVRA_PARAGRAFO_0' com a guiada tocando"
         }
         regras.fecharDialogosDoSistema()
-        esperarAte(scenario, "barra da seleção com os cinco botões medidos") { a ->
+        esperarAte(scenario, "barra da seleção com os seis botões medidos") { a ->
             a.findViewById<View>(R.id.barraSelecaoTexto).visibility == View.VISIBLE &&
                 BOTOES_COM_AUDIO.all { (_, id) -> a.findViewById<View>(id).width > 0 }
         }
@@ -511,7 +511,7 @@ class SelecaoComGuiadaTest {
             }
         }
         medidas.forEach { Capturas.anotar("c04b", it) }
-        Capturas.capturar("32_guiada_barra_cinco_botoes")
+        Capturas.capturar("32_guiada_barra_seis_botoes")
         regras.fecharDialogosDoSistema()
         if (problemas.isNotEmpty()) {
             fail("Barra da seleção com áudio, fonte $fonteAplicada:\n" + problemas.joinToString("\n"))
@@ -821,13 +821,14 @@ class SelecaoComGuiadaTest {
         /** Até quantas linhas um rótulo da barra pode ocupar (rb-43, rb-61). */
         const val MAXIMO_DE_LINHAS_DO_BOTAO = 2
 
-        /** Os cinco botões da barra com áudio (rb-61), com o nome que aparece nas mensagens de falha. */
+        /** Os seis botões da barra com áudio (rb-61), com o nome que aparece nas mensagens de falha. */
         val BOTOES_COM_AUDIO = listOf(
             "Gerar áudio" to R.id.btnSelecaoTextoGerar,
             "Destacar" to R.id.btnSelecaoTextoDestacar,
             "Pronúncia" to R.id.btnSelecaoTextoPronuncia,
             "Definir" to R.id.btnSelecaoTextoDefinir,
             "Vários parágrafos" to R.id.btnSelecaoTextoVarios,
+            "Comparar vozes" to R.id.btnSelecaoTextoComparar,
         )
 
         /** Nome do botão de tocar/pausar nas mensagens de falha. */
