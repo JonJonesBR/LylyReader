@@ -1669,6 +1669,8 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_tema_sub">Light, dark or same as the phone</string>
     <string name="aj_estatisticas">Reading statistics</string>
     <string name="aj_estatisticas_sub">How much you read and listened (stays on the device)</string>
+    <string name="aj_registrar_estatisticas">Record reading and listening statistics</string>
+    <string name="aj_registrar_estatisticas_sub">Pausing keeps your history and progress. Applies to this device only</string>
     <string name="aj_tom">Voice pitch</string>
     <string name="aj_tom_sub">Makes the voice deeper or higher</string>
     <string name="aj_retomar">When you resume, repeat a few seconds</string>

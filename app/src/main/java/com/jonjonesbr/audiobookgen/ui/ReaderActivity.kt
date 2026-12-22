@@ -678,7 +678,8 @@ class ReaderActivity : BasePlayerActivity() {
 
     // Minutos da tela visível (ver minutosLidos, em TelaDoLeitor.kt).
     private fun registrarMinutosLidos() {
-        val minutos = minutosLidos(telaVisivelDesdeMs, System.currentTimeMillis()).also { telaVisivelDesdeMs = 0L }
+        val minutos = minutosLidos(telaVisivelDesdeMs, System.currentTimeMillis(), appPrefs.registroDeEstatisticas)
+            .also { telaVisivelDesdeMs = 0L }
         if (minutos > 0) com.jonjonesbr.audiobookgen.data.StatsStore.registrarMinutosLidos(this, minutos)
     }
 

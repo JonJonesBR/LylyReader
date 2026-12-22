@@ -37,12 +37,15 @@ object StatsStore {
         val streakDias: Int
     )
 
+    /** Pausa só o que é novo: renomear, ler e restaurar o histórico continuam valendo. */
+    private fun registroLigado(ctx: Context) = AppPrefs(ctx).registroDeEstatisticas.ligado
+
     fun registrarMinutosOuvidos(ctx: Context, minutos: Int) = acumularMinutos(ctx, ouvidos = minutos, lidos = 0)
 
     fun registrarMinutosLidos(ctx: Context, minutos: Int) = acumularMinutos(ctx, ouvidos = 0, lidos = minutos)
 
     private fun acumularMinutos(ctx: Context, ouvidos: Int, lidos: Int) {
-        if (ouvidos <= 0 && lidos <= 0) return
+        if ((ouvidos <= 0 && lidos <= 0) || !registroLigado(ctx)) return
         synchronized(travaStats) { somarHoje(ctx, ouvidos, lidos) }
     }
 
@@ -55,7 +58,7 @@ object StatsStore {
 
     /** Idempotente — um livro já registrado não é contado de novo. */
     fun registrarLivroConcluido(ctx: Context, caminho: String) {
-        if (caminho.isBlank()) return
+        if (caminho.isBlank() || !registroLigado(ctx)) return
         synchronized(travaStats) {
             val atuais = carregarLivrosConcluidos(ctx)
             if (caminho !in atuais) salvarLivrosConcluidos(ctx, atuais + caminho)

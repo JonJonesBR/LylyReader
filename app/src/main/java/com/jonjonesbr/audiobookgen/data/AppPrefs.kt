@@ -12,6 +12,7 @@ import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
+import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.util.AutoRewindMode
@@ -143,6 +144,25 @@ class AppPrefs(context: Context) {
     var geminiModeloAnalise: String
         get() = p.getString("gemini_modelo_analise", "") ?: ""
         set(v) = p.edit().putString("gemini_modelo_analise", v.trim()).apply()
+
+    /**
+     * "Registrar estatísticas de leitura e audição" (ligado por padrão). Vale só neste aparelho: fica fora do
+     * [AppPrefsBackup], para uma restauração não religar a coleta.
+     */
+    val registroDeEstatisticas: RegistroDeEstatisticas
+        get() = RegistroDeEstatisticas(
+            p.getBoolean("registrar_estatisticas", true),
+            p.getLong("registrar_estatisticas_mudou_em_ms", 0L)
+        )
+
+    /** Liga ou pausa o registro; o instante só é gravado quando o valor muda de fato. */
+    fun definirRegistroDeEstatisticas(ligado: Boolean, agoraMs: Long = System.currentTimeMillis()) {
+        if (registroDeEstatisticas.ligado == ligado) return
+        p.edit()
+            .putBoolean("registrar_estatisticas", ligado)
+            .putLong("registrar_estatisticas_mudou_em_ms", agoraMs)
+            .apply()
+    }
 
     var ultimaChecagemAtualizacaoMs: Long
         get() = p.getLong("ultima_checagem_atualizacao_ms", 0L)
