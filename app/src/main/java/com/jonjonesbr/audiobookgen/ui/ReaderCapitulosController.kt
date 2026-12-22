@@ -88,6 +88,8 @@ class ReaderCapitulosController(
     private var capituloNaBarra = -1
     private var textoDaBarra: String? = null
     private var progressoIndiceAplicado = -1
+    // Percentual na margem de baixo com as barras ocultas; recebe o mesmo valor da barra do capítulo.
+    private var indicadorDiscreto: IndicadorDeProgressoDiscreto? = null
 
     // A folha (BottomSheetDialog) não passa pelo DialogosAbertos: ela é fechada junto com a Activity (rotação, saída),
     // para não deixar a janela vazada (WindowLeaked). Mesmo padrão do ReaderMarcacoesController.
@@ -135,6 +137,9 @@ class ReaderCapitulosController(
         views.anterior.setOnClickListener { irParaCapitulo(capituloNaBarra - 1) }
         views.proximo.setOnClickListener { irParaCapitulo(capituloNaBarra + 1) }
         views.area.setOnClickListener { mostrarPainel() }
+        indicadorDiscreto = (views.recyclerView as? RecyclerViewParagrafos)?.let {
+            IndicadorDeProgressoDiscreto(activity, it) { atualizarProgressoLeitura() }
+        }
     }
 
     /**
@@ -230,6 +235,9 @@ class ReaderCapitulosController(
         val indiceRef = callbacks.obterParagrafoAtual()
         if (texto == null || indiceRef == null) {
             views.tvProgresso.visibility = View.GONE
+            // Quando o parágrafo voltar, mesmo que seja o mesmo, o progresso é refeito.
+            progressoIndiceAplicado = -1
+            indicadorDiscreto?.percentual = null
             atualizarDescricaoArea()
             callbacks.atualizarIconeBookmark(null)
             return
@@ -250,6 +258,7 @@ class ReaderCapitulosController(
             activity.getString(R.string.progresso_leitura_sem_tempo, progresso.percentual)
         }
         views.tvProgresso.visibility = View.VISIBLE
+        indicadorDiscreto?.percentual = progresso.percentual
         atualizarDescricaoArea()
         // Rolar com o dedo não muda o estado da tela: a barra do capítulo acompanha por aqui.
         viewModel.textoEfetivo()?.let { atualizarBarra(it) }
