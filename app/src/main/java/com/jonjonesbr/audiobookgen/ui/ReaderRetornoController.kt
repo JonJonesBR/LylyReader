@@ -7,7 +7,6 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -52,23 +51,26 @@ class ReaderRetornoController(
         return fila
     }
 
+    private val folhaDoParagrafo = FolhaDoParagrafo(
+        activity,
+        viewModel,
+        FolhaDoParagrafo.Callbacks(
+            obterCaminhoArquivo = { callbacks.obterCaminhoArquivo() },
+            ouvirDaqui = { indice -> trocarModo(indice) },
+            marcacoes = { callbacks.marcacoes() },
+            abrirPronuncia = { callbacks.onAbrirPronuncia() },
+        ),
+    )
+
+    /** Toque curto no "Ler sem áudio": folha de ações do parágrafo; com seleção ou edição, o toque segue como antes. */
     fun toqueSilencioso(indice: Int) {
         val estado = viewModel.uiState.value
         if (estado.selecaoInicio != null || estado.modoEdicao || estado.mostrandoAlteracoes) {
             viewModel.onParagrafoToque(indice)
             return
         }
-        convite?.dismiss()
-        convite = Snackbar.make(
-            activity.findViewById(android.R.id.content), R.string.leitor_ouvir_aqui, Snackbar.LENGTH_LONG
-        ).setAction(R.string.livro_ouvir) {
-            if (viewModel.uiState.value.selecaoInicio == null && indice in 0 until callbacks.total()) {
-                trocarModo(indice)
-            }
-        }.also { it.show() }
+        folhaDoParagrafo.mostrar(indice)
     }
-
-    private var convite: Snackbar? = null
 
     private fun trocarModo(indice: Int) {
         if (activity.isFinishing || salvandoEdicoes) return
@@ -129,6 +131,8 @@ class ReaderRetornoController(
         val onPrepararCapitulo: () -> Unit = {},
         /** Checagem de conectividade antes de converter (rb-30): só chama [prosseguir] quando pode seguir. */
         val verificarConectividade: (prosseguir: () -> Unit) -> Unit = { it() },
+        /** Marcador e destaque por parágrafo, da folha do toque no "Ler sem áudio". */
+        val marcacoes: () -> AcoesDeMarcacao = { AcoesDeMarcacao() },
     )
 
     fun retornarComSelecao() {

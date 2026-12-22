@@ -73,8 +73,11 @@ class ReaderMarcacoesController(
      * justificar um diálogo extra no caminho mais comum ("marcar aqui rapidinho").
      */
     fun alternarBookmarkNaPosicaoAtual() {
+        alternarBookmark(callbacks.obterParagrafoAtual() ?: return)
+    }
+
+    private fun alternarBookmark(indice: Int) {
         val texto = viewModel.textoEfetivo() ?: return
-        val indice = callbacks.obterParagrafoAtual() ?: return
         val existente = BookmarkStore.listarPara(activity, callbacks.obterCaminhoArquivo())
             .find { it.indiceParagrafo == indice }
         if (existente != null) {
@@ -86,8 +89,18 @@ class ReaderMarcacoesController(
             BookmarkStore.adicionar(activity, callbacks.obterCaminhoArquivo(), nome, indice)
             Toast.makeText(activity, R.string.toast_bookmark_adicionado, Toast.LENGTH_SHORT).show()
         }
-        atualizarIconeBookmark(indice)
+        // O ícone da barra é sempre o do parágrafo visível, que pode não ser o marcado agora.
+        atualizarIconeBookmark(callbacks.obterParagrafoAtual())
     }
+
+    /** Operações por índice, para a folha do parágrafo tocado no "Ler sem áudio". */
+    fun acoesPorIndice() = AcoesDeMarcacao(
+        temMarcador = { indice ->
+            BookmarkStore.listarPara(activity, callbacks.obterCaminhoArquivo()).any { it.indiceParagrafo == indice }
+        },
+        alternarMarcador = { indice -> alternarBookmark(indice) },
+        destacar = { indice, inicio, fim -> mostrarDialogDestacarTrecho(indice, inicio, fim) },
+    )
 
     /**
      * Ícone e descrição do botão de marcador refletem se a posição ATUAL já está marcada —
