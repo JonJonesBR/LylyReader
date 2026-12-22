@@ -1,7 +1,14 @@
 package com.jonjonesbr.audiobookgen.data
 
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import org.json.JSONArray
 import org.json.JSONObject
+
+private const val CAMPO_VOZES_FAVORITAS = "vozes_favoritas"
+
+/** Tetos folgados (há poucas centenas de vozes): só barram um backup adulterado. */
+internal const val MAX_VOZES_FAVORITAS = 2000
+internal const val MAX_ID_VOZ_FAVORITA = 200
 
 /**
  * Serializa/aplica as prefs do app ([AppPrefs]) em JSON. Fonte única de verdade do conjunto
@@ -14,6 +21,7 @@ object AppPrefsBackup {
             put("ritmo", appPrefs.ritmo)
             put("motor_tts", appPrefs.motorTts)
             put("voz_selecionada", appPrefs.vozSelecionada ?: "")
+            put(CAMPO_VOZES_FAVORITAS, JSONArray(appPrefs.vozesFavoritas.sorted()))
             put("pausa_ms", appPrefs.pausaMs)
             put("supertonic_steps", appPrefs.supertonicSteps)
             put("pocket_passos", appPrefs.pocketPassos)
@@ -116,6 +124,25 @@ object AppPrefsBackup {
         aplicarVelocidadesPorFamilia(appPrefs, json)
         aplicarNaturalidade(appPrefs, json)
         aplicarRitmo(appPrefs, json)
+        aplicarVozesFavoritas(appPrefs, json)
+    }
+
+    /** União com as favoritas locais; campo ausente (backup antigo) ou malformado não altera nada. */
+    private fun aplicarVozesFavoritas(appPrefs: AppPrefs, json: JSONObject) {
+        val doBackup = json.optJSONArray(CAMPO_VOZES_FAVORITAS)?.let(::decodificarVozesFavoritas) ?: return
+        appPrefs.vozesFavoritas = appPrefs.vozesFavoritas + doBackup
+    }
+
+    /**
+     * Lista inteira ou nada: item que não é texto, vazio, longo demais ou repetido, ou lista grande demais,
+     * devolve null. Voz que este aparelho não tem é mantida (nada é baixado).
+     */
+    private fun decodificarVozesFavoritas(lista: JSONArray): Set<String>? {
+        if (lista.length() > MAX_VOZES_FAVORITAS) return null
+        val ids = (0 until lista.length()).mapNotNull { i ->
+            (lista.opt(i) as? String)?.takeIf { it.isNotBlank() && it.length <= MAX_ID_VOZ_FAVORITA }
+        }.toSet()
+        return ids.takeIf { it.size == lista.length() }
     }
 
     /**
