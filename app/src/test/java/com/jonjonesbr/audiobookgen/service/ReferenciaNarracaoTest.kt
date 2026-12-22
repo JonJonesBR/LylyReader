@@ -13,7 +13,8 @@ class ReferenciaNarracaoTest {
         for (linha in linhas) {
             val campos = linha.split('\t')
             assertEquals(6, campos.size)
-            val (id, _, texto, limites, normalizacao) = campos
+            val (id, _, texto) = campos
+            val (limites, normalizacao) = campos.drop(3)
             assertEquals("espacos_entre_blocos", normalizacao)
             val esperados = limites.split(',').map { intervalo ->
                 val partes = intervalo.split('-')
