@@ -1184,7 +1184,8 @@ class GuidedPlayerManager(
         comandosDeReproducao++
         transicoesDaNarracao?.invalidar()
         // A pausa guarda o progresso: com a tela apagada o último tick pode ter 500 ms de atraso. Lê o player agora.
-        if (playerEngine?.isPlaying() == true) atualizarProgresso()
+        // Depois de um erro do player, não: o motor não pode mais ser lido.
+        if (!trechoFalhou && playerEngine?.isPlaying() == true) atualizarProgresso()
         val iniciou = pausaDaLeitura.pausar(_state.value.progressPct) {
             !trechoFalhou && playerEngine?.isPlaying() == true
         }
