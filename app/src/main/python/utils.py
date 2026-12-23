@@ -21,6 +21,7 @@ import config_android as _config
 from config_android import CHUNK_LIMITE, IDIOMA_PATTERNS, logger, TEMP_DIR, TEXTO_PRONTO
 from audio_cache import CACHE  # noqa: F401
 from narration_normalizer import sanitize_text_noise
+import pdf_extract
 
 
 def garantir_temp_dir():
@@ -455,104 +456,15 @@ def detectar_idioma(texto: str) -> dict | None:
             "label": data["label"], "confianca": confianca}
 
 
-_PDF_PAGE_MARKER = re.compile(
-    r"^\s*(?:[-\u2013\u2014]\s*)?(?:(?:p[a\u00e1]gina|page|p[a\u00e1]g\.?)\s*)?"
-    r"\d{1,4}(?:\s*(?:/|de|of)\s*\d{1,4})?(?:\s*[-\u2013\u2014])?\s*$",
-    re.IGNORECASE,
-)
-_PDF_CONTACT_LINE = re.compile(
-    r"^\s*(?:https?://|www\.|e-?mail\s*:|fones?\s*:|tel(?:efone)?\.?\s*:|"
-    r"cep\s*:).*$",
-    re.IGNORECASE,
-)
-
-
 def remover_ruido_pdf_paginas(paginas: list[str]) -> list[str]:
-    """Remove page-level PDF noise before it can be merged into narration."""
-    paginas = [sanitize_text_noise(str(pagina or "")) for pagina in paginas]
-    ocorrencias = collections.Counter()
-    for pagina in paginas:
-        ocorrencias.update({
-            linha.strip()
-            for linha in pagina.splitlines()
-            if linha.strip() and len(linha.strip()) <= 100
-        })
-
-    minimo_repeticoes = max(2, math.ceil(len(paginas) * 0.3))
-    repetidas = {
-        linha for linha, quantidade in ocorrencias.items()
-        if len(paginas) > 1 and quantidade >= minimo_repeticoes
-    }
-
-    paginas_limpas = []
-    for pagina in paginas:
-        linhas = []
-        for linha in pagina.splitlines():
-            limpa = linha.strip()
-            if limpa and (
-                _PDF_PAGE_MARKER.fullmatch(limpa)
-                or _PDF_CONTACT_LINE.match(limpa)
-                or limpa in repetidas
-            ):
-                continue
-            linhas.append(linha)
-        paginas_limpas.append("\n".join(linhas).strip())
-    return paginas_limpas
+    """Remove cabeçalho, rodapé, número de página e contato de cada página (ver pdf_extract)."""
+    return pdf_extract.remover_ruido_paginas(paginas)
 
 
 def corrigir_texto_pdf(texto: str) -> str:
-    if not texto:
-        return ""
+    """Parágrafos de um texto de PDF, separados por linha em branco (ver pdf_extract)."""
+    return "\n\n".join(pdf_extract.paragrafos_de_texto(texto))
 
-    texto = sanitize_text_noise(texto)
-
-    # 1. Resolver hifenização de fim de linha
-    PRONOUNS_PT = {"o", "a", "os", "as", "me", "te", "se", "lhe", "lhes", "nos", "vos", "lo", "la", "los", "las", "no", "na", "num", "numa"}
-
-    def dehyphenate_pt(match):
-        part1 = match.group(1)
-        part2 = match.group(2)
-        if part2.lower() in PRONOUNS_PT:
-            return f"{part1}-{part2}"
-        else:
-            return f"{part1}{part2}"
-
-    # Remove hífens de quebra de linha quando dividem palavras, mas mantém pronomes
-    texto = re.sub(r"(\w+)-[ \t]*\n[ \t]*(\w+)", dehyphenate_pt, texto)
-
-    # 2. Corrigir quebras de linha indevidas
-    # Divide por parágrafos (linhas vazias duplas) para não juntar parágrafos distintos
-    paragraphs = texto.split("\n\n")
-    cleaned_paragraphs = []
-
-    for para in paragraphs:
-        lines = para.splitlines()
-        if not lines:
-            continue
-
-        joined_lines = []
-        for line in lines:
-            line_str = line.strip()
-            if not line_str:
-                continue
-
-            if not joined_lines:
-                joined_lines.append(line_str)
-            else:
-                prev_line = joined_lines[-1]
-                # Se a linha anterior termina com pontuação forte (.!?:"”)
-                # ou a linha atual começa com marcador de lista ou travessão de diálogo, não juntamos.
-                starts_with_list_or_dialogue = re.match(r'^\s*(?:[-*\u2022\u2013\u2014]|\d+[.)])\s+', line_str)
-                ends_with_terminator = prev_line[-1] in {'.', '!', '?', ':', '"', '”', '»'} if prev_line else True
-
-                if ends_with_terminator or starts_with_list_or_dialogue:
-                    joined_lines.append(line_str)
-                else:
-                    joined_lines[-1] = prev_line + " " + line_str
-
-        cleaned_paragraphs.append("\n".join(joined_lines))
-
-    return "\n\n".join(cleaned_paragraphs)
 
 
 def _processar_mobi_para_texto(caminho: str) -> str:
@@ -721,13 +633,12 @@ def _textos_pdf_para_conversao(caminho: str) -> list:
     disponível); sem nada, erro de PDF escaneado."""
     try:
         reader = PdfReader(caminho)
-        paginas = remover_ruido_pdf_paginas([page.extract_text() or "" for page in reader.pages])
+        paragrafos = pdf_extract.paragrafos_do_pdf(pdf_extract.texto_das_paginas(reader.pages))
     except Exception as e:
         raise ValueError(erro_pdf_legivel(e)) from e
-    # Página só com números/símbolos (paginação, separadores) não é texto narrável.
-    textos = [corrigir_texto_pdf(t) for t in paginas if t and re.search(r"[^\W\d_]", t)]
-    if textos:
-        return textos
+    # Parágrafos já saem sem cabeçalho/rodapé, com as quebras de página juntadas e sem página só de números.
+    if paragrafos:
+        return ["\n\n".join(p["texto"] for p in paragrafos)]
 
     import audiobook_android
 

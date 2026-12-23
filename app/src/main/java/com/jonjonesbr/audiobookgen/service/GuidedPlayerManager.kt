@@ -15,6 +15,7 @@ import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.MigracaoDaPosicao
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.ContadorDeEscuta
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
@@ -1289,6 +1290,9 @@ class GuidedPlayerManager(
         trackName = livro.titulo
         // O setter carrega voz, velocidade e perfil de áudio deste livro.
         caminhoArquivo = livro.caminho
+        // Mesma migração da tela, antes de qualquer gravação com o total novo: a posição salva pode ter sido gravada
+        // com outra divisão do PDF.
+        MigracaoDaPosicao.migrarSePdf(context, livro.caminho, livro.texto.paragrafos.size)
         setParagraphs(livro.texto.paragrafos, livro.texto.capitulos)
         play(
             ReadingStartDetector.indiceParaFilaSequencia(
