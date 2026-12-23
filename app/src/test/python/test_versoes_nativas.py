@@ -18,6 +18,7 @@ WORKFLOWS = (
     ".github/workflows/ui-tests.yml",
     ".github/workflows/android-ci.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/nightly.yml",
 )
 
 SCRIPT_ORT = "scripts/fetch-onnxruntime.sh"
