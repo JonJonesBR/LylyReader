@@ -800,7 +800,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Kitten Pico now starts at 1x, just like Kitten Nano. Your saved speeds stay the same.\n• Backups now include favorites, collections, and reading and audio profiles.\n• Improved audiobook conversion and fixed a crash on Android 8.0.</string>
+    <string name="release_notes_corpo">• Favorite voices and compare them using a passage from your book, at the speed you choose.\n• Hear the beginning of the book before creating the audiobook, and get a warning when storage may run short.\n• Paragraph actions in the reader, progress shown in full screen and more details on the Continue card.\n• You can pause reading statistics, plus narration and accessibility fixes.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
