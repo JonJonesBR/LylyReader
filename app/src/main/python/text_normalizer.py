@@ -323,6 +323,15 @@ def _expandir_abreviacoes_en(texto: str) -> str:
     return texto
 
 
+# Palavras de seção seguidas de romano ("inciso IV", "Capítulo VI", "século XXI"). O romano só vale
+# em maiúsculas e válido (ver _romano): "título civil" e "volume mil" são palavras, não números.
+_SECAO_ROMANO_CAPITULO = r"cap[íi]tulo|parte|livro|se[çc][ãa]o|ato|cena"
+# Incisos e anexos passam de XXXIX ("inciso LXXVIII"); "anexo C"/"anexo L" são letras, não números.
+_SECAO_ROMANO_INCISO = r"incisos?|anexos?"
+_SECAO_ROMANO_TITULO = r"s[ée]culo|tomo|volume|t[íi]tulo|canto|artigo|milênio"
+_PALAVRA_SECAO_ROMANO = re.compile(rf"(?:{_SECAO_ROMANO_CAPITULO}|{_SECAO_ROMANO_INCISO}|{_SECAO_ROMANO_TITULO})", re.IGNORECASE)
+
+
 def _expandir_numeros_pt(texto: str) -> str:
     """Expande números, ordinais, porcentagens, moedas, datas, unidades."""
 
@@ -445,20 +454,28 @@ def _expandir_numeros_pt(texto: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # Romanos em contexto de seção: Capítulo X, Parte II
+    # Romanos maiúsculos e válidos depois de seção: Capítulo X, Parte II, inciso IV, anexo II
+    def _romano_secao(m):
+        n = _romano(m.group(2))
+        return m.group(1) + " " + _numero_extenso(n) if n else m.group(0)
+
     texto = re.sub(
-        r"\b(cap[íi]tulo|parte|livro|se[çc][ãa]o|ato|cena)\s+(X{1,3}(?:IX|IV|VI?)?|IX|IV|VI?|I{1,3})\b",
-        lambda m: m.group(1) + " " + _numero_extenso(_romano_para_int(m.group(2))),
+        r"\b((?i:" + _SECAO_ROMANO_CAPITULO + r"))\s+(X{1,3}(?:IX|IV|VI?)?|IX|IV|VI?|I{1,3})\b",
+        _romano_secao,
         texto,
-        flags=re.IGNORECASE,
+    )
+
+    texto = re.sub(
+        r"\b((?i:" + _SECAO_ROMANO_INCISO + r"))\s+([IVXL]{2,}|[IVX])\b",
+        _romano_secao,
+        texto,
     )
 
     # Romanos maiúsculos depois de século/tomo/volume/título/canto/artigo: século XXI → século vinte e um
     texto = re.sub(
-        r"\b(s[ée]culo|tomo|volume|t[íi]tulo|canto|artigo|milênio)\s+([IVXLCDM]{1,8})\b",
-        lambda m: m.group(1) + " " + _numero_extenso(_romano_para_int(m.group(2))),
+        r"\b((?i:" + _SECAO_ROMANO_TITULO + r"))\s+([IVXLCDM]{1,8})\b",
+        _romano_secao,
         texto,
-        flags=re.IGNORECASE,
     )
 
     return texto
@@ -629,6 +646,11 @@ def _suavizar_caixa_alta(texto: str) -> str:
         partes.append(texto[fim_anterior:p.start()])
         fim_anterior = p.end()
         if not caixa_alta[i]:
+            partes.append(w)
+            continue
+        # Romano depois de palavra de seção ("inciso VI", "CAPÍTULO VI O FIM") é número: fica em
+        # maiúsculas para _expandir_numeros_pt, que só reconhece romano assim.
+        if i > 0 and _PALAVRA_SECAO_ROMANO.fullmatch(palavras[i - 1].group(0)) and _romano(w) > 0:
             partes.append(w)
             continue
         inicio = i == 0 or not caixa_alta[i - 1]
