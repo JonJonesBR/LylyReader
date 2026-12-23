@@ -138,7 +138,9 @@ class AcoesDoParagrafoTest {
     @Test
     fun pronunciaMostraAsPalavrasDoParagrafoECancelarNaoGeraAudio() = comLeitor { scenario, _, controlador ->
         tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
-        scenario.onActivity {
+        scenario.onActivity { a ->
+            // Mesmo nome da barra de seleção: a folha não toca nada, abre o ajuste de pronúncia.
+            assertEquals(a.getString(R.string.menu_pronuncia), rotulo(R.id.itemParagrafoPronuncia))
             val dialogo = dialogoAberto()
             val palavras = chips(dialogo).map { chip -> chip.text.toString() }
             assertEquals(palavrasDoTexto(TEXTOS[4]), palavras)

@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.os.Looper
+import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -28,6 +29,7 @@ class VozFavoritaNoSeletorTest {
     private companion object {
         const val TENTATIVAS = 500
         const val PASSO_MS = 20L
+        const val ALVO_DP = 48
     }
 
     private val contexto get() = ApplicationProvider.getApplicationContext<LeitorTesteApplication>()
@@ -46,6 +48,12 @@ class VozFavoritaNoSeletorTest {
 
         val (nome, estrela) = primeiraVoz(controle)
         assertEquals(contexto.getString(R.string.voice_favoritar_desc, nome), estrela.contentDescription)
+        // Estrela e lixeira da linha com alvo de toque de 48dp.
+        val alvo = (ALVO_DP * contexto.resources.displayMetrics.density).toInt()
+        val lixeira = (estrela.parent as View).findViewById<ImageButton>(R.id.btnVoiceDelete)
+        listOf(estrela, lixeira).forEach {
+            assertTrue(it.layoutParams.width >= alvo && it.layoutParams.height >= alvo)
+        }
         estrela.performClick()
         ocioso()
         assertEquals(1, AppPrefs(contexto).vozesFavoritas.size)

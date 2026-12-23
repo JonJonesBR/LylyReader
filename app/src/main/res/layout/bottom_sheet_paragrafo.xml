@@ -79,7 +79,7 @@
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
             android:background="?attr/selectableItemBackground"
-            android:text="@string/leitor_ouvir_pronuncia"
+            android:text="@string/menu_pronuncia"
             android:textSize="14sp"
             android:textColor="@color/color_on_surface"
             android:clickable="true"

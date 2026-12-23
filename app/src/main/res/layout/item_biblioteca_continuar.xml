@@ -88,8 +88,9 @@
         <LinearLayout
             android:orientation="vertical"
             android:gravity="center"
-            android:layout_width="56dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="56dp"
             android:layout_marginStart="4dp">
 
             <ImageView
