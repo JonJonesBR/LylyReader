@@ -13,13 +13,6 @@ object RegraDaRolagemDoLeitor {
     const val PAUSA_ROLAGEM_MANUAL_MS = 8_000L
 
     /**
-     * Antes de a posição salva ser restaurada (texto ainda em limpeza), a lista está no topo e na divisão antiga:
-     * gravar nessa hora perderia a posição. Com a leitura guiada ativa, o índice vem dela e vale.
-     */
-    fun podeSalvarPosicao(rolagemRestaurada: Boolean, indiceGuiada: Int): Boolean =
-        rolagemRestaurada || indiceGuiada >= 0
-
-    /**
      * A leitura guiada conduz a rolagem quando está ativa ([indiceGuiada] >= 0) e o usuário não a pausou com a
      * rolagem manual. [scrollManual] é lambda para não ler o estado da barra quando não há leitura ativa.
      */

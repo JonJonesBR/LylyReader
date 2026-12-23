@@ -8,12 +8,12 @@ class PodeSalvarPosicaoTest {
 
     @Test
     fun `não grava antes de restaurar a posição salva`() {
-        assertFalse(RegraDaRolagemDoLeitor.podeSalvarPosicao(false, -1))
+        assertFalse(podeSalvarPosicao(false, -1))
     }
 
     @Test
     fun `grava depois de restaurar ou com a leitura guiada ativa`() {
-        assertTrue(RegraDaRolagemDoLeitor.podeSalvarPosicao(true, -1))
-        assertTrue(RegraDaRolagemDoLeitor.podeSalvarPosicao(false, 3))
+        assertTrue(podeSalvarPosicao(true, -1))
+        assertTrue(podeSalvarPosicao(false, 3))
     }
 }

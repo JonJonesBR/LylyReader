@@ -7,10 +7,17 @@ package com.jonjonesbr.audiobookgen.domain
  * Sem total salvo, sem posição (-1) ou com o mesmo total, devolve a posição como está.
  */
 fun reescalarPosicaoLeitura(posicao: Int, totalSalvo: Int, totalAtual: Int): Int {
-    if (posicao < 0 || totalSalvo <= 0 || totalAtual <= 0 || totalSalvo == totalAtual) return posicao
+    val semTotais = totalSalvo <= 0 || totalAtual <= 0
+    return when {
+        posicao < 0 || semTotais || totalSalvo == totalAtual -> posicao
+        totalSalvo == 1 -> 0
+        else -> indiceProporcional(posicao, totalSalvo, totalAtual)
+    }
+}
+
+private fun indiceProporcional(posicao: Int, totalSalvo: Int, totalAtual: Int): Int {
     val maximoSalvo = (totalSalvo - 1).toLong()
     val maximoAtual = (totalAtual - 1).toLong()
-    if (maximoSalvo == 0L) return 0
     val posicaoLimitada = posicao.toLong().coerceIn(0L, maximoSalvo)
     val nova = (posicaoLimitada * maximoAtual + maximoSalvo / 2) / maximoSalvo
     return nova.coerceIn(0L, maximoAtual).toInt()
@@ -27,3 +34,10 @@ fun <T> reindexarItensDoLivro(
     totalSalvo: Int,
     totalAtual: Int,
 ): List<T> = itens.map { item -> comIndice(item, reescalarPosicaoLeitura(indiceDe(item), totalSalvo, totalAtual)) }
+
+/**
+ * Antes de a posição salva ser restaurada (texto ainda em limpeza), a lista está no topo e na divisão antiga:
+ * gravar nessa hora perderia a posição. Com a leitura guiada ativa, o índice vem dela e vale.
+ */
+fun podeSalvarPosicao(rolagemRestaurada: Boolean, indiceGuiada: Int): Boolean =
+    rolagemRestaurada || indiceGuiada >= 0

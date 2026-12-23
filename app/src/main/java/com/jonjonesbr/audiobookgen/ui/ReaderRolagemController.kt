@@ -10,6 +10,7 @@ import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.RegraDaRolagemDoLeitor
 import com.jonjonesbr.audiobookgen.domain.passoDaTeclaDePagina
+import com.jonjonesbr.audiobookgen.domain.podeSalvarPosicao
 
 /**
  * Rolagem, teclas, posição salva e acompanhamento do audiobook no leitor. Extraído de [ReaderActivity] (rb-6).
@@ -169,7 +170,8 @@ class ReaderRolagemController(
      * vai iniciar sozinha (ela faz seu próprio scroll). Só com o texto limpo (ou sem limpeza em curso): antes disso o
      * índice salvo ainda não foi reescalado para a divisão atual do texto.
      */
-    fun restaurarPosicaoSeNecessario(paragrafos: List<Paragrafo>, textoPronto: Boolean) {
+    fun restaurarPosicaoSeNecessario(paragrafos: List<Paragrafo>, state: ReaderUiState) {
+        val textoPronto = state.textoLimpo != null || !state.limpandoTexto
         if (scrollRestaurado || !textoPronto || paragrafos.isEmpty()) return
         scrollRestaurado = true
         // Reconexão: rola para o parágrafo em execução, não para o scroll salvo.
@@ -235,7 +237,7 @@ class ReaderRolagemController(
 
     /** Parágrafo a gravar ao sair da tela (ver RegraDaRolagemDoLeitor.paragrafoParaSalvar). Nulo: nada a gravar. */
     fun paragrafoParaSalvar(): Int? {
-        if (!RegraDaRolagemDoLeitor.podeSalvarPosicao(scrollRestaurado, callbacks.obterIndiceGuiada())) return null
+        if (!podeSalvarPosicao(scrollRestaurado, callbacks.obterIndiceGuiada())) return null
         return RegraDaRolagemDoLeitor.paragrafoParaSalvar(
             paragrafoGuiadoAoEncerrar,
             viewModel.uiState.value.paragrafoSyncAtual,

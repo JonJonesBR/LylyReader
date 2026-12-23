@@ -848,7 +848,7 @@ class ReaderActivity : BasePlayerActivity() {
 
         // Restaura a posição de leitura salva — apenas uma vez, no carregamento inicial,
         // e nunca quando a leitura guiada vai iniciar sozinha (ela faz seu próprio scroll).
-        rolagemController.restaurarPosicaoSeNecessario(paragrafosExibidos, state.textoLimpo != null || !state.limpandoTexto)
+        rolagemController.restaurarPosicaoSeNecessario(paragrafosExibidos, state)
         executarAcaoInicialSeNecessario()
         // Uma dica por abertura: primeiro o menu ⋮, na seguinte a barra de capítulos.
         telaController.tentarDica { capitulosController.painelAberto }
