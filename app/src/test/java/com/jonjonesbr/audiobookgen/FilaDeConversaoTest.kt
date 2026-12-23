@@ -333,6 +333,23 @@ class FilaDeConversaoTest {
     }
 
     @Test
+    fun `com A pausado, B e convertido primeiro e A retoma depois sem perder o lugar`() {
+        val itens = fila("a.epub", "b.epub")
+        val inicioA = ConversionQueueCoordinator(itens).startNext("piper")!!
+        assertTrue(FilaDeConversao.pausarItem(itens, "1", inicioA.runToken))
+
+        val inicioB = ConversionQueueCoordinator(itens).startNext("piper")!!
+        assertEquals("2", inicioB.item.id)
+        val fechamento = FilaDeConversao.fecharItem(itens, "2", inicioB.runToken, "/tmp/b.mp3", null, true) { "piper" }
+
+        assertNull(fechamento!!.proximo)
+        assertEquals(listOf("1"), itens.map { it.id })
+        assertEquals(QueueStatus.PAUSADO, itens[0].status)
+        assertTrue(FilaDeConversao.marcarEmAndamento(itens, "1", inicioA.runToken))
+        assertEquals(QueueStatus.PROCESSANDO, itens[0].status)
+    }
+
+    @Test
     fun `reabrirItemComErro restaura status PROCESSANDO e sincroniza novo runToken`() {
         val itens = fila("a.epub")
         val item = itens[0]
