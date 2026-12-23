@@ -800,7 +800,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• PDF books now read with proper paragraphs and chapters, without pausing at each page turn.\n• EPUB audiobooks no longer pause at words in italics.</string>
+    <string name="release_notes_corpo">• Guided reading is lighter with the screen off, to reduce crackling with offline voices.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
