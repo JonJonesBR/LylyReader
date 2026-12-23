@@ -791,7 +791,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Los libros en PDF ahora tienen párrafos y capítulos correctos, sin pausas al pasar de página.\n• Los audiolibros EPUB ya no se detienen en las palabras en cursiva.</string>
+    <string name="release_notes_corpo">• La lectura guiada es más ligera con la pantalla apagada, para reducir los chasquidos en las voces sin conexión.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
