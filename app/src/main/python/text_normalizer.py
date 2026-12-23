@@ -798,7 +798,8 @@ def _expandir_siglas(texto: str, idioma: str = "pt") -> str:
 def _normalizar_pontuacao(texto: str) -> str:
     """Garante espaçamento consistente ao redor de pontuação."""
     texto = re.sub(r"\s+([,.;:!?])", r"\1", texto)
-    texto = re.sub(r"([,.;:!?])(?=[^\s])", r"\1 ", texto)
+    # Entre dígitos o ponto ou a vírgula é parte do número ("2,5 milhões", "1.234"): não separar.
+    texto = re.sub(r"([,.;:!?])(?=[^\s])(?!(?<=\d[.,:])\d)", r"\1 ", texto)
     texto = re.sub(r"\s+", " ", texto)
     return texto.strip()
 
