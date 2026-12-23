@@ -1,0 +1,208 @@
+name: Nightly Build
+
+# APK de pré-visualização da main, só quando disparado à mão (Actions › Nightly Build › Run workflow). É o mesmo build
+# "publicada" do release.yml (R8, id .debug e chave fixa): instala por cima da versão publicada e mantém os dados.
+# Não publica nada: sem tag, sem Release e sem aviso de atualização no app. O APK fica 1 dia nos artefatos do run.
+# A versão sai como <última tag>-nightly.<commit>, então o app continua oferecendo a próxima versão publicada.
+# Os testes não rodam de novo: o checks.yml já conferiu cada mudança que entrou na main.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # Deve casar com chaquopy.defaultConfig.version em app/build.gradle.kts
+  CHAQUOPY_PYTHON: "3.11"
+  ORT_SUPERTONIC_VERSION: "1.26.0"
+  # SHA-256 do onnxruntime-android-1.26.0.aar do Maven Central (o .sha1 publicado lá confere). Trocar junto com a versão.
+  ORT_SUPERTONIC_SHA256: "09c0780ae8d734ef2774bdf498b624729a855e6f9a8e488a0e7398a4e7396032"
+  # Versão e SHA-256 do AAR do sherpa-onnx (release oficial k2-fsa). Trocar junto com app/build.gradle.kts.
+  SHERPA_ONNX_VERSION: "1.13.7"
+  SHERPA_ONNX_SHA256: "220d7cb25ac6e57ec34082bc2551ebd7ec7d4d96cbfea520839e208f92347837"
+  # Commit da tag v0.8.2 do xn-ptts (motor Phonon). Trocar junto com scripts/ci/build-phonon-ffi.sh.
+  PHONON_XN_PTTS_COMMIT: "523370051ad9e199ea59f18f94172dde1200f080"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Exigir a main
+        # Um branch pode ter mais commits que a main: o versionCode maior impediria instalar a próxima versão publicada.
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A nightly só sai da main (ref atual: $GITHUB_REF)."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0  # tags e número de commits, para a versão do APK
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          # Mesmo fix do android-ci.yml (2026-09-15): o pacote legado "tools" (default do
+          # action) foi removido do repositório do Android SDK — sdkmanager passa a falhar com
+          # "Failed to find package 'tools'". Só platform-tools é necessário aqui; o resto
+          # (platform + build-tools) já é instalado explicitamente no passo seguinte.
+          packages: "platform-tools"
+
+      - name: Set up Python for Chaquopy
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ env.CHAQUOPY_PYTHON }}
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Derive version
+        run: |
+          set -e
+          ULTIMA="$(git tag -l 'v*' --sort=-v:refname | head -1)"
+          VN="${ULTIMA#v}"
+          VERSION_NAME="${VN:-0.0.0}-nightly.$(git rev-parse --short HEAD)"
+          # Número de commits, o mesmo critério do release.yml: a próxima versão publicada instala por cima desta.
+          VERSION_CODE="$(git rev-list --count HEAD)"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Building version $VERSION_NAME (code $VERSION_CODE)"
+
+      - name: Fetch libonnxruntime_supertonic.so (ONNX Runtime para o Supertonic)
+        run: bash scripts/fetch-onnxruntime.sh
+
+      - name: Fetch sherpa-onnx AAR (motor Kokoro no aparelho)
+        # O AAR não fica mais no Git: baixa da release oficial e só segue se o SHA-256 bater.
+        run: |
+          set -e
+          mkdir -p app/libs
+          curl -fsSL --retry 6 --retry-max-time 300 -o "app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar"
+          echo "${SHERPA_ONNX_SHA256}  app/libs/sherpa-onnx-static-link-onnxruntime-${SHERPA_ONNX_VERSION}.aar" | sha256sum -c - \
+            || { echo "::error::sherpa-onnx baixado não confere com o SHA-256 esperado."; exit 1; }
+
+      - name: Cache libptts_ffi.so (motor Phonon)
+        # A .so só muda quando muda o commit do xn-ptts ou o script; sem cache, o build leva vários minutos.
+        id: phonon-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libptts_ffi.so
+            app/src/main/jniLibs/x86_64/libptts_ffi.so
+          key: phonon-ffi-${{ runner.os }}-${{ env.PHONON_XN_PTTS_COMMIT }}-${{ hashFiles('scripts/ci/build-phonon-ffi.sh') }}
+
+      - name: Cache cargo-ndk e registry do Cargo (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+          key: cargo-ndk-${{ runner.os }}-v1
+
+      - name: Instalar cargo-ndk (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
+
+      - name: Definir ANDROID_NDK_HOME (motor Phonon)
+        # O runner ubuntu traz o NDK com o SDK; ANDROID_NDK_LATEST_HOME aponta para a versão mais recente.
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
+            echo "::error::NDK do runner não encontrado (ANDROID_NDK_HOME/ANDROID_NDK_LATEST_HOME)."
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Compilar libptts_ffi.so (motor Phonon)
+        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/build-phonon-ffi.sh
+
+      - name: Cache Gradle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Cache pip (Chaquopy)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: Prepare fixed debug signing key
+        # A mesma chave fixa do release.yml (segredo do repositório, nunca no Git). Sem ela o build para aqui: um APK
+        # com outra assinatura não instalaria por cima da versão publicada.
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$DEBUG_KEYSTORE_B64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Segredos DEBUG_KEYSTORE_B64 e DEBUG_KEYSTORE_PASSWORD ausentes. Nightly cancelada: sem a chave fixa o APK sairia com outra assinatura."
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/lylyreader-debug.p12"
+          echo "$DEBUG_KEYSTORE_B64" | base64 -d > "$KS"
+          {
+            echo "storeFile=$KS"
+            echo "storePassword=$DEBUG_KEYSTORE_PASSWORD"
+            echo "keyAlias=lylyreader-debug"
+            echo "keyPassword=$DEBUG_KEYSTORE_PASSWORD"
+          } > "$RUNNER_TEMP/debug-signing.properties"
+          echo "LYLY_DEBUG_SIGNING_PROPS=$RUNNER_TEMP/debug-signing.properties" >> "$GITHUB_ENV"
+
+      - name: Build APK nightly (produção, R8)
+        run: >
+          ./gradlew :app:assemblePublicada --stacktrace
+          -PversionNameOverride="${VERSION_NAME}"
+          -PversionCodeOverride="${VERSION_CODE}"
+
+      - name: Remove signing key from runner
+        # A chave só existe para o passo de build acima: sai do disco do runner logo depois, mesmo se o build falhar.
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lylyreader-debug.p12" "$RUNNER_TEMP/debug-signing.properties"
+
+      - name: Prepare APK asset
+        run: |
+          set -e
+          APK="$(ls app/build/outputs/apk/publicada/*.apk | head -1)"
+          cp "$APK" LylyReader-nightly.apk
+
+      - name: Verificar contrato nativo do APK (perfil completo)
+        run: python scripts/ci/verificar-apk-nativo.py --apk LylyReader-nightly.apk --perfil completo
+
+      - name: Upload nightly APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: lylyreader-nightly-apk
+          path: LylyReader-nightly.apk
+          if-no-files-found: error
+          # 1 dia: o APK é baixado logo depois do build, e a cota de Artifacts fica livre.
+          retention-days: 1
