@@ -103,6 +103,27 @@ object TrechosSupertonic {
     }
 
     /**
+     * Dispensa o refazer de um trecho que o ritmo bruto acusou, quando a fala em si (sem o silêncio fixo das
+     * bordas, [segundosDeFala]) já está no ritmo líquido habitual da voz. As bordas pesam mais nas frases curtas e
+     * baixam o ritmo delas; perto dessa mediana, a frase longa parece rápida sem estar. Conservadora: exige ritmo
+     * bruto até [LETRAS_POR_SEGUNDO_MAX] e ritmo líquido dentro de [FOLGA_SOBRE_O_TIPICO] do típico líquido; sem
+     * típico ou sem medida, false.
+     */
+    fun ritmoSoDaFalaNormal(
+        texto: String,
+        segundos: Float,
+        segundosDeFala: Float,
+        velocidade: Float,
+        tipicoLiquido: Float?
+    ): Boolean {
+        val limite = tipicoLiquido?.times(FOLGA_SOBRE_O_TIPICO)
+        val bruto = ritmo(texto, segundos, velocidade)
+        val liquido = ritmo(texto, segundosDeFala, velocidade)
+        return limite != null && bruto != null && liquido != null &&
+            bruto <= LETRAS_POR_SEGUNDO_MAX && liquido <= limite
+    }
+
+    /**
      * O ritmo passa de 12% do habitual da voz: tido como palavras puladas. Com 18% (antes), uma palavra
      * pulada num trecho de 100 letras passava despercebida.
      */
@@ -148,24 +169,41 @@ object TrechosSupertonic {
 object RitmoDaVoz {
     private const val MINIMO_DE_AMOSTRAS = 5
     private const val MAXIMO_DE_AMOSTRAS = 40
+    /** Ritmo bruto (com o silêncio das bordas) dos trechos aceitos. */
     private val amostras = HashMap<String, ArrayDeque<Float>>()
+    /** Ritmo líquido (só a fala, ver [TrechosSupertonic.ritmoSoDaFalaNormal]) dos trechos aceitos. */
+    private val amostrasLiquidas = HashMap<String, ArrayDeque<Float>>()
 
     @Synchronized
-    fun tipico(voz: String): Float? {
-        val lista = amostras[voz] ?: return null
-        return if (lista.size < MINIMO_DE_AMOSTRAS) null else mediana(lista)
-    }
+    fun tipico(voz: String): Float? = medianaDe(amostras, voz)
 
     /** Registra o ritmo de um trecho aceito (plausível). */
     @Synchronized
-    fun registrar(voz: String, ritmo: Float) {
-        val lista = amostras.getOrPut(voz) { ArrayDeque() }
+    fun registrar(voz: String, ritmo: Float) = acrescentar(amostras, voz, ritmo)
+
+    /** Mediana do ritmo líquido da voz; começa a valer com o mesmo mínimo de amostras de [tipico]. */
+    @Synchronized
+    fun tipicoLiquido(voz: String): Float? = medianaDe(amostrasLiquidas, voz)
+
+    @Synchronized
+    fun registrarLiquido(voz: String, ritmo: Float) = acrescentar(amostrasLiquidas, voz, ritmo)
+
+    @Synchronized
+    internal fun limpar() {
+        amostras.clear()
+        amostrasLiquidas.clear()
+    }
+
+    private fun medianaDe(mapa: Map<String, ArrayDeque<Float>>, voz: String): Float? {
+        val lista = mapa[voz] ?: return null
+        return if (lista.size < MINIMO_DE_AMOSTRAS) null else mediana(lista)
+    }
+
+    private fun acrescentar(mapa: MutableMap<String, ArrayDeque<Float>>, voz: String, ritmo: Float) {
+        val lista = mapa.getOrPut(voz) { ArrayDeque() }
         lista.addLast(ritmo)
         while (lista.size > MAXIMO_DE_AMOSTRAS) lista.removeFirst()
     }
-
-    @Synchronized
-    internal fun limpar() = amostras.clear()
 
     private fun mediana(valores: Collection<Float>): Float {
         val ordenados = valores.sorted()

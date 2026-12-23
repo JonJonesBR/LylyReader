@@ -8,8 +8,19 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 private const val PAUSAS_POR_SEGUNDO = 10
+private const val MS_POR_SEGUNDO_FALA = 1000f
 
 internal fun ByteArray.segundosPcm16(taxa: Int): Float = (size / Short.SIZE_BYTES).toFloat() / taxa
+
+/**
+ * Duração menos o silêncio das bordas ([AnaliseDeBorda]), ou seja, o tempo em que o motor fala de fato.
+ * Áudio todo mudo não tem fala: devolve 0, para não passar por fala normal.
+ */
+internal fun ByteArray.segundosDeFalaPcm16(taxa: Int): Float {
+    if (all { it == 0.toByte() }) return 0f
+    val borda = AnaliseDeBorda.analisar(this, taxa)
+    return (segundosPcm16(taxa) - (borda.inicioMs + borda.fimMs) / MS_POR_SEGUNDO_FALA).coerceAtLeast(0f)
+}
 
 /** O cliente mantém o temporário sob seu controle mesmo se o processo nativo morrer no meio do WAV. */
 internal fun publicarWavSupertonic(output: File, sintetizar: (File) -> String?): String? {

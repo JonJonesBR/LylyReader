@@ -17,7 +17,9 @@ data class ResultadoDeBorda(
 )
 
 /**
- * Análise pura (sem Android) da energia por quadros de 10 ms, usada só no diagnóstico do APK de teste.
+ * Análise pura (sem Android) da energia por quadros de 10 ms. Usada no diagnóstico do APK de teste e, por
+ * [segundosDeFalaPcm16], para descontar o silêncio das bordas do ritmo da síntese Supertonic (decide refazer ou
+ * não um trecho, então muda a fala gerada fora do diagnóstico).
  * Fala = quadros com RMS de pelo menos 10% do pico. Vale = trecho curto e fundo de silêncio dentro da janela
  * de 500 ms que começa na fala, entre dois quadros de energia alta.
  */
