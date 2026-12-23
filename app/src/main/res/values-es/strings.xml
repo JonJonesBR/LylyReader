@@ -791,7 +791,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Kitten Pico ahora empieza a 1x, igual que Kitten Nano. Se conservan tus velocidades guardadas.\n• Las copias de seguridad ahora incluyen favoritos, colecciones y perfiles de lectura y audio.\n• Mejoramos la conversión de audiolibros y corregimos un cierre inesperado en Android 8.0.</string>
+    <string name="release_notes_corpo">• Marca voces favoritas y compáralas con un fragmento de tu libro, al ritmo que quieras.\n• Escucha el inicio del libro antes de crear el audiolibro y recibe un aviso si puede faltar espacio.\n• Acciones en el párrafo del lector, progreso en pantalla completa y más detalles en la tarjeta Continuar.\n• Ahora puedes pausar las estadísticas, además de correcciones en la narración y la accesibilidad.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
