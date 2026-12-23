@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
+import com.jonjonesbr.audiobookgen.domain.reindexarItensDoLivro
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -74,6 +75,22 @@ object HighlightStore {
             novo.nota.isBlank() -> atuais
             else -> atuais.toMutableList().also { it[indice] = atuais[indice].copy(nota = novo.nota, ts = novo.ts) }
         }
+    }
+
+    /**
+     * Migração da divisão do PDF: os destaques do livro passam para o parágrafo proporcional. Os offsets do trecho
+     * ficam como estão (não há texto guardado para reencontrar o trecho); a leitura limita o intervalo ao parágrafo.
+     * Nenhum destaque é apagado.
+     */
+    @Synchronized
+    fun reindexarParagrafos(ctx: Context, caminhoLivro: String, totalSalvo: Int, totalAtual: Int) {
+        val atuais = loadAll(ctx)
+        val doLivro = atuais.filter { it.caminhoLivro == caminhoLivro }
+        if (doLivro.isEmpty()) return
+        val reindexados = reindexarItensDoLivro(
+            doLivro, { it.indiceParagrafo }, { h, indice -> h.copy(indiceParagrafo = indice) }, totalSalvo, totalAtual
+        ).iterator()
+        save(ctx, atuais.map { if (it.caminhoLivro == caminhoLivro) reindexados.next() else it })
     }
 
     @Synchronized

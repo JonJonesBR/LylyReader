@@ -6,7 +6,7 @@ from pathlib import Path
 PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
 sys.path.insert(0, str(PYTHON_SRC))
 
-from audiobook_android import _montar_capitulos_textuais, _titulo_capitulo_textual
+from audiobook_android import _capitulos_pdf, _titulo_capitulo_textual
 from narration_normalizer import (
     eh_apenas_numeros,
     normalize_for_narration,
@@ -71,8 +71,9 @@ class NarrationNormalizerTest(unittest.TestCase):
             self.assertEqual(heading, _titulo_capitulo_textual(heading))
 
     def test_builds_structured_chapters_from_pdf_blocks(self):
-        result = _montar_capitulos_textuais(
-            ["Cap\u00edtulo 1", "Primeiro par\u00e1grafo suficientemente longo.", "Cap\u00edtulo 2", "Segundo par\u00e1grafo suficientemente longo."]
+        result = _capitulos_pdf(
+            [{"texto": t, "pagina": 0} for t in ["Cap\u00edtulo 1", "Primeiro par\u00e1grafo suficientemente longo.", "Cap\u00edtulo 2", "Segundo par\u00e1grafo suficientemente longo."]],
+            [],
         )
         self.assertEqual(["Cap\u00edtulo 1", "Cap\u00edtulo 2"], [chapter["titulo"] for chapter in result["capitulos"]])
         self.assertEqual([0, 0, 1, 1], [paragraph["capitulo_idx"] for paragraph in result["paragrafos"]])

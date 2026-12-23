@@ -11,6 +11,7 @@ import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.TextoNarravelDoLivro
 import com.jonjonesbr.audiobookgen.domain.reconstruirCapitulos
+import com.jonjonesbr.audiobookgen.data.MigracaoDaPosicao
 import com.jonjonesbr.audiobookgen.util.EditableTextPolicy
 import com.jonjonesbr.audiobookgen.domain.ExtractTextUseCase
 import com.jonjonesbr.audiobookgen.data.AppPrefs
@@ -312,6 +313,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         val textoAtual = textoOriginal
         // Partindo do original guardado, edições manuais e exclusões feitas depois ficam para trás.
         val descartaEdicoes = _uiState.value.textoOriginalBruto != null
+        // Primeira limpeza desta abertura: a posição salva pode ter sido gravada com outra divisão do texto.
+        val primeiraDaAbertura = _uiState.value.textoOriginalBruto == null
+        val caminho = caminhoArquivoAtual
 
         _uiState.update {
             it.copy(
@@ -324,6 +328,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 val (textoLimpo, totalLinhasRemovidas) = withContext(Dispatchers.IO) {
                     limparComCache(textoAtual, formato)
                 }
+                if (primeiraDaAbertura) migrarPosicaoSalva(caminho, textoLimpo.paragrafos.size)
 
                 _uiState.update {
                     it.copy(
@@ -342,6 +347,14 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update { it.copy(limpandoTexto = false) }
             }
         }
+    }
+
+    /**
+     * PDF com posição salva em outro total de parágrafos (passou a ser dividido de outro jeito): reescala posição,
+     * marcadores e destaques (regra em [MigracaoDaPosicao]) antes de o texto chegar à tela.
+     */
+    private fun migrarPosicaoSalva(caminho: String, totalAtual: Int) {
+        MigracaoDaPosicao.migrarSePdf(getApplication(), caminho, totalAtual)
     }
 
     /** Limpeza do texto bruto [textoAtual] (regras e cache em [TextoNarravelDoLivro], compartilhados com a fila). */

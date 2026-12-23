@@ -851,8 +851,8 @@ def _extrair_epub(caminho: str) -> dict:
     # Só entra quando a extração por TOC/heading não achou nada além de 1 capítulo (nunca
     # sobrepõe um TOC curado de verdade — mesmo cuidado do bloco de headings acima) e
     # reaproveita a heurística textual já usada por PDF/DOCX/TXT (_titulo_capitulo_textual),
-    # mas SEM o filtro de tamanho de _montar_capitulos_textuais — reclassifica os parágrafos
-    # já extraídos no lugar, sem descartar nenhuma narração.
+    # e não descarta parágrafo curto — reclassifica os parágrafos já extraídos no lugar, sem
+    # perder nenhuma narração.
     if len(capitulos_raw) <= 1 and paragrafos_raw:
         capitulos_textuais = _recapitular_por_titulo_textual(paragrafos_raw)
         if len(capitulos_textuais) > 1:
@@ -882,99 +882,144 @@ def _extrair_pdf(caminho: str) -> dict:
         return pypdf_result
 
     try:
-        blocos_por_pagina = []
-        for page_layout in extract_pages(caminho):
-            blocos_pagina = [
-                element.get_text().strip()
-                for element in page_layout
-                if isinstance(element, LTTextBox) and element.get_text().strip()
-            ]
-            blocos_por_pagina.append(blocos_pagina)
+        paragrafos = []
+        for numero_pagina, page_layout in enumerate(extract_pages(caminho)):
+            for element in page_layout:
+                if isinstance(element, LTTextBox):
+                    texto = " ".join(element.get_text().split())
+                    if texto and re.search(r"[^\W\d_]", texto):
+                        paragrafos.append({"texto": texto, "pagina": numero_pagina})
     except Exception as e:
         return {"ok": False, "erro": erro_pdf_legivel(e)}
 
-    if not any(blocos_por_pagina):
+    if not paragrafos:
         return {"ok": False, "erro": MENSAGEM_PDF_ESCANEADO}
 
-    # Tenta capítulos reais (títulos textuais, "Capítulo N"/"Chapter N"/etc.) antes de cair
-    # no fallback "1 capítulo por página" — mesma ordem de tentativa do caminho pypdf
-    # (_extrair_pdf_fallback), evitando que PDFs com capítulos detectáveis caiam aqui sem
-    # nem tentar (esse caminho pdfminer só roda quando o pypdf falha). Sem filtro de
-    # tamanho aqui (um título de capítulo real costuma ser curto, ex.: "Capítulo 1") —
-    # mesmo critério do blocos_documento em _extrair_pdf_fallback.
-    blocos_documento = [b for blocos_pagina in blocos_por_pagina for b in blocos_pagina]
-    estruturado = _montar_capitulos_textuais(blocos_documento)
-    if estruturado is not None:
-        return estruturado
-
-    capitulos_raw = []
-    paragrafos_raw = []
-    for page_num, blocos_pagina in enumerate(blocos_por_pagina):
-        capitulos_raw.append({
-            "titulo": f"Página {page_num + 1}",
-            "inicio": len(paragrafos_raw),
-            "fim": len(paragrafos_raw)
-        })
-        cap_idx = len(capitulos_raw) - 1
-        for texto in blocos_pagina:
-            if len(texto) > 15:
-                paragrafos_raw.append({"texto": texto, "capitulo_idx": cap_idx})
-                capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
-
-    if not paragrafos_raw:
-        return {"ok": False, "erro": MENSAGEM_PDF_ESCANEADO}
-
-    return _montar_resultado(capitulos_raw, paragrafos_raw)
+    # Mesma ordem de capítulos do caminho pypdf (ver _capitulos_pdf); pdfminer não traz sumário aqui.
+    return _capitulos_pdf(paragrafos, [])
 
 
 def _extrair_pdf_fallback(caminho: str) -> dict:
-    """Fallback simples para PDFs quando o pdfminer falha ou nao esta disponivel."""
-    from utils import MENSAGEM_PDF_ESCANEADO, corrigir_texto_pdf, erro_pdf_legivel, remover_ruido_pdf_paginas
+    """Extrator do pypdf (modo layout, ver pdf_extract): parágrafos com a página em que começam e capítulos
+    pelo sumário do PDF, pelos títulos no texto ou por página."""
+    from utils import MENSAGEM_PDF_ESCANEADO, erro_pdf_legivel
+    import pdf_extract
 
     try:
         from pypdf import PdfReader
 
         reader = PdfReader(caminho)
-        capitulos_raw = []
-        paragrafos_raw = []
-        blocos_documento = []
-
-        paginas = remover_ruido_pdf_paginas([page.extract_text() or "" for page in reader.pages])
-
-        for page_num, texto in enumerate(paginas):
-            texto = corrigir_texto_pdf(texto)
-            blocos = [b.strip() for b in texto.split("\n\n") if b.strip()]
-            if not blocos:
-                blocos = [linha.strip() for java_linha in texto.splitlines() if (linha := java_linha.strip())]
-            if not blocos:
-                continue
-            blocos_documento.extend(blocos)
-
-            capitulos_raw.append({
-                "titulo": f"Pagina {page_num + 1}",
-                "inicio": len(paragrafos_raw),
-                "fim": len(paragrafos_raw)
-            })
-            cap_idx = len(capitulos_raw) - 1
-
-            for bloco in blocos:
-                if len(bloco) > 20:
-                    paragrafos_raw.append({
-                        "texto": " ".join(bloco.split()),
-                        "capitulo_idx": cap_idx
-                    })
-                    capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
-
-        estruturado = _montar_capitulos_textuais(blocos_documento)
-        if estruturado is not None:
-            return estruturado
-
-        if not paragrafos_raw:
+        paragrafos = pdf_extract.paragrafos_do_pdf(pdf_extract.texto_das_paginas(reader.pages))
+        if not paragrafos:
             return {"ok": False, "erro": MENSAGEM_PDF_ESCANEADO}
-
-        return _montar_resultado(capitulos_raw, paragrafos_raw)
+        return _capitulos_pdf(paragrafos, _sumario_pdf(reader, len(reader.pages)))
     except Exception as e:
         return {"ok": False, "erro": erro_pdf_legivel(e)}
+
+
+def _sumario_pdf(reader, total_paginas: int) -> list:
+    """Entradas do sumário do PDF como (título, página 0-based); lista vazia se não houver sumário."""
+    entradas = []
+
+    def percorrer(itens):
+        for item in itens:
+            if isinstance(item, list):
+                percorrer(item)
+                continue
+            titulo = " ".join(str(getattr(item, "title", "") or "").split())
+            try:
+                pagina = reader.get_destination_page_number(item)
+            except Exception:
+                pagina = -1
+            if titulo and 0 <= pagina < total_paginas:
+                entradas.append((titulo, pagina))
+
+    try:
+        percorrer(reader.outline)
+    except Exception:
+        return []
+    return entradas
+
+
+def _capitulos_pdf(paragrafos: list, sumario: list) -> dict:
+    """Capítulos do PDF, nesta ordem: sumário (duas entradas válidas ou mais), títulos de capítulo no
+    texto e, só então, "Página N" (o parágrafo pertence à página em que começa). Paragrafos: dicts com
+    "texto" e "pagina" (0-based)."""
+    if len(sumario) >= 2:
+        inicios = _inicios_pelo_sumario(paragrafos, sumario)
+        # Entradas todas na mesma página não separam capítulo: cai nos títulos do texto.
+        if len(inicios) >= 2:
+            return _montar_por_inicios(paragrafos, inicios)
+    estruturado = _capitulos_por_titulos(paragrafos)
+    if estruturado is not None:
+        return estruturado
+    return _capitulos_por_pagina(paragrafos)
+
+
+def _inicios_pelo_sumario(paragrafos: list, sumario: list) -> list:
+    """(índice do primeiro parágrafo, título) de cada entrada do sumário, na ordem do livro."""
+    inicios = []
+    for titulo, pagina in sorted(sumario, key=lambda entrada: entrada[1]):
+        inicio = next((i for i, p in enumerate(paragrafos) if p["pagina"] >= pagina), None)
+        if inicio is None or (inicios and inicios[-1][0] == inicio):
+            continue
+        inicios.append((inicio, titulo))
+    return inicios
+
+
+def _montar_por_inicios(paragrafos: list, inicios: list) -> dict:
+    """Capítulos a partir de onde cada um começa; o que vem antes do primeiro vira "Introducao"."""
+    if inicios[0][0] > 0:
+        inicios = [(0, "Introducao")] + inicios
+    capitulos = [{"titulo": titulo, "inicio": inicio, "fim": inicio} for inicio, titulo in inicios]
+    saida = []
+    cap_idx = 0
+    for i, paragrafo in enumerate(paragrafos):
+        while cap_idx + 1 < len(inicios) and inicios[cap_idx + 1][0] <= i:
+            cap_idx += 1
+        saida.append({"texto": paragrafo["texto"], "capitulo_idx": cap_idx})
+        capitulos[cap_idx]["fim"] = i
+    return _montar_resultado(capitulos, saida)
+
+
+def _capitulos_por_titulos(paragrafos: list):
+    """Capítulos pelos títulos textuais (_titulo_capitulo_textual); None quando o texto não tem nenhum.
+    Diferente dos TXT, parágrafo curto (diálogo) não é descartado."""
+    capitulos = []
+    saida = []
+    cap_idx = 0
+    encontrou_titulo = False
+    for paragrafo in paragrafos:
+        texto = paragrafo["texto"]
+        titulo = _titulo_capitulo_textual(texto)
+        if titulo:
+            encontrou_titulo = True
+            capitulos.append({"titulo": titulo, "inicio": len(saida), "fim": len(saida)})
+            cap_idx = len(capitulos) - 1
+            saida.append({"texto": titulo, "capitulo_idx": cap_idx})
+        else:
+            if not capitulos:
+                capitulos.append({"titulo": "Introducao", "inicio": 0, "fim": 0})
+            saida.append({"texto": texto, "capitulo_idx": cap_idx})
+        capitulos[-1]["fim"] = len(saida) - 1
+
+    if not encontrou_titulo:
+        return None
+    return _montar_resultado(capitulos, saida)
+
+
+def _capitulos_por_pagina(paragrafos: list) -> dict:
+    """Um capítulo "Página N" por página que tem parágrafos."""
+    capitulos = []
+    saida = []
+    pagina_atual = None
+    for paragrafo in paragrafos:
+        if paragrafo["pagina"] != pagina_atual:
+            pagina_atual = paragrafo["pagina"]
+            capitulos.append({"titulo": f"Página {pagina_atual + 1}", "inicio": len(saida), "fim": len(saida)})
+        saida.append({"texto": paragrafo["texto"], "capitulo_idx": len(capitulos) - 1})
+        capitulos[-1]["fim"] = len(saida) - 1
+    return _montar_resultado(capitulos, saida)
 
 
 _RE_NOME_ESTILO_TITULO = re.compile(
@@ -1115,8 +1160,8 @@ def _titulo_capitulo_textual(linha: str):
 def _recapitular_por_titulo_textual(paragrafos_raw):
     """Reclassifica capitulo_idx dos parágrafos JÁ EXTRAÍDOS de um EPUB usando marcadores
     de capítulo em texto puro (`_titulo_capitulo_textual`) — usado quando o TOC/heading do
-    livro não rendeu capítulos de verdade (ver chamada em `_extrair_epub`). Ao contrário de
-    `_montar_capitulos_textuais`, NÃO filtra por tamanho de parágrafo: só reatribui
+    livro não rendeu capítulos de verdade (ver chamada em `_extrair_epub`). Não filtra por
+    tamanho de parágrafo (como `_capitulos_por_titulos` do PDF): esta função só reatribui
     capitulo_idx nos dicts existentes (mutação in-place), preservando toda a narração já
     extraída (diálogos curtos incluídos)."""
     capitulos = []
@@ -1130,32 +1175,6 @@ def _recapitular_por_titulo_textual(paragrafos_raw):
         if capitulos:
             capitulos[-1]["fim"] = i
     return capitulos
-
-
-def _montar_capitulos_textuais(blocos):
-    """Build chapters from plain-text headings, returning None when none exist."""
-    capitulos = []
-    paragrafos = []
-    cap_idx = 0
-    encontrou_titulo = False
-
-    for bloco in blocos:
-        texto = " ".join(str(bloco).split())
-        titulo = _titulo_capitulo_textual(texto)
-        if titulo:
-            encontrou_titulo = True
-            capitulos.append({"titulo": titulo, "inicio": len(paragrafos), "fim": len(paragrafos)})
-            cap_idx = len(capitulos) - 1
-            paragrafos.append({"texto": titulo, "capitulo_idx": cap_idx})
-        elif len(texto) > 20:
-            if not capitulos:
-                capitulos.append({"titulo": "Introducao", "inicio": 0, "fim": 0})
-            paragrafos.append({"texto": texto, "capitulo_idx": cap_idx})
-            capitulos[-1]["fim"] = len(paragrafos) - 1
-
-    if not encontrou_titulo or not paragrafos:
-        return None
-    return _montar_resultado(capitulos, paragrafos)
 
 
 def _estruturar_texto_plano(conteudo: str) -> dict:

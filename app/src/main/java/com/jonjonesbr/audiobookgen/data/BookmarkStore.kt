@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
+import com.jonjonesbr.audiobookgen.domain.reindexarItensDoLivro
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -49,6 +50,18 @@ object BookmarkStore {
         val atuais = loadAll(ctx)
         val migrados = ChavesDeLivro.migrarLista(atuais, antigo, novo, { it.caminhoLivro }) { b, c -> b.copy(caminhoLivro = c) }
         if (migrados != atuais) save(ctx, migrados)
+    }
+
+    /** Migração da divisão do PDF: os marcadores do livro passam para o parágrafo proporcional. Nenhum é apagado. */
+    @Synchronized
+    fun reindexarParagrafos(ctx: Context, caminhoLivro: String, totalSalvo: Int, totalAtual: Int) {
+        val atuais = loadAll(ctx)
+        val doLivro = atuais.filter { it.caminhoLivro == caminhoLivro }
+        if (doLivro.isEmpty()) return
+        val reindexados = reindexarItensDoLivro(
+            doLivro, { it.indiceParagrafo }, { b, indice -> b.copy(indiceParagrafo = indice) }, totalSalvo, totalAtual
+        ).iterator()
+        save(ctx, atuais.map { if (it.caminhoLivro == caminhoLivro) reindexados.next() else it })
     }
 
     /** Apaga os marcadores do livro (livro removido da biblioteca). */

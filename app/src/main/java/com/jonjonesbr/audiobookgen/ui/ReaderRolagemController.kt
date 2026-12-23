@@ -10,6 +10,7 @@ import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.RegraDaRolagemDoLeitor
 import com.jonjonesbr.audiobookgen.domain.passoDaTeclaDePagina
+import com.jonjonesbr.audiobookgen.domain.podeSalvarPosicao
 
 /**
  * Rolagem, teclas, posição salva e acompanhamento do audiobook no leitor. Extraído de [ReaderActivity] (rb-6).
@@ -166,10 +167,12 @@ class ReaderRolagemController(
 
     /**
      * Restaura a posição de leitura salva — apenas uma vez, no carregamento inicial, e nunca quando a leitura guiada
-     * vai iniciar sozinha (ela faz seu próprio scroll).
+     * vai iniciar sozinha (ela faz seu próprio scroll). Só com o texto limpo (ou sem limpeza em curso): antes disso o
+     * índice salvo ainda não foi reescalado para a divisão atual do texto.
      */
-    fun restaurarPosicaoSeNecessario(paragrafos: List<Paragrafo>) {
-        if (scrollRestaurado || paragrafos.isEmpty()) return
+    fun restaurarPosicaoSeNecessario(paragrafos: List<Paragrafo>, state: ReaderUiState) {
+        val textoPronto = state.textoLimpo != null || !state.limpandoTexto
+        if (scrollRestaurado || !textoPronto || paragrafos.isEmpty()) return
         scrollRestaurado = true
         // Reconexão: rola para o parágrafo em execução, não para o scroll salvo.
         val alvo = RegraDaRolagemDoLeitor.posicaoARestaurar(
@@ -233,13 +236,16 @@ class ReaderRolagemController(
     }
 
     /** Parágrafo a gravar ao sair da tela (ver RegraDaRolagemDoLeitor.paragrafoParaSalvar). Nulo: nada a gravar. */
-    fun paragrafoParaSalvar(): Int? = RegraDaRolagemDoLeitor.paragrafoParaSalvar(
-        paragrafoGuiadoAoEncerrar,
-        viewModel.uiState.value.paragrafoSyncAtual,
-        fimDoLivroNaTela(),
-        callbacks.obterAdapter()?.itemCount ?: 0,
-        paragrafoAtualVisivel(),
-    )
+    fun paragrafoParaSalvar(): Int? {
+        if (!podeSalvarPosicao(scrollRestaurado, callbacks.obterIndiceGuiada())) return null
+        return RegraDaRolagemDoLeitor.paragrafoParaSalvar(
+            paragrafoGuiadoAoEncerrar,
+            viewModel.uiState.value.paragrafoSyncAtual,
+            fimDoLivroNaTela(),
+            callbacks.obterAdapter()?.itemCount ?: 0,
+            paragrafoAtualVisivel(),
+        )
+    }
 
     /** Solta o scroll listener. A Activity só chama depois de confirmar que a lista foi montada. */
     fun liberar() {
