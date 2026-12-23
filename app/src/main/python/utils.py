@@ -15,7 +15,7 @@ from typing import Optional
 import ebooklib
 from ebooklib import epub
 from pypdf import PdfReader
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 import config_android as _config
 from config_android import CHUNK_LIMITE, IDIOMA_PATTERNS, logger, TEMP_DIR, TEXTO_PRONTO
@@ -481,9 +481,9 @@ def _processar_mobi_para_texto(caminho: str) -> str:
         # kind == "html": Mobipocket antigo (KF7 puro), sem equivalente EPUB
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             soup = BeautifulSoup(f.read(), "html.parser")
-        for tag in soup(["script", "style"]):
+        for tag in soup(["script", "style", "title"]):
             tag.decompose()
-        return soup.get_text(separator="\n").strip()
+        return _texto_de_capitulo_xhtml(soup).strip()
     finally:
         shutil.rmtree(tempdir, ignore_errors=True)
 
@@ -548,6 +548,38 @@ def _caminho_zip_do_item(nomes_zip: set, nome_relativo: str):
     return min(candidatos, key=len) if candidatos else None
 
 
+# Fronteiras de bloco do XHTML: só nelas o texto do capítulo quebra linha. Tags inline (span, i,
+# em, a...) ficam dentro da linha, para uma frase com itálico não virar várias linhas na narração.
+_TAGS_DE_BLOCO_EPUB = (
+    "p", "div", "section", "article", "aside", "header", "footer", "blockquote", "pre",
+    "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "dl", "dt", "dd", "table", "tr",
+    "td", "th", "caption", "figure", "figcaption", "hr", "body", "center", "main", "nav",
+    "address", "dir", "menu", "details", "summary", "fieldset", "legend", "form",
+)
+
+
+def _texto_de_capitulo_xhtml(soup) -> str:
+    """Texto de um capítulo, uma linha por bloco. Espaços e quebras do XHTML fonte viram um espaço
+    (não quebram linha); <br> e fronteiras de bloco quebram. Dentro do bloco não se insere espaço
+    nenhum: "<span>N</span>o" continua "No"."""
+    for s in soup.find_all(string=True):
+        # Só texto comum: comentários e CDATA ficam como estão (o get_text já os ignora).
+        # Em <pre> a quebra do fonte é quebra de linha de verdade (verso, código).
+        if type(s) is NavigableString and not s.find_parent("pre"):
+            s.replace_with(re.sub(r"[ \t\r\n\f\v]+", " ", str(s)))
+    for br in soup.find_all("br"):
+        br.replace_with("\n")
+    for tag in soup.find_all(_TAGS_DE_BLOCO_EPUB):
+        tag.insert_before("\n")
+        tag.insert_after("\n")
+    linhas = []
+    for linha in soup.get_text(separator="").split("\n"):
+        linha = re.sub(r"[ \t]{2,}", " ", linha).strip()
+        if linha:
+            linhas.append(linha)
+    return "\n".join(linhas)
+
+
 def _textos_epub_com_ebooklib(caminho: str) -> list:
     """Texto de cada capítulo (ordem da spine) pelo ebooklib. Um item que falha é pulado."""
     import zipfile
@@ -589,9 +621,9 @@ def _textos_epub_com_ebooklib(caminho: str) -> list:
                 caminho_zip = _caminho_zip_do_item(nomes_zip, item.file_name)
                 bruto = leitor.ler(caminho_zip) if caminho_zip else item.get_content()
                 soup = BeautifulSoup(bruto, "html.parser")
-                for tag in soup(["script", "style"]):
+                for tag in soup(["script", "style", "title"]):
                     tag.decompose()
-                conteudo = soup.get_text(separator="\n").strip()
+                conteudo = _texto_de_capitulo_xhtml(soup).strip()
                 if not conteudo:
                     continue  # capa só com imagem ou página vazia; capítulo curto ("Fim.") fica
                 primeira_linha = conteudo.splitlines()[0].strip().lower()
