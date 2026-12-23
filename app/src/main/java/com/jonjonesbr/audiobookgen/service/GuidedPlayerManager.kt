@@ -24,6 +24,7 @@ import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.jonjonesbr.audiobookgen.player.AudioPlayerEngine
@@ -67,8 +68,6 @@ class GuidedPlayerManager(
     private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     companion object {
-        private const val PROGRESS_POLL_INTERVAL_MS = 50L
-
         private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
         private const val RITMO_BASE = 100f
@@ -659,46 +658,60 @@ class GuidedPlayerManager(
 
     private fun startProgressPolling() {
         progressJob?.cancel()
+        val ritmo = RitmoDoProgresso { telaAcesa() }
         progressJob = coroutineScope.launch {
+            // Intervalo que acabou de ser esperado: é o que o tick credita nas estatísticas. O 1º credita meio
+            // intervalo, que compensa em média a parte final perdida quando o trecho acaba entre dois ticks.
+            var esperado = ritmo.proximo() / 2
             while (isActive) {
-                val engine = playerEngine
-                if (engine != null && engine.isPlaying()) {
-                    val pos = engine.getCurrentPosition()
-                    val dur = engine.getDuration()
-                    if (dur > 0) {
-                        val pctBruto = pos.toFloat() / dur.toFloat()
-                        // No modo oração, o arquivo tocando é só um TRECHO do parágrafo:
-                        // mapeia o progresso do áudio para a posição de TEXTO dentro do
-                        // parágrafo inteiro (oracaoCharsInicio/oracaoChars), pro destaque/
-                        // scroll da leitura guiada acompanharem sem "pular" entre trechos.
-                        val pct = if (modoOracoes) {
-                            val base = oracaoCharsInicio.toFloat() / paragrafoChars
-                            base + (oracaoChars.toFloat() / paragrafoChars) * pctBruto
-                        } else {
-                            pctBruto
-                        }
-                        val palavras = palavrasDoTrecho
-                        val palavra = if (palavras.isNotEmpty()) {
-                            MapeadorPalavraEdge.palavraNoInstante(palavras, pos.toLong())
-                        } else {
-                            null
-                        }
-                        val pctFinal = pct.coerceIn(0f, 1f)
-                        _state.update {
-                            if (it.progressPct == pctFinal && it.palavraAtual == palavra) it
-                            else it.copy(progressPct = pctFinal, palavraAtual = palavra)
-                        }
-                    }
-                    registrarTickDeEscuta()
+                if (playerEngine?.isPlaying() == true) {
+                    atualizarProgresso()
+                    registrarTickDeEscuta(esperado)
                 }
-                delay(PROGRESS_POLL_INTERVAL_MS) // 20fps updates
+                esperado = ritmo.proximo()
+                delay(esperado)
             }
         }
     }
 
-    /** Acumula tempo realmente tocando (tick de polling) e credita minutos inteiros nas estatísticas. */
-    private fun registrarTickDeEscuta() {
-        val minutos = contadorDeEscuta.somar(PROGRESS_POLL_INTERVAL_MS)
+    /** Lê posição e duração do player e publica o progresso e a palavra do instante. */
+    private fun atualizarProgresso() {
+        val engine = playerEngine ?: return
+        val pos = engine.getCurrentPosition()
+        val dur = engine.getDuration()
+        if (dur <= 0) return
+        val pctBruto = pos.toFloat() / dur.toFloat()
+        // No modo oração, o arquivo tocando é só um TRECHO do parágrafo:
+        // mapeia o progresso do áudio para a posição de TEXTO dentro do
+        // parágrafo inteiro (oracaoCharsInicio/oracaoChars), pro destaque/
+        // scroll da leitura guiada acompanharem sem "pular" entre trechos.
+        val pct = if (modoOracoes) {
+            val base = oracaoCharsInicio.toFloat() / paragrafoChars
+            base + (oracaoChars.toFloat() / paragrafoChars) * pctBruto
+        } else {
+            pctBruto
+        }
+        val palavras = palavrasDoTrecho
+        val palavra = if (palavras.isNotEmpty()) {
+            MapeadorPalavraEdge.palavraNoInstante(palavras, pos.toLong())
+        } else {
+            null
+        }
+        val pctFinal = pct.coerceIn(0f, 1f)
+        _state.update {
+            if (it.progressPct == pctFinal && it.palavraAtual == palavra) it
+            else it.copy(progressPct = pctFinal, palavraAtual = palavra)
+        }
+    }
+
+    /** Tela acesa segundo o sistema. Sem como perguntar, conta como acesa: o pior caso é o polling de 50 ms. */
+    private fun telaAcesa(): Boolean =
+        runCatching { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive }
+            .getOrNull() ?: true
+
+    /** Acumula o tempo [ms] realmente tocando e credita minutos inteiros nas estatísticas. */
+    private fun registrarTickDeEscuta(ms: Long) {
+        val minutos = contadorDeEscuta.somar(ms)
         if (minutos > 0) StatsStore.registrarMinutosOuvidos(context, minutos)
     }
 
@@ -1170,6 +1183,9 @@ class GuidedPlayerManager(
     fun pause() {
         comandosDeReproducao++
         transicoesDaNarracao?.invalidar()
+        // A pausa guarda o progresso: com a tela apagada o último tick pode ter 500 ms de atraso. Lê o player agora.
+        // Depois de um erro do player, não: o motor não pode mais ser lido.
+        if (!trechoFalhou && playerEngine?.isPlaying() == true) atualizarProgresso()
         val iniciou = pausaDaLeitura.pausar(_state.value.progressPct) {
             !trechoFalhou && playerEngine?.isPlaying() == true
         }

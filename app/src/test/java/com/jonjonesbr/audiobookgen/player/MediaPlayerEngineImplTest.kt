@@ -145,6 +145,51 @@ class MediaPlayerEngineImplTest {
     }
 
     @Test
+    fun velocidadeETomPadraoNaoAplicamParametrosNoPlayer() {
+        motor.play(arquivo, 1f)
+        assertTrue(ultimo().parametros.isEmpty())
+        assertTrue(motor.isPlaying())
+    }
+
+    @Test
+    fun velocidadeForaDoPadraoAplicaParametrosNoPlayer() {
+        motor.play(arquivo, 1.2f)
+        assertEquals(1, ultimo().parametros.size)
+        assertEquals(1.2f, ultimo().parametros.last().speed, 0f)
+    }
+
+    @Test
+    fun voltarPara10NoMesmoPlayerAplicaOPadrao() {
+        motor.play(arquivo, 1.2f)
+        motor.setPlaybackSpeed(1f)
+        val params = ultimo().parametros.last()
+        assertEquals(2, ultimo().parametros.size)
+        assertEquals(1f, params.speed, 0f)
+        assertEquals(1f, params.pitch, 0f)
+    }
+
+    @Test
+    fun playerNovoNaoHerdaParametrosJaAplicados() {
+        motor.play(arquivo, 1.2f)
+        motor.play(arquivo, 1f)
+        assertEquals(2, criados.size)
+        assertTrue(ultimo().parametros.isEmpty())
+        assertTrue(motor.isPlaying())
+    }
+
+    @Test
+    fun retomarDepoisDeVoltarA10PausadoAplicaOPadrao() {
+        motor.play(arquivo, 1.2f)
+        motor.pause()
+        motor.setPlaybackSpeed(1f)
+        assertEquals(1, ultimo().parametros.size)
+        assertFalse(motor.isPlaying())
+        motor.resume()
+        assertEquals(1f, ultimo().parametros.last().speed, 0f)
+        assertTrue(motor.isPlaying())
+    }
+
+    @Test
     fun fimDaFaixaChamaOListenerDeFim() {
         motor.play(arquivo, 1f)
         andar(DURACAO_MS + 100L)

@@ -38,7 +38,7 @@ class ParadeeSynthService : Service() {
             val cancelarVigia = vigiarSintese(this@ParadeeSynthService)
             motor.comecar(paraReproducao)
             return try {
-                trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
+                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath, speed) } }
                 ""
             } catch (error: ErroDeSintese) {
                 error.message.orEmpty()
