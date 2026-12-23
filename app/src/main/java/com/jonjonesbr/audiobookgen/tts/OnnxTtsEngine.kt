@@ -224,12 +224,15 @@ class OnnxTtsEngine(
         version: String
     ): ByteArray? {
         val tipico = RitmoDaVoz.tipico(voiceId)
+        val tipicoLiquido = RitmoDaVoz.tipicoLiquido(voiceId)
         val inicioNs = System.nanoTime()
         val inicial = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
         val primeiraMs = (System.nanoTime() - inicioNs) / NS_POR_MS
         val primeiroRitmo = TrechosSupertonic.ritmo(texto, inicial.segundosPcm16(SUPERTONIC_SR), speed)
         val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
-        val recuperacao = RecuperacaoSupertonic(SUPERTONIC_SR, pausa, tipico, ehVozSupertonicV3(voiceId)) { parte, v ->
+        val recuperacao = RecuperacaoSupertonic(
+            SUPERTONIC_SR, pausa, tipico, ehVozSupertonicV3(voiceId), tipicoLiquido
+        ) { parte, v ->
             synthesizeSupertonicNative(parte, voiceId, v, version)
         }
         val resultado = recuperacao.verificar(texto, inicial, speed)
@@ -238,7 +241,12 @@ class OnnxTtsEngine(
         // A mediana não deve aprender com emendas nem com a duração corrigida da V3.
         val corrigida = ehVozSupertonicV3(voiceId) && resultado.tentativas > 0
         if (!resultado.rapido && !resultado.dividido && !corrigida) {
-            TrechosSupertonic.ritmo(texto, audio.segundosPcm16(SUPERTONIC_SR), velocidade)
+            TrechosSupertonic.ritmo(texto, audio.segundosDeFalaPcm16(SUPERTONIC_SR), velocidade)
+                ?.let { RitmoDaVoz.registrarLiquido(voiceId, it) }
+            // Só o bruto que cabe no limite atual: um trecho longo dispensado não sobe a mediana bruta.
+            val segundosAudio = audio.segundosPcm16(SUPERTONIC_SR)
+            TrechosSupertonic.ritmo(texto, segundosAudio, velocidade)
+                ?.takeIf { TrechosSupertonic.velocidadeParaRefazer(texto, segundosAudio, velocidade, tipico) == null }
                 ?.let { RitmoDaVoz.registrar(voiceId, it) }
         }
         // Diagnóstico (só no APK de teste): o trecho, o ritmo antes e depois do refazer e quanto custou.
@@ -251,7 +259,8 @@ class OnnxTtsEngine(
             "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
             "vel" to speed, "audio_s" to segundos,
             "ritmo1" to primeiroRitmo, "ritmoFim" to ritmoFinal,
-            "tipico" to tipico, "refeito" to resultado.tentativas, "velFim" to velocidade,
+            "tipico" to tipico, "tipicoLiq" to tipicoLiquido,
+            "refeito" to resultado.tentativas, "velFim" to velocidade,
             "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
             "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
             "texto" to texto,

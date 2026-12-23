@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class RecuperacaoSupertonicTest {
     private val partes = listOf("A menina chegou cedo na praça central,", "o menino voltou tarde para a casa azul.")
@@ -131,6 +133,85 @@ class RecuperacaoSupertonicTest {
         assertEquals(listOf(frase, frase) + partes, chamadas)
         assertTrue(resultado.dividido)
         assertEquals(2 * longo.size, resultado.audio.size)
+    }
+
+    /** PCM16 a 1 kHz (1 amostra por ms): silêncio, tom e silêncio, com a mesma borda de cada lado. */
+    private fun falaComBordas(duracaoMs: Int, falaMs: Int): ByteArray {
+        val bordaMs = (duracaoMs - falaMs) / 2
+        val buffer = ByteBuffer.allocate(2 * duracaoMs).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(duracaoMs) { i ->
+            val amostra = if (i in bordaMs until bordaMs + falaMs) 8_000 else 0
+            buffer.putShort(amostra.toShort())
+        }
+        return buffer.array()
+    }
+
+    @Test fun falaNormalComBordasLongasNaoEhRefeita() {
+        // 86 letras em 9,59 s com 1,40 s de bordas: o bruto pede refazer, mas a fala está no ritmo típico líquido
+        val texto = "a".repeat(86)
+        val natural = falaComBordas(9_590, 8_190)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, true, 9.67f) { _, _ -> error("síntese indevida") }
+        assertSame(natural, motor.verificar(texto, natural, 1f).audio)
+    }
+
+    @Test fun falaComprimidaComBordasLongasAindaEhRefeita() {
+        // Mesmo texto em 7,5 s: a fala sai a 14,1 letras/s, acima do típico líquido
+        val texto = "a".repeat(86)
+        val comprimida = falaComBordas(7_500, 6_100)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, true, 9.67f) { parte, _ ->
+            chamadas += parte
+            null
+        }
+        motor.verificar(texto, comprimida, 1f)
+        assertEquals(texto, chamadas.first())
+    }
+
+    @Test fun semTipicoLiquidoFalaNormalAindaEhRefeita() {
+        val texto = "a".repeat(86)
+        val natural = falaComBordas(9_590, 8_190)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, true) { parte, _ ->
+            chamadas += parte
+            null
+        }
+        motor.verificar(texto, natural, 1f)
+        assertEquals(texto, chamadas.first())
+    }
+
+    @Test fun audioMudoAindaEhRefeito() {
+        val texto = "a".repeat(86)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, true, 9.67f) { parte, _ ->
+            chamadas += parte
+            null
+        }
+        motor.verificar(texto, ByteArray(2 * 9_590), 1f)
+        assertEquals(texto, chamadas.first())
+    }
+
+    @Test fun outrasVersoesTambemUsamORitmoDaFala() {
+        val texto = "a".repeat(86)
+        val natural = falaComBordas(9_590, 8_190)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, false, 9.67f) { parte, _ ->
+            chamadas += parte
+            null
+        }
+        assertSame(natural, motor.verificar(texto, natural, 1f).audio)
+        assertTrue(chamadas.isEmpty())
+        motor.verificar(texto, falaComBordas(7_500, 6_100), 1f)
+        assertEquals(texto, chamadas.first())
+    }
+
+    @Test fun metadesComFalaNormalSaoAceitas() {
+        // 31 letras em 3,5 s: o bruto (8,9) passa do limite, mas a fala (10,0) está no ritmo típico líquido
+        val comprimida = falaComBordas(5_500, 4_100)
+        val metade = falaComBordas(3_500, 3_100)
+        val motor = RecuperacaoSupertonic(1_000, 4, 7.4f, true, 9.67f) { parte, _ ->
+            chamadas += parte
+            if (parte == texto) comprimida else metade
+        }
+        val resultado = motor.verificar(texto, comprimida, 1f)
+        assertEquals(listOf(texto) + partes, chamadas)
+        assertTrue(resultado.dividido)
+        assertFalse(resultado.rapido)
     }
 
     @Test fun outrasVersoesMantemOrdemAnterior() {

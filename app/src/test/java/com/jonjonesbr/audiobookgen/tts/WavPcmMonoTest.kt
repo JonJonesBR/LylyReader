@@ -45,6 +45,16 @@ class WavPcmMonoTest {
         assertArrayEquals(cabecalhoPcmMono(100, pcm.size) + pcm, arquivo.readBytes())
     }
 
+    @Test fun `segundos de fala descontam as bordas e audio mudo nao tem fala`() {
+        // A 1 kHz: 200 ms de silêncio, 1000 ms de tom e 300 ms de silêncio
+        val tom = ByteBuffer.allocate(2 * 1000).order(ByteOrder.LITTLE_ENDIAN).apply {
+            repeat(1000) { putShort(8000.toShort()) }
+        }.array()
+        val audio = ByteArray(2 * 200) + tom + ByteArray(2 * 300)
+        assertEquals(1f, audio.segundosDeFalaPcm16(1000), 0.02f)
+        assertEquals(0f, ByteArray(2 * 2000).segundosDeFalaPcm16(1000), 0f)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `rejeita amostra incompleta`() {
         escreverWavSupertonic(1, 44100, pasta.newFile()) { byteArrayOf(1) }

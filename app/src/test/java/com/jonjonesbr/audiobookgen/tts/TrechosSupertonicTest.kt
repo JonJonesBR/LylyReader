@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,6 +107,41 @@ class TrechosSupertonicTest {
         assertEquals(13.5f, RitmoDaVoz.tipico("supertonic-f4-pt")!!, 0.001f)
         assertNull(RitmoDaVoz.tipico("supertonic-m1-pt"))
         RitmoDaVoz.limpar()
+    }
+
+    @Test fun `fala normal com silencio nas bordas nao precisa refazer`() {
+        // 86 letras em 9,59 s com 1,40 s de silêncio: o bruto (8,97) passa do típico bruto (7,40),
+        // mas a fala (8,19 s) sai a 10,50, dentro de 9,67 × 1,12
+        val texto = "a".repeat(86)
+        assertNotNull(TrechosSupertonic.velocidadeParaRefazer(texto, 9.59f, 1f, 7.4f))
+        assertTrue(TrechosSupertonic.ritmoSoDaFalaNormal(texto, 9.59f, 8.19f, 1f, 9.67f))
+    }
+
+    @Test fun `palavras puladas de verdade continuam sendo refeitas`() {
+        // Mesmo texto em 7,5 s: a fala (6,10 s) sai a 14,1 letras/s, acima do limite
+        assertFalse(TrechosSupertonic.ritmoSoDaFalaNormal("a".repeat(86), 7.5f, 6.1f, 1f, 9.67f))
+    }
+
+    @Test fun `ritmo bruto acima de 18 nunca e dispensado`() {
+        // Bruto 21,5 (passa de 18); a fala (2,6 s) cabe no líquido típico, então só o teto barra
+        assertFalse(TrechosSupertonic.ritmoSoDaFalaNormal("a".repeat(86), 4f, 2.6f, 1f, 30f))
+    }
+
+    @Test fun `sem ritmo liquido tipico ou sem medida nada e dispensado`() {
+        val texto = "a".repeat(86)
+        assertFalse(TrechosSupertonic.ritmoSoDaFalaNormal(texto, 9.59f, 8.19f, 1f, null))
+        assertFalse(TrechosSupertonic.ritmoSoDaFalaNormal(texto, 9.59f, 0f, 1f, 9.67f))
+        assertFalse(TrechosSupertonic.ritmoSoDaFalaNormal("curto", 9.59f, 8.19f, 1f, 9.67f))
+    }
+
+    @Test fun `ritmo liquido da voz so vale depois de cinco amostras e limpar zera`() {
+        RitmoDaVoz.limpar()
+        listOf(9f, 10f, 12f, 11f).forEach { RitmoDaVoz.registrarLiquido("supertonic-f4-pt", it) }
+        assertNull(RitmoDaVoz.tipicoLiquido("supertonic-f4-pt"))
+        RitmoDaVoz.registrarLiquido("supertonic-f4-pt", 10.5f)
+        assertEquals(10.5f, RitmoDaVoz.tipicoLiquido("supertonic-f4-pt")!!, 0.001f)
+        RitmoDaVoz.limpar()
+        assertNull(RitmoDaVoz.tipicoLiquido("supertonic-f4-pt"))
     }
 
     @Test fun `metades cortam perto do meio sem perder palavras`() {

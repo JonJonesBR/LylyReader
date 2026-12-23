@@ -14,6 +14,7 @@ internal class RecuperacaoSupertonic(
     private val pausaAmostras: Int,
     private val tipico: Float?,
     private val v3: Boolean,
+    private val tipicoLiquido: Float? = null,
     private val sintetizar: (String, Float) -> ByteArray?
 ) {
     fun verificar(texto: String, inicial: ByteArray, velocidade: Float): FalaVerificada {
@@ -51,9 +52,18 @@ internal class RecuperacaoSupertonic(
         }
     }
 
-    private fun corrigir(texto: String, fala: FalaVerificada, pedida: Float = fala.velocidade) =
-        TrechosSupertonic.velocidadeParaRefazer(
-            texto, fala.audio.segundosPcm16(taxa), fala.velocidade, tipico, if (v3) pedida else fala.velocidade
+    private fun corrigir(texto: String, fala: FalaVerificada, pedida: Float = fala.velocidade): Float? {
+        val medida = if (v3) pedida else fala.velocidade
+        val ajuste = TrechosSupertonic.velocidadeParaRefazer(
+            texto, fala.audio.segundosPcm16(taxa), fala.velocidade, tipico, medida
+        ) ?: return null
+        return if (falaNormal(texto, fala.audio, medida)) null else ajuste
+    }
+
+    /** Só é consultada quando o ritmo bruto já pediu refazer: a fala sem as bordas está no ritmo habitual? */
+    private fun falaNormal(texto: String, audio: ByteArray, velocidade: Float): Boolean =
+        TrechosSupertonic.ritmoSoDaFalaNormal(
+            texto, audio.segundosPcm16(taxa), audio.segundosDeFalaPcm16(taxa), velocidade, tipicoLiquido
         )
 
     private fun repetir(texto: String, anterior: FalaVerificada, ajuste: Float): FalaVerificada? =
@@ -94,6 +104,7 @@ internal class RecuperacaoSupertonic(
         metades.indices.all { i ->
             val segundos = audios[i].segundosPcm16(taxa)
             TrechosSupertonic.ritmo(metades[i], segundos, velocidade) != null &&
-                TrechosSupertonic.velocidadeParaRefazer(metades[i], segundos, velocidade, tipico) == null
+                (TrechosSupertonic.velocidadeParaRefazer(metades[i], segundos, velocidade, tipico) == null ||
+                    falaNormal(metades[i], audios[i], velocidade))
         }
 }
