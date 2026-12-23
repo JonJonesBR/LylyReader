@@ -58,7 +58,9 @@ class SherpaSynthService : Service() {
             motor.comecar(paraReproducao)
             try {
                 val out = File(outPath)
-                val result = runBlocking { engine.synthesize(text, voiceId, out, ritmo) }
+                val result = runBlocking(ElementoDePrioridadeDeSintese()) {
+                    engine.synthesize(text, voiceId, out, ritmo)
+                }
                 return when {
                     result.isFailure ->
                         result.exceptionOrNull()?.message ?: "falha desconhecida na síntese"

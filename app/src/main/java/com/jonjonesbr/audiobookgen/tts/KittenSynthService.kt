@@ -43,7 +43,7 @@ class KittenSynthService : Service() {
             val cancelarVigia = vigiarSintese(this@KittenSynthService)
             motor.comecar(paraReproducao)
             return try {
-                trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
+                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath, speed) } }
                 ""
             } catch (error: ErroDeSinteseKitten) {
                 error.message.orEmpty()

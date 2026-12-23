@@ -43,36 +43,38 @@ class PocketSynthService : Service() {
             motor.comecar(paraReproducao)
             try {
                 engineLock.withLock {
-                    val spec = PocketTtsModelManager.specForVoice(voiceId)
-                        ?: return "voz Pocket não reconhecida: $voiceId"
-                    if (!PocketTtsModelManager.isReady(this@PocketSynthService, spec.id)) {
-                        return "pacote Pocket ${spec.languageTag} não está instalado"
-                    }
-                    val pack = PocketTtsModelManager.packDir(this@PocketSynthService, spec.id)
-                        ?: return "diretório do pacote Pocket inválido"
-                    val custom = PocketCustomVoices.isCustom(voiceId)
-                    val voice: File
-                    if (custom) {
-                        voice = PocketCustomVoices.file(this@PocketSynthService, voiceId)
-                            ?: return "a voz clonada não foi encontrada no aparelho"
-                        if (!PocketEncoderManager.installInto(this@PocketSynthService, spec.languageTag, pack)) {
-                            return "prepare a clonagem deste idioma (Ajustes → Vozes clonadas)"
+                    comPrioridadeDeSintese {
+                        val spec = PocketTtsModelManager.specForVoice(voiceId)
+                            ?: return "voz Pocket não reconhecida: $voiceId"
+                        if (!PocketTtsModelManager.isReady(this@PocketSynthService, spec.id)) {
+                            return "pacote Pocket ${spec.languageTag} não está instalado"
                         }
-                    } else {
-                        voice = File(File(pack, "voices"), spec.voiceFile)
+                        val pack = PocketTtsModelManager.packDir(this@PocketSynthService, spec.id)
+                            ?: return "diretório do pacote Pocket inválido"
+                        val custom = PocketCustomVoices.isCustom(voiceId)
+                        val voice: File
+                        if (custom) {
+                            voice = PocketCustomVoices.file(this@PocketSynthService, voiceId)
+                                ?: return "a voz clonada não foi encontrada no aparelho"
+                            if (!PocketEncoderManager.installInto(this@PocketSynthService, spec.languageTag, pack)) {
+                                return "prepare a clonagem deste idioma (Ajustes → Vozes clonadas)"
+                            }
+                        } else {
+                            voice = File(File(pack, "voices"), spec.voiceFile)
+                        }
+                        val native = getEngine(spec.id, pack, lsdSteps, temperature, threads)
+                        val output = File(outPath)
+                        output.parentFile?.mkdirs()
+                        if (!native.synthesize(text, voice.absolutePath, output.absolutePath)) {
+                            output.delete()
+                            return "o Pocket TTS não gerou áudio válido"
+                        }
+                        if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
+                            output.delete()
+                            return "WAV Pocket inválido (size=${output.length()})"
+                        }
+                        return ""
                     }
-                    val native = getEngine(spec.id, pack, lsdSteps, temperature, threads)
-                    val output = File(outPath)
-                    output.parentFile?.mkdirs()
-                    if (!native.synthesize(text, voice.absolutePath, output.absolutePath)) {
-                        output.delete()
-                        return "o Pocket TTS não gerou áudio válido"
-                    }
-                    if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
-                        output.delete()
-                        return "WAV Pocket inválido (size=${output.length()})"
-                    }
-                    return ""
                 }
             } catch (error: Throwable) {
                 Log.e(TAG, "Pocket synthesis failed (voice=$voiceId): ${error.message}", error)

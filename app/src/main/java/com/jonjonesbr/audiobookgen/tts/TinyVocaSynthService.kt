@@ -49,7 +49,7 @@ class TinyVocaSynthService : Service() {
             val cancelarVigia = vigiarSintese(this@TinyVocaSynthService)
             motor.comecar(paraReproducao)
             return try {
-                trava.withLock { sintetizarNoMotor(text, voiceId, outPath, speed) }
+                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath, speed) } }
                 ""
             } catch (error: ErroDeSinteseTinyVoca) {
                 error.message.orEmpty()

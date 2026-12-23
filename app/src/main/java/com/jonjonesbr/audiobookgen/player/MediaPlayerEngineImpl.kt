@@ -12,6 +12,8 @@ class MediaPlayerEngineImpl(private val context: Context) : AudioPlayerEngine {
     private var onCompletionListener: (() -> Unit)? = null
     private var onErrorListener: ((String) -> Unit)? = null
     private var currentSpeed: Float = 1.0f
+    // Velocidade ou tom saíram do padrão neste player (ou precisam voltar a 1,0). Zerada a cada play().
+    private var parametrosAplicados = false
     // Último volume pedido (fade da soneca): cada trecho cria um MediaPlayer novo, que nasceria em 1.0.
     private var volumeAtual: Float = 1.0f
     private var timbre: TimbreVoz = TimbreVoz.PADRAO
@@ -23,6 +25,7 @@ class MediaPlayerEngineImpl(private val context: Context) : AudioPlayerEngine {
         try {
             stop()
             currentSpeed = speed
+            parametrosAplicados = false
 
             val player = MediaPlayer()
             criado = player
@@ -135,7 +138,14 @@ class MediaPlayerEngineImpl(private val context: Context) : AudioPlayerEngine {
             false
         }
 
+    /**
+     * Sem velocidade nem tom fora do padrão, o player fica como saiu da fábrica: PlaybackParams, mesmo a 1,0,
+     * é aplicado só quando há algo a corrigir (volta do 1,2 ao 1,0 neste player).
+     */
     private fun aplicarParametros(player: MediaPlayer) {
+        val precisa = precisaDeParametros(currentSpeed, timbre.fatorDeTom)
+        if (!precisa && !parametrosAplicados) return
+        parametrosAplicados = precisa
         try {
             player.playbackParams = PlaybackParams().apply {
                 this.speed = currentSpeed

@@ -134,6 +134,9 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessaoOpcoes(
         Ort::SessionOptions opcoes;
         opcoes.SetIntraOpNumThreads(nThreads);
         opcoes.SetInterOpNumThreads(1);
+        // Sem girar em falso antes de dormir: a síntese não gasta CPU que o áudio precisa.
+        opcoes.AddConfigEntry("session.intra_op.allow_spinning", "0");
+        opcoes.AddConfigEntry("session.inter_op.allow_spinning", "0");
         opcoes.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         if (usarArena) {
             opcoes.EnableCpuMemArena();

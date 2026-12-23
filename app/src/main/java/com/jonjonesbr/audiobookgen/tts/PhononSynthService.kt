@@ -38,7 +38,7 @@ class PhononSynthService : Service() {
             val cancelarVigia = vigiarSintese(this@PhononSynthService)
             motor.comecar(paraReproducao)
             return try {
-                trava.withLock { sintetizarNoMotor(text, voiceId, outPath) }
+                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath) } }
                 ""
             } catch (error: ErroDeSintesePhonon) {
                 error.message ?: MENSAGEM_ERRO_GENERICO
