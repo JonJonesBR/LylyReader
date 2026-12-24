@@ -4,6 +4,9 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -110,5 +113,24 @@ class AcabamentoAudioTest {
         val alvoEnfatico = ContrasteDeVolume.deDb(ContrasteDeVolume.emDb(3_300.0) + 3.0)
         val enfatico = AcabamentoAudio.igualarVolume(audio, alvoEnfatico)
         assertTrue(rms(enfatico) > rms(normal) * 1.3)
+    }
+
+    @Test fun `acabamento grava apenas as amostras mantidas em little endian`() {
+        val arquivo = File.createTempFile("acabamento", ".wav")
+        try {
+            val audio = silencio(500) + fala(200, 500) + silencio(700)
+            val dados = ByteBuffer.allocate(audio.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            dados.asShortBuffer().put(audio)
+            arquivo.writeBytes(cabecalhoPcmMono(taxa, dados.capacity()) + dados.array())
+
+            AcabamentoAudio.aplicar(arquivo, AcabamentoAudio.Modo.COMPLETO, "teste-corte")
+
+            val esperado = silencio(60) + fala(200, 1_500) + silencio(80)
+            val pcm = ByteBuffer.allocate(esperado.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            pcm.asShortBuffer().put(esperado)
+            assertArrayEquals(cabecalhoPcmMono(taxa, pcm.capacity()) + pcm.array(), arquivo.readBytes())
+        } finally {
+            arquivo.delete()
+        }
     }
 }

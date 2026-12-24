@@ -86,6 +86,7 @@ class TtsChunkCacheTest {
 
     @Test
     fun hashTextoEhDeterministico() {
+        assertEquals("0664077f33cc3ebb", TtsChunkCache.hashTexto("ação"))
         assertEquals(TtsChunkCache.hashTexto("mesmo texto"), TtsChunkCache.hashTexto("mesmo texto"))
     }
 

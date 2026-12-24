@@ -3,7 +3,6 @@ package com.jonjonesbr.audiobookgen.tts
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /**
  * Contraste de volume do [AcabamentoAudio]: cada voz guarda uma referência do seu volume típico, e o trecho
@@ -28,12 +27,11 @@ internal object ContrasteDeVolume {
     private val referencias = ConcurrentHashMap<String, Double>()
 
     /** Alvo de volume (RMS) do trecho com o contraste da [voz], e atualiza a referência dela. */
-    fun alvo(voz: String, amostras: ShortArray, canais: Int, taxa: Int): Double {
-        val rms = rmsDe(amostras)
+    fun alvo(voz: String, rms: Double, quantidade: Int, canais: Int, taxa: Int): Double {
         if (rms < 1.0) return AcabamentoAudio.RMS_ALVO
         val db = emDb(rms)
         val duracaoMs = if (canais > 0 && taxa > 0) {
-            amostras.size.toLong() * AcabamentoAudio.MS_POR_SEGUNDO / (canais * taxa)
+            quantidade.toLong() * AcabamentoAudio.MS_POR_SEGUNDO / (canais * taxa)
         } else {
             0L
         }
@@ -65,11 +63,4 @@ internal object ContrasteDeVolume {
     fun emDb(rms: Double): Double = ESCALA_DB * log10(rms / Short.MAX_VALUE)
 
     fun deDb(db: Double): Double = Short.MAX_VALUE * BASE_DB.pow(db / ESCALA_DB)
-
-    private fun rmsDe(amostras: ShortArray): Double {
-        if (amostras.isEmpty()) return 0.0
-        var soma = 0.0
-        for (a in amostras) soma += a.toDouble() * a
-        return sqrt(soma / amostras.size)
-    }
 }

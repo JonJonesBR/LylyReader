@@ -351,11 +351,11 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override fun ultimoErro(): String? = ultimoErro
 
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        val apiKey = SecurePreferences.getElevenLabsKey(context)
         val vozReal = voz.removePrefix(PREFIXO_VOZ)
         var mensagemErro: String? = null
         val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
+            val apiKey = SecurePreferences.getElevenLabsKey(context)
             engine.synthesizeSync(textoFalado, vozReal, apiKey, ritmo, temporary).fold(
                 onSuccess = { true },
                 onFailure = { erro -> mensagemErro = erro.message; false }

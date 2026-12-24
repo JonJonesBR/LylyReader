@@ -77,9 +77,10 @@ object TtsChunkCache {
             revisaoModelo(voice)
         }
 
+    @OptIn(ExperimentalStdlibApi::class)
     internal fun hashTexto(texto: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(texto.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }.take(TAMANHO_HASH_HEX)
+        return bytes.toHexString(0, TAMANHO_HASH_HEX / 2)
     }
 
     /** Revisão do modelo + opções que mudam o áudio (passos e, no Pocket, a expressividade). */
@@ -296,6 +297,7 @@ object TtsChunkCache {
      * (ver [CachePolicy]). 0 = sem limite. Devolve quantos arquivos removeu.
      */
     fun aparar(context: Context, tetoBytes: Long, agora: Long = System.currentTimeMillis()): Int {
+        if (tetoBytes <= 0L) return 0
         // O teto vale para os dois caches de áudio juntos: o das vozes do leitor (tts_v2_*) e o
         // dos trechos das vozes online gerados na conversão de audiobook (Python, audio_chunks/*.bin).
         val arquivos = arquivosPublicados(context).associateBy { "tts/" + it.name } +
