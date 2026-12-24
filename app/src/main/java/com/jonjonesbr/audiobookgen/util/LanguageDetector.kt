@@ -86,7 +86,8 @@ object LanguageDetector {
 
         val maior = maxOf(ptScore, enScore, esScore)
         val empate = exigirVencedor && intArrayOf(ptScore, enScore, esScore).count { it == maior } > 1
-        if (maior == 0 || empate || (exigirVencedor && maior < 2)) {
+        val pontuacaoInsuficiente = exigirVencedor && maior < 2
+        if (maior == 0 || empate || pontuacaoInsuficiente) {
             return null
         }
         return when (maior) {

@@ -78,14 +78,7 @@ object AudiobookLibraryUseCase {
         } else {
             MediaStore.MediaColumns.DATE_MODIFIED
         }
-        val projection = arrayOf(
-            colunaRevisao,
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DATA,
-        )
+        val projection = projecaoMediaStore(colunaRevisao)
         // MIME_TYPE aceita audio/mpeg E audio/x-wav|audio/wav: sem FFmpeg no device (nenhum
         // Android real tem o binário em PATH), o fallback Python puro salva WAV (Kokoro/
         // Supertonic sintetizam WAV) com extensão .mp3 — o MediaStore indexa pelo conteúdo
@@ -141,6 +134,15 @@ object AudiobookLibraryUseCase {
             Log.e(TAG, "Erro ao consultar MediaStore: ${e.message}")
         }
     }
+
+    private fun projecaoMediaStore(colunaRevisao: String) = arrayOf(
+        colunaRevisao,
+        MediaStore.Audio.Media._ID,
+        MediaStore.Audio.Media.DISPLAY_NAME,
+        MediaStore.Audio.Media.SIZE,
+        MediaStore.Audio.Media.DATE_ADDED,
+        MediaStore.Audio.Media.DATA,
+    )
 
     private fun carregarDoPastaLegacy(context: Context, dest: MutableList<AudiobookItem>) {
         @Suppress("DEPRECATION")

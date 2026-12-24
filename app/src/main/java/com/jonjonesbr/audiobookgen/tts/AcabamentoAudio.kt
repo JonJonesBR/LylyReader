@@ -172,7 +172,8 @@ object AcabamentoAudio {
         }
 
     private fun gravarPcm(arquivo: File, audio: AudioPcm, faixa: IntRange) {
-        val (amostras, canais, taxa, buffer) = audio
+        val (amostras, canais, taxa) = audio
+        val buffer = audio.buffer
         val dados = (faixa.last - faixa.first + 1) * BYTES_POR_AMOSTRA
         buffer.rewind()
         buffer.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(RIFF_SEM_DADOS + dados)
@@ -186,21 +187,27 @@ object AcabamentoAudio {
         val pcm = buffer.asShortBuffer()
         var publicado = false
         try {
-            temporario.outputStream().use { saida ->
-                var inicio = faixa.first
-                while (inicio <= faixa.last) {
-                    val n = minOf(faixa.last - inicio + 1, pcm.capacity())
-                    pcm.rewind()
-                    pcm.put(amostras, inicio, n)
-                    val de = if (inicio == faixa.first) 0 else TAMANHO_CABECALHO
-                    saida.write(buffer.array(), de, TAMANHO_CABECALHO + n * BYTES_POR_AMOSTRA - de)
-                    inicio += n
-                }
-            }
+            escreverAmostras(temporario, buffer, pcm, amostras, faixa)
             publicado = temporario.renameTo(arquivo)
             if (!publicado) temporario.copyTo(arquivo, overwrite = true)
         } finally {
             if (!publicado) temporario.delete()
         }
     }
+    private fun escreverAmostras(
+        arquivo: File, buffer: ByteBuffer, pcm: java.nio.ShortBuffer, amostras: ShortArray, faixa: IntRange
+    ) {
+        arquivo.outputStream().use { saida ->
+            var inicio = faixa.first
+            while (inicio <= faixa.last) {
+                val n = minOf(faixa.last - inicio + 1, pcm.capacity())
+                pcm.rewind()
+                pcm.put(amostras, inicio, n)
+                val de = if (inicio == faixa.first) 0 else TAMANHO_CABECALHO
+                saida.write(buffer.array(), de, TAMANHO_CABECALHO + n * BYTES_POR_AMOSTRA - de)
+                inicio += n
+            }
+        }
+    }
+
 }
