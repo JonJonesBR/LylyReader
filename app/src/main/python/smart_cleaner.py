@@ -20,16 +20,35 @@ _TOC_HEADER = re.compile(
 )
 # Linha típica de TOC: "Capítulo 1 ........... 42" ou "Introdução ......... 5"
 _TOC_LINE = re.compile(r'^.{3,80}[\s.…·]{3,}\s*\d{1,4}\s*$')
+# A mesma linha fora de um sumário: só com a sequência de pontos ("Ele esperou... 10" é frase do livro)
+_TOC_LINE_SOLTA = re.compile(r'^.{3,80}?(?:(?:[.·]\s?){5,}|(?:…\s?){2,})\s*\d{1,4}\s*$')
+
+# Item de sumário sem número de página: "Capítulo 3", "Parte II", "4. A partida", "IV - O retorno", "Prólogo".
+# Título solto não conta: nada o distingue de um verso ou do começo do texto.
+_NUMERAL = (
+    r'(?:\d{1,3}|[ivxlc]{1,7}|um|uma|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|one|two|three|four|five|six|'
+    r'seven|eight|nine|ten|uno|dos|tres|cuatro|primeir[oa]|segund[oa]|terceir[oa]|first|second|third|primer[oa]?)'
+)
+_ITEM_ROTULADO = re.compile(
+    r'^(?:(?:cap[ií]tulo|chapter|parte|part|livro|libro|book|volume|tomo|canto|ato|act|acto|cena|se[çc][ãa]o|section|'
+    r'secci[óo]n|anexo|ap[êe]ndice|appendix)\s+' + _NUMERAL + r'\b.*'
+    r'|(?:pr[óo]logo|prologue|ep[íi]logo|epilogue|pref[áa]cio|preface|posf[áa]cio|introdu[çc][ãa]o|introduction|'
+    r'introducci[óo]n|agradecimentos|agradecimientos|acknowledg\w+|conclus[ãa]o|conclusion|conclusi[óo]n|bibliografia|'
+    r'bibliograf[íi]a|bibliography|refer[êe]ncias|references|gloss[áa]rio|glossary|glosario)'
+    r'(?:\s+(?:d[aeo]s?|del|al?|à|to|of)\s.*)?'
+    r'|\d{1,3}\s*[.)–—-]\s*\S.*|[IVXLC]{1,7}\s*[.)–—-]\s+\S.*)$',
+    re.IGNORECASE,
+)
 
 # ── Padrões de Nota de Rodapé ─────────────────────────────────────────────────
 
 # "[1] Texto da nota" no início de parágrafo
 _FOOTNOTE_LINE = re.compile(r'^\s*\[\d{1,3}\]\s+\S')
-# "1. Ver ..." e "2) Cf. ..." no início de parágrafo: só com a remissão típica de nota. "Ver", "See" e "Véase"
-# também começam frase comum, então exigem algarismo depois no resto da linha ("1. Ver Platão, p. 42.").
+# "1. Ver ..." e "2) Cf. ..." no início de parágrafo: só com a remissão típica de nota. "Ver", "See" e "Véase" também
+# começam frase comum, então exigem um sinal de referência no resto da linha ("1. Ver Platão, p. 42.").
 _FOOTNOTE_REMISSIVA = re.compile(
-    r'^\s*\d{1,3}[.)]\s+(?:(?:Vide|Ibid|Idem|Apud)\b|Cf\.|Id\.|In:|Op\.\s*cit|Dispon[ií]vel em'
-    r'|(?:Ver|See|Véase)\b.*\d)',
+    r'^\s*\d{1,3}[.)]\s+(?:(?:Vide|Apud)\b|(?:Ibid(?:em)?|Idem|Id)(?:[.,]|\s*$)|Cf\.|In:|Op\.\s*cit'
+    r'|Dispon[ií]vel em|(?:Ver|See|Véase)\b.*(?:\b(?:pp?|págs?|caps?|vols?|n)\.\s*\d|\b(?:nota|note)\s+\d|\(\d{4}))',
     re.IGNORECASE,
 )
 
@@ -62,7 +81,7 @@ def _classificar_linha(linha: str) -> str | None:
         return None
     if _TOC_HEADER.match(s):
         return "sumário"
-    if _TOC_LINE.match(s):
+    if len(s) <= 120 and _TOC_LINE_SOLTA.match(s):
         return "sumário"
     if _FOOTNOTE_LINE.match(s) or _FOOTNOTE_REMISSIVA.match(s):
         return "nota_rodape"
@@ -76,14 +95,21 @@ def _classificar_linha(linha: str) -> str | None:
 
 
 def _item_de_sumario(s: str) -> bool:
-    """Linha que pode ser item de sumário: linha com número de página ou curta, sem cara de fala ou frase."""
-    return bool(_TOC_LINE.match(s)) or (len(s) <= 80 and not _FALA_OU_FRASE.search(s))
+    """Linha com cara de item de sumário: com número de página, ou rotulada/numerada e sem cara de fala ou frase."""
+    if len(s) > 100:
+        return False
+    if _TOC_LINE.match(s):
+        return True
+    if len(s) > 80 or s[-1] in ",;:" or _FALA_OU_FRASE.search(s):
+        return False
+    return bool(_ITEM_ROTULADO.match(s))
 
 
 def _detectar_bloco_toc(linhas: List[str]) -> List[bool]:
     """
     Marca linhas de sumário: o cabeçalho (Sumário, Índice...) e os itens seguidos, desde que haja pelo menos 2.
-    O bloco para no primeiro item que é fala, frase com ponto final, linha longa ou repetição de item já visto.
+    O bloco para na primeira linha que não é claramente um item, ou que repete um já visto (é o título no texto).
+    Na dúvida a linha fica: ler um título a mais é melhor que perder texto do livro.
     """
     marcadas = [False] * len(linhas)
     i = 0
@@ -96,10 +122,12 @@ def _detectar_bloco_toc(linhas: List[str]) -> List[bool]:
         j = i + 1
         while j < len(linhas):
             s = linhas[j].strip()
-            chave = re.sub(r"[\s.…·]{3,}\d{1,4}$", "", s).casefold()
-            if s and (chave in vistos or not _item_de_sumario(s)):
-                break
             if s:
+                if not _item_de_sumario(s):
+                    break
+                chave = re.sub(r"\d{1,4}$", "", s).rstrip(" \t.…·").casefold() if _TOC_LINE.match(s) else s.casefold()
+                if chave in vistos:
+                    break
                 vistos.add(chave)
                 itens.append(j)
             j += 1

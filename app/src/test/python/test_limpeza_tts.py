@@ -56,6 +56,10 @@ class LimpezaParaTtsTest(unittest.TestCase):
             "1) Abra a porta.",
             "1. Ver para crer.",
             "2. See the doctor.",
+            "1. Ver o filme 2 vezes.",
+            "3. See you at 10.",
+            "1) Idem para o outro lado.",
+            "Ele esperou... 10",
         ]
         limpos, removidas = smart_cleaner.smart_clean_paragraphs_for_tts(frases, "epub", "pt", [])
         self.assertEqual(0, removidas)
@@ -69,12 +73,29 @@ class LimpezaParaTtsTest(unittest.TestCase):
             "Epígrafe:",
             "2. Cf. Aristóteles, Poética.",
             "4. In: SILVA, J. Obra. 1999.",
+            "5. Ibid., p. 12.",
+            "O retorno ........ 45",
         ]
         self.assertEqual([], _nao_vazios(ruido))
 
     def test_sumario_nao_leva_o_capitulo(self):
         paragrafos = ["Sumário", "Prólogo", "Capítulo 1", "Capítulo 2", "Prólogo", "Era uma vez um rei."]
         self.assertEqual(["Prólogo", "Era uma vez um rei."], _nao_vazios(paragrafos))
+
+    def test_sumario_com_paginas_e_numeracao_sai(self):
+        paragrafos = ["Sumário", "Introdução ... 5", "1. A partida", "IV - O fim", "Parte II", "Era uma vez um rei."]
+        self.assertEqual(["Era uma vez um rei."], _nao_vazios(paragrafos))
+
+    def test_sumario_de_poesia_nao_leva_os_versos(self):
+        # O extrator tira o título de cada poema dos parágrafos: nada se repete, e os versos não têm ponto final.
+        versos = ["No meio do caminho tinha uma pedra", "Tinha uma pedra no meio", "Tinha uma pedra"]
+        for itens in (["O caminho", "A flor", "O mar"], ["1. O caminho", "2. A flor", "3. O mar"]):
+            with self.subTest(itens=itens):
+                self.assertEqual(versos, _nao_vazios(["Sumário"] + itens + versos)[-3:])
+
+    def test_sumario_nao_leva_frase_que_introduz_fala(self):
+        paragrafos = ["Sumário", "Capítulo 1", "Capítulo 2", "Ana entrou, olhou para os lados e disse:", "Para Ana"]
+        self.assertEqual(["Ana entrou, olhou para os lados e disse:", "Para Ana"], _nao_vazios(paragrafos))
 
     def test_indice_sem_itens_fica(self):
         paragrafos = ["Índice", "Era uma vez um rei que vivia só.", "Um dia ele saiu."]
@@ -86,7 +107,7 @@ class LimpezaParaTtsTest(unittest.TestCase):
         self.assertEqual(43, len(_nao_vazios(paragrafos, "pdf")))
 
     def test_migracao_da_v1_para_a_v2(self):
-        # Na v1, "Para minha surpresa" sumia e o parágrafo seguinte ficava no índice 2 do texto antigo.
+        # Na v1, "Para minha surpresa" sumia e o parágrafo seguinte ficava no índice 1 do texto antigo.
         paragrafos = ["A.", "Para minha surpresa, choveu.", "B."]
         itens = [
             {"id": "m1", "indice": 1, "inicio": 0, "fim": 0},
