@@ -81,7 +81,7 @@ class MigracaoDaLimpezaTest {
 
     private fun livroComItensDaVersao1() {
         // Posição 2 de 3, gravada pela versão 1. Um marcador e um destaque também da versão 1.
-        prefs().salvarPosicaoLeitura(caminho, 2, 3)
+        prefs().restaurarLeitura(caminho, 2, 3, 1)
         val marcador = """[{"id":"m","caminhoLivro":"$caminho","nome":"M","indiceParagrafo":1,"ts":1}]"""
         BookmarkStore.importarMerge(ctx, marcador)
         val destaque = listOf(
