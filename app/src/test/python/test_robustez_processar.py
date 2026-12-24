@@ -283,6 +283,32 @@ class CancelamentoPosJuncaoTest(unittest.TestCase):
 
 
 @unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
+class CancelamentoNoInicioTest(unittest.TestCase):
+    """O Python zera a marca de parada ao começar: um Cancelar dado logo antes só vale se o app o repetir."""
+
+    def setUp(self):
+        self.addCleanup(cpa._reset_cancelar)
+
+    def _converter(self, tmp, progress_cb):
+        with mock.patch.object(cpa, "converter_tts_auto", _converter_mp3):
+            return _rodar(tmp, _TEXTO_LONGO, "supertonic-m1", "onnx", extra={"progress_cb": progress_cb})
+
+    def test_cancelar_antes_do_inicio_para_e_apaga_quando_o_app_repete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpa.cancelar_e_descartar()
+            resultado = self._converter(tmp, lambda _pct, _msg: cpa.cancelar_e_descartar())
+            self.assertFalse(resultado["ok"])
+            self.assertFalse(os.path.exists(cpa._job_dir(resultado["job"])))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "saida.mp3")))
+
+    def test_cancelar_antigo_nao_derruba_a_proxima_conversao(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpa.cancelar_e_descartar()
+            resultado = self._converter(tmp, lambda _pct, _msg: None)
+            self.assertTrue(resultado["ok"])
+
+
+@unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
 class ProgressoAtomicoEAgrupadoTest(unittest.TestCase):
     def test_salvar_progresso_nao_deixa_temporario_e_grava_json(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cpa, "TEMP_DIR", tmp):

@@ -38,6 +38,14 @@ class DestinoDaParadaTest {
     }
 
     @Test
+    fun `cancelamento e reforcado com descarte, pausa sem descarte e sem pedido nada`() {
+        assertEquals(ReforcoDaParada.DESCARTAR, RegraDaParada.reforco(MotivoParada.CANCELAR))
+        assertEquals(ReforcoDaParada.PAUSAR, RegraDaParada.reforco(MotivoParada.PAUSAR))
+        assertEquals(ReforcoDaParada.PAUSAR, RegraDaParada.reforco(MotivoParada.LIMITE_DO_SISTEMA))
+        assertEquals(ReforcoDaParada.NENHUM, RegraDaParada.reforco(null))
+    }
+
+    @Test
     fun `antes do android 12 a parada conta como cancelada pelo app, qualquer que seja o motivo`() {
         assertTrue(RegraDaParada.canceladoPeloApp(Build.VERSION_CODES.R, WorkInfo.STOP_REASON_PREEMPT))
         assertTrue(RegraDaParada.canceladoPeloApp(Build.VERSION_CODES.R, WorkInfo.STOP_REASON_NOT_STOPPED))

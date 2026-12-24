@@ -452,8 +452,8 @@ class ConversionWorker(
                 ) {
                     ControleDaConversao.pedirPausa(applicationContext, MotivoParada.LIMITE_DO_SISTEMA)
                 }
-                // Pausa pedida antes/durante a extração: o Python zera a flag em _reset_cancelar, então reforça a cada chamada.
-                if (devePausar()) engine.cancelar()
+                // Pausa ou cancelamento pedido antes/durante a extração: o Python zera a flag em _reset_cancelar.
+                ControleDaConversao.reforcar(engine)
                 if (LimiteDeProgresso.deveAtualizar(ultimaAtualizacaoMs, agora, pct)) {
                     // A linha de números do Python vira frase no idioma do app; a notificação e o cartão usam a mesma.
                     val texto = TextoDeProgresso.montar(applicationContext, msg)

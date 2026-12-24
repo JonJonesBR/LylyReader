@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.work.WorkManager
 import com.jonjonesbr.audiobookgen.domain.MotivoParada
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
+import com.jonjonesbr.audiobookgen.domain.ReforcoDaParada
+import com.jonjonesbr.audiobookgen.domain.RegraDaParada
 
 /**
  * Pedido de parada da conversão em andamento. O worker lê [pedido] quando para, para saber se foi o app/usuário
@@ -28,6 +30,18 @@ object ControleDaConversao {
     fun pedirPausa(context: Context, motivo: MotivoParada) {
         pedido = motivo
         PythonEngineUseCase(context.applicationContext).cancelar()
+    }
+
+    /**
+     * Reenvia ao Python o pedido em aberto. O Python zera a marca quando a conversão começa: um toque em Pausar ou
+     * Cancelar logo antes disso se perdia, e a conversão seguia até o fim sem ninguém ver.
+     */
+    fun reforcar(engine: PythonEngineUseCase) {
+        when (RegraDaParada.reforco(pedido)) {
+            ReforcoDaParada.PAUSAR -> engine.cancelar()
+            ReforcoDaParada.DESCARTAR -> engine.cancelar(descartar = true)
+            ReforcoDaParada.NENHUM -> Unit
+        }
     }
 
     fun limpar() {
