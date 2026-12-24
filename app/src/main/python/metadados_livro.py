@@ -1,10 +1,11 @@
 """
-metadados_livro.py - Título, autor e capa de PDF, MOBI e DOCX para a biblioteca.
+metadados_livro.py - Título, autor e capa de PDF, MOBI, AZW3, FB2 e DOCX para a biblioteca.
 
 Chamado pelo Kotlin na importação (MetadadosDeArquivo). Nunca lança: qualquer falha vira campo nulo,
 porque metadado ruim não pode impedir o livro de entrar na biblioteca. A capa de PDF não sai daqui:
 ela é desenhada no Kotlin (PdfRenderer), que é o que existe no Android.
 """
+import base64
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from typing import Optional
 
+import fb2_extract
 from cover_art import _processar_imagem, extrair_capa_epub
 from mobi_extract import desempacotar
 
@@ -23,8 +25,10 @@ def metadados_json(caminho: str, formato: str) -> str:
     try:
         if formato == "pdf":
             dados = _pdf(caminho)
-        elif formato == "mobi":
+        elif formato in ("mobi", "azw3"):
             dados = _mobi(caminho)
+        elif formato == "fb2":
+            dados = _fb2(caminho)
         elif formato == "docx":
             dados = _docx(caminho)
         else:
@@ -68,6 +72,35 @@ def _docx(caminho: str) -> dict:
 
     propriedades = Document(caminho).core_properties
     return _resultado(propriedades.title, propriedades.author)
+
+
+def _fb2(caminho: str) -> dict:
+    """Título e autor do title-info; a capa é o <binary> que a coverpage aponta."""
+    raiz = fb2_extract.abrir(caminho)
+    info = next((e for e in raiz.iter() if _nome_da_tag(e.tag) == "title-info"), None)
+    if info is None:
+        return _resultado()
+    return _resultado(_primeiro_texto(info, "book-title"), _autor_do_fb2(info), _capa_do_fb2(raiz, info))
+
+
+def _autor_do_fb2(info) -> Optional[str]:
+    autor = next((e for e in info if _nome_da_tag(e.tag) == "author"), None)
+    if autor is None:
+        return None
+    partes = [_primeiro_texto(autor, nome) for nome in ("first-name", "middle-name", "last-name")]
+    return " ".join(p for p in partes if p) or _primeiro_texto(autor, "nickname")
+
+
+def _capa_do_fb2(raiz, info) -> Optional[str]:
+    """Falha só tira a capa; título e autor continuam."""
+    try:
+        pagina = next(e for e in info if _nome_da_tag(e.tag) == "coverpage")
+        imagem = next(e for e in pagina if _nome_da_tag(e.tag) == "image")
+        alvo = next(valor for nome, valor in imagem.attrib.items() if _nome_da_tag(nome) == "href").lstrip("#")
+        binario = next(e for e in raiz if _nome_da_tag(e.tag) == "binary" and e.get("id") == alvo)
+        return _gravar_capa(_processar_imagem(base64.b64decode(binario.text)))
+    except Exception:
+        return None
 
 
 def _mobi(caminho: str) -> dict:

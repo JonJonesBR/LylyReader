@@ -1,9 +1,6 @@
 package com.jonjonesbr.audiobookgen.domain
 
-
 object ImportedFileNamePolicy {
-    private val supportedExtensions = setOf("epub", "pdf", "txt", "md", "docx", "doc", "mobi")
-
     fun safeCacheName(rawName: String, fallbackName: String, mimeType: String?): String {
         val base = rawName
             .ifBlank { fallbackName }
@@ -13,19 +10,9 @@ object ImportedFileNamePolicy {
             .trim()
             .let { if (it.all { c -> c == '.' }) "" else it }  // "." e ".." apontariam para pastas
             .ifBlank { "documento" }
-        val currentExtension = base.substringAfterLast('.', "").lowercase()
-        if (currentExtension in supportedExtensions) return base
+        if (ehFormatoSuportado(base)) return base
 
-        val mimeExtension = when (mimeType) {
-            "application/epub+zip" -> "epub"
-            "application/pdf" -> "pdf"
-            "text/plain" -> "txt"
-            "text/markdown" -> "md"
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
-            "application/msword" -> "doc"
-            "application/x-mobipocket-ebook" -> "mobi"
-            else -> null
-        }
+        val mimeExtension = formatoDe("", mimeType)?.extensoes?.first()
         return if (mimeExtension != null) "$base.$mimeExtension" else base
     }
 }

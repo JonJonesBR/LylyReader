@@ -94,11 +94,8 @@ fun nomeExibicaoDoArquivo(nome: String): String {
     return semExtensao.replace('_', ' ').replace(Regex("\\s+"), " ").trim().ifBlank { nome }
 }
 
-private val extensoesSuportadas = setOf("epub", "pdf", "txt", "md", "docx", "doc", "mobi")
-
 /** O arquivo tem uma extensão que o app sabe abrir? */
-fun ehFormatoSuportado(nome: String): Boolean =
-    nome.substringAfterLast('.', "").lowercase() in extensoesSuportadas
+fun ehFormatoSuportado(nome: String): Boolean = formatoDe(nome, null) != null
 
 /** Tira o prefixo `entrada_<número>_` das cópias antigas em cache, preservando a extensão. */
 fun nomeSemPrefixoDeEntrada(nome: String): String = nome.replaceFirst(prefixoEntrada, "")

@@ -121,7 +121,7 @@
     <string name="dialog_audiobook_duplicado_title">Audiobook already exists</string>
     <string name="dialog_audiobook_duplicado_msg">There\'s already an audiobook named \"%1$s\" in your library. Convert it again anyway?</string>
     <string name="dialog_audiobook_duplicado_confirmar">Convert anyway</string>
-    <string name="status_unsupported_format">⚠ Unsupported format: .%1$s\nSupported: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
+    <string name="status_unsupported_format">⚠ Unsupported format: .%1$s\nSupported: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML</string>
     <string name="reader_progresso_iniciando">Starting...</string>
     <string name="status_starting">⏳ Starting...</string>
     <string name="share_audiobook_chooser">Share audiobook</string>
@@ -285,7 +285,7 @@
     <string name="licenca_texto_titulo">GPL-3.0 text</string>
     <string name="licenca_erro_leitura">Could not open the license text. Read it at %1$s</string>
     <string name="label_formatos_suportados">Supported formats</string>
-    <string name="formatos_suportados">EPUB · PDF · TXT · MD · DOC · DOCX · MOBI</string>
+    <string name="formatos_suportados">EPUB · PDF · TXT · MD · DOC · DOCX · MOBI · AZW3 · FB2 · HTML</string>
     <string name="hint_gemini_key">AIza...</string>
     <string name="hint_elevenlabs_key">sk_...</string>
     <string name="settings_help_pause_title">Pause between blocks</string>
@@ -358,7 +358,7 @@
     <string name="onboarding_btn_comecar">Get started</string>
 
     <!-- Onboarding Pages -->
-    <string name="onboarding_p1_rodape">EPUB  ·  PDF  ·  TXT  ·  MD  ·  DOC  ·  DOCX  ·  MOBI</string>
+    <string name="onboarding_p1_rodape">EPUB  ·  PDF  ·  TXT  ·  MD  ·  DOC  ·  DOCX  ·  MOBI  ·  AZW3  ·  FB2  ·  HTML</string>
 
     <!-- Battery Onboarding -->
 
@@ -1067,7 +1067,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="bib_adicionar_titulo">Add book</string>
     <string name="bib_adicionar_desc">The book stays saved in the app, even if the original disappears.</string>
     <string name="bib_add_aparelho">From this device</string>
-    <string name="bib_add_aparelho_sub">EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
+    <string name="bib_add_aparelho_sub">EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML</string>
     <string name="bib_add_gratis">Free books</string>
     <string name="bib_add_gratis_sub">Gutenberg, Wikisource, Internet Archive</string>
     <string name="bib_add_pasta">A whole folder</string>
@@ -1376,7 +1376,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="link_erro_invalido">Invalid address. Use a link that starts with https://</string>
     <string name="link_erro_http">For safety, only https:// links are accepted. Change http:// to https://.</string>
     <string name="link_erro_pagina">This link opens a web page, not a file. Use the direct address of the file.</string>
-    <string name="link_erro_formato">Unsupported format. Use EPUB, PDF, TXT, MD, DOC, DOCX or MOBI.</string>
+    <string name="link_erro_formato">Unsupported format. Use EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3 or FB2.</string>
     <string name="link_erro_grande">The file is too large (limit of 200 MB).</string>
     <string name="link_erro_rede">Could not download: %1$s</string>
 

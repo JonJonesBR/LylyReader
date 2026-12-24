@@ -349,7 +349,7 @@ def encerrar_loop_edge(timeout: float = 5.0) -> None:
 def extrair_texto_estruturado(caminho_arquivo: str) -> dict:
     """
     Extrai texto estruturado (capítulos + parágrafos) de EPUB, PDF, DOC(X), MOBI,
-    TXT ou MD. Chamado pela ReaderActivity antes de exibir o leitor.
+    AZW3, FB2, HTML, TXT ou MD. Chamado pela ReaderActivity antes de exibir o leitor.
 
     Retorna:
         {"ok": True, "capitulos": [...], "paragrafos": [...], "total_chars": int}
@@ -369,8 +369,14 @@ def extrair_texto_estruturado(caminho_arquivo: str) -> dict:
             return _extrair_docx(caminho_arquivo)
         elif ext == ".doc":
             return _extrair_doc(caminho_arquivo)
-        elif ext == ".mobi":
+        elif ext in (".mobi", ".azw3"):
             return _extrair_mobi(caminho_arquivo)
+        elif ext == ".fb2":
+            import fb2_extract
+            return _extrair_por_blocos(fb2_extract.extrair_blocos, caminho_arquivo)
+        elif ext in (".html", ".htm", ".xhtml"):
+            import html_extract
+            return _extrair_por_blocos(html_extract.extrair_blocos, caminho_arquivo)
         elif ext in (".txt", ".md"):
             return _extrair_txt_md(caminho_arquivo)
         else:
@@ -1153,6 +1159,29 @@ def _extrair_docx(caminho: str) -> dict:
     if not paragrafos_raw:
         return {"ok": False, "erro": "vazio"}
 
+    return _montar_resultado(capitulos_raw, paragrafos_raw)
+
+
+def _extrair_por_blocos(extrair_blocos, caminho: str) -> dict:
+    """FB2 e HTML: cada bloco é um parágrafo (título incluído), o mesmo texto que a conversão narra."""
+    try:
+        blocos = extrair_blocos(caminho)
+    except ValueError as e:
+        return {"ok": False, "erro": str(e)}
+
+    capitulos_raw = []
+    paragrafos_raw = []
+    for texto, eh_titulo in blocos:
+        if eh_titulo:
+            # O que vem antes do primeiro título entra no primeiro capítulo.
+            inicio = len(paragrafos_raw) if capitulos_raw else 0
+            capitulos_raw.append({"titulo": texto, "inicio": inicio, "fim": inicio})
+        paragrafos_raw.append({"texto": texto, "capitulo_idx": max(len(capitulos_raw) - 1, 0)})
+        if capitulos_raw:
+            capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
+
+    if not capitulos_raw:
+        capitulos_raw = [{"titulo": "Documento", "inicio": 0, "fim": len(paragrafos_raw) - 1}]
     return _montar_resultado(capitulos_raw, paragrafos_raw)
 
 
