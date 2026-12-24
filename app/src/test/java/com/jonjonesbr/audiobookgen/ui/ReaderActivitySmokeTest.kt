@@ -30,6 +30,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
@@ -347,6 +348,28 @@ class ReaderActivitySmokeTest {
             val painel = ShadowDialog.getLatestDialog()
             assertTrue("Painel de capítulos não abriu", painel is BottomSheetDialog && painel.isShowing)
             painel?.dismiss()
+        }
+        assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
+    }
+
+    @Test
+    fun personagensPedidosPelaTelaDoLivroEsperamALimpeza() {
+        // A ação inicial roda com o texto ainda em limpeza: a lista tem de esperar a análise, e não abrir vazia.
+        val textos = PARAGRAFOS.toMutableList().apply { this[1] = "“Eu volto amanhã”, disse Marina." }
+        val livro = gravarLivroNoCache(livroDeTeste(textos), textos)
+        val intent = Intent(app, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, livro.absolutePath)
+            .putExtra(ReaderActivity.EXTRA_ACAO_INICIAL, ReaderActivity.ACAO_INICIAL_PERSONAGENS)
+
+        ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
+            var dialogo: AlertDialog? = null
+            esperarAte(scenario, "painel de personagens aberto") { _ ->
+                dialogo = ShadowDialog.getShownDialogs().filterIsInstance<AlertDialog>().firstOrNull { it.isShowing }
+                dialogo != null
+            }
+            // Pelo menos a personagem e a opção de análise por IA; o aviso de "nenhum personagem" não tem lista.
+            assertTrue((dialogo?.listView?.adapter?.count ?: 0) >= 2)
+            dialogo?.dismiss()
         }
         assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
     }

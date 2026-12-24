@@ -97,6 +97,9 @@ class SpeakerEditsStore(private val directory: File) {
         if (identidade.isNotBlank()) fileFor(identidade).delete()
     }
 
+    /** Há correções gravadas para o livro (qualquer texto)? Usado pela migração da limpeza. */
+    fun possuiDados(identidade: String): Boolean = identidade.isNotBlank() && fileFor(identidade).isFile
+
     private fun fileFor(bookIdentity: String) = File(directory, "edits_" + sha(bookIdentity).take(24) + ".json")
 
     private fun fingerprint(paragraphs: List<String>) = sha(paragraphs.joinToString("\u0000"))

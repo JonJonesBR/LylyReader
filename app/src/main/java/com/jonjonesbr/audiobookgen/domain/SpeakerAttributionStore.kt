@@ -245,3 +245,22 @@ class SpeakerAttributionStore(private val directory: File) {
         const val KEY_CHAPTERS = "chapters"
     }
 }
+
+/** O mesmo resultado com as [vozes] já escolhidas (id do personagem → voz). */
+fun SpeakerAttributionResult.comVozes(vozes: Map<String, String>): SpeakerAttributionResult =
+    if (vozes.isEmpty()) this else copy(speakers = speakers.map { it.copy(voiceId = vozes[it.id] ?: it.voiceId) })
+
+/**
+ * Analisa o livro (heurística local com as correções gravadas da IA e do usuário) e aplica as [vozes] já escolhidas.
+ * Não grava: quem chama decide (o leitor e a migração da limpeza).
+ */
+fun analisarPersonagens(
+    pasta: File,
+    identidade: String,
+    textos: List<String>,
+    vozes: Map<String, String>,
+): SpeakerAttributionResult = OfflineSpeakerAttributor.analyze(
+    textos,
+    aiOverrides = SpeakerAiStore(pasta).load(identidade, textos).labels,
+    edits = SpeakerEditsStore(pasta).load(identidade, textos),
+).comVozes(vozes)

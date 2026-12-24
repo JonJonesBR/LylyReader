@@ -10,10 +10,12 @@ import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
+import com.jonjonesbr.audiobookgen.domain.LeituraSalva
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
 import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.util.AutoRewindMode
 
@@ -694,17 +696,57 @@ class AppPrefs(context: Context) {
     fun posicaoLeitura(caminhoLivro: String, padrao: Int): Int =
         p.getInt("reader_scroll_$caminhoLivro", padrao)
 
-    /** Grava a posição de leitura e o total de parágrafos do livro (progresso = posição ÷ total na biblioteca). */
+    /**
+     * Grava a posição de leitura e o total de parágrafos do livro (progresso = posição ÷ total na biblioteca), junto
+     * com a versão da limpeza em que o índice foi feito (na mesma edição).
+     */
     fun salvarPosicaoLeitura(caminhoLivro: String, posicao: Int, totalParagrafos: Int) = synchronized(travaLeitura) {
         p.edit()
             .putInt("reader_scroll_$caminhoLivro", posicao)
             .putInt("reader_total_$caminhoLivro", totalParagrafos)
+            .putInt("reader_limpeza_versao_$caminhoLivro", VERSAO_DA_LIMPEZA)
             .apply()
     }
 
-    internal fun restaurarLeitura(caminho: String, posicao: Int, total: Int): Boolean = synchronized(travaLeitura) {
+    /** Versão da limpeza em que a posição, os marcadores e os destaques do livro foram gravados; ausente = 1. */
+    fun versaoLimpeza(caminho: String): Int = p.getInt("reader_limpeza_versao_$caminho", 1)
+
+    /**
+     * Grava a posição migrada ([nova]) só se a posição e a versão ainda forem as lidas no início da migração (outra
+     * gravação pode ter entrado no meio). Devolve false se mudaram.
+     */
+    fun migrarPosicaoLeitura(caminho: String, posicaoLida: Int, versaoLida: Int, nova: LeituraSalva): Boolean =
+        synchronized(travaLeitura) {
+            if (posicaoLeitura(caminho, -1) != posicaoLida || versaoLimpeza(caminho) != versaoLida) return false
+            p.edit()
+                .putInt("reader_scroll_$caminho", nova.posicao)
+                .putInt("reader_total_$caminho", nova.total)
+                .putInt("reader_limpeza_versao_$caminho", nova.versao)
+                .apply()
+            true
+        }
+
+    /** Versão da limpeza dos personagens (análise, correções e vozes); ausente = 1. Própria, não a da posição. */
+    fun versaoPersonagens(caminho: String): Int = p.getInt("reader_personagens_versao_$caminho", 1)
+
+    /** Grava a versão dos personagens depois que a migração (ou a análise do texto atual) salvou os dados. */
+    fun salvarVersaoPersonagens(caminho: String, versao: Int) = synchronized(travaLeitura) {
+        p.edit().putInt("reader_personagens_versao_$caminho", versao).apply()
+    }
+
+    /** Restaura a posição de um backup, mantendo a versão da limpeza que o backup trazia (sem carimbar a atual). */
+    internal fun restaurarLeitura(
+        caminho: String,
+        posicao: Int,
+        total: Int,
+        versao: Int,
+    ): Boolean = synchronized(travaLeitura) {
         if (p.contains("reader_scroll_$caminho") || p.contains("reader_total_$caminho")) return false
-        salvarPosicaoLeitura(caminho, posicao, total)
+        p.edit()
+            .putInt("reader_scroll_$caminho", posicao)
+            .putInt("reader_total_$caminho", total)
+            .putInt("reader_limpeza_versao_$caminho", versao)
+            .apply()
         true
     }
 

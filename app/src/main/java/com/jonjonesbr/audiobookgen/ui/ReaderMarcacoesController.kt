@@ -17,6 +17,7 @@ import com.jonjonesbr.audiobookgen.data.HighlightStore
 import com.jonjonesbr.audiobookgen.domain.MarcacaoExportavel
 import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.TextoExportacaoMarcacoes
+import com.jonjonesbr.audiobookgen.domain.recortarTrecho
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.util.abrirExpandida
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
@@ -135,9 +136,16 @@ class ReaderMarcacoesController(
             .setTitle(R.string.destaque_dialog_titulo)
             .setView(input)
             .setPositiveButton(R.string.bookmark_dialog_salvar) { _, _ ->
+                val paragrafo = viewModel.textoEfetivo()?.paragrafos?.getOrNull(indiceParagrafo)?.texto ?: ""
                 HighlightStore.adicionar(
-                    activity, callbacks.obterCaminhoArquivo(), indiceParagrafo, inicio until fim,
-                    nota = input.text.toString().trim()
+                    activity,
+                    callbacks.obterCaminhoArquivo(),
+                    HighlightStore.NovoDestaque(
+                        indiceParagrafo = indiceParagrafo,
+                        trecho = inicio until fim,
+                        nota = input.text.toString().trim(),
+                        textoDoTrecho = recortarTrecho(paragrafo, inicio, fim),
+                    ),
                 )
                 carregarDestaques()
                 Toast.makeText(activity, R.string.toast_destaque_adicionado, Toast.LENGTH_SHORT).show()

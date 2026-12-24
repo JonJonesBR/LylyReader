@@ -20,6 +20,8 @@ import java.io.File
 object DadosDoLivro {
     private const val PREFIXO_SCROLL = "reader_scroll_"
     private const val PREFIXO_TOTAL = "reader_total_"
+    private const val PREFIXO_VERSAO_LIMPEZA = "reader_limpeza_versao_"
+    private const val PREFIXO_VERSAO_PERSONAGENS = "reader_personagens_versao_"
 
     private fun pastaPersonagens(ctx: Context) = File(ctx.filesDir, "speaker_attribution")
 
@@ -37,13 +39,38 @@ object DadosDoLivro {
         StatsStore.renomearLivroConcluido(ctx, antigo, novo)
 
         val prefs = ctx.getSharedPreferences(AppPrefs.NAME, Context.MODE_PRIVATE)
+        val posicaoAntiga = prefs.getInt(PREFIXO_SCROLL + antigo, -1)
+        val posicaoNova = prefs.getInt(PREFIXO_SCROLL + novo, -1)
+        // A posição fica com a mais adiantada. Total e versão da limpeza seguem a posição que ficou: se a do caminho
+        // antigo venceu, vêm dele; senão, ficam as do caminho novo.
+        val antigoVence = posicaoAntiga >= 0 && (posicaoNova < 0 || posicaoAntiga > posicaoNova)
         migrarInteiro(prefs, PREFIXO_SCROLL, antigo, novo, ChavesDeLivro.maiorInteiro)
-        migrarInteiro(prefs, PREFIXO_TOTAL, antigo, novo, ChavesDeLivro.maiorInteiro)
+        if (antigoVence || !prefs.contains(PREFIXO_TOTAL + novo)) {
+            copiarSeExistir(prefs, PREFIXO_TOTAL, antigo, novo)
+        }
+        if (antigoVence) {
+            val versao = prefs.getInt(PREFIXO_VERSAO_LIMPEZA + antigo, 1)
+            prefs.edit().putInt(PREFIXO_VERSAO_LIMPEZA + novo, versao).apply()
+        }
 
         val pasta = pastaPersonagens(ctx)
-        SpeakerAttributionStore(pasta).migrarIdentidade(antigo, novo)
-        SpeakerAiStore(pasta).migrarIdentidade(antigo, novo)
-        SpeakerEditsStore(pasta).migrarIdentidade(antigo, novo)
+        // Os personagens têm versão própria: ela só vem junto se algum arquivo deles foi de fato copiado.
+        val novoJaTinha = PersonagensDoLivro.temDados(ctx, novo)
+        val personagensCopiados = listOf(
+            SpeakerAttributionStore(pasta).migrarIdentidade(antigo, novo),
+            SpeakerAiStore(pasta).migrarIdentidade(antigo, novo),
+            SpeakerEditsStore(pasta).migrarIdentidade(antigo, novo),
+        ).any { it }
+        if (personagensCopiados) {
+            val doAntigo = prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + antigo, 1)
+            // Mistura dos dois caminhos: vale a menor versão, para a migração não deixar nada para trás.
+            val versao = if (novoJaTinha) {
+                minOf(doAntigo, prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + novo, 1))
+            } else {
+                doAntigo
+            }
+            prefs.edit().putInt(PREFIXO_VERSAO_PERSONAGENS + novo, versao).apply()
+        }
         PronunciationBookStore(pastaPronuncias(ctx)).migrarIdentidade(antigo, novo)
         // O texto reconstruído do mapa é recriado a cada conversão; o do caminho antigo não tem mais dono.
         ArquivoComPersonagens.apagar(ctx, antigo)
@@ -61,6 +88,17 @@ object DadosDoLivro {
         if (todos[prefixo + novo] != resultado) prefs.edit().putInt(prefixo + novo, resultado).apply()
     }
 
+    /** Copia o inteiro de [prefixo] + [antigo] para [prefixo] + [novo], se o caminho antigo tiver um. */
+    private fun copiarSeExistir(
+        prefs: android.content.SharedPreferences,
+        prefixo: String,
+        antigo: String,
+        novo: String,
+    ) {
+        if (!prefs.contains(prefixo + antigo)) return
+        prefs.edit().putInt(prefixo + novo, prefs.getInt(prefixo + antigo, 0)).apply()
+    }
+
     /** Apaga os dados do livro de [caminho] (exceto o histórico de "livros concluídos" e o MP3). */
     fun remover(ctx: Context, caminho: String) {
         if (caminho.isBlank()) return
@@ -71,7 +109,9 @@ object DadosDoLivro {
         LinkedBookStore.removerPorTexto(ctx, caminho)
         RecentReadingsStore.remove(ctx, caminho)
         ctx.getSharedPreferences(AppPrefs.NAME, Context.MODE_PRIVATE).edit()
-            .remove(PREFIXO_SCROLL + caminho).remove(PREFIXO_TOTAL + caminho).apply()
+            .remove(PREFIXO_SCROLL + caminho).remove(PREFIXO_TOTAL + caminho)
+            .remove(PREFIXO_VERSAO_LIMPEZA + caminho)
+            .remove(PREFIXO_VERSAO_PERSONAGENS + caminho).apply()
         val pasta = pastaPersonagens(ctx)
         SpeakerAttributionStore(pasta).apagarIdentidade(caminho)
         SpeakerAiStore(pasta).clear(caminho)
