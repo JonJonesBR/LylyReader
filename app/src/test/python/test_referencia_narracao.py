@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "main" / "python"))
-from narration_normalizer import normalize_for_narration  # noqa: E402
+from narration_normalizer import limpar_para_tela  # noqa: E402
 from text_normalizer import normalizar  # noqa: E402
 from referencia_narracao import carregar_casos, gerar  # noqa: E402
 from test_extracao_formatos_exoticos import _paragrafos  # noqa: E402
@@ -54,13 +54,14 @@ def test_limite_alterado_falha():
 
 def test_normalizadores_aceitam_os_casos_e_respeitam_idioma():
     for caso in carregar_casos():
-        for funcao in (normalize_for_narration, normalizar):
-            assert funcao(caso["texto"], caso["idioma"]).strip(), caso["id"]
+        assert limpar_para_tela(caso["texto"]).strip(), caso["id"]
+        assert normalizar(caso["texto"], caso["idioma"]).strip(), caso["id"]
     estrangeiro = next(c for c in carregar_casos() if c["id"] == "X4")["texto"]
-    for funcao in (normalize_for_narration, normalizar):
-        assert "doutor" in funcao(estrangeiro, "pt").lower()
-        assert "doutor" not in funcao(estrangeiro, "es").lower()
-        assert "quilômetros" not in funcao(estrangeiro, "es").lower()
+    # A conversão para abreviação e medida é da fala: a tela deixa "Dr." e "km" como estão.
+    assert "doutor" not in limpar_para_tela(estrangeiro).lower()
+    assert "doutor" in normalizar(estrangeiro, "pt").lower()
+    assert "doutor" not in normalizar(estrangeiro, "es").lower()
+    assert "quilômetros" not in normalizar(estrangeiro, "es").lower()
     ingles = next(c for c in carregar_casos() if c["id"] == "X1")["texto"]
     assert "chapter four" in normalizar(ingles, "en")
     assert "quatro" not in normalizar(ingles, "en")

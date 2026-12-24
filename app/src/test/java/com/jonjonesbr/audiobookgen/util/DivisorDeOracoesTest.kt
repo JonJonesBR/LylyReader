@@ -299,4 +299,20 @@ class DivisorDeOracoesTest {
     fun `palavra unica maior que o limite fica inteira numa parte so`() {
         assertEquals(listOf("a".repeat(130)), DivisorDeOracoes.partirFrase("a".repeat(130), 120))
     }
+
+    @Test
+    fun `nao corta em Dr, decimal nem URL, mas corta no fim de frase`() {
+        // O texto da tela traz "Dr.", "2.5" e a URL com pontos; só o ponto final de frase separa orações.
+        val oracoes = DivisorDeOracoes.dividirEmOracoes(
+            "O Dr. Watson pagou R\$ 2.5 milhões às 7:45. Veja https://exemplo.org/a. Fim."
+        )
+        assertEquals(
+            listOf(
+                "O Dr. Watson pagou R\$ 2.5 milhões às 7:45.",
+                "Veja https://exemplo.org/a.",
+                "Fim."
+            ),
+            oracoes.map { it.texto }
+        )
+    }
 }

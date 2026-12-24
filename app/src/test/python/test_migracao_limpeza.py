@@ -183,5 +183,49 @@ class MigrarTest(unittest.TestCase):
         self.assertEqual(49, sem_total["itens"][0]["indice"])
 
 
+class MigracaoComAbreviacoesTest(unittest.TestCase):
+    # v1 lê "Dr.", "Sra.", "nº" e "R$" por extenso; a atual (v2) mostra o texto do autor. A migração
+    # tem de achar cada parágrafo pelo índice bruto, não pelo texto igual.
+    PARAGRAFOS = [
+        "O Dr. Lima chegou às 10h.",
+        "https://exemplo.org/a",  # v1 apaga o link (parágrafo some); v2 recupera o parágrafo no meio
+        "A Sra. Helena disse \u201csim\u201d, com 50% de certeza.",
+        "Custou R$ 10,50 em 12/03/2020.",
+        "Ele tinha n\u00ba 45.",
+    ]
+
+    def _migrar(self, itens):
+        return migracao_limpeza.migrar(self.PARAGRAFOS, "epub", "pt", [], 1, itens)
+
+    def test_mapa_acha_cada_paragrafo_com_abreviacao_e_recuperado_no_meio(self):
+        resultado = self._migrar([])
+        self.assertEqual("O doutor Lima chegou às 10h.", resultado["antigos"][0])
+        self.assertEqual(["O Dr. Lima chegou às 10h.", "https://exemplo.org/a",
+                          "A Sra. Helena disse \u201csim\u201d, com 50% de certeza.",
+                          "Custou R$ 10,50 em 12/03/2020.", "Ele tinha n\u00ba 45."], resultado["novos"])
+        # Antigo 1 (bruto 2) cai no novo 2; o parágrafo recuperado (novo 1) não desloca ninguém.
+        self.assertEqual([0, 2, 3, 4], resultado["mapa"])
+        self.assertEqual([True, True, True, True], resultado["exatos"])
+
+    def test_destaque_com_dr_acha_o_mesmo_nome_na_tela(self):
+        # "Lima" está em 9..13 no texto que o leitor ouviu ("O doutor Lima"); na tela, em 6..10 ("O Dr. Lima").
+        resultado = self._migrar([{"id": "d1", "indice": 0, "inicio": 9, "fim": 13}])
+        item = resultado["itens"][0]
+        self.assertEqual(("d1", 0, "Lima"), (item["id"], item["indice"], item["trecho"]))
+        self.assertEqual((6, 10), (item["inicio"], item["fim"]))
+
+    def test_destaque_depois_do_paragrafo_recuperado_segue_o_texto(self):
+        # Antigo 1 é o bruto 2 ("A senhora Helena" na v1); o nome começa em 10 no texto antigo.
+        resultado = self._migrar([{"id": "d2", "indice": 1, "inicio": 10, "fim": 16}])
+        item = resultado["itens"][0]
+        self.assertEqual((2, "Helena"), (item["indice"], item["trecho"]))
+        self.assertEqual((7, 13), (item["inicio"], item["fim"]))
+
+    def test_marcador_depois_de_numero_convertido_fica_no_paragrafo_certo(self):
+        # Índice 3 é o 4º parágrafo da lista antiga (bruto 4, "Ele tinha nº 45.").
+        resultado = self._migrar([{"id": "m1", "indice": 3, "inicio": 0, "fim": 0}])
+        self.assertEqual((4, ""), (resultado["itens"][0]["indice"], resultado["itens"][0]["trecho"]))
+
+
 if __name__ == "__main__":
     unittest.main()

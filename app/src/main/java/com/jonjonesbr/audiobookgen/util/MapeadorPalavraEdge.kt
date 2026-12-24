@@ -1,7 +1,6 @@
 package com.jonjonesbr.audiobookgen.util
 
 import java.io.File
-import java.text.Normalizer
 
 /**
  * Evento `WordBoundary` bruto coletado do Edge TTS em milissegundos na linha do tempo do áudio.
@@ -22,12 +21,6 @@ data class PalavraSincronizada(
     val intervalo: IntRange
 )
 
-private data class TokenExibido(
-    val intervalo: IntRange,
-    val chave: String,
-    val expansivel: Boolean
-)
-
 private class ContextoAlinhamento(
     val tokens: List<TokenExibido>,
     val marcas: List<MarcaPalavraEdge>,
@@ -44,32 +37,9 @@ private class ContextoAlinhamento(
 private const val JANELA_EXPANSAO_MARCAS = 8
 private const val JANELA_PULO_TOKENS = 3
 private const val JANELA_UNIAO_TOKENS = 4
+// Quantos tokens seguidos (número, símbolo ou link) um mesmo destaque pode cobrir ("R$ 15").
+private const val MAX_TOKENS_EXPANSAO = 2
 private const val TOLERANCIA_GAP_PALAVRAS_MS = 120L
-private const val MAX_LEN_ABREVIACAO = 4
-private val SIMBOLOS_TOKEN = setOf('%', '$', 'º', 'ª', '°')
-private val SEPARADORES_EXTRA_TOKEN = setOf('-', '—', '–')
-private val REGEX_DIACRITICOS = Regex("\\p{Mn}+")
-
-private val ABREVIACOES_CONHECIDAS = mapOf(
-    "dr" to setOf("doutor", "doutora", "doctor"),
-    "dra" to setOf("doutora"),
-    "sr" to setOf("senhor"),
-    "sra" to setOf("senhora"),
-    "srta" to setOf("senhorita"),
-    "prof" to setOf("professor", "professora"),
-    "profa" to setOf("professora"),
-    "pag" to setOf("pagina", "paginas"),
-    "cap" to setOf("capitulo", "capitulos"),
-    "art" to setOf("artigo", "artigos"),
-    "fig" to setOf("figura", "figuras"),
-    "etc" to setOf("etcetera"),
-    "obs" to setOf("observacao"),
-    "tel" to setOf("telefone"),
-    "av" to setOf("avenida"),
-    "mr" to setOf("mister"),
-    "mrs" to setOf("missus"),
-    "ms" to setOf("miss", "miz")
-)
 
 /**
  * Mapeia eventos `WordBoundary` do Edge TTS (texto normalizado) para intervalos de caracteres no
@@ -163,9 +133,20 @@ private fun resolverDesalinhamento(
         ctx.registrar(ctx.marcas[idxMarca], ctx.tokens[proxToken].intervalo)
         (proxToken + 1) to (idxMarca + 1)
     } else {
-        if (tokenAtual.expansivel) ctx.registrar(ctx.marcas[idxMarca], tokenAtual.intervalo)
+        if (tokenAtual.expansivel) ctx.registrar(ctx.marcas[idxMarca], intervaloExpansao(ctx, idxToken))
         idxToken to (idxMarca + 1)
     }
+}
+
+/**
+ * Número, símbolo ou link que o normalizador trocou por palavras ("R$ 15" → "quinze reais"; URL → "link"):
+ * as marcas não casam com o token, então o destaque cobre o token e os números/símbolos colados depois.
+ */
+private fun intervaloExpansao(ctx: ContextoAlinhamento, idxToken: Int): IntRange {
+    var fim = idxToken
+    val limite = minOf(idxToken + MAX_TOKENS_EXPANSAO, ctx.tokens.lastIndex)
+    while (fim < limite && ctx.tokens[fim + 1].expansivel) fim++
+    return ctx.tokens[idxToken].intervalo.first..ctx.tokens[fim].intervalo.last
 }
 
 private fun tentarUnirTokensParaMarca(
@@ -243,53 +224,4 @@ private fun tokenCasaComMarca(token: TokenExibido, chaveMarca: String): Boolean 
     if (token.chave == chaveMarca) return true
     val expandidas = ABREVIACOES_CONHECIDAS[token.chave]
     return expandidas != null && chaveMarca in expandidas
-}
-
-private fun ehSeparadorToken(ch: Char): Boolean = ch.isWhitespace() || ch in SEPARADORES_EXTRA_TOKEN
-
-private fun tokenizarExibido(texto: String): List<TokenExibido> {
-    if (texto.isEmpty()) return emptyList()
-    val tokens = mutableListOf<TokenExibido>()
-    var i = 0
-    val n = texto.length
-    while (i < n) {
-        while (i < n && ehSeparadorToken(texto[i])) i++
-        val iniBruto = i
-        while (i < n && !ehSeparadorToken(texto[i])) i++
-        if (iniBruto < i) {
-            criarTokenExibido(texto, iniBruto, i)?.let { tokens += it }
-        }
-    }
-    return tokens
-}
-
-private fun criarTokenExibido(texto: String, iniBruto: Int, fimBruto: Int): TokenExibido? {
-    var ini = iniBruto
-    var fim = fimBruto
-    val ehToken: (Char) -> Boolean = { it.isLetterOrDigit() || it in SIMBOLOS_TOKEN }
-    while (ini < fim && !ehToken(texto[ini])) ini++
-    while (fim > ini && !ehToken(texto[fim - 1])) fim--
-    val trecho = if (ini < fim) texto.substring(ini, fim) else ""
-    if (trecho.isEmpty()) return null
-    val chave = normalizarChave(trecho)
-    val temDigitoOuSimbolo = trecho.any { it.isDigit() || it in SIMBOLOS_TOKEN }
-    val temPontoAbreviacao = fim < fimBruto && texto[fim] == '.' && trecho.length <= MAX_LEN_ABREVIACAO
-    return TokenExibido(
-        intervalo = ini until fim,
-        chave = chave,
-        expansivel = temDigitoOuSimbolo || temPontoAbreviacao || chave in ABREVIACOES_CONHECIDAS
-    )
-}
-
-private fun normalizarChave(texto: String): String {
-    if (texto.isEmpty()) return ""
-    val semAcento = REGEX_DIACRITICOS.replace(
-        Normalizer.normalize(texto, Normalizer.Form.NFD),
-        ""
-    )
-    val sb = StringBuilder(semAcento.length)
-    for (ch in semAcento) {
-        if (ch.isLetterOrDigit()) sb.append(ch.lowercaseChar())
-    }
-    return sb.toString()
 }

@@ -9,18 +9,20 @@ sys.path.insert(0, str(PYTHON_SRC))
 from audiobook_android import _capitulos_pdf, _titulo_capitulo_textual
 from narration_normalizer import (
     eh_apenas_numeros,
-    normalize_for_narration,
+    limpar_para_tela,
     remover_digitos_isolados,
     sanitize_text_noise,
 )
 from smart_cleaner import remove_global_occurrences, smart_clean_paragraphs_for_tts
+from text_normalizer import normalizar
 from utils import corrigir_texto_pdf, remover_ruido_pdf_paginas
 
 
 class NarrationNormalizerTest(unittest.TestCase):
     def test_normalizes_unambiguous_portuguese_patterns(self):
+        # A tela guarda o texto; a conversão para fala (abreviações, números, datas) é de text_normalizer.
         text = "Dr. Almeida pagou R$ 1.250,00 em 12/05/2026. cap. 3 n\u00ba 45 10 km 20%"
-        normalized = normalize_for_narration(text, "pt")
+        normalized = normalizar(limpar_para_tela(text), "pt")
         self.assertEqual(
             "doutor Almeida pagou mil duzentos e cinquenta reais em "
             "doze de maio de dois mil e vinte e seis. cap\u00edtulo tr\u00eas "
@@ -31,14 +33,15 @@ class NarrationNormalizerTest(unittest.TestCase):
     def test_does_not_split_decimal_or_grouped_numbers(self):
         for number in ("4,7 km", "4.7 km", "1.500 km", "12,5%", "3.5 %", "1.234,5%"):
             with self.subTest(number=number):
-                self.assertEqual("mede " + number + ".", normalize_for_narration("mede " + number + ".", "pt"))
+                self.assertEqual("mede " + number + ".", limpar_para_tela("mede " + number + "."))
 
     def test_removes_decorative_lines_and_broken_hyphenation(self):
-        normalized = normalize_for_narration("inter-\nnacional\n***\n_\u00eanfase_", "pt")
+        normalized = limpar_para_tela("inter-\nnacional\n***\n_\u00eanfase_")
         self.assertEqual("internacional\n\n\u00eanfase", normalized)
 
-    def test_expands_roman_chapter_number(self):
-        self.assertEqual("CAP\u00cdTULO um", normalize_for_narration("CAP\u00cdTULO I", "pt"))
+    def test_expands_roman_chapter_number_only_in_speech(self):
+        self.assertEqual("CAP\u00cdTULO I", limpar_para_tela("CAP\u00cdTULO I"))
+        self.assertEqual("Cap\u00edtulo um", normalizar(limpar_para_tela("CAP\u00cdTULO I"), "pt"))
 
     def test_keeps_paragraph_positions_when_cleaning(self):
         cleaned, removed = smart_clean_paragraphs_for_tts(
@@ -46,7 +49,7 @@ class NarrationNormalizerTest(unittest.TestCase):
             "pdf",
             "pt",
         )
-        self.assertEqual(["Primeiro par\u00e1grafo.", "", "senhora Helena chegou."], cleaned)
+        self.assertEqual(["Primeiro par\u00e1grafo.", "", "Sra. Helena chegou."], cleaned)
         self.assertEqual(1, removed)
 
     def test_removes_common_pdf_page_markers(self):
@@ -123,7 +126,11 @@ class NarrationNormalizerTest(unittest.TestCase):
 
     def test_sanitizes_common_extraction_noise(self):
         noisy = "\uf0feTexto\u00a0com\u200b ru\u00eddo. https://example.com contato@example.com \u201cOl\u00e1\u201d\u2014fim"
-        self.assertEqual('Texto com ru\u00eddo. "Ol\u00e1" \u2014 fim', sanitize_text_noise(noisy).strip())
+        # Link, e-mail, aspas e travessão são do autor: ficam na tela (a fala os converte em text_normalizer).
+        self.assertEqual(
+            "Texto com ru\u00eddo. https://example.com contato@example.com \u201cOl\u00e1\u201d\u2014fim",
+            sanitize_text_noise(noisy).strip(),
+        )
 
     def test_removes_repeated_pdf_headers_page_markers_and_contact_lines(self):
         pages = [
@@ -152,6 +159,55 @@ class NarrationNormalizerTest(unittest.TestCase):
         )
         self.assertEqual(["foi ao mercado.", "Este texto contém .", "Texto normal."], cleaned)
         self.assertTrue(removed >= 2)
+
+    def test_tela_preserva_o_autor(self):
+        # Entrada igual à saída: a tela não expande abreviação, número, símbolo nem aspas.
+        for texto in (
+            "O Dr. Watson pagou R$ 2,5 milh\u00f5es \u00e0s 7:45...",
+            "Dr. Watson was 50% sure.",
+            "\u201cOl\u00e1\u201d, disse ela\u2014e saiu.",
+            "Veja https://exemplo.org/a.",
+            "cap\u00edtulo mil",
+        ):
+            with self.subTest(texto=texto):
+                self.assertEqual(texto, limpar_para_tela(texto))
+
+    def test_ruido_continua_saindo_da_tela(self):
+        self.assertEqual("fim", limpar_para_tela("\ufb01m"))
+        self.assertEqual("palavra", limpar_para_tela("palavra\u00b9\u00b2"))
+        self.assertEqual("10 m\u00b2", limpar_para_tela("10 m\u00b2"))
+        self.assertEqual("exemplo", limpar_para_tela("exem-\nplo"))
+        # Espaço antes de pontuação sai, mas as reticências ficam com o espaço.
+        self.assertEqual("palavra.", sanitize_text_noise("palavra ."))
+        self.assertEqual("Ele disse ... e saiu.", sanitize_text_noise("Ele disse ... e saiu."))
+
+    def test_fala_cobre_o_que_saiu_da_tela(self):
+        fala = normalizar(limpar_para_tela("O Dr. Lima, 50%, 21/12/2026"), "pt")
+        self.assertIn("doutor", fala)
+        self.assertIn("por cento", fala)
+        self.assertIn("vinte e um de dezembro de dois mil e vinte e seis", fala)
+
+    def test_paragrafo_so_com_link_tem_fala(self):
+        self.assertEqual("link", normalizar(limpar_para_tela("https://exemplo.org/a"), "pt"))
+        self.assertEqual("Veja link.", normalizar("Veja https://exemplo.org/a.", "pt"))
+        self.assertEqual("enlace", normalizar("https://exemplo.org/a", "es"))
+
+    def test_link_entre_sinais_nao_leva_o_sinal_junto(self):
+        self.assertEqual("Veja <link> e (link).", normalizar("Veja <http://a.org/b> e (www.a.com/b?c=1).", "pt"))
+
+    def test_capitulo_romano_e_numero_com_ponto_na_fala(self):
+        self.assertEqual("capítulo quatro", normalizar("capítulo iv", "pt"))
+        self.assertEqual("Capítulo noventa e nove", normalizar("Capítulo LXXXXIX", "pt"))
+        self.assertEqual("capítulo mil", normalizar("capítulo mil", "pt"))
+        self.assertEqual("número quarenta e cinco", normalizar("nº 45", "pt"))
+        self.assertNotIn("um.234", normalizar("nº 1.234", "pt"))
+        # Mil-réis de livro antigo não é hora.
+        self.assertNotIn("hora", normalizar("Dá 1:700$000 réis.", "pt"))
+
+    def test_email_vira_palavra_por_idioma(self):
+        self.assertEqual("Escreva para e-mail.", normalizar("Escreva para contato@exemplo.com.", "pt"))
+        self.assertEqual("Write to e-mail.", normalizar("Write to contato@exemplo.com.", "en"))
+        self.assertEqual("Escriba a correo.", normalizar("Escriba a contato@exemplo.com.", "es"))
 
 
 if __name__ == "__main__":

@@ -181,4 +181,54 @@ class MapeadorPalavraEdgeTest {
             sincronizadas.map { texto.substring(it.intervalo) }
         )
     }
+
+    @Test
+    fun mapeadorAcompanhaPalavraComTextoOriginal() {
+        // A tela mostra "Dr." e "R$ 15"; a voz fala "doutor" e "quinze reais". O destaque fica no texto da tela.
+        val texto = "O Dr. Lima pagou R$ 15."
+        val marcas = listOf(
+            MarcaPalavraEdge(0, 50, "O"),
+            MarcaPalavraEdge(60, 300, "doutor"),
+            MarcaPalavraEdge(310, 500, "Lima"),
+            MarcaPalavraEdge(510, 700, "pagou"),
+            MarcaPalavraEdge(710, 900, "quinze"),
+            MarcaPalavraEdge(910, 1100, "reais")
+        )
+
+        val sincronizadas = MapeadorPalavraEdge.mapear(texto, marcas)
+        assertEquals(
+            listOf("O", "Dr", "Lima", "pagou", "R$ 15"),
+            sincronizadas.map { texto.substring(it.intervalo) }
+        )
+        assertEquals(710L, sincronizadas.last().inicioMs)
+        assertEquals(1100L, sincronizadas.last().fimMs)
+    }
+
+    @Test
+    fun linkComHifensNaoPrendeODestaque() {
+        val texto = "Veja https://x.org/um-livro-muito-bom-de-ler hoje cedo—e ria."
+        val marcas = listOf("Veja", "link", "hoje", "cedo", "e", "ria")
+            .mapIndexed { i, palavra -> MarcaPalavraEdge(i * 100L, i * 100L + 90, palavra) }
+
+        assertEquals(
+            listOf("Veja", "https://x.org/um-livro-muito-bom-de-ler", "hoje", "cedo", "e", "ria"),
+            MapeadorPalavraEdge.mapear(texto, marcas).map { texto.substring(it.intervalo) }
+        )
+    }
+
+    @Test
+    fun linkNaFalaDestacaUrlNaTela() {
+        // Na fala o link vira "link"; na tela, o destaque cobre a URL inteira.
+        val texto = "Veja https://exemplo.org/a."
+        val marcas = listOf(
+            MarcaPalavraEdge(0, 100, "Veja"),
+            MarcaPalavraEdge(110, 300, "link")
+        )
+
+        val sincronizadas = MapeadorPalavraEdge.mapear(texto, marcas)
+        assertEquals(
+            listOf("Veja", "https://exemplo.org/a"),
+            sincronizadas.map { texto.substring(it.intervalo) }
+        )
+    }
 }

@@ -227,8 +227,8 @@ def smart_clean_for_tts(
             linhas_limpas.append(linha)
         char_offset += comprimento
 
-    from narration_normalizer import normalize_for_narration
-    texto_limpo = normalize_for_narration("\n".join(linhas_limpas), idioma)
+    from narration_normalizer import limpar_para_tela
+    texto_limpo = limpar_para_tela("\n".join(linhas_limpas))
 
     relatorio = [
         {"tipo": tipo, "linhas": qtd}
@@ -266,7 +266,7 @@ def smart_clean_paragraphs_for_tts(
     blacklist: Any = None
 ) -> Tuple[List[str], int]:
     """Clean paragraphs while preserving their original structural positions."""
-    from narration_normalizer import normalize_for_narration
+    from narration_normalizer import limpar_para_tela
 
     linhas = []
     indices = []
@@ -288,7 +288,7 @@ def smart_clean_paragraphs_for_tts(
         else:
             resultado[indice].append(linha)
 
-    limpos = [normalize_for_narration("\n".join(linhas_paragrafo), idioma) for linhas_paragrafo in resultado]
+    limpos = [limpar_para_tela("\n".join(linhas_paragrafo)) for linhas_paragrafo in resultado]
 
     for term in normalize_blacklist(blacklist):
         pattern = re.compile(re.escape(term), re.IGNORECASE)

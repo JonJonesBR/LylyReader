@@ -50,7 +50,7 @@ object OfflineSpeakerAttributor {
     const val MAX_CHARACTER_SPEAKERS = 15
 
     /** Subir quando o algoritmo mudar: os mapas em cache de versões anteriores são reanalisados. */
-    const val ANALYSIS_VERSION = 3
+    const val ANALYSIS_VERSION = 4
 
     /** Parágrafos sem fala depois dos quais a alternância e o pronome deixam de valer. */
     private const val MAX_GAP_PARAGRAPHS = 3
@@ -58,7 +58,15 @@ object OfflineSpeakerAttributor {
     /** Para alternar falas, a última fala resolvida pode estar a até este nº de parágrafos (narração no meio vale). */
     private const val ALTERNATION_MAX_GAP = 2
 
-    private const val NAME = "[\\p{Lu}][\\p{L}’'\\-]*(?:\\s+[\\p{Lu}][\\p{L}’'\\-]*){0,2}"
+    private const val TITLE_ABBREVIATION = "(?:(?i:sra?|srta|dra?|profa?|mrs?|ms)|D)\\."
+
+    /**
+     * Título abreviado antes do nome, com o artigo que o acompanha ("o Sr. Darcy", "a Dra. Lima", "Mr. Bingley").
+     * Só em palavra inteira: em "na pedra. Maria disse" não há "dra.".
+     */
+    private const val TITLE =
+        "(?:(?<![\\p{L}\\p{N}])(?:(?i:o|a|the|el|la)\\s+)?$TITLE_ABBREVIATION\\s+)?"
+    private const val NAME = "$TITLE[\\p{Lu}][\\p{L}’'\\-]*(?:\\s+[\\p{Lu}][\\p{L}’'\\-]*){0,2}"
     private const val VERBS_PT = "disse|diz|perguntou|pergunta|respondeu|responde|falou|fala|gritou|grita|sussurrou|sussurra|murmurou|murmura|comentou|comenta|retrucou|retruca|chamou|chama|resmungou|resmunga|pediu|pede|ordenou|ordena|exclamou|exclama|questionou|questiona|acrescentou|acrescenta|continuou|continua|insistiu|insiste|declarou|declara|explicou|explica|concluiu|conclui|replicou|replica|balbuciou|gemeu|berrou|bradou|rugiu|cochichou|sugeriu|sugere|ponderou|observou|observa|lembrou|lembra|avisou|alertou|gaguejou|interrompeu|completou|emendou|retorquiu|afirmou|afirma|negou|confessou|admitiu|rebateu|indagou|inquiriu|suspirou|suspira|riu|sorriu|anunciou|prosseguiu|sentenciou|confirmou|provocou|agradeceu|reclamou|protestou|concordou|repetiu|começou|fez|advertiu|prometeu|atalhou|gracejou|brincou|rosnou|grunhiu|cumprimentou"
     private const val VERBS_EN = "said|says|asked|asks|replied|replies|answered|answers|whispered|whispers|shouted|shouts|cried|muttered|murmured|exclaimed|added|adds|continued|explained|demanded|called|yelled|snapped|sighed|laughed|remarked|declared|suggested|insisted|responded|inquired|announced|growled|stammered|gasped"
     private const val VERBS_ES = "dijo|dice|preguntó|pregunta|respondió|susurró|gritó|murmuró|exclamó|añadió|contestó|replicó|comentó|explicó|insistió|declaró|sugirió|ordenó|suspiró|balbuceó|interrumpió|continuó|afirmó"
@@ -84,7 +92,9 @@ object OfflineSpeakerAttributor {
     private val afterPronoun = Regex("^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+(?i:($PRONOUN))\\b")
     private val beforeName = Regex("($NAME)\\s+(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
     private val beforePronoun = Regex("(?i:\\b($PRONOUN))\\s+(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
-    private val sentenceBreak = Regex("(?<=[.!?…])\\s+")
+    /** Fim de frase; o ponto de "Sr." não conta. */
+    private val sentenceBreak = Regex("(?<=[.!?…])(?<!\\b$TITLE_ABBREVIATION)\\s+")
+    private val leadingTitle = Regex("^$TITLE")
 
     /** Palavras que abrem frase com maiúscula mas não são nomes. */
     private val stopTokens = setOf(
@@ -95,7 +105,8 @@ object OfflineSpeakerAttributor {
     )
     private val titleTokens = setOf(
         "dona", "senhora", "sra", "srta", "senhorita", "seu", "senhor", "sr", "dom", "dr", "dra", "doutor",
-        "doutora", "professor", "professora", "capitao", "rei", "rainha", "tio", "tia", "padre", "frei",
+        "doutora", "prof", "profa", "d", "professor", "professora", "capitao", "rei", "rainha", "tio", "tia",
+        "padre", "frei",
         "lord", "lady", "sir", "mr", "mrs", "ms", "miss", "don"
     )
     private val articleTokens = setOf("o", "a", "the", "el", "la")
@@ -274,9 +285,10 @@ object OfflineSpeakerAttributor {
     }
 
     private fun startingSubject(sentence: String, allowed: Set<String>, displayNames: Map<String, String>): String? {
-        val trimmed = sentence.trimStart(' ', ',', ';', ':', '—', '-')
+        // Sem o título dos dois lados: "Sr. Darcy" no elenco é o "Darcy" (ou "o Sr. Darcy") da frase vizinha.
+        val trimmed = leadingTitle.replaceFirst(sentence.trimStart(' ', ',', ';', ':', '—', '-'), "")
         return allowed.firstOrNull { id ->
-            val name = displayNames[id] ?: return@firstOrNull false
+            val name = displayNames[id]?.let { leadingTitle.replaceFirst(it, "") } ?: return@firstOrNull false
             trimmed.startsWith(name) && trimmed.getOrNull(name.length)?.let { it.isWhitespace() } == true
         }
     }
@@ -415,7 +427,7 @@ object OfflineSpeakerAttributor {
     fun idOf(name: String): String = speakerId(name)
 
     private fun speakerId(name: String): String {
-        val tokens = name.trim().split(Regex("\\s+")).map(::simplify).filter { it.isNotBlank() }
+        val tokens = name.trim().split(Regex("\\s+")).map { simplify(it).trimEnd('.') }.filter { it.isNotBlank() }
         val key = when {
             tokens.isEmpty() -> "unknown"
             tokens.first() in articleTokens -> tokens.joinToString("-")

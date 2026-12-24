@@ -85,11 +85,13 @@ class SpeakerAttributionStoreTest {
     }
 
     @Test
-    fun `texto do mapa e nulo com versao de analise diferente`() {
+    fun `mapa de analise anterior ainda serve para a conversao`() {
+        // Sem isto, o audiobook gerado logo depois de atualizar o app sairia só com o narrador.
         comPasta("speaker-texto-analise") { root ->
             gravarJsonDoMapa(root, mapaJson(UM_DOIS, analise = OfflineSpeakerAttributor.ANALYSIS_VERSION - 1))
 
-            assertNull(SpeakerAttributionStore(root).textoDoMapa(LIVRO_MAPA))
+            assertEquals("Um.\n\nDois.", SpeakerAttributionStore(root).textoDoMapa(LIVRO_MAPA))
+            assertNull(SpeakerAttributionStore(root).load(LIVRO_MAPA, listOf("Um.", "Dois.")))
         }
     }
 
