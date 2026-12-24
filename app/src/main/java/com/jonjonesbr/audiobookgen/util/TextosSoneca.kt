@@ -38,7 +38,7 @@ internal fun Context.rotuloSonecaNaNotificacao(restanteMs: Long?, fimDoCapitulo:
     }
 
 /**
- * Rótulo do botão Soneca do mini-player (o ícone fica ao lado, no XML). Desarmada, a palavra "Soneca";
+ * Rótulo do botão do timer de sono no mini-player (o ícone fica ao lado, no XML). Desarmado, a palavra "Timer";
  * armada, só a contagem ou o "fim do cap.", porque três botões na linha cortam o texto longo e a contagem
  * some. A palavra segue na descrição para o TalkBack ([textosDaSoneca]). Sem o emoji, que fica na notificação.
  */
