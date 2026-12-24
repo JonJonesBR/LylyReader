@@ -1895,4 +1895,10 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="audio_ausente_msg">O arquivo do audiobook vinculado não foi encontrado. Você pode selecionar o arquivo novamente ou usar a leitura guiada.</string>
     <string name="audio_selecionar_novamente">Selecionar novamente</string>
     <string name="audio_usar_guiada">Usar leitura guiada</string>
+    <string name="atalho_continuar_curto">Continuar</string>
+    <string name="atalho_continuar_longo">Continuar lendo</string>
+    <string name="atalho_audiobooks_curto">Audiobooks</string>
+    <string name="atalho_audiobooks_longo">Meus audiobooks</string>
+    <string name="atalho_buscar_curto">Buscar</string>
+    <string name="atalho_buscar_longo">Buscar livros</string>
 </resources>
