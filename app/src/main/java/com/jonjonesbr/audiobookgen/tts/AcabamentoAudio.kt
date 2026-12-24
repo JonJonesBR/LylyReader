@@ -87,7 +87,7 @@ object AcabamentoAudio {
         }
     }
 
-    /** Pode aplicar as rampas no próprio array. Tira o silêncio das bordas, mantendo uma folga curta. Sem fala detectada, devolve o original. */
+    /** Tira o silêncio das bordas e pode aplicar rampas no próprio array. */
     internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int): ShortArray {
         val pico = amostras.maxOfOrNull { abs(it.toInt()) } ?: 0
         val limiar = maxOf(LIMIAR_SILENCIO_MIN, pico / FRACAO_DO_PICO)
@@ -136,7 +136,8 @@ object AcabamentoAudio {
         if (rms < 1.0 || pico == 0) return
         val ganho = (alvo(rms) / rms).coerceIn(GANHO_MIN, GANHO_MAX).coerceAtMost(PICO_MAX / pico)
         for (i in amostras.indices) {
-            amostras[i] = (amostras[i] * ganho).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            amostras[i] = (amostras[i] * ganho).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
 
