@@ -122,6 +122,7 @@ object HighlightStore {
         caminhoLivro: String,
         versaoAntiga: Int,
         migrados: Map<String, ItemMigrado>,
+        versaoNova: Int = VERSAO_DA_LIMPEZA,
     ) {
         val atuais = loadAll(ctx)
         val novos = atuais.map { h ->
@@ -133,7 +134,7 @@ object HighlightStore {
                     fim = migrado.fim,
                     // Sem trecho novo (falha do Python), o trecho que já estava gravado fica: nunca grava vazio.
                     trecho = migrado.trecho.ifEmpty { h.trecho },
-                    versaoLimpeza = VERSAO_DA_LIMPEZA,
+                    versaoLimpeza = versaoNova,
                 )
             } else {
                 h

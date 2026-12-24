@@ -32,8 +32,5 @@ fun versoesAMigrar(
 ): List<Int> =
     (listOfNotNull(versaoDoLivro, versaoPersonagens) + versoesDosItens).filter { it < atual }.distinct().sorted()
 
-/**
- * Item de marcador ou destaque no texto novo. Marcador: inicio = fim = 0 e trecho vazio. Destaque: offsets exclusivos
- * no fim, dentro do parágrafo [indice].
- */
-data class ItemMigrado(val id: String, val indice: Int, val inicio: Int, val fim: Int, val trecho: String)
+/** Posição de leitura de um livro com o total de parágrafos e a versão da limpeza em que o índice foi feito. */
+data class LeituraSalva(val posicao: Int, val total: Int, val versao: Int)

@@ -7,13 +7,12 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.PersonagensDoLivro
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.DetectedSpeaker
 import com.jonjonesbr.audiobookgen.domain.GeminiSpeakerClient
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
-import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
-import com.jonjonesbr.audiobookgen.domain.analisarESalvarPersonagens
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiPlanner
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiRunner
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
@@ -25,6 +24,7 @@ import com.jonjonesbr.audiobookgen.domain.SpeakerGender
 import com.jonjonesbr.audiobookgen.domain.SpeakerGenderInferrer
 import com.jonjonesbr.audiobookgen.domain.SpeakerVoiceSuggester
 import com.jonjonesbr.audiobookgen.domain.SpeechLines
+import com.jonjonesbr.audiobookgen.domain.comVozes
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineCache
 import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
@@ -34,7 +34,6 @@ import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import com.jonjonesbr.audiobookgen.util.mostrarErro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +97,7 @@ class ReaderPersonagensController(
             aguardarLimpezaParaAnalisar()
             return
         }
+        val textoLimpo = estado.textoLimpo != null
         val textos = paragrafos.map { it.texto }
         if (textos == speakerAnalysisParagraphs) return
         speakerAnalysisParagraphs = textos
@@ -109,20 +109,8 @@ class ReaderPersonagensController(
             .orEmpty()
         speakerAnalysisJob = activity.lifecycleScope.launch {
             val (resultado, generos) = withContext(Dispatchers.IO) {
-                val analisado = speakerAttributionStore.load(identidadeLivro, textos)
-                    // Reanálise (livro novo ou algoritmo atualizado): mantém as vozes já escolhidas.
-                    ?: run {
-                        // Job cancelado (o texto mudou) não grava: a análise nova cuida do texto atual.
-                        ensureActive()
-                        val pasta = File(activity.filesDir, "speaker_attribution")
-                        analisarESalvarPersonagens(
-                            pasta,
-                            identidadeLivro,
-                            textos,
-                            capitulos,
-                            speakerAttributionStore.previousVoices(identidadeLivro, textos),
-                        ).also { appPrefs.salvarVersaoPersonagens(identidadeLivro, VERSAO_DA_LIMPEZA) }
-                    }
+                val analisado =
+                    PersonagensDoLivro.carregarOuAnalisar(activity, identidadeLivro, textos, capitulos, textoLimpo)
                 analisado to analisado.speakers.associate {
                     it.id to SpeakerGenderInferrer.infer(it.name, textos)
                 }
@@ -159,6 +147,7 @@ class ReaderPersonagensController(
 
     /** Espera a análise de falantes em andamento, se houver. */
     suspend fun aguardarAnaliseDeFalantes() {
+        esperaDaLimpeza?.join()
         speakerAnalysisJob?.join()
     }
 
@@ -169,7 +158,7 @@ class ReaderPersonagensController(
             return
         }
         activity.lifecycleScope.launch {
-            speakerAnalysisJob?.join()
+            aguardarAnaliseDeFalantes()
             val result = speakerAttribution
             if (result == null || result.speakers.isEmpty()) {
                 androidx.appcompat.app.AlertDialog.Builder(activity)
@@ -397,11 +386,7 @@ class ReaderPersonagensController(
         val vozes = speakerAttributionStore.previousVoices(identidade, textos)
         val capitulos = viewModel.textoEfetivo()
             ?.takeIf { it.paragrafos.map { paragrafo -> paragrafo.texto } == textos }?.capitulos.orEmpty()
-        val novo = OfflineSpeakerAttributor.analyze(textos, aiOverrides = estado.labels, edits = edicoes).let { resultado ->
-            if (vozes.isEmpty()) resultado else resultado.copy(
-                speakers = resultado.speakers.map { it.copy(voiceId = vozes[it.id] ?: it.voiceId) }
-            )
-        }
+        val novo = OfflineSpeakerAttributor.analyze(textos, aiOverrides = estado.labels, edits = edicoes).comVozes(vozes)
         speakerAttributionStore.save(identidade, textos, novo, capitulos)
         val generos = novo.speakers.associate { it.id to SpeakerGenderInferrer.infer(it.name, textos) }
         activity.runOnUiThread {

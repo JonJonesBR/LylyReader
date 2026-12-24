@@ -56,12 +56,13 @@ object BookmarkStore {
         caminhoLivro: String,
         versaoAntiga: Int,
         migrados: Map<String, ItemMigrado>,
+        versaoNova: Int = VERSAO_DA_LIMPEZA,
     ) {
         val atuais = loadAll(ctx)
         val novos = atuais.map { b ->
             val migrado = migrados[b.id]
             if (b.caminhoLivro == caminhoLivro && b.versaoLimpeza == versaoAntiga && migrado != null) {
-                b.copy(indiceParagrafo = migrado.indice, versaoLimpeza = VERSAO_DA_LIMPEZA)
+                b.copy(indiceParagrafo = migrado.indice, versaoLimpeza = versaoNova)
             } else {
                 b
             }

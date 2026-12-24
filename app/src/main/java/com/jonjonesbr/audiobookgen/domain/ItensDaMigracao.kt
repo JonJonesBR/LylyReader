@@ -13,6 +13,12 @@ data class EntradaDaMigracao(
 )
 
 /**
+ * Item de marcador ou destaque no texto novo. Marcador: inicio = fim = 0 e trecho vazio. Destaque: offsets exclusivos
+ * no fim, dentro do parágrafo [indice].
+ */
+data class ItemMigrado(val id: String, val indice: Int, val inicio: Int, val fim: Int, val trecho: String)
+
+/**
  * Migração sem o Python (ele falhou ou não está pronto): o índice segue a regra proporcional da posição quando o total
  * salvo é desta versão do livro; senão só é limitado à faixa do texto novo. Offsets e trecho ficam como estão: nenhum
  * item some nem perde o trecho.

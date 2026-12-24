@@ -10,6 +10,7 @@ import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
+import com.jonjonesbr.audiobookgen.domain.LeituraSalva
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
@@ -711,22 +712,16 @@ class AppPrefs(context: Context) {
     fun versaoLimpeza(caminho: String): Int = p.getInt("reader_limpeza_versao_$caminho", 1)
 
     /**
-     * Grava a posição migrada e a versão atual da limpeza só se a posição e a versão ainda forem as lidas no início da
-     * migração (outra gravação pode ter entrado no meio). Devolve false se mudaram.
+     * Grava a posição migrada ([nova]) só se a posição e a versão ainda forem as lidas no início da migração (outra
+     * gravação pode ter entrado no meio). Devolve false se mudaram.
      */
-    fun migrarPosicaoLeitura(
-        caminho: String,
-        posicaoLida: Int,
-        versaoLida: Int,
-        novaPosicao: Int,
-        total: Int,
-    ): Boolean =
+    fun migrarPosicaoLeitura(caminho: String, posicaoLida: Int, versaoLida: Int, nova: LeituraSalva): Boolean =
         synchronized(travaLeitura) {
             if (posicaoLeitura(caminho, -1) != posicaoLida || versaoLimpeza(caminho) != versaoLida) return false
             p.edit()
-                .putInt("reader_scroll_$caminho", novaPosicao)
-                .putInt("reader_total_$caminho", total)
-                .putInt("reader_limpeza_versao_$caminho", VERSAO_DA_LIMPEZA)
+                .putInt("reader_scroll_$caminho", nova.posicao)
+                .putInt("reader_total_$caminho", nova.total)
+                .putInt("reader_limpeza_versao_$caminho", nova.versao)
                 .apply()
             true
         }

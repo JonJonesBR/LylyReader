@@ -3,10 +3,13 @@ package com.jonjonesbr.audiobookgen.data
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ItemMigrado
+import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
+import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEdits
 import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
+import com.jonjonesbr.audiobookgen.domain.analisarPersonagens
 import com.jonjonesbr.audiobookgen.domain.posicaoMigrada
 import com.jonjonesbr.audiobookgen.domain.versoesAMigrar
 import kotlinx.coroutines.runBlocking
@@ -151,7 +154,7 @@ class MigracaoDaLimpezaTest {
         assertEquals(2, BookmarkStore.listarPara(ctx, caminho).single().versaoLimpeza)
         // O trecho do destaque fica como estava quando o Python falha.
         val destaque = HighlightStore.listarPara(ctx, caminho).single()
-        assertEquals(("C", 2), (destaque.trecho to destaque.indiceParagrafo))
+        assertEquals("C" to 2, destaque.trecho to destaque.indiceParagrafo)
         assertEquals(2, destaque.versaoLimpeza)
     }
 
@@ -166,7 +169,7 @@ class MigracaoDaLimpezaTest {
 
         assertEquals(2, BookmarkStore.listarPara(ctx, caminho).single().indiceParagrafo)
         val destaque = HighlightStore.listarPara(ctx, caminho).single()
-        assertEquals((3, 2), (destaque.indiceParagrafo, destaque.versaoLimpeza))
+        assertEquals(3 to 2, destaque.indiceParagrafo to destaque.versaoLimpeza)
         assertEquals(3, prefs().posicaoLeitura(caminho, -1))
         assertEquals(4, prefs().totalParagrafosLeitura(caminho))
         assertEquals(2, prefs().versaoLimpeza(caminho))
@@ -241,5 +244,68 @@ class MigracaoDaLimpezaTest {
 
         // Os dados continuam na versão antiga: a próxima abertura tenta de novo.
         assertEquals(1, prefs().versaoPersonagens(caminho))
+    }
+
+    private val falas = listOf("“Eu volto amanhã”, disse Marina.", "Sem fala aqui.")
+    private val falasNoTextoNovo = listOf("Parágrafo que voltou.") + falas
+
+    /** Mapa gravado para [falas], com uma voz escolhida para cada personagem. Devolve as vozes por id. */
+    private fun livroComVozesEscolhidas(): Map<String, String> {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+        val vozes = analisarPersonagens(pasta, caminho, falas, emptyMap()).speakers.associate { it.id to "voz-${it.id}" }
+        assertTrue("O texto de exemplo precisa ter personagem", vozes.isNotEmpty())
+        val mapa = analisarPersonagens(pasta, caminho, falas, vozes)
+        assertTrue(SpeakerAttributionStore(pasta).save(caminho, falas, mapa))
+        return vozes
+    }
+
+    @Test
+    fun vozesEscolhidasEAnaliseDaIaSeguemParaOTextoNovo() = runBlocking {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+        val vozes = livroComVozesEscolhidas()
+        SpeakerAiStore(pasta).save(caminho, falas, SpeakerAiStore.State(mapOf((0 to 1) to "Marina"), setOf(0)))
+        val python = pythonFalso(mapa = listOf(1, 2), antigos = falas, novos = falasNoTextoNovo)
+
+        MigracaoDaLimpeza.migrarComDependencias(ctx, caminho, textos(falas, falasNoTextoNovo), dependencias(python))
+
+        assertEquals(vozes, SpeakerAttributionStore(pasta).previousVoices(caminho, falasNoTextoNovo))
+        val ia = SpeakerAiStore(pasta).load(caminho, falasNoTextoNovo)
+        assertEquals(mapOf((1 to 1) to "Marina"), ia.labels)
+        assertEquals(setOf(1), ia.doneParagraphs)
+        assertEquals(2, prefs().versaoPersonagens(caminho))
+    }
+
+    @Test
+    fun leitorAbertoComMigracaoPendenteNaoApagaAsVozes() = runBlocking {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+        val vozes = livroComVozesEscolhidas()
+        // Versão 0: anterior à atual em qualquer versão da limpeza, ou seja, a migração ficou pendente.
+        prefs().salvarVersaoPersonagens(caminho, 0)
+
+        val analise = PersonagensDoLivro.carregarOuAnalisar(ctx, caminho, falasNoTextoNovo, emptyList(), true)
+
+        assertTrue(analise.speakers.isNotEmpty())
+        assertEquals(vozes, SpeakerAttributionStore(pasta).previousVoices(caminho, falas))
+        assertEquals(0, prefs().versaoPersonagens(caminho))
+    }
+
+    @Test
+    fun analiseDoTextoSemLimpezaNaoEGravada() = runBlocking {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+        val vozes = livroComVozesEscolhidas()
+
+        PersonagensDoLivro.carregarOuAnalisar(ctx, caminho, falasNoTextoNovo, emptyList(), textoLimpo = false)
+
+        assertEquals(vozes, SpeakerAttributionStore(pasta).previousVoices(caminho, falas))
+    }
+
+    @Test
+    fun analiseDoTextoLimpoEGravadaComAVersaoAtual() = runBlocking {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+
+        PersonagensDoLivro.carregarOuAnalisar(ctx, caminho, falas, emptyList(), textoLimpo = true)
+
+        assertTrue(SpeakerAttributionStore(pasta).load(caminho, falas) != null)
+        assertEquals(VERSAO_DA_LIMPEZA, prefs().versaoPersonagens(caminho))
     }
 }

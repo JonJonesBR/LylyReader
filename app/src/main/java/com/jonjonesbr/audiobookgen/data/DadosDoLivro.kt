@@ -55,13 +55,20 @@ object DadosDoLivro {
 
         val pasta = pastaPersonagens(ctx)
         // Os personagens têm versão própria: ela só vem junto se algum arquivo deles foi de fato copiado.
+        val novoJaTinha = PersonagensDoLivro.temDados(ctx, novo)
         val personagensCopiados = listOf(
             SpeakerAttributionStore(pasta).migrarIdentidade(antigo, novo),
             SpeakerAiStore(pasta).migrarIdentidade(antigo, novo),
             SpeakerEditsStore(pasta).migrarIdentidade(antigo, novo),
         ).any { it }
         if (personagensCopiados) {
-            val versao = prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + antigo, 1)
+            val doAntigo = prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + antigo, 1)
+            // Mistura dos dois caminhos: vale a menor versão, para a migração não deixar nada para trás.
+            val versao = if (novoJaTinha) {
+                minOf(doAntigo, prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + novo, 1))
+            } else {
+                doAntigo
+            }
             prefs.edit().putInt(PREFIXO_VERSAO_PERSONAGENS + novo, versao).apply()
         }
         PronunciationBookStore(pastaPronuncias(ctx)).migrarIdentidade(antigo, novo)

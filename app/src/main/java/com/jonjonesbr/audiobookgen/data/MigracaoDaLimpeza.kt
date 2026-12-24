@@ -6,6 +6,7 @@ import com.chaquo.python.Python
 import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.EntradaDaMigracao
 import com.jonjonesbr.audiobookgen.domain.ItemMigrado
+import com.jonjonesbr.audiobookgen.domain.LeituraSalva
 import com.jonjonesbr.audiobookgen.domain.PREFIXO_ID_DESTAQUE
 import com.jonjonesbr.audiobookgen.domain.PREFIXO_ID_MARCADOR
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
@@ -14,7 +15,7 @@ import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
-import com.jonjonesbr.audiobookgen.domain.analisarESalvarPersonagens
+import com.jonjonesbr.audiobookgen.domain.analisarPersonagens
 import com.jonjonesbr.audiobookgen.domain.itensComPrefixo
 import com.jonjonesbr.audiobookgen.domain.migrarEdicoesDeFalas
 import com.jonjonesbr.audiobookgen.domain.migrarEstadoDaIa
@@ -24,7 +25,6 @@ import com.jonjonesbr.audiobookgen.domain.versoesAMigrar
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.Locale
 
 /**
@@ -107,7 +107,7 @@ object MigracaoDaLimpeza {
                 totalNovo,
                 reescalar = versao == estado.versaoLivro,
             )
-            gravarItens(context, caminho, versao, migrados)
+            gravarItens(context, caminho, versao, migrados, estado.versaoAtual)
             dep.aposGravarItens()
             // Os personagens só migram com a saída do Python (a análise é do texto antigo); sem ela, a versão fica.
             if (versao == estado.versaoPersonagens && saida != null &&
@@ -136,11 +136,8 @@ object MigracaoDaLimpeza {
         val prefs = AppPrefs(context)
         val posicao = prefs.posicaoLeitura(caminho, -1)
         val versaoLivro = prefs.versaoLimpeza(caminho)
-        val pasta = File(context.filesDir, "speaker_attribution")
-        val temPersonagens = SpeakerAttributionStore(pasta).fileForBook(caminho)?.isFile == true ||
-            SpeakerAiStore(pasta).possuiDados(caminho) ||
-            SpeakerEditsStore(pasta).possuiDados(caminho)
-        val versaoPersonagens = if (temPersonagens) prefs.versaoPersonagens(caminho) else null
+        val versaoPersonagens =
+            if (PersonagensDoLivro.temDados(context, caminho)) prefs.versaoPersonagens(caminho) else null
         val versoesDosItens = BookmarkStore.listarPara(context, caminho).map { it.versaoLimpeza } +
             HighlightStore.listarPara(context, caminho).map { it.versaoLimpeza }
         val versoes = versoesAMigrar(
@@ -168,14 +165,17 @@ object MigracaoDaLimpeza {
         return marcadores + destaques
     }
 
-    private fun gravarItens(context: Context, caminho: String, versao: Int, migrados: Map<String, ItemMigrado>) {
-        BookmarkStore.aplicarMigracaoDaLimpeza(context, caminho, versao, itensComPrefixo(migrados, PREFIXO_ID_MARCADOR))
-        HighlightStore.aplicarMigracaoDaLimpeza(
-            context,
-            caminho,
-            versao,
-            itensComPrefixo(migrados, PREFIXO_ID_DESTAQUE),
-        )
+    private fun gravarItens(
+        context: Context,
+        caminho: String,
+        versao: Int,
+        migrados: Map<String, ItemMigrado>,
+        versaoNova: Int,
+    ) {
+        val marcadores = itensComPrefixo(migrados, PREFIXO_ID_MARCADOR)
+        val destaques = itensComPrefixo(migrados, PREFIXO_ID_DESTAQUE)
+        BookmarkStore.aplicarMigracaoDaLimpeza(context, caminho, versao, marcadores, versaoNova)
+        HighlightStore.aplicarMigracaoDaLimpeza(context, caminho, versao, destaques, versaoNova)
     }
 
     /**
@@ -191,8 +191,10 @@ object MigracaoDaLimpeza {
     ): Boolean {
         if (estado.posicao < 0 || estado.versaoLivro >= estado.versaoAtual) return true
         val prefs = AppPrefs(context)
-        val nova = posicaoMigrada(estado.posicao, saida?.mapa, estado.totalSalvo, saida?.antigos?.size ?: 0, totalNovo)
-        val gravou = prefs.migrarPosicaoLeitura(caminho, estado.posicao, estado.versaoLivro, nova, totalNovo)
+        val posicao =
+            posicaoMigrada(estado.posicao, saida?.mapa, estado.totalSalvo, saida?.antigos?.size ?: 0, totalNovo)
+        val nova = LeituraSalva(posicao, totalNovo, estado.versaoAtual)
+        val gravou = prefs.migrarPosicaoLeitura(caminho, estado.posicao, estado.versaoLivro, nova)
         return gravou || prefs.versaoLimpeza(caminho) >= estado.versaoAtual
     }
 
@@ -204,12 +206,13 @@ object MigracaoDaLimpeza {
     @Suppress("TooGenericExceptionCaught") // a migração dos personagens não pode derrubar a limpeza do texto
     private fun migrarPersonagens(context: Context, caminho: String, saida: Saida, capitulos: List<Capitulo>): Boolean =
         try {
-            val pasta = File(context.filesDir, "speaker_attribution")
+            val pasta = PersonagensDoLivro.pasta(context)
             val attr = SpeakerAttributionStore(pasta)
             val ai = SpeakerAiStore(pasta)
             val edits = SpeakerEditsStore(pasta)
             val temAnalise = attr.load(caminho, saida.antigos) != null
-            val vozes = attr.previousVoices(caminho, saida.antigos)
+            // As do texto novo só existem se o usuário escolheu vozes enquanto a migração estava pendente.
+            val vozes = attr.previousVoices(caminho, saida.antigos) + attr.previousVoices(caminho, saida.novos)
             val antigas = edits.load(caminho, saida.antigos)
             val editsOk = antigas.isEmpty() || edits.save(
                 caminho,
@@ -224,10 +227,14 @@ object MigracaoDaLimpeza {
                 migrarEstadoDaIa(estadoIa, saida.antigos, saida.novos, saida.mapa, saida.exatos),
             )
             // Análise nova se havia uma para o texto antigo ou vozes escolhidas: as vozes não podem se perder.
-            if (editsOk && iaOk && (temAnalise || vozes.isNotEmpty())) {
-                analisarESalvarPersonagens(pasta, caminho, saida.novos, capitulos, vozes)
-            }
-            editsOk && iaOk
+            val analisar = temAnalise || vozes.isNotEmpty()
+            val analiseOk = !analisar || attr.save(
+                caminho,
+                saida.novos,
+                analisarPersonagens(pasta, caminho, saida.novos, vozes),
+                capitulos,
+            )
+            editsOk && iaOk && analiseOk
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
