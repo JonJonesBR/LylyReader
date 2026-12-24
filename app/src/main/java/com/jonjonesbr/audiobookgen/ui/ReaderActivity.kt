@@ -807,23 +807,14 @@ class ReaderActivity : BasePlayerActivity() {
     }
 
     // ── Observar ViewModel ────────────────────────────────────────────────────
-
     private fun observarViewModel() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Ao voltar à tela, sempre aplique o estado completo. Durante a fala chegam até 20
-                // posições por segundo, sem mudança nas barras, controles, seleção ou capítulo.
-                var anterior: ReaderUiState? = null
+                val filtro = FiltroDeProgresso()
                 viewModel.uiState.collect { state ->
-                    val ultimo = anterior
-                    val soProgresso = ultimo != null && ultimo.progressPct != state.progressPct &&
-                        ultimo.copy(progressPct = state.progressPct) == state
-                    if (soProgresso && !guiadaEmOutroLivro() && adapter.modo == AdapterModo.LEITURA) {
+                    if (filtro.soProgresso(state) && !guiadaEmOutroLivro() && adapter.modo == AdapterModo.LEITURA) {
                         adapter.atualizarProgresso(state.progressPct)
-                    } else {
-                        atualizarUI(state)
-                    }
-                    anterior = state
+                    } else atualizarUI(state)
                 }
             }
         }
