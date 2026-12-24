@@ -491,7 +491,7 @@ PAUSAS_BLOCOS = {
 
 IDIOMA_PATTERNS = {
     "pt": {
-        "words": {"de","que","não","para","com","uma","ele","ela","mas","como","por","mais","também","muito","já","foi","bem","então","quando","depois","ainda","aqui","onde","agora","todos","pode","isso"},
+        "words": {"o","os","da","dos","das","em","um","é","ao","está","há","na","de","que","não","para","com","uma","ele","ela","mas","como","por","mais","também","muito","já","foi","bem","então","quando","depois","ainda","aqui","onde","agora","todos","pode","isso"},
         "voice": "pt-BR-FranciscaNeural",
         "name":  " Francisca (Feminina) ⭐",
         "label": "Português",
@@ -501,6 +501,14 @@ IDIOMA_PATTERNS = {
         "voice": "en-US-AvaMultilingualNeural",
         "name":  " Ava (Feminina)",
         "label": "Inglês",
+    },
+    # Espanhol: repete as palavras iguais às do português (de, que, como...) para elas empatarem
+    # e só as próprias de cada idioma decidirem.
+    "es": {
+        "words": {"o","la","un","es","al","de","que","para","como","por","todos","y","en","el","los","las","del","con","una","su","sus","pero","más","muy","cuando","donde","ahora","puede","esto","tiene","está","hay","también","ya","fue"},
+        "voice": "es-MX-DaliaNeural",
+        "name":  " Dalia Neural (Feminina)",
+        "label": "Espanhol",
     },
 }
 

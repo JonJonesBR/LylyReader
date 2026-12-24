@@ -7,6 +7,9 @@ package com.jonjonesbr.audiobookgen.util
 object LanguageDetector {
     const val TAMANHO_AMOSTRA = 500
 
+    // Amostra do miolo do livro: mais longa, para ter palavras de sobra sem cabeçalho e licença.
+    private const val TAMANHO_AMOSTRA_LIVRO = 4000
+
     private val PT_WORDS = setOf(
         "o", "a", "de", "que", "é", "em", "para", "um", "com", "não",
         "uma", "por", "do", "da", "e", "à", "se", "na", "este", "aquele",
@@ -36,6 +39,16 @@ object LanguageDetector {
 
     /** No seletor, um empate não deve substituir o idioma da voz do livro. */
     fun idiomaParaVoz(text: String): String? = identificar(text, TAMANHO_AMOSTRA, exigirVencedor = true)
+
+    /**
+     * Idioma do livro pela amostra do miolo (começo e fim costumam ser cabeçalho e licença em inglês).
+     * Mesmo critério de [idiomaParaVoz]: sem vencedor único, null.
+     */
+    fun idiomaDoLivro(text: String): String? {
+        val inicio = ((text.length - TAMANHO_AMOSTRA_LIVRO) / 2).coerceAtLeast(0)
+        val miolo = text.drop(inicio).take(TAMANHO_AMOSTRA_LIVRO)
+        return identificar(miolo, TAMANHO_AMOSTRA_LIVRO, exigirVencedor = true)
+    }
 
     private fun identificar(text: String, sampleSize: Int, exigirVencedor: Boolean): String? {
         val sample = text.take(sampleSize).lowercase()

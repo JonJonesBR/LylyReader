@@ -160,6 +160,16 @@ def diagnostico_edge() -> dict:
         return {}
 
 
+def _contexto_do_idioma(texto: str):
+    """Idioma do livro da amostra ou do relatório, quando o texto dá para detectar. Sem detecção não abre
+    contexto nenhum: vale o da leitura guiada, como antes."""
+    import contextlib
+    from text_normalizer import com_idioma_do_livro
+    from utils import idioma_do_texto
+    idioma = idioma_do_texto(texto or "")
+    return com_idioma_do_livro(idioma) if idioma else contextlib.nullcontext()
+
+
 def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo: str = "padrao") -> dict:
     """
     Sintetiza uma frase curta com a voz selecionada para preview (~5s).
@@ -199,9 +209,11 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo:
     asyncio.set_event_loop(loop)
     try:
         from tts import converter_tts_auto, limpar_parciais_edge
-        ok = loop.run_until_complete(
-            converter_tts_auto(texto, voz, saida, velocidade)
-        )
+        # O idioma do texto da amostra vale só para esta síntese (não o da leitura guiada).
+        with _contexto_do_idioma(texto):
+            ok = loop.run_until_complete(
+                converter_tts_auto(texto, voz, saida, velocidade)
+            )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}
         limpar_parciais_edge(saida)
@@ -1433,9 +1445,10 @@ def relatorio_normalizacao_json(texto: str, voz: str) -> str:
     import json
     import pronunciation_dict
     from text_normalizer import comparar_textos, relatorio_trocas
-    from tts import _idioma_para_voz, numeros_soltos_para_voz
+    from tts import idioma_da_fala, numeros_soltos_para_voz
     try:
-        idioma = _idioma_para_voz(voz)
+        with _contexto_do_idioma(texto):
+            idioma = idioma_da_fala(voz)
         trocas = []
         for linha in (texto or "").split("\n"):
             if not linha.strip():

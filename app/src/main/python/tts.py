@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import struct
@@ -34,7 +35,7 @@ from mutagen.id3 import (
 from audio_cache import CACHE
 import config_android as _config
 from config_android import TTS_TIMEOUT, logger
-from text_normalizer import normalizar as _normalizar_texto
+from text_normalizer import normalizar as _normalizar_texto, idioma_do_livro
 import pronunciation_dict as _pronuncias
 from erros_tts import ErroDeChave
 from velocidade_motores import VOZES_PARADEE, migrar_voz_kokoro_removida
@@ -1188,10 +1189,6 @@ async def converter_tts_bloco(
         return False
 
 
-_OPENROUTER_VOZES_PT = frozenset({
-    "coral", "nova", "sage", "rachel",
-})
-
 # Vozes pt-BR do Paradee (ids kokoro-*). RN-1 do PLANO_MELHORIAS_V6: os ids
 # "kokoro-pf-dora/pm-alex" NÃO carregam "-pt-" nem sufixo "-pt" — a heurística de
 # string abaixo não os detectaria e a normalização cairia em "en" (números/datas lidos em
@@ -1203,45 +1200,71 @@ _KOKORO_VOZES_ES = frozenset({"kokoro-em-alex"})
 _POCKET_VOZES_PT = frozenset({"pocket-ptbr-rafael"})
 _POCKET_VOZES_ES = frozenset({"pocket-es-lola"})
 
-def _qualquer_voz_pt(voz: str) -> bool:
-    """Detecta se a voz é PT-BR pelo identificador."""
-    if voz in _KOKORO_VOZES_PT or voz.startswith("tinyvoca-") or voz.startswith(
-        ("kitten-pico-pt-", "kitten-nano-pt-")
-    ):
-        return True
-    if voz in _POCKET_VOZES_PT:
-        return True
-    if voz.startswith("openrouter-"):
-        voz_name = voz.split("-", 1)[1] if "-" in voz else ""
-        return voz_name in _OPENROUTER_VOZES_PT
-    if voz.startswith("android::") and voz.count("::") >= 2:
-        # ID composto "android::<pkg>::<nome>" — o nome real do motor (ex.: "pt-BR-language")
-        # é quem carrega a informação de idioma, então aplica a heurística sobre ele.
-        voz = voz.split("::", 2)[-1]
-    elif "::" in voz:
-        # ID de voz de pacote local ("<packId>::<vozId>" — BYOM da Parte B ou pacote de 1ª
-        # classe no mesmo formato, como o MMS-TTS "mms-por" da Parte A): o BYOMManager (Kotlin)
-        # sufixa vozId com "-pt" quando o manifesto declara idioma pt-*, então a heurística de
-        # sufixo abaixo já detecta sem precisar de lista nova aqui.
-        voz = voz.split("::", 1)[-1]
-    # Supertonic, Edge voices with explicit -pt- or -pt suffix (vozes Android costumam
-    # começar com o locale, ex.: "pt-BR-x-ptd-local")
-    lower = voz.lower()
-    return "-pt-" in lower or lower.endswith("-pt") or lower.startswith("pt-")
+_IDIOMAS_DE_VOZ = ("pt", "en", "es")
+# Locale no começo do id: "pt-BR-FranciscaNeural" (Edge), "en_us..." (Android).
+_PREFIXO_DE_LOCALE = re.compile(r"^([a-z]{2})[-_]", re.IGNORECASE)
 
 
-def _idioma_para_voz(voz: str) -> str:
-    """Retorna o idioma de normalização para as vozes Pocket/Paradee com locale explícito."""
-    if voz in _POCKET_VOZES_PT:
+def _idioma_local_fixo(voz: str) -> str | None:
+    """Idioma de vozes locais que o próprio id declara (listas, prefixos de motor, piper-<locale>,
+    sufixo "-pt"). None quando o id não diz nada."""
+    if voz in _POCKET_VOZES_PT or voz in _KOKORO_VOZES_PT:
         return "pt"
     if voz in _POCKET_VOZES_ES or voz in _KOKORO_VOZES_ES:
         return "es"
-    if voz == "pocket-en-alba":
+    # Sufixo "-pt" no id da voz (ou da voz dentro do pacote): supertonic-f1-pt, mms-por::main-pt,
+    # pocket-pt-x. Vem antes do "pocket-/kokoro-" → inglês, que sem isso engoliria as pt desconhecidas.
+    alvo = voz.split("::")[-1].lower()
+    if "-pt-" in alvo or alvo.endswith("-pt"):
+        return "pt"
+    if voz.startswith(("pocket-", "kokoro-")):
         return "en"
+    if voz.startswith("tinyvoca-"):
+        return "pt"
+    if voz.startswith("kitten-"):
+        # kitten-<tamanho>-<idioma>-<voz>: o idioma é a 3ª parte; sem ela, inglês (como antes).
+        partes = voz.split("-")
+        return partes[2] if len(partes) > 2 and partes[2] in ("pt", "es") else "en"
     if voz.startswith("phonon-"):
         # phonon-ptbr-*, phonon-en-*, phonon-es-*: o idioma vem do id da voz.
         return {"ptbr": "pt", "en": "en", "es": "es"}.get(voz.split("-")[1], "pt")
-    return "pt" if _qualquer_voz_pt(voz) else "en"
+    if voz.startswith("piper-"):
+        # piper-<locale>-<modelo>, ex.: piper-ptbr-razo, piper-enus-ljspeech-medium.
+        locale = voz[len("piper-"):].split("-")[0][:2].lower()
+        return locale if locale in _IDIOMAS_DE_VOZ else "en"
+    return None
+
+
+def _idioma_do_prefixo(voz: str) -> str | None:
+    """Idioma do locale no começo do id (Edge "xx-YY-...", Android "android::<pacote>::<locale>...").
+    Locale fora de pt/en/es vira "en", como antes. None sem locale."""
+    alvo = voz
+    if voz.startswith("android::"):
+        partes = voz.split("::", 2)
+        if len(partes) < 3:
+            return None
+        alvo = partes[2]
+    casamento = _PREFIXO_DE_LOCALE.match(alvo)
+    if not casamento:
+        return None
+    codigo = casamento.group(1).lower()
+    return codigo if codigo in _IDIOMAS_DE_VOZ else "en"
+
+
+def idioma_da_fala(voz: str) -> str:
+    """Idioma de normalização da voz ("pt", "en" ou "es"). Ordem: idioma que o id declara; senão, o do
+    livro (vozes multilíngues: Gemini, ElevenLabs, OpenRouter, Supertonic, Edge Multilingual); senão "pt"."""
+    fixo = _idioma_local_fixo(voz)
+    if fixo:
+        return fixo
+    livro = idioma_do_livro()
+    if "::" in voz and not voz.startswith("android::"):
+        # Pacote importado sem "-pt" (o BYOMManager põe o sufixo quando o manifesto declara pt-*): não é pt.
+        return "es" if livro == "es" else "en"
+    prefixo = _idioma_do_prefixo(voz)
+    if "Multilingual" in voz:
+        return livro or prefixo or "pt"
+    return prefixo or livro or "pt"
 
 
 def _motivo_eh_chave_elevenlabs(motivo: str) -> bool:
@@ -1306,7 +1329,7 @@ async def converter_tts_auto(
     texto = _pronuncias.aplicar(texto)  # dicionário de pronúncia do usuário, antes de normalizar
     texto = _normalizar_texto(
         texto,
-        idioma=_idioma_para_voz(voz),
+        idioma=idioma_da_fala(voz),
         # Pocket e Supertonic: números soltos por extenso (ver numeros_soltos_para_voz).
         numeros_soltos=numeros_soltos_para_voz(voz),
         # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.

@@ -454,6 +454,19 @@ def detectar_idioma(texto: str) -> dict | None:
             "label": data["label"], "confianca": confianca}
 
 
+def idioma_do_texto(texto: str) -> str | None:
+    """Idioma do livro ("pt", "en" ou "es") pelo miolo do texto. Começo e fim costumam ser cabeçalho e
+    licença em inglês (Project Gutenberg), então o miolo vem antes; sem resultado nele, ou em texto curto
+    (amostra de voz), vale o texto todo."""
+    n = len(texto)
+    trechos = (texto,) if n < 2000 else (texto[n // 4: 3 * n // 4], texto)
+    for trecho in trechos:
+        resultado = detectar_idioma(trecho)
+        if resultado:
+            return resultado["idioma"]
+    return None
+
+
 def remover_ruido_pdf_paginas(paginas: list[str]) -> list[str]:
     """Remove cabeçalho, rodapé, número de página e contato de cada página (ver pdf_extract)."""
     return pdf_extract.remover_ruido_paginas(paginas)

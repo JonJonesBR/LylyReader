@@ -4,8 +4,9 @@ import android.app.Application
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.textoFaladoDoSupertonic
-import com.jonjonesbr.audiobookgen.tts.textoFaladoNoIdiomaDoAparelho
+import com.jonjonesbr.audiobookgen.tts.textoFaladoNoIdiomaDoLivro
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
+import com.jonjonesbr.audiobookgen.util.LanguageDetector
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.TtsRate
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -66,8 +67,12 @@ class AmostraVozUseCase(
 
         if (motorEfetivo == "android") {
             val speed = ritmo / RITMO_BASE
-            val textoAmostra =
-                if (texto.isBlank()) TEXTO_AMOSTRA_PADRAO else textoFaladoNoIdiomaDoAparelho(app, texto)
+            val textoAmostra = if (texto.isBlank()) {
+                TEXTO_AMOSTRA_PADRAO
+            } else {
+                // Idioma do próprio texto da amostra (null se não der para saber): nunca o de outro livro.
+                textoFaladoNoIdiomaDoLivro(app, texto, voz, LanguageDetector.idiomaParaVoz(texto))
+            }
             val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("android_$ritmo", voz, textoAmostra))
             val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                 Result.success(outFile)
@@ -110,8 +115,11 @@ class AmostraVozUseCase(
 
             val caminho = withContext(Dispatchers.IO) {
                 val engine = com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
-                val textoAmostra =
-                    if (texto.isBlank()) TEXTO_AMOSTRA_PADRAO else textoFaladoDoSupertonic(app, texto, voz)
+                val textoAmostra = if (texto.isBlank()) {
+                    TEXTO_AMOSTRA_PADRAO
+                } else {
+                    textoFaladoDoSupertonic(app, texto, voz, LanguageDetector.idiomaParaVoz(texto))
+                }
                 val outFile = File(app.cacheDir, nomeArquivoCacheAmostra("onnx_$ritmo", voz, textoAmostra))
                 val result: Result<File> = if (outFile.exists() && outFile.length() > 0) {
                     Result.success(outFile)

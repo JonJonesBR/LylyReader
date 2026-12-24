@@ -236,13 +236,39 @@ internal fun textoParaFala(
     return if (resultado.isBlank() && texto.any { it.isLetterOrDigit() }) texto else resultado
 }
 
+/** Idiomas do livro que o normalizador conhece (ver text_normalizer.py). */
+private val IDIOMAS_DO_LIVRO = setOf("pt", "en", "es")
+
+/**
+ * Idioma que a síntese do aparelho e da ElevenLabs usa para normalizar o texto. Ordem: o locale no nome da voz
+ * Android (se houver; fora de pt/en/es vale "en", como no Python); senão o do livro; senão o do aparelho.
+ * Função pura, para o teste; o Python confere a mesma ordem em tts.idioma_da_fala.
+ */
+internal fun idiomaDaFala(voz: String, idiomaDoLivro: String?, idiomaDoAparelho: String): String {
+    val nome = AndroidVoiceId.decode(voz)?.second.orEmpty()
+    val localeDaVoz = REGEX_LOCALE_NO_NOME.find(nome)?.groupValues?.get(1)?.lowercase()
+    return when {
+        localeDaVoz != null -> if (localeDaVoz in IDIOMAS_DO_LIVRO) localeDaVoz else "en"
+        idiomaDoLivro != null -> idiomaDoLivro
+        else -> idiomaDoAparelho
+    }
+}
+
+// Locale no começo do nome da voz Android: "pt-BR-language", "en_us-x-local".
+private val REGEX_LOCALE_NO_NOME = Regex("^([a-zA-Z]{2})[-_]")
+
 /**
  * Texto falado pelas vozes do aparelho e da ElevenLabs, que leem mal "Dr." e "R$" (a tela mostra o texto do autor).
- * Usa o idioma do celular. A chave do cache de áudio tem de usar este mesmo texto.
+ * Usa o idioma do livro (ver [idiomaDaFala]). A chave do cache de áudio tem de usar este mesmo texto.
  */
-internal suspend fun textoFaladoNoIdiomaDoAparelho(context: Context, texto: String): String =
+internal suspend fun textoFaladoNoIdiomaDoLivro(
+    context: Context,
+    texto: String,
+    voz: String,
+    idiomaDoLivro: String? = VocabularioDoLivro.idioma
+): String =
     withContext(Dispatchers.IO) {
-        val idioma = java.util.Locale.getDefault().toLanguageTag()
+        val idioma = idiomaDaFala(voz, idiomaDoLivro, java.util.Locale.getDefault().toLanguageTag())
         textoParaFala(texto, idioma, numerosSoltos = false, semTravessoes = false) { t, id, numeros, travessoes ->
             normalizarViaPython(context, t, id, numeros, travessoes)
         }
@@ -250,12 +276,17 @@ internal suspend fun textoFaladoNoIdiomaDoAparelho(context: Context, texto: Stri
 
 /**
  * Texto falado pelo Supertonic, que também lê mal dígitos soltos ("99", "500", "10h30"): números por extenso, no
- * idioma do texto (mesmo normalizador do Pocket).
+ * idioma do livro, como no audiobook (sem ele, o do próprio trecho; mesmo normalizador do Pocket).
  */
-internal suspend fun textoFaladoDoSupertonic(context: Context, texto: String, voz: String): String =
+internal suspend fun textoFaladoDoSupertonic(
+    context: Context,
+    texto: String,
+    voz: String,
+    idiomaDoLivro: String? = VocabularioDoLivro.idioma
+): String =
     withContext(Dispatchers.IO) {
         val idioma = if (voz.endsWith("-pt", ignoreCase = true)) "pt-BR"
-        else com.jonjonesbr.audiobookgen.util.LanguageDetector.detectLanguage(texto)
+        else idiomaDoLivro ?: com.jonjonesbr.audiobookgen.util.LanguageDetector.detectLanguage(texto)
         textoParaFala(texto, idioma, numerosSoltos = true, semTravessoes = false) { t, id, numeros, travessoes ->
             normalizarViaPython(context, t, id, numeros, travessoes)
         }
@@ -323,7 +354,7 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         val apiKey = SecurePreferences.getElevenLabsKey(context)
         val vozReal = voz.removePrefix(PREFIXO_VOZ)
         var mensagemErro: String? = null
-        val textoFalado = textoFaladoNoIdiomaDoAparelho(context, texto)
+        val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
             engine.synthesizeSync(textoFalado, vozReal, apiKey, ritmo, temporary).fold(
                 onSuccess = { true },
@@ -368,7 +399,7 @@ class AndroidTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         val speed = ritmo / RITMO_BASE
         var ultimaMensagem = "motivo desconhecido"
-        val textoFalado = textoFaladoNoIdiomaDoAparelho(context, texto)
+        val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
         val arquivo = TtsChunkCache.getOrSynthesize(
             context, voz, ritmo, textoFalado, AcabamentoAudio.modoNaLeitura()
         ) { arquivoTemporario ->

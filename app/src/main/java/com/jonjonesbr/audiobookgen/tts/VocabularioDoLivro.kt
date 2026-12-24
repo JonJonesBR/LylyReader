@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import com.chaquo.python.Python
+import com.jonjonesbr.audiobookgen.util.LanguageDetector
 import com.jonjonesbr.audiobookgen.util.PythonInicio
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -28,14 +29,24 @@ object VocabularioDoLivro {
     )
     @Volatile private var registro: Job? = null
 
+    /**
+     * Idioma do livro aberto ("pt", "en" ou "es"), ou null quando o texto não deixa claro. Vale já no registro,
+     * antes de [aguardar] terminar. Um livro sem idioma detectado zera o anterior (não herda o idioma dele).
+     */
+    @Volatile var idioma: String? = null
+        private set
+
     @Suppress("TooGenericExceptionCaught") // fronteira com o Python (Chaquopy): qualquer erro só vai ao log
     fun registrar(context: Context, chave: String, texto: String) {
         val app = context.applicationContext
+        val idiomaDoLivro = LanguageDetector.idiomaDoLivro(texto)?.take(2)
+        idioma = idiomaDoLivro
         registro = escopo.launch {
             try {
                 PythonInicio.garantir(app)
-                Python.getInstance().getModule("text_normalizer")
-                    .callAttr("registrar_vocabulario", chave, texto)
+                val normalizador = Python.getInstance().getModule("text_normalizer")
+                normalizador.callAttr("definir_idioma_do_livro", idiomaDoLivro)
+                normalizador.callAttr("registrar_vocabulario", chave, texto)
             } catch (erro: Exception) {
                 runCatching { Log.w(TAG, "Vocabulário do livro não registrado", erro) }
             }
