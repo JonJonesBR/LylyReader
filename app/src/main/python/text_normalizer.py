@@ -263,6 +263,58 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
 #  Normalizações específicas PT-BR
 # ═══════════════════════════════════════════════════════════════════════════════
 
+_NOMES_DOM = r"(?:Pedro|João|Manuel|Afonso|Dinis|Sebastião|Quixote|Casmurro|Hélder|Paulo)"
+_NOMES_DONA = r"(?:Maria|Ana|Teresa|Leopoldina|Benta|Glória|Flor)"
+_SANTOS_SAO = (r"(?:Paulo|João|José|Pedro|Francisco|Jorge|Sebastião|Bento|Bernardo|Luís|Luiz|Miguel|Gabriel"
+               r"|Vicente|Tiago|Mateus|Marcos|Lucas|Caetano|Gonçalo|Cristóvão|Judas|Roque|Carlos|Domingos|Nicolau)")
+_SANTOS_SANTO = r"(?:Antônio|Agostinho|Inácio|André)"  # nome com vogal inicial pede "santo"
+# Inicial de nome ("A. S. Paulo", "C. S. Lewis") não é abreviação: fica fora pelo lookbehind.
+_INICIAL_ANTES = r"(?<!\b[A-ZÀ-Ú]\. )"
+
+# Abreviações com caixa certa, sem IGNORECASE: "r." minúsculo no fim de frase não vira rua,
+# e "R." de inicial ("R. L. Stevenson") não vira rua. Ordem importa (ex.: "R. Av." antes de "R.").
+_ABREVIACOES_CASO_CERTO = (
+    (re.compile(r"\bR\.\s*Av\.\s+"), "rua avenida "),
+    # "R. Augusta, 100" e "R. Ouvidor 10": nome e número depois. Ano ("R. X 1800") não conta.
+    (re.compile(_INICIAL_ANTES + r"\bR\.\s+(?=[A-ZÀ-Ú]\w+(?:\s+(?:d[aeo]s?\s+)?[A-ZÀ-Ú]\w+){0,4}(?:,\s*(?:n[º°.]\s*)?\d|\s+\d{1,3}(?!\d)))"),
+     "rua "),
+    # "na R. das Flores": depois de preposição de lugar, R. seguido de palavra é rua.
+    (re.compile(r"\bR\.\s+(?=d[aeo]s?\s+[A-ZÀ-Ú])"), "rua "),  # "R. das Flores": nome de pessoa não segue assim
+    (re.compile(r"((?i:\b(?:na|da|numa|pela|nesta|desta|dessa|nessa|à|para a) ))R\.\s+(?![A-ZÀ-Ú]\.\s)(?=\w)"),
+     r"\1rua "),
+    # "S.A." no fim de frase mantém o ponto; "S. A. Silva" é iniciais, não sociedade
+    (re.compile(r"\bS\.A\.(?=\s*$|\s+[A-ZÀ-Ú])", re.MULTILINE), "esse á."),
+    (re.compile(r"\bS\.\s?A\.(?!\s+[A-ZÀ-Ú])|\bS/A\b"), "esse á"),
+    (re.compile(_INICIAL_ANTES + r"\bS\.\s?(?=" + _SANTOS_SAO + r"\b)"), "são "),
+    (re.compile(_INICIAL_ANTES + r"\bS\.\s?(?=" + _SANTOS_SANTO + r"\b)"), "santo "),
+    (re.compile(r"\bD\.\s+(?=" + _NOMES_DOM + r"\b)"), "dom "),
+    (re.compile(r"\bD\.\s+(?=" + _NOMES_DONA + r"\b)"), "dona "),
+    (re.compile(r"\b[Pp]\.\s?ex\."), "por exemplo"),  # antes de qualquer regra de "p."
+    (re.compile(r"\b(?:[Pp]ágs|[Pp]p)\.(?=\s+\d)"), "páginas"),
+    (re.compile(r"\b[Pp]\.(?=\s+\d)"), "página"),
+    (re.compile(r"\b[Aa]pto\.(?=\s+\d)"), "apartamento"),
+    (re.compile(r"\bV\.\s?Exa\."), "Vossa Excelência"),
+    (re.compile(r"\bV\.\s?Sa\."), "Vossa Senhoria"),
+    (re.compile(r"\bS\.\s?Exa\."), "Sua Excelência"),
+    (re.compile(r"\b[Ee]xmo\.\s+"), "excelentíssimo "),
+    (re.compile(r"\b[Ee]xma\.\s+"), "excelentíssima "),
+    (re.compile(r"\b[Ii]lmo\.\s+"), "ilustríssimo "),
+    (re.compile(r"\b[Ii]lma\.\s+"), "ilustríssima "),
+    # "etc." no fim de frase mantém o ponto; no meio ("etc. e tal") o ponto sai.
+    (re.compile(r"\b[Ee]tc\.(?=\s*$|\s+[A-ZÀ-Ú\"“—])", re.MULTILINE), "etcetera."),
+    (re.compile(r"\b[Ee]tc\."), "etcetera"),
+    (re.compile(r"\b[Cc]aps\.(?=\s+(?:[IVXLCDM]+\b|\d))"), "capítulos"),
+    (re.compile(r"\b[Ss][ée]cs\.(?=\s+(?:[IVXLCDM]+\b|\d))"), "séculos"),
+    (re.compile(r"\b[Ss]éc\.(?=\s+(?:[IVXLCDM]+\b|\d))"), "século"),
+    (re.compile(r"\b[Ii]nc\.(?=\s+(?:[IVXLCDM]+\b|\d))"), "inciso"),
+    (re.compile(r"\b(\d{1,2})[ªa.] ?[Ee]d\.(?=\s*$|\s+[A-ZÀ-Ú])", re.MULTILINE), r"\1ª edição."),
+    (re.compile(r"\b(\d{1,2})[ªa.] ?[Ee]d\."), r"\1ª edição"),  # "2ª ed.", "3. ed." → "segunda edição" pelo ordinal
+    (re.compile(r"\b[Ee]d\.(?=\s+(?:[IVXLCDM]+\b|\d))"), "edição"),
+    (re.compile(r"§§\s*(?=\d)"), "parágrafos "),
+    (re.compile(r"§\s*(?=\d|[úÚ]nico)"), "parágrafo "),
+)
+
+
 def _expandir_abreviacoes_pt(texto: str) -> str:
     """Expande abreviações comuns do português."""
     subs: List[tuple] = [
@@ -281,14 +333,10 @@ def _expandir_abreviacoes_pt(texto: str) -> str:
         (r"\bTen\.\s+", "tenente "),
         (r"\bEng\.\s+", "engenheiro "),
         (r"\bAv\.\s+", "avenida "),
-        (r"\bR\.\s*Av\.\s+", "rua avenida "),
-        (r"\bR\.\s+", "rua "),
         (r"\bPç(a)?\.\s+", "praça "),
         (r"\bLgo\.\s+", "largo "),
         (r"\bPág\.\s+", "página "),
         (r"\bpág\.\s+", "página "),
-        (r"\bEtc\.\s+", "etcetera "),
-        (r"\betc\.\s+", "etcetera "),
         (r"\bVol\.\s+", "volume "),
         (r"\bArt\.\s+", "artigo "),
         (r"\bNº\s+", "número "),
@@ -296,9 +344,10 @@ def _expandir_abreviacoes_pt(texto: str) -> str:
         (r"\bSta\.\s+", "santa "),
         (r"\bSto\.\s+", "santo "),
     ]
-    # "S. Paulo", "S. João": abreviação de "são" diante de nome próprio (maiúscula). Os pontos
-    # cardeais N./S./L./O. foram retirados: sozinhos são ambíguos com iniciais e com "São".
-    texto = re.sub(r"\bS\.\s*(?=[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ])", "são ", texto)
+    # "S. Paulo" → "são Paulo", "R. Augusta, 100" → "rua Augusta": caixa certa, antes das demais.
+    # Os pontos cardeais N./S./L./O. ficam de fora: sozinhos são ambíguos com iniciais.
+    for padrao, repl in _ABREVIACOES_CASO_CERTO:
+        texto = padrao.sub(repl, texto)
     # "nº 45" tem número: vira por extenso antes das abreviações, senão a fala leria o dígito.
     texto = re.sub(r"\b[nN][\u00ba\u00b0]\s*(\d+)\b(?![.,]\d)", lambda m: "número " + _numero_extenso(int(m.group(1))), texto)
     for padrao, repl in subs:
@@ -335,8 +384,27 @@ def _expandir_abreviacoes_en(texto: str) -> str:
 _SECAO_ROMANO_CAPITULO = r"cap[íi]tulo|parte|livro|se[çc][ãa]o|ato|cena"
 # Incisos e anexos passam de XXXIX ("inciso LXXVIII"); "anexo C"/"anexo L" são letras, não números.
 _SECAO_ROMANO_INCISO = r"incisos?|anexos?"
-_SECAO_ROMANO_TITULO = r"s[ée]culo|tomo|volume|t[íi]tulo|canto|artigo|milênio"
-_PALAVRA_SECAO_ROMANO = re.compile(rf"(?:{_SECAO_ROMANO_CAPITULO}|{_SECAO_ROMANO_INCISO}|{_SECAO_ROMANO_TITULO})", re.IGNORECASE)
+_SECAO_ROMANO_TITULO = r"s[ée]culos?|tomo|volume|t[íi]tulo|canto|artigo|milênio|edi[çc](?:ão|ões)"
+_SECAO_ROMANO_PLURAL = r"s[ée]culos|cap[íi]tulos|volumes|tomos|livros|partes|t[íi]tulos|cantos|artigos|incisos|edi[çc][õo]es"
+_SECAO_ROMANO_ABREVIADA = r"siglo|s[ée]cs?|inc|caps?|vols?|arts?|eds?"
+_PALAVRA_SECAO_ROMANO = re.compile(
+    rf"(?:{_SECAO_ROMANO_CAPITULO}|{_SECAO_ROMANO_INCISO}|{_SECAO_ROMANO_TITULO}|{_SECAO_ROMANO_PLURAL}"
+    rf"|{_SECAO_ROMANO_ABREVIADA})",
+    re.IGNORECASE,
+)
+# Letra sozinha só I, V ou X: "partes C e D" são letras
+_ROMANO_DE_SERIE = r"(?:[IVXLCDM]{2,}|[IVX])"
+# "séculos XV e XVI", "capítulos I a III", "séculos XVIII-XIX"
+_SERIE_DE_ROMANOS = re.compile(
+    r"\b((?i:" + _SECAO_ROMANO_PLURAL + r"))\s+(" + _ROMANO_DE_SERIE
+    + r"(?:(?:\s*[,–-]\s*|\s+(?:e|a|ao|ou)\s+)" + _ROMANO_DE_SERIE + r")+)\b"
+)
+
+
+def _serie_de_romanos(m) -> str:
+    serie = re.sub(r"\s*[–-]\s*", " a ", m.group(2))
+    numeros = re.sub(r"[IVXLCDM]+", lambda r: _numero_extenso(_romano(r.group(0))) if _romano(r.group(0)) else r.group(0), serie)
+    return m.group(1) + " " + numeros
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -487,6 +555,15 @@ def _expandir_referencias_biblicas(texto: str) -> str:
     return _REF_BIBLICA.sub(_referencia_biblica, texto)
 
 
+_PALAVRAS_COM_NUMERO = r"cap[ií]tulo|p[áa]ginas?|apartamento|edi[çc](?:ão|ões)|inciso|par[áa]grafo|s[ée]culos?"
+
+
+def _numero_depois_de_palavra(m) -> str:
+    """'página 2' → 'página dois'; 'páginas 10-15' → 'páginas dez a quinze'."""
+    texto = m.group(1) + " " + _numero_extenso(int(m.group(2)))
+    return texto + (" a " + _numero_extenso(int(m.group(3))) if m.group(3) else "")
+
+
 def _expandir_numeros_pt(texto: str) -> str:
     """Expande números, ordinais, porcentagens, moedas, datas, unidades."""
 
@@ -569,10 +646,10 @@ def _expandir_numeros_pt(texto: str) -> str:
 
     texto = re.sub(r"\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/(\d{4})\b", _data_pt, texto)
 
-    # Capítulo N → capítulo [extenso]
+    # Capítulo N, página N, apartamento N → por extenso; "páginas 10-15" lê os dois números
     texto = re.sub(
-        r"\b(cap[ií]tulo)\s+(\d+)\b",
-        lambda m: m.group(1) + " " + _numero_extenso(int(m.group(2))),
+        r"\b(" + _PALAVRAS_COM_NUMERO + r")\s+(\d+)(?:[-–](\d+))?\b(?![.,]\d)",
+        _numero_depois_de_palavra,
         texto,
         flags=re.IGNORECASE,
     )
@@ -583,6 +660,8 @@ def _expandir_numeros_pt(texto: str) -> str:
         lambda m: m.group(1) + " " + _numero_extenso(_romano_para_int(m.group(2))),
         texto,
     )
+
+    texto = _SERIE_DE_ROMANOS.sub(_serie_de_romanos, texto)
 
     # Romanos maiúsculos e válidos depois de seção: Capítulo X, Parte II, inciso IV, anexo II
     def _romano_secao(m):
@@ -788,6 +867,21 @@ def _le_como_palavra(w: str, em_sequencia: bool) -> bool:
     return len(w) >= 5
 
 
+def _romano_com_contexto(texto: str, palavras: list, i: int) -> bool:
+    """"João VI" e "séculos XV e XVI": romano, não a palavra "vi" nem sigla. Vale colado a nome próprio ou
+    depois de outro romano ("XV e XVI"); "eu VI" e "EU VI O MAR" continuam palavra."""
+    w = palavras[i].group(0)
+    if i == 0 or len(w) < 2 or not _ROMANO_IVX.fullmatch(w) or not _romano(w):
+        return False
+    anterior = palavras[i - 1].group(0)
+    if texto[palavras[i - 1].end():palavras[i].start()].strip():
+        return False
+    if anterior in ("e", "a", "ao", "ou") and i > 1:
+        antes = palavras[i - 2].group(0)
+        return antes.isupper() and _romano(antes) > 0
+    return len(anterior) > 2 and anterior[0].isupper() and anterior[1:].islower()
+
+
 def _suavizar_caixa_alta(texto: str) -> str:
     """Passa para minúsculas o texto escrito em CAIXA ALTA (títulos, gritos).
 
@@ -825,6 +919,9 @@ def _suavizar_caixa_alta(texto: str) -> str:
         # Romano depois de palavra de seção ("inciso VI", "CAPÍTULO VI O FIM") é número: fica em
         # maiúsculas para _expandir_numeros_pt, que só reconhece romano assim.
         if i > 0 and _PALAVRA_SECAO_ROMANO.fullmatch(palavras[i - 1].group(0)) and _romano(w) > 0:
+            partes.append(w)
+            continue
+        if _romano_com_contexto(texto, palavras, i):
             partes.append(w)
             continue
         inicio = i == 0 or not caixa_alta[i - 1]
@@ -871,7 +968,7 @@ _ORDINAIS_ES = (
 _ANTES_DE_CARDINAL_EN = frozenset({"War", "Phase", "Type", "Class", "Level", "Stage", "Mark", "Grade"})
 _NOMES_FEMININOS = frozenset({"Isabel", "Elizabeth", "Elisabete", "Beatriz", "Leonor", "Ester"})
 _SECOES = (
-    r"chapter|part|book|volume|section|act|scene|canto|cap[íi]tulo|parte|libro|tomo|secci[óo]n|acto|escena"
+    r"chapter|part|book|volume|section|act|scene|canto|cap[íi]tulo|parte|libro|tomo|secci[óo]n|acto|escena|siglo"
 )
 
 
