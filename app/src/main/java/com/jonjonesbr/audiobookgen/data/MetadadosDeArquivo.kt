@@ -23,8 +23,8 @@ import java.io.File
 data class DadosDoArquivo(val titulo: String?, val autor: String?, val capa: ByteArray?)
 
 /**
- * Lê título, autor e capa de PDF, MOBI e DOCX (o EPUB tem o próprio leitor, em [doEpub]). Nunca lança e nunca
- * passa de [LIMITE_MS]: sem resposta a tempo, o livro entra sem metadados. Python e PdfRenderer não podem ser
+ * Lê título, autor e capa de PDF, MOBI, AZW3, FB2 e DOCX (o EPUB tem o próprio leitor, em [doEpub]). Nunca lança
+ * e nunca passa de [LIMITE_MS]: sem resposta a tempo, o livro entra sem metadados. Python e PdfRenderer não podem ser
  * interrompidos no meio, então o trabalho segue em segundo plano e só a importação deixa de esperar por ele.
  */
 object MetadadosDeArquivo {
@@ -32,7 +32,7 @@ object MetadadosDeArquivo {
     private const val LARGURA_CAPA = 600
     private const val ALTURA_MAXIMA_CAPA = 1200
     private const val QUALIDADE_JPEG = 85
-    private val FORMATOS = setOf("pdf", "mobi", "docx")
+    private val FORMATOS = setOf("pdf", "mobi", "azw3", "fb2", "docx")
     private val VAZIO = DadosDoArquivo(null, null, null)
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -51,7 +51,7 @@ object MetadadosDeArquivo {
     }
 
     /**
-     * Título gravado na biblioteca. EPUB dá preferência ao título do próprio arquivo; PDF, MOBI e DOCX, ao
+     * Título gravado na biblioteca. EPUB dá preferência ao título do próprio arquivo; os demais, ao
      * escolhido pela pessoa ou ao do catálogo (o do arquivo só entra quando estes faltam).
      */
     fun tituloDoLivro(formato: String, meta: DadosDoArquivo, tituloPreferido: String?, nome: String): String =
@@ -84,7 +84,7 @@ object MetadadosDeArquivo {
         } catch (_: Exception) {
             VAZIO
         }
-        // A capa de PDF sai do PdfRenderer (o Python não renderiza); MOBI e DOCX já vêm do Python.
+        // A capa de PDF sai do PdfRenderer (o Python não renderiza); os outros já vêm do Python.
         return if (formato == "pdf") dados.copy(capa = dados.capa ?: capaDaPrimeiraPagina(arquivo)) else dados
     }
 

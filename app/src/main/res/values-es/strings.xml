@@ -121,7 +121,7 @@
     <string name="dialog_audiobook_duplicado_title">El audiolibro ya existe</string>
     <string name="dialog_audiobook_duplicado_msg">Ya hay un audiolibro llamado \"%1$s\" en tu biblioteca. ¿Convertir de nuevo de todos modos?</string>
     <string name="dialog_audiobook_duplicado_confirmar">Convertir de todos modos</string>
-    <string name="status_unsupported_format">⚠ Formato no compatible: .%1$s\nCompatibles: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
+    <string name="status_unsupported_format">⚠ Formato no compatible: .%1$s\nCompatibles: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML</string>
     <string name="reader_progresso_iniciando">Iniciando...</string>
     <string name="status_starting">⏳ Iniciando...</string>
     <string name="share_audiobook_chooser">Compartir audiolibro</string>
@@ -289,7 +289,7 @@
     <string name="licenca_texto_titulo">Texto de la GPL-3.0</string>
     <string name="licenca_erro_leitura">No se pudo abrir el texto de la licencia. Léelo en %1$s</string>
     <string name="label_formatos_suportados">Formatos compatibles</string>
-    <string name="formatos_suportados">EPUB · PDF · TXT · MD · DOC · DOCX · MOBI</string>
+    <string name="formatos_suportados">EPUB · PDF · TXT · MD · DOC · DOCX · MOBI · AZW3 · FB2 · HTML</string>
     <string name="hint_gemini_key">AIza...</string>
     <string name="hint_elevenlabs_key">sk_...</string>
     <string name="settings_help_pause_title">Pausa entre bloques</string>
@@ -362,7 +362,7 @@
     <string name="onboarding_btn_comecar">Comenzar</string>
 
     <!-- Onboarding Pages -->
-    <string name="onboarding_p1_rodape">EPUB  ·  PDF  ·  TXT  ·  MD  ·  DOC  ·  DOCX  ·  MOBI</string>
+    <string name="onboarding_p1_rodape">EPUB  ·  PDF  ·  TXT  ·  MD  ·  DOC  ·  DOCX  ·  MOBI  ·  AZW3  ·  FB2  ·  HTML</string>
 
     <!-- Battery Onboarding -->
 
@@ -1055,7 +1055,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="bib_adicionar_titulo">Añadir libro</string>
     <string name="bib_adicionar_desc">El libro queda guardado en la app, aunque el original desaparezca.</string>
     <string name="bib_add_aparelho">Del dispositivo</string>
-    <string name="bib_add_aparelho_sub">EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
+    <string name="bib_add_aparelho_sub">EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML</string>
     <string name="bib_add_gratis">Libros gratuitos</string>
     <string name="bib_add_gratis_sub">Gutenberg, Wikisource, Internet Archive</string>
     <string name="bib_add_pasta">Una carpeta completa</string>
@@ -1368,7 +1368,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="link_erro_invalido">Dirección no válida. Usa un enlace que empiece con https://</string>
     <string name="link_erro_http">Por seguridad, solo se aceptan enlaces que empiezan con https://. Cambia http:// por https://.</string>
     <string name="link_erro_pagina">Este enlace abre una página, no un archivo. Usa la dirección directa del archivo.</string>
-    <string name="link_erro_formato">Formato no compatible. Usa EPUB, PDF, TXT, MD, DOC, DOCX o MOBI.</string>
+    <string name="link_erro_formato">Formato no compatible. Usa EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3 o FB2.</string>
     <string name="link_erro_grande">El archivo es demasiado grande (límite de 200 MB).</string>
     <string name="link_erro_rede">No se pudo descargar: %1$s</string>
 

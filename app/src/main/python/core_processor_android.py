@@ -1738,6 +1738,12 @@ async def processar(
     return resultado
 
 
+# A mesma lista de domain/FormatoDeLivro.kt (um teste do Kotlin compara as duas).
+FORMATOS_SUPORTADOS = {
+    ".epub", ".pdf", ".txt", ".md", ".docx", ".doc", ".mobi", ".azw3", ".fb2", ".html", ".htm", ".xhtml",
+}
+
+
 async def processar_arquivo(
     caminho_arquivo: str,
     voz: str,
@@ -1751,17 +1757,15 @@ async def processar_arquivo(
 ) -> dict:
     """
     Wrapper de alto nível: extrai texto do arquivo e chama processar().
-    Suporta: .epub, .pdf, .txt, .md, .docx, .doc, .mobi
+    Suporta os formatos de FORMATOS_SUPORTADOS.
 
     Para EPUB/TXT/MD, o progress_cb recebe mensagens com "Capítulo X de N" quando
     o arquivo contém múltiplos capítulos detectáveis (capítulos viram chapter marks
     no MP3, navegáveis no player). PDF/DOCX/DOC/MOBI usam os capítulos do Leitor, sem mudar o texto narrado.
     """
     ext = Path(caminho_arquivo).suffix.lower()
-    formatos_suportados = {".epub", ".pdf", ".txt", ".md", ".docx", ".doc", ".mobi"}
-
-    if ext not in formatos_suportados:
-        return {"ok": False, "erro": f"Formato '{ext}' não suportado. Use: {', '.join(formatos_suportados)}"}
+    if ext not in FORMATOS_SUPORTADOS:
+        return {"ok": False, "erro": f"Formato '{ext}' não suportado. Use: {', '.join(sorted(FORMATOS_SUPORTADOS))}"}
 
     # Zera antes da extração (e não só no começo da síntese): um Cancelar ou Pausar apertado enquanto o
     # texto é extraído não pode ser apagado depois e deixar a conversão seguir.

@@ -39,6 +39,7 @@ import com.jonjonesbr.audiobookgen.data.ResolutorAudioDoLivro
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.domain.AbaBiblioteca
+import com.jonjonesbr.audiobookgen.domain.FormatoDeLivro
 import com.jonjonesbr.audiobookgen.domain.LivroDeExemploRegras
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrdemBiblioteca
@@ -824,12 +825,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         const val LARGURA_COLUNA_DP = 120f
         const val COLUNAS_MIN = 3
         const val COLUNAS_MAX = 8
-        val TIPOS_MIME = arrayOf(
-            "application/epub+zip", "application/pdf", "text/plain", "text/markdown",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/msword", "application/x-mobipocket-ebook",
-            // Muitos provedores não sabem o MIME de .doc/.mobi e reportam este genérico.
-            "application/octet-stream"
-        )
+        // Muitos provedores não sabem o MIME de .doc/.mobi/.fb2 e reportam o genérico.
+        val TIPOS_MIME = (FormatoDeLivro.values().flatMap { it.mimes } + "application/octet-stream").toTypedArray()
     }
 }

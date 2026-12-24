@@ -67,25 +67,19 @@ object LinkDeLivro {
         return caminho.substringAfterLast('/').takeIf { it.isNotBlank() }?.let { decodificar(it) }
     }
 
-    fun extensaoPorTipo(contentType: String?): String? = when (contentType?.substringBefore(';')?.trim()?.lowercase()) {
-        "application/epub+zip" -> "epub"
-        "application/pdf" -> "pdf"
-        "text/plain" -> "txt"
-        "text/markdown" -> "md"
-        "application/msword" -> "doc"
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
-        "application/x-mobipocket-ebook" -> "mobi"
-        else -> null
-    }
+    fun extensaoPorTipo(contentType: String?): String? = paraLink(formatoDe("", contentType))?.extensoes?.first()
 
     /** Nome final garantindo uma extensão suportada (do nome, ou do tipo do conteúdo); null se não dá para saber. */
     fun nomeComExtensao(nome: String?, contentType: String?): String? {
         val base = nome?.takeIf { it.isNotBlank() }
-        if (base != null && ehFormatoSuportado(base)) return base
+        if (base != null && paraLink(formatoDe(base, null)) != null) return base
         val ext = extensaoPorTipo(contentType) ?: return null
         val semExt = (base ?: "livro").substringBeforeLast('.', base ?: "livro")
         return "$semExt.$ext"
     }
+
+    /** HTML só entra por arquivo do aparelho: o que um link devolve em HTML é uma página da web. */
+    private fun paraLink(formato: FormatoDeLivro?): FormatoDeLivro? = formato?.takeIf { it != FormatoDeLivro.HTML }
 
     private fun decodificar(s: String): String = runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
 }

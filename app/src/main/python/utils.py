@@ -720,8 +720,14 @@ def extrair_texto_limpo(caminho: str, ext: str) -> str:
         elif ext == ".doc":
             import doc_extract
             texto_final.append(doc_extract.extrair_texto_doc(caminho))
-        elif ext == ".mobi":
+        elif ext in [".mobi", ".azw3"]:
             texto_final.append(_processar_mobi_para_texto(caminho))
+        elif ext == ".fb2":
+            import fb2_extract
+            texto_final.extend(texto for texto, _ in fb2_extract.extrair_blocos(caminho))
+        elif ext in [".html", ".htm", ".xhtml"]:
+            import html_extract
+            texto_final.extend(texto for texto, _ in html_extract.extrair_blocos(caminho))
     except Exception as e:
         logger.error(f"Erro na extração ({ext}): {e}")
         raise
