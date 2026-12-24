@@ -339,6 +339,154 @@ _SECAO_ROMANO_TITULO = r"s[ée]culo|tomo|volume|t[íi]tulo|canto|artigo|milênio
 _PALAVRA_SECAO_ROMANO = re.compile(rf"(?:{_SECAO_ROMANO_CAPITULO}|{_SECAO_ROMANO_INCISO}|{_SECAO_ROMANO_TITULO})", re.IGNORECASE)
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Moedas e referências bíblicas (pt)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Valor monetário: milhar com ponto ("1.000,00"), decimal com vírgula ("2,5") ou centavos com ponto ("30.00").
+# O (?!\d) não corta número no meio, e o ponto final da frase ("R$ 10. Ele") não entra no valor.
+_NUMERO_MOEDA = r"(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[,.]\d{1,2})?)(?!\d)"
+_ESCALA_MOEDA = r"mil|milh(?:ão|ões)|bilh(?:ão|ões)|trilh(?:ão|ões)|mi|bi|tri"
+_ESCALA_ABREVIADA = {"mi": "milh", "bi": "bilh", "tri": "trilh"}  # "R$ 1,5 bi" → "bilhão"; "R$ 3 mi" → "milhões"
+_MOEDA_PREFIXO = re.compile(
+    r"(?<![\w$])(R\$|US\$|\$|€|£)\s*" + _NUMERO_MOEDA + r"(?:\s+(" + _ESCALA_MOEDA + r")(?!\w)(\s+e\s+meio(?!\w))?)?"
+    r"(?:\s+(?:de\s+)?(?:reais|dólares|euros|libras)(?!\w))?"  # "R$ 2 milhões de reais": o nome não se repete
+)
+_MOEDA_SUFIXO = re.compile(r"(?<![\d.,])" + _NUMERO_MOEDA + r"\s*([$€£])")
+# Singular, plural e se o nome é feminino (libra)
+_MOEDAS_PT = {
+    "R$": ("real", "reais", False),
+    "US$": ("dólar", "dólares", False),
+    "$": ("dólar", "dólares", False),
+    "€": ("euro", "euros", False),
+    "£": ("libra", "libras", True),
+}
+# Réis antigos: "1:700$000" (contos), "500$000" (mil réis), "2$500" (réis)
+_REIS = re.compile(r"(?<![\w.,:])(?:(\d{1,3}):)?(\d{1,3})?\$(\d{3})(?!\d)")
+_REIS_EM_OUTRO_VALOR = re.compile(r"\d\$\d{3}(?!\d)|\d:\d{3}\$")
+
+
+def _separa_reais_centavos(numero: str) -> tuple:
+    """'1.234,56' → (1234, 56); '30.00' → (30, 0); '2,5' → (2, 50)."""
+    if "," in numero:
+        inteiro, _, centavos = numero.partition(",")
+    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", numero):
+        inteiro, centavos = numero, ""
+    else:
+        inteiro, _, centavos = numero.partition(".")
+    return int(inteiro.replace(".", "")), (int(centavos.ljust(2, "0")) if centavos else 0)
+
+
+def _moeda_sem_escala(numero: str, simbolo: str) -> str:
+    """Valor simples por extenso: 'R$ 1,50' → 'um real e cinquenta centavos'."""
+    reais, centavos = _separa_reais_centavos(numero)
+    singular, plural, fem = _MOEDAS_PT[simbolo]
+    partes = []
+    if reais or not centavos:
+        nome = singular if reais == 1 else plural
+        # "R$ 1.000.000" é "um milhão de reais", mas "um milhão e cinco mil reais" não leva "de"
+        if reais >= 1_000_000 and reais % 1_000_000 == 0:
+            nome = "de " + nome
+        partes.append(f"{_numero_extenso(reais, fem)} {nome}")
+    if centavos:
+        partes.append(_numero_extenso(centavos) + (" centavo" if centavos == 1 else " centavos"))
+    return " e ".join(partes)
+
+
+def _moeda_com_escala(numero: str, simbolo: str, escala: str, meio: bool) -> str:
+    """'R$ 2,5 milhões' → 'dois vírgula cinco milhões de reais'; 'R$ 15 mil' → 'quinze mil reais'."""
+    plural = _MOEDAS_PT[simbolo][1]
+    if escala in _ESCALA_ABREVIADA:
+        singular = int(re.split(r"[.,]", numero)[0]) < 2
+        escala = _ESCALA_ABREVIADA[escala] + ("ão" if singular else "ões")
+    de = "" if escala == "mil" else "de "
+    if escala == "mil" and numero == "1":
+        return f"mil{' e meio' if meio else ''} {plural}"
+    return f"{_decimal_extenso(numero)} {escala}{' e meio' if meio else ''} {de}{plural}"
+
+
+def _moeda_prefixo_pt(m) -> str:
+    simbolo, numero, escala, meio = m.group(1), m.group(2), m.group(3), m.group(4)
+    if escala:
+        return _moeda_com_escala(numero, simbolo, escala, bool(meio))
+    return _moeda_sem_escala(numero, simbolo)
+
+
+def _reais_antigos_pt(texto: str) -> str:
+    """Troca os réis antigos por extenso. '$500' sozinho segue como dólar, salvo se houver outro valor em réis."""
+    outro_valor = _REIS_EM_OUTRO_VALOR.search(texto) is not None
+
+    def _reis(m):
+        contos, mil, reais = m.group(1), m.group(2), m.group(3)
+        if not contos and not mil and not outro_valor:
+            return m.group(0)
+        total = (int(contos or 0) * 1000 + int(mil or 0)) * 1000 + int(reais)
+        n_contos, resto = divmod(total, 1_000_000)
+        if not n_contos:
+            return _numero_extenso(total) + " réis"
+        conto = _numero_extenso(n_contos) + (" conto" if n_contos == 1 else " contos")
+        return conto + " de réis" if not resto else f"{conto} e {_numero_extenso(resto)} réis"
+
+    return _REIS.sub(_reis, texto)
+
+
+def _expandir_moedas_pt(texto: str) -> str:
+    """Moedas (R$, US$, $, €, £) e réis antigos viram extenso; o símbolo não pode sobrar para o TTS."""
+    texto = _reais_antigos_pt(texto)
+    texto = _MOEDA_PREFIXO.sub(_moeda_prefixo_pt, texto)
+    return _MOEDA_SUFIXO.sub(lambda m: _moeda_sem_escala(m.group(1), m.group(2)), texto)
+
+
+# Abreviação → nome do livro. Livro sem abreviação diferente (Jó, Tiago...) entra como nome puro.
+_TABELA_LIVROS = (
+    "Gn=Gênesis;Êx=Êxodo;Lv=Levítico;Nm=Números;Dt=Deuteronômio;Js=Josué;Jz=Juízes;Rt=Rute;Sm=Samuel;"
+    "Rs=Reis;Cr=Crônicas;Ed=Esdras;Ne=Neemias;Et=Ester;Jó=Jó;Sl=Salmos;Pv=Provérbios;Ec=Eclesiastes;"
+    "Ct=Cânticos;Is=Isaías;Jr=Jeremias;Lm=Lamentações;Ez=Ezequiel;Dn=Daniel;Os=Oseias;Jl=Joel;Am=Amós;"
+    "Ob=Obadias;Jn=Jonas;Mq=Miqueias;Na=Naum;Hc=Habacuque;Sf=Sofonias;Ag=Ageu;Zc=Zacarias;Ml=Malaquias;"
+    "Mt=Mateus;Mc=Marcos;Lc=Lucas;Jo=João;At=Atos;Rm=Romanos;Co=Coríntios;Gl=Gálatas;Ef=Efésios;"
+    "Fp=Filipenses;Cl=Colossenses;Ts=Tessalonicenses;Tm=Timóteo;Tt=Tito;Fm=Filemom;Hb=Hebreus;"
+    "Tg=Tiago;Pe=Pedro;Jd=Judas;Ap=Apocalipse"
+)
+_LIVROS_BIBLIA = dict(par.split("=") for par in _TABELA_LIVROS.split(";"))
+# Palavras ou nomes comuns com maiúscula ("Os 3:15 minutos", "Na 2:30"): só valem com número antes ("1 Co 13:4")
+_ABREVIATURAS_AMBIGUAS = frozenset({"Os", "Na", "Ed", "Co"})
+_NOMES_LIVROS = sorted(set(_LIVROS_BIBLIA.values()) | {"Salmo"}, key=len, reverse=True)
+_ABREVIATURAS_LIVROS = sorted(set(_LIVROS_BIBLIA) - set(_NOMES_LIVROS), key=len, reverse=True)
+_REF_BIBLICA = re.compile(
+    r"(?<![\w:.,])(?:([1-3])[ \t]?)?"
+    # O ponto só depois de abreviação ("Mt. 5:3"): "Ele chamou João. 3:15 era a hora." é fim de frase
+    r"((?:" + "|".join(_NOMES_LIVROS) + r")(?=[ \t])|(?:" + "|".join(_ABREVIATURAS_LIVROS) + r")(?=\.?[ \t]))"
+    # Versículo não começa com zero: "Encontrei Pedro 12:00" é horário
+    r"\.?[ \t]+(\d{1,3}):([1-9]\d{0,2})(?:-(\d{1,3}))?(?![\d:])"
+    r"(?!\s+da\s+(?:manhã|tarde|noite|madrugada))"  # "Saiu com João 10:30 da manhã" também
+)
+# Só estes livros são numerados. Os históricos são "o primeiro"; as cartas, "a primeira"
+_LIVROS_NUMERADOS = {
+    **dict.fromkeys(("Samuel", "Reis", "Crônicas"), "o"),
+    **dict.fromkeys(("Coríntios", "Tessalonicenses", "Timóteo", "Pedro", "João"), "a"),
+}
+_ORDINAL_LIVRO = {"1": "primeir", "2": "segund", "3": "terceir"}
+
+
+def _referencia_biblica(m) -> str:
+    numero, livro = m.group(1), m.group(2)
+    if not numero and livro in _ABREVIATURAS_AMBIGUAS:
+        return m.group(0)
+    nome = _LIVROS_BIBLIA.get(livro, livro)
+    prefixo = ""
+    if numero:
+        # "Capítulo 1 Daniel 3:15": o número não é do livro e fica como está
+        genero = _LIVROS_NUMERADOS.get(nome)
+        prefixo = (_ORDINAL_LIVRO[numero] + genero if genero else numero) + " "
+    versiculo = _numero_extenso(int(m.group(4))) + (f" a {_numero_extenso(int(m.group(5)))}" if m.group(5) else "")
+    return f"{prefixo}{nome} {_numero_extenso(int(m.group(3)))}, {versiculo}"
+
+
+def _expandir_referencias_biblicas(texto: str) -> str:
+    """'João 3:16' → 'João três, dezesseis'. Vem antes das horas, que leriam '3:16' como horário."""
+    return _REF_BIBLICA.sub(_referencia_biblica, texto)
+
+
 def _expandir_numeros_pt(texto: str) -> str:
     """Expande números, ordinais, porcentagens, moedas, datas, unidades."""
 
@@ -411,40 +559,8 @@ def _expandir_numeros_pt(texto: str) -> str:
             flags=re.IGNORECASE,
         )
 
-    # Moeda R$: R$ 1.234,56
-    def _moeda_real(m):
-        reais = int(m.group(1).replace(".", ""))
-        centavos = int(m.group(2) or "0")
-        result = _numero_extenso(reais) + (" real" if reais == 1 else " reais")
-        if centavos:
-            result += " e " + _numero_extenso(centavos) + (" centavo" if centavos == 1 else " centavos")
-        return result
-
-    texto = re.sub(r"R\$\s*([\d.]+)(?:,(\d{2}))?", _moeda_real, texto)
-
-    # Outras moedas: $, €, £
-
-    _UNIDADE = {"$": ("dólar", "dólares"), "€": ("euro", "euros"), "£": ("libra", "libras")}
-
-    def _valor_moeda(valor, simbolo):
-        inteiro_txt, _, cent_txt = valor.partition(",")
-        inteiro = int(inteiro_txt.replace(".", "") or "0")
-        centavos = int((cent_txt + "0")[:2]) if cent_txt else 0
-        singular, plural = _UNIDADE[simbolo]
-        texto_valor = _numero_extenso(inteiro) + " " + (singular if inteiro == 1 else plural)
-        if centavos:
-            texto_valor += " e " + _numero_extenso(centavos) + (" centavo" if centavos == 1 else " centavos")
-        return texto_valor
-
-    def _moeda_outra(m):
-        return _valor_moeda(m.group(1), m.group(2))
-
-    texto = re.sub(r"(?<![\d.,])(\d[\d.]*(?:,\d{1,2})?)\s*([$€£])", _moeda_outra, texto)
-    texto = re.sub(
-        r"(?:US)?([$€£])\s*(\d[\d.]*(?:,\d{1,2})?)",
-        lambda m: _valor_moeda(m.group(2), m.group(1)),
-        texto,
-    )
+    # Moedas e réis antigos (função própria, mais abaixo)
+    texto = _expandir_moedas_pt(texto)
 
     # Datas DD/MM/YYYY
     def _data_pt(m):
@@ -1090,6 +1206,8 @@ def normalizar(
     lang = idioma.lower()[:2]
 
     if lang == "pt":
+        # Antes das abreviações e das horas: "Mt 5:3" e "João 3:16" não podem virar horário
+        t = _expandir_referencias_biblicas(t)
         t = _expandir_abreviacoes_pt(t)
         t = _expandir_numeros_pt(t)
         if numeros_soltos:
