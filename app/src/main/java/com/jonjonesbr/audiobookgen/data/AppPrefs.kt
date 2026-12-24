@@ -15,6 +15,7 @@ import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.UltimoAudiobook
 import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
 import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.util.AutoRewindMode
@@ -406,6 +407,24 @@ class AppPrefs(context: Context) {
     var pastaDestino: String?
         get() = p.getString("pasta_destino", null)
         set(v) = p.edit().putString("pasta_destino", v).apply()
+
+    /**
+     * Último audiolivro que começou a tocar, para retomar pelo fone ou painel com o app encerrado. Fica fora do
+     * backup de propósito (a lista do AppPrefsBackup é explícita): o caminho é deste aparelho.
+     */
+    var ultimoAudiobook: UltimoAudiobook?
+        get() = p.getString("ultimo_audiobook_caminho", null)?.let {
+            UltimoAudiobook(it, p.getString("ultimo_audiobook_nome", null).orEmpty())
+        }
+        set(v) {
+            val editor = p.edit()
+            if (v == null) {
+                editor.remove("ultimo_audiobook_caminho").remove("ultimo_audiobook_nome")
+            } else {
+                editor.putString("ultimo_audiobook_caminho", v.caminho).putString("ultimo_audiobook_nome", v.nome)
+            }
+            editor.apply()
+        }
 
     /** Velocidade única de antes da velocidade por família de vozes; só fica para o backup e para a migração. */
     var guidedSpeedMult: Float

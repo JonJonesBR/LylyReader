@@ -232,6 +232,16 @@
             </intent-filter>
         </service>
 
+        <!-- Botão do fone ou do painel com o app encerrado: inicia o AudioPlayerService para a retomada
+             (onPlaybackResumption). Exportado, porque o sistema é quem manda o botão. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <!-- Serviço da leitura guiada em 2º plano (mantém processo vivo + notificação) -->
         <service
             android:name=".service.VideoExportService"

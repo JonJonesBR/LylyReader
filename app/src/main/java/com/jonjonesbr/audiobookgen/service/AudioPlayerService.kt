@@ -200,6 +200,8 @@ class AudioPlayerService : MediaLibraryService() {
 
     private val appPrefs by lazy { AppPrefs(applicationContext) }
 
+    private val ultimoAudiobook by lazy { UltimoAudiobookTocado(this, appPrefs, ::caminhoAceitoParaTocar) }
+
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> get() = _state.asStateFlow()
 
@@ -378,6 +380,24 @@ class AudioPlayerService : MediaLibraryService() {
             }
             return future
         }
+
+        // Fone, painel ou relógio mandam play sem mídia carregada (app encerrado): devolve o último audiolivro, na
+        // posição salva; a sessão o carrega e toca. O sistema também chama isto depois de ligar o aparelho, só para
+        // desenhar o cartão do painel, sem tocar: por isso nada aqui muda a tela nem entra em primeiro plano. O estado
+        // do item vem do onMediaItemTransition e do aoFicarPronto, como em qualquer reprodução.
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Com a leitura guiada ativa, quem responde ao botão é a sessão dela: não troca o livro por baixo.
+            val retomada = if (GuidedPlaybackBridge.manager == null) ultimoAudiobook.retomada() else null
+            if (retomada == null) {
+                encerrarSemMidia()
+                return Futures.immediateFailedFuture(IllegalStateException("Nada para retomar"))
+            }
+            val itens = listOf(montarItem(retomada.caminho, retomada.nome))
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(itens, 0, retomada.posicaoMs))
+        }
     }
 
     private val notificationProvider = object : MediaNotification.Provider {
@@ -446,7 +466,9 @@ class AudioPlayerService : MediaLibraryService() {
                 Player.STATE_READY -> if (esperaReady.aoFicarReady()) {
                     aoFicarPronto()
                 }
-                Player.STATE_ENDED -> aoTerminar()
+                // Sem item não há o que terminar: a sessão dá play mesmo quando a retomada falha
+                // (onPlaybackResumption), e a playlist vazia também chega aqui. A notificação voltaria, sem título.
+                Player.STATE_ENDED -> if (exoPlayer.mediaItemCount > 0) aoTerminar()
                 else -> {}
             }
         }
@@ -470,7 +492,10 @@ class AudioPlayerService : MediaLibraryService() {
             // por vez. Só pausar deixava a barra dela aberta junto com o mini player do audiobook.
             // Só com mídia carregada: um "play" de botão de mídia/fone com a playlist vazia (audiobook já fechado
             // pela leitura guiada) não pode matar a leitura guiada que está tocando.
-            if (playWhenReady && exoPlayer.mediaItemCount > 0) encerrarLeituraGuiada()
+            if (playWhenReady && exoPlayer.mediaItemCount > 0) {
+                encerrarLeituraGuiada()
+                ultimoAudiobook.gravar(_state.value.caminho, _state.value.trackName)
+            }
             reconciliarEstadoPlay()
         }
 
@@ -559,11 +584,11 @@ class AudioPlayerService : MediaLibraryService() {
         }
         when (intent.action) {
             ACTION_INICIAR    -> {
-                val caminho = intent.getStringExtra(EXTRA_CAMINHO) ?: return START_NOT_STICKY
+                val caminho = intent.getStringExtra(EXTRA_CAMINHO)
                 // O serviço é exportado: qualquer app pode mandar ACTION_INICIAR. Só toca o que
                 // está nas pastas do app (filesDir, Downloads, MediaStore, pasta SAF escolhida).
-                if (!caminhoAceitoParaTocar(caminho)) {
-                    Log.w(TAG, "ACTION_INICIAR recusado: caminho fora das pastas permitidas")
+                if (caminho == null || !caminhoAceitoParaTocar(caminho)) {
+                    Log.w(TAG, "ACTION_INICIAR recusado: sem caminho ou fora das pastas permitidas")
                     // startForegroundService exige startForeground em ~5 s, senão o sistema derruba
                     // o processo. Por isso o serviço vira foreground antes de encerrar. Só encerra
                     // se não estiver tocando, para não parar a reprodução atual.
@@ -575,6 +600,9 @@ class AudioPlayerService : MediaLibraryService() {
                 val posicaoInicial = intent.getLongExtra(EXTRA_POSICAO_MS, -1L).takeIf { it >= 0L }
                 iniciar(caminho, nome, posicaoInicial)
             }
+            // Botão do fone ou do painel com o app encerrado, vindo do MediaButtonReceiver por startForegroundService:
+            // entra em primeiro plano já, haja ou não o que retomar (onPlaybackResumption encerra se não houver).
+            Intent.ACTION_MEDIA_BUTTON -> playerNotificationManager.iniciarForeground()
             PlayerNotificationManager.ACTION_PLAY_PAUSE ->
                 executarAcaoComFaixaOuRetomar(intent, startId) { alternarPlayPause() }
             PlayerNotificationManager.ACTION_RECUAR ->
@@ -667,17 +695,7 @@ class AudioPlayerService : MediaLibraryService() {
         if (concluido && caminhoPreparado == caminho) {
             prepararNovoItem(caminho, nome)
         }
-        // Relê o livro.json a cada pedido de reprodução: o autor pode ter sido editado na biblioteca.
-        autorDoLivroCache = null
-        val item = MediaItem.Builder()
-            .setUri(uriPara(caminho))
-            .setMediaId(caminho)
-            .setMediaMetadata(
-                // Com autor do livro conhecido, a mídia (Android 13+) mostra o autor, não a etiqueta do MP3.
-                MediaMetadata.Builder().setTitle(nome).setArtist(autorDoLivro(caminho))
-                    .setIsBrowsable(false).setIsPlayable(true).build()
-            )
-            .build()
+        val item = montarItem(caminho, nome)
         // Garante foreground + notificação desde o primeiro momento (inclusive em falha
         // imediata de prepare): sem isso um erro antes do primeiro ready deixava o serviço
         // started sem FGS e a notificação podia nem existir — a falha ficava invisível.
@@ -699,6 +717,19 @@ class AudioPlayerService : MediaLibraryService() {
             // Só o nome do arquivo no log: o caminho completo revela pastas do aparelho.
             CrashLogWriter.log(e, "AudioPlayerService.iniciar", "arquivo=${File(caminho).name}, nome=$nome")
         }
+    }
+
+    /** Item do audiobook. Relê o livro.json a cada pedido: o autor pode ter sido editado na biblioteca. */
+    private fun montarItem(caminho: String, nome: String): MediaItem {
+        autorDoLivroCache = null
+        return itemDeAudiobook(caminho, nome, uriPara(caminho), autorDoLivro(caminho))
+    }
+
+    /** Encerra o serviço iniciado só para um botão que não tinha o que tocar, sem deixar notificação. */
+    private fun encerrarSemMidia() {
+        if (exoPlayer.mediaItemCount > 0) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     /** Após erro no prepare, o player volta pra STATE_IDLE e play() sozinho é no-op — prepara
@@ -1003,6 +1034,8 @@ class AudioPlayerService : MediaLibraryService() {
             )
         }
         PlayerStateHolder.update(_state.value)
+        // Troca de livro sem pausar: playWhenReady não muda, então o onPlayWhenReadyChanged não grava o livro novo.
+        if (exoPlayer.playWhenReady) ultimoAudiobook.gravar(_state.value.caminho, _state.value.trackName)
         monitorarArquivo(caminho)
         playerNotificationManager.iniciarForeground()
         iniciarTick()
@@ -1070,6 +1103,8 @@ class AudioPlayerService : MediaLibraryService() {
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
         } catch (e: Exception) { Log.w(TAG, "Falha ao parar o ExoPlayer", e) }
+        // Sem item carregado, tocar o mesmo arquivo de novo tem de preparar tudo outra vez (posição, capítulos, tick).
+        caminhoPreparado = null
         try {
             audioFocusController.abandonar()
         } catch (e: Exception) {
