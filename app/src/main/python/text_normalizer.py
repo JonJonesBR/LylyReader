@@ -1,10 +1,9 @@
 """
 text_normalizer.py - Normalização de texto pré-G2P para TTS.
 
-Consolida e expande as normalizações existentes (narration_normalizer.py,
-text_processor.py) em um único ponto de entrada, adicionando cobertura para
-casos críticos de audiobook: moedas, números, abreviações, siglas, símbolos,
-datas, ordinais, unidades.
+Ponto de entrada único da normalização, com cobertura para casos críticos de
+audiobook: moedas, números, abreviações, siglas, símbolos, datas, ordinais,
+unidades.
 
 Chamado antes de qualquer G2P, em todos os pipelines (local e remoto).
 """

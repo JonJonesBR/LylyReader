@@ -412,6 +412,23 @@ def aplicar_intervalo(texto: str, intervalo: dict) -> str:
     return texto
 
 
+def _cortar_frase_longa(frase: str, limite: int) -> list:
+    """Parte uma frase maior que `limite` no último espaço antes do limite, para não partir palavras.
+    Só corta à força quando uma palavra sozinha já passa do limite."""
+    pedacos = []
+    restante = frase
+    while len(restante) > limite:
+        # Qualquer espaço vale, inclusive quebra de linha (lista sem pontuação, uma palavra por linha)
+        corte = next((i for i in range(limite, 0, -1) if restante[i].isspace()), limite)
+        # Pedaço vazio (espaços das pontas) não vira bloco: o TTS não tem o que ler nele.
+        if restante[:corte].strip():
+            pedacos.append(restante[:corte].rstrip())
+        restante = restante[corte:].lstrip()
+    if restante:
+        pedacos.append(restante)
+    return pedacos
+
+
 def dividir_em_sentencas(texto: str, limite: int = CHUNK_LIMITE) -> list:
     sentencas = re.split(r"(?<=[.!?])\s+", texto)
     blocos = []
@@ -423,7 +440,7 @@ def dividir_em_sentencas(texto: str, limite: int = CHUNK_LIMITE) -> list:
             if bloco_atual:
                 blocos.append(bloco_atual)
             if len(sentenca) > limite:
-                blocos.extend([sentenca[i:i + limite] for i in range(0, len(sentenca), limite)])
+                blocos.extend(_cortar_frase_longa(sentenca, limite))
                 bloco_atual = ""
             else:
                 bloco_atual = sentenca
