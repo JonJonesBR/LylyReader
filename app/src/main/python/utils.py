@@ -85,6 +85,8 @@ def pct_nao_regride(novo: int, maior_ate_agora: int) -> int:
 
 # Primeira palavra da linha de progresso que o Kotlin lê (ProgressoDaConversao.PREFIXO).
 PREFIXO_PROGRESSO = "@progresso"
+# Primeira palavra da linha de etapa (ProgressoDaConversao.PREFIXO_ETAPA): etapa da conversão, traduzida no Android.
+PREFIXO_ETAPA = "@etapa"
 # Blocos concluídos com sucesso, de motor de rede, usados para decidir se a conexão está lenta.
 JANELA_CONEXAO_LENTA = 5
 # Mínimo de blocos na janela antes de dizer que a conexão está lenta (evita aviso por um bloco isolado).
@@ -128,6 +130,12 @@ def linha_de_progresso(pct: int, eta_s: int = -1, falhas: int = 0, refazendo: in
     if lenta:
         partes.append("lenta=1")
     return " ".join(partes)
+
+
+def linha_de_etapa(nome: str, **valores) -> str:
+    """Linha "@etapa <nome> chave=valor ..." que o Kotlin traduz (TextoDeProgresso). Os valores não podem ter
+    espaço: o Kotlin separa os campos por espaço. Não traz texto de tela, para sair no idioma do app."""
+    return " ".join([PREFIXO_ETAPA, nome] + [f"{chave}={valor}" for chave, valor in valores.items()])
 
 
 class ProgressTracker:
@@ -220,19 +228,6 @@ class ProgressTracker:
         )
 
 
-def estimar_duracao(texto: str, velocidade: str = "+0%") -> str:
-    palavras = len(texto.split())
-    wpm_base = 150
-    try:
-        mod = int(velocidade.replace("%", "").replace("+", ""))
-        fator = 1 + (mod / 100)
-    except ValueError:
-        fator = 1.0
-    wpm_real = max(wpm_base * fator, 1)
-    segundos = (palavras / wpm_real) * 60
-    return formatar_duracao(segundos)
-
-
 def contar_estatisticas(texto: str) -> dict:
     palavras = texto.split()
     frases = re.split(r"[.!?]+", texto)
@@ -242,7 +237,6 @@ def contar_estatisticas(texto: str) -> dict:
         "palavras": len(palavras),
         "frases": len([f for f in frases if f.strip()]),
         "paragrafos": len(paragrafos),
-        "paginas_estimadas": math.ceil(len(palavras) / 250),
     }
 
 

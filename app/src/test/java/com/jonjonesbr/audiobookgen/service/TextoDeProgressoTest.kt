@@ -49,11 +49,58 @@ class TextoDeProgressoTest {
 
     @Test
     fun `linha de retry vinda do Python vira a frase de refazer`() {
-        val linhas = "Capítulo 2 de 4\n@progresso pct=60 refazendo=2 rodada=1 rodadas=3"
+        val linhas = "@etapa capitulo n=2 total=4\n@progresso pct=60 refazendo=2 rodada=1 rodadas=3"
         assertEquals(
-            "Capítulo 2 de 4\n60% · Redoing 2 parts (attempt 1 of 3), please wait…",
+            "Chapter 2 of 4\n60% · Redoing 2 parts (attempt 1 of 3), please wait…",
             TextoDeProgresso.montar(context, linhas),
         )
+    }
+
+    @Test
+    fun `etapa sem valores sai no idioma do app`() {
+        assertEquals("Joining audio…", TextoDeProgresso.montar(context, "@etapa juntando"))
+    }
+
+    @Test
+    fun `etapa desconhecida vira o texto generico e nunca o nome cru`() {
+        assertEquals("Preparing…", TextoDeProgresso.montar(context, "@etapa nova_coisa x=1"))
+    }
+
+    @Test
+    fun `retomada mostra quantos blocos ja estavam prontos`() {
+        assertEquals(
+            "Resuming: 3 of 10 blocks ready.",
+            TextoDeProgresso.montar(context, "@etapa retomando prontos=3 total=10"),
+        )
+    }
+
+    @Test
+    fun `resumo com capitulos usa o plural certo`() {
+        assertEquals(
+            "EPUB · 3 chapters · 1200 words",
+            TextoDeProgresso.montar(context, "@etapa resumo formato=EPUB capitulos=3 palavras=1200"),
+        )
+    }
+
+    @Test
+    fun `resumo sem capitulos mostra so formato e palavras`() {
+        assertEquals(
+            "PDF · 1 word",
+            TextoDeProgresso.montar(context, "@etapa resumo formato=PDF palavras=1"),
+        )
+    }
+
+    @Test
+    fun `pronto mostra a duracao curta e o tamanho`() {
+        assertEquals(
+            "Done! 1:05 | 3.2 MB",
+            TextoDeProgresso.montar(context, "@etapa pronto duracao_s=65 tamanho_mb=3.2"),
+        )
+    }
+
+    @Test
+    fun `linha comum passa como esta`() {
+        assertEquals("texto comum", TextoDeProgresso.montar(context, "texto comum"))
     }
 
     @Test

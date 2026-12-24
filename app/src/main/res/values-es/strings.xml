@@ -1252,6 +1252,27 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="conv_previa_sem_blocos">Todavía no hay ningún trozo listo para escuchar.</string>
     <string name="conv_previa_titulo">Vista previa: %1$s</string>
     <string name="conv_comprimindo_audio">Comprimiendo audio…</string>
+    <string name="conv_etapa_generica">Preparando…</string>
+    <string name="conv_etapa_extraindo">Extrayendo el texto…</string>
+    <string name="conv_etapa_testando_voz">Probando el motor de voz…</string>
+    <string name="conv_etapa_personagens_indisponiveis">Voces de los personajes no disponibles para este texto; se usa solo la del narrador.</string>
+    <string name="conv_etapa_retomando">Reanudando: %1$d de %2$d bloques listos.</string>
+    <string name="conv_etapa_preparando_voz">Preparando la voz…</string>
+    <string name="conv_etapa_juntando">Uniendo el audio…</string>
+    <string name="conv_etapa_metadados">Añadiendo metadatos…</string>
+    <string name="conv_etapa_finalizando">Finalizando…</string>
+    <string name="conv_etapa_pronto">¡Listo! %1$s | %2$s MB</string>
+    <string name="conv_etapa_capitulo">Capítulo %1$d de %2$d</string>
+    <string name="conv_etapa_resumo">%1$s · %2$s · %3$s</string>
+    <string name="conv_etapa_resumo_sem_capitulos">%1$s · %2$s</string>
+    <plurals name="conv_etapa_palavras">
+        <item quantity="one">%d palabra</item>
+        <item quantity="other">%d palabras</item>
+    </plurals>
+    <plurals name="conv_etapa_capitulos">
+        <item quantity="one">%d capítulo</item>
+        <item quantity="other">%d capítulos</item>
+    </plurals>
     <string name="conv_compartilhar">Compartir</string>
     <string name="conv_fechar">Cerrar</string>
     <string name="conv_erro_titulo">No se pudo crear el audiolibro</string>

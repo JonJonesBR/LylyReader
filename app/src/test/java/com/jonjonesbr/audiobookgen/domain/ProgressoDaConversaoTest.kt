@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ProgressoDaConversaoTest {
 
@@ -79,5 +80,48 @@ class ProgressoDaConversaoTest {
     fun `percentual fora de 0 a 100 e limitado`() {
         assertEquals(100, ProgressoDaConversao.ler("@progresso pct=150 eta_s=1")?.pct)
         assertTrue(ProgressoDaConversao.ler("@progresso pct=-3")?.pct == 0)
+    }
+
+    @Test
+    fun `le a linha de etapa com nome e valores`() {
+        assertEquals(
+            ParteDaMensagem.Etapa("retomando", mapOf("prontos" to "3", "total" to "10")),
+            ProgressoDaConversao.lerEtapa("@etapa retomando prontos=3 total=10")
+        )
+    }
+
+    @Test
+    fun `linha sem o prefixo de etapa ou sem nome nao e etapa`() {
+        assertNull(ProgressoDaConversao.lerEtapa("Capítulo 3 de 10"))
+        assertNull(ProgressoDaConversao.lerEtapa("@etapa"))
+    }
+
+    @Test
+    fun `partes separa progresso, etapa e texto comum na mesma mensagem`() {
+        val partes = ProgressoDaConversao.partes("@etapa capitulo n=2 total=4\n@progresso pct=30 eta_s=20")
+        assertEquals(
+            listOf(
+                ParteDaMensagem.Etapa("capitulo", mapOf("n" to "2", "total" to "4")),
+                ParteDaMensagem.Progresso(ProgressoEstruturado(pct = 30, etaSegundos = 20, falhas = 0)),
+            ),
+            partes
+        )
+    }
+
+    @Test
+    fun `todaEtapaDoPythonTemStringNosTresIdiomas`() {
+        // Roda com o diretório do módulo app como atual: o Python e os strings.xml estão ao lado.
+        val python = File("src/main/python/core_processor_android.py").readText()
+        val nomesNoPython = Regex("""linha_de_etapa\(\s*['"](\w+)['"]""")
+            .findAll(python).map { it.groupValues[1] }.toSet()
+        assertEquals(ProgressoDaConversao.ETAPAS, nomesNoPython)
+
+        val xmls = listOf("values", "values-pt", "values-es")
+            .map { File("src/main/res/$it/strings.xml").readText() }
+        for (nome in ProgressoDaConversao.ETAPAS) {
+            for (xml in xmls) {
+                assertTrue("falta conv_etapa_$nome", xml.contains("name=\"conv_etapa_$nome\""))
+            }
+        }
     }
 }

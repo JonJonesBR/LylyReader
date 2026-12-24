@@ -35,11 +35,11 @@ from config_android import (
 from utils import (
     formatar_duracao, dividir_em_sentencas, dividir_em_capitulos,
     garantir_temp_dir, ProgressTracker, aplicar_intervalo, ler_texto_pronto,
-    extrair_texto_limpo, contar_estatisticas, estimar_duracao, sanitizar_trecho_para_tts,
+    extrair_texto_limpo, contar_estatisticas, sanitizar_trecho_para_tts,
     precisa_sanear, remover_secao_notas_final,
     PCT_FIM_SINTESE, PCT_FIM_JUNCAO, PCT_FIM_TIMBRE, PCT_FIM_METADADOS, PCT_FIM_CAPITULOS,
     fracao_sintese, pct_sintese_global, pct_nao_regride,
-    conexao_lenta, linha_de_progresso, PREFIXO_PROGRESSO,
+    conexao_lenta, linha_de_progresso, PREFIXO_PROGRESSO, linha_de_etapa, PREFIXO_ETAPA,
     LIMITE_BLOCO_LENTO_MS, bloco_veio_do_cache, idioma_do_texto,
 )
 from text_normalizer import com_idioma_do_livro
@@ -670,8 +670,8 @@ async def _com_batimento(awaitable, _cb, pct, mensagem, intervalo: float = 5.0):
 
     def _msg_atual():
         texto = mensagem() if callable(mensagem) else mensagem
-        # Linha estruturada do Kotlin: sem o "(tempo)" no fim, que ela não leria.
-        if texto.startswith(PREFIXO_PROGRESSO):
+        # Linha estruturada do Kotlin (progresso ou etapa): sem o "(tempo)" no fim, que ela não leria.
+        if texto.startswith((PREFIXO_PROGRESSO, PREFIXO_ETAPA)):
             return texto
         return f"{texto} ({formatar_duracao(time.time() - inicio)})"
 
@@ -1042,7 +1042,7 @@ async def _processar_nucleo(
     # Validar voz Edge antes de começar. Gemini e Android evitam quota e latência extra.
     motor_ativo = _config.CONFIG.get("motor_tts", _config.MOTOR_TTS_PADRAO)
     if motor_ativo == "edge":
-        _cb(0, "Testando motor de voz...")
+        _cb(0, linha_de_etapa("testando_voz"))
         if not await validar_voz_tts(voz, velocidade, tom):
             return {"ok": False, "erro": f"Voz '{voz}' indisponível. Verifique a conexão."}
 
@@ -1083,7 +1083,7 @@ async def _processar_nucleo(
 
     if attribution and not speaker_plan:
         logger.warning("Mapa de personagens não confere com o texto; o audiobook usará só a voz do narrador.")
-        _cb(0, "Vozes dos personagens indisponíveis para este texto; usando só o narrador.")
+        _cb(0, linha_de_etapa("personagens_indisponiveis"))
 
     if speaker_plan:
         chunks = speaker_plan["chunks"]
@@ -1106,7 +1106,7 @@ async def _processar_nucleo(
                         if chunk_estimado < fim:
                             cap_num = i + 1
                             break
-                    msg = f"Capítulo {cap_num} de {total_caps}\n{msg}"
+                    msg = f"{linha_de_etapa('capitulo', n=cap_num, total=total_caps)}\n{msg}"
                 try:
                     callback_original(pct, msg)
                 except Exception:
@@ -1223,7 +1223,7 @@ async def _processar_nucleo(
 
     ja_prontos = len(completed_valid)
     if ja_prontos > 0:
-        _cb(ja_prontos * PCT_FIM_SINTESE // total, f"Retomando: {ja_prontos}/{total} blocos prontos.")
+        _cb(ja_prontos * PCT_FIM_SINTESE // total, linha_de_etapa("retomando", prontos=ja_prontos, total=total))
 
     inicio   = time.time()
     tracker  = ProgressTracker(total, inicio, ja_prontos)
@@ -1333,7 +1333,7 @@ async def _processar_nucleo(
     # Sinal de vida: reenvia o andamento a cada 5 s, para o Tempo/ETA andar mesmo sem bloco novo.
     # Motor local: a 1ª síntese demora (carrega o modelo). Avisa já no início; o batimento segue depois.
     if pending and any(_voz_local(v) for v in set(chunk_voices)):
-        _cb(_pct_sintese(), "Preparando a voz…")
+        _cb(_pct_sintese(), linha_de_etapa("preparando_voz"))
     # Grupos que já estavam completos (retomada) viram lote logo no início, sem esperar bloco novo.
     for g in range(math.ceil(total / _CONCAT_BATCH_SIZE)):
         _disparar_lote_se_pronto(g)
@@ -1462,7 +1462,8 @@ async def _processar_nucleo(
         return PCT_FIM_SINTESE + int(estado_juncao["fracao"] * (PCT_FIM_JUNCAO - PCT_FIM_SINTESE))
 
     def _msg_juncao() -> str:
-        return f"Juntando áudio… {int(estado_juncao['fracao'] * 100)}%"
+        # O percentual da junção já aparece na barra; a etapa só diz o nome.
+        return linha_de_etapa("juntando")
 
     def _progresso_juncao(fracao: float) -> None:
         estado_juncao["fracao"] = fracao
@@ -1563,7 +1564,7 @@ async def _processar_nucleo(
             pass
 
         tem_capitulos = bool(capitulos_info and len(capitulos_info) > 1)
-        msg_metadados = "Adicionando metadados…"
+        msg_metadados = linha_de_etapa("metadados")
         _cb(PCT_FIM_TIMBRE, msg_metadados)
         if tem_capitulos:
             inicio_etapa = time.perf_counter()
@@ -1625,10 +1626,10 @@ async def _processar_nucleo(
             logger.info(f"Chapter marks adicionados: {len(caps_com_ts)} capítulos.")
 
         # Faixa PCT_FIM_METADADOS..PCT_FIM_CAPITULOS
-        _cb(PCT_FIM_METADADOS, "Finalizando…")
+        _cb(PCT_FIM_METADADOS, linha_de_etapa("finalizando"))
 
         # Duração final (faixa PCT_FIM_CAPITULOS)
-        msg_duracao = "Calculando a duração…"
+        msg_duracao = linha_de_etapa("finalizando")
         _cb(PCT_FIM_CAPITULOS, msg_duracao)
         inicio_etapa = time.perf_counter()
         duracao_seg = await _com_batimento(
@@ -1665,7 +1666,8 @@ async def _processar_nucleo(
         logger.warning(f"Não foi possível registrar o histórico da conversão: {e}")
     _limpar_job(jh)
 
-    _cb(100, f"Pronto! {duracao_str} | {tam_mb}MB")
+    # Duração em segundos: o texto "1min 5s" tem espaço e não cabe numa linha de etapa.
+    _cb(100, linha_de_etapa("pronto", duracao_s=int(duracao_seg), tamanho_mb=tam_mb))
     return {
         "ok": True, "caminho": saida_mp3, "duracao": duracao_str, "tamanho_mb": tam_mb,
         "capitulos": caps_com_ts,
@@ -1766,7 +1768,7 @@ async def processar_arquivo(
     _reset_cancelar()
     try:
         if progress_cb:
-            progress_cb(0, "Extraindo o texto…")
+            progress_cb(0, linha_de_etapa("extraindo"))
         texto = extrair_texto_limpo(caminho_arquivo, ext)
     except Exception as e:
         return {"ok": False, "erro": f"Erro ao ler arquivo: {e}"}
@@ -1783,7 +1785,6 @@ async def processar_arquivo(
 
     titulo = Path(caminho_arquivo).stem
     stats  = contar_estatisticas(texto)
-    estimativa = estimar_duracao(texto, velocidade)
 
     # ── Progresso por capítulo e marcas no MP3 ────────────────────────────────
     cb_final = progress_cb
@@ -1809,7 +1810,7 @@ async def processar_arquivo(
                         if chunk_estimado < fim:
                             cap_num = i + 1
                             break
-                    msg = f"Capítulo {cap_num} de {total_caps}\n{msg}"
+                    msg = f"{linha_de_etapa('capitulo', n=cap_num, total=total_caps)}\n{msg}"
                 try:
                     progress_cb(pct, msg)
                 except Exception:
@@ -1817,16 +1818,12 @@ async def processar_arquivo(
 
             cb_final = cb_com_capitulo
 
-            progress_cb(1, (
-                f"{ext[1:].upper()}: {total_caps} capítulos | {stats['palavras']} palavras | "
-                f"~{stats['paginas_estimadas']} págs | Estimativa: {estimativa}"
+            progress_cb(1, linha_de_etapa(
+                "resumo", formato=ext[1:].upper(), capitulos=total_caps, palavras=stats['palavras'],
             ))
     elif progress_cb:
-        progress_cb(1, (
-            f"Texto extraído: {stats['palavras']} palavras | "
-            f"~{stats['paginas_estimadas']} págs | "
-            f"Duração estimada: {estimativa}"
-        ))
+        # Sem capítulos: o resumo não traz a contagem de capítulos (a tela mostra só formato e palavras).
+        progress_cb(1, linha_de_etapa("resumo", formato=ext[1:].upper(), palavras=stats['palavras']))
 
     return await processar(
         texto=texto,

@@ -10,12 +10,38 @@ PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
 sys.path.insert(0, str(PYTHON_SRC))
 
 from utils import (  # noqa: E402
-    ProgressTracker, fracao_sintese, pct_sintese_global, pct_nao_regride,
+    ProgressTracker, fracao_sintese, pct_sintese_global, pct_nao_regride, linha_de_etapa,
 )
 from core_processor_android import _com_batimento  # noqa: E402
 import tts  # noqa: E402
 
 _SPINNERS = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+
+class LinhaDeEtapaTest(unittest.TestCase):
+    def test_etapa_sem_valores_sai_so_com_o_nome(self):
+        self.assertEqual("@etapa juntando", linha_de_etapa("juntando"))
+
+    def test_valores_saem_na_ordem_dada(self):
+        self.assertEqual(
+            "@etapa retomando prontos=3 total=10",
+            linha_de_etapa("retomando", prontos=3, total=10),
+        )
+
+    def test_batimento_nao_acrescenta_tempo_em_linha_de_etapa(self):
+        # A linha @etapa é traduzida pelo Kotlin: o "(tempo decorrido)" não pode entrar nela.
+        chamadas = []
+
+        async def _principal():
+            await _com_batimento(
+                asyncio.sleep(0.1), lambda p, m: chamadas.append((p, m)), 90,
+                "@etapa juntando", intervalo=0.03,
+            )
+
+        asyncio.run(_principal())
+        self.assertTrue(chamadas)
+        for _, msg in chamadas:
+            self.assertEqual("@etapa juntando", msg)
 
 
 class FracaoSintesePctTest(unittest.TestCase):
