@@ -105,10 +105,13 @@ object AcabamentoAudio {
         // Corta em fronteira de quadro (todas as amostras de um instante juntas).
         val inicio = (primeira - margemInicio).coerceAtLeast(0).let { it - it % canais }
         val fim = (ultima + 1 + margemFim).coerceAtMost(amostras.size).let { it - it % canais }
-        if (fim <= inicio) return amostras.indices
-        val faixa = inicio until fim
-        aplicarRampas(amostras, faixa, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
-        return faixa
+        return if (fim <= inicio) {
+            amostras.indices
+        } else {
+            val faixa = inicio until fim
+            aplicarRampas(amostras, faixa, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
+            faixa
+        }
     }
 
     /** Sobe de 0 nos primeiros [quadros] quadros e desce a 0 nos últimos. */
