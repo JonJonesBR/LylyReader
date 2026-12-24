@@ -72,6 +72,17 @@ class VocabularioDoLivroTest(unittest.TestCase):
     def test_vocabulario_vence_lista_de_siglas_no_titulo(self):
         self.assertEqual(normalizar("CAPÍTULO IV: PARA TI", "es"), "Capítulo cuatro: para ti")
 
+    def test_reabrir_e_substituir_livros_atualiza_as_siglas(self):
+        registrar_vocabulario("dois", "cais")
+        registrar_vocabulario("tres", "flor")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A casa.")
+        registrar_vocabulario("quatro", "rua")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A cê á esse á.")
+        registrar_vocabulario("dois", "casa")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A casa.")
+        registrar_vocabulario("dois", "")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A cê á esse á.")
+
     def test_registro_conta_so_palavras_com_minusculas(self):
         self.assertEqual(registrar_vocabulario("outro", "O STF e a casa"), 3)  # e, a, casa ("O" e "STF" são maiúsculas)
 

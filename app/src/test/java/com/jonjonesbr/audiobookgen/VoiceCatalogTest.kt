@@ -624,6 +624,9 @@ class VoiceCatalogTest {
             // Restaura o registro (evita vazar estado entre testes).
             VoiceCatalog.removerPacoteLocal("teste-byom")
         }
+        assertNull(VoiceCatalog.findAny("teste-byom-v1"))
+        assertNull(VoiceCatalog.pacoteDaVoz("teste-byom-v1"))
+        assertNull(VoiceCatalog.find("kokoro", "teste-byom-v1"))
     }
 
     @Test fun effectiveEnginePrefixoLegadoForaDoCatalogo() {

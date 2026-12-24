@@ -5,20 +5,6 @@ import java.text.Normalizer
 /** Início de um trecho no MP3 gerado e o começo do texto dele (gravados pela conversão, ver core_processor_android). */
 data class TrechoAudio(val inicioMs: Long, val texto: String)
 
-/** Lê o JSON de trechos devolvido pela conversão; lista vazia se faltar ou estiver ilegível. */
-fun trechosDeJson(json: String?): List<TrechoAudio> {
-    if (json.isNullOrBlank()) return emptyList()
-    return runCatching {
-        val arr = org.json.JSONArray(json)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val inicio = o.optLong("inicio_ms", -1L)
-            val texto = o.optString("texto", "")
-            if (inicio < 0 || texto.isBlank()) null else TrechoAudio(inicio, texto)
-        }
-    }.getOrDefault(emptyList())
-}
-
 // Com \p{M}: livro gravado com acento separado da letra (NFD, comum em EPUB/PDF feito no Mac) não quebra a palavra.
 private val PALAVRA = Regex("[\\p{L}\\p{M}\\p{N}]+")
 private const val PALAVRAS_DA_CHAVE = 6

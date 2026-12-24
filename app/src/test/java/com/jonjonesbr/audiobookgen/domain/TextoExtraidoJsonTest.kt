@@ -49,14 +49,26 @@ class TextoExtraidoJsonTest {
     @Test
     fun `le o formato da extracao do python`() {
         val json = """
-            {"ok": true, "total_chars": 9,
-             "capitulos": [{"titulo": "", "inicio": 0, "fim": 0}],
-             "paragrafos": [{"texto": "Oi", "char_offset": 0, "capitulo_idx": 0}]}
+            {"t":9,"c":[["",0,0]],"p":[["Oi",0,0]]}
         """.trimIndent()
         val lido = TextoExtraidoJson.daExtracao(json, "Sem título").getOrThrow()
         assertEquals("Sem título", lido.capitulos.single().titulo)
         assertEquals(Paragrafo("Oi", 0, 0), lido.paragrafos.single())
         assertEquals(9, lido.totalChars)
+    }
+
+    @Test
+    fun limpezaReaproveitaOriginalERemoveLinhasSemMisturarCapitulos() {
+        val json = """{"d":[null,"","Fim!"],"r":1}"""
+        val (limpo, n) = TextoExtraidoJson.doCacheComRemovidas(json.reader(), texto)
+        assertEquals(1, n)
+        assertTrue(limpo.paragrafos.first() === texto.paragrafos.first())
+        val inicio = texto.paragrafos.first().texto.length + 2
+        assertEquals(Paragrafo("Fim!", inicio, 1), limpo.paragrafos.last())
+        assertEquals(inicio + 6, limpo.totalChars)
+        assertEquals(1, limpo.capitulos.last().indiceParagrafoInicio)
+        val curto = """{"d":[null,""],"r":1}"""
+        assertTrue(runCatching { TextoExtraidoJson.doCacheComRemovidas(curto.reader(), texto) }.isFailure)
     }
 
     @Test

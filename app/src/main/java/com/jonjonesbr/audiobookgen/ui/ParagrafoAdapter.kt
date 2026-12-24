@@ -219,7 +219,7 @@ class ParagrafoAdapter(
         palavraPendente = !repintarAgora
         if (repintarAgora && modo == AdapterModo.LEITURA && syncAtual in paragrafos.indices) {
             repinturas.pedir(listOf(syncAtual), segurar = recyclerView.textoEmUso)
-                .forEach { notifyItemChanged(it) }
+                .forEach { notifyItemChanged(it, AtualizacaoDaFala) }
         }
     }
 
@@ -233,7 +233,7 @@ class ParagrafoAdapter(
         if (mudouFundo || palavraPendente) {
             palavraPendente = false
             repinturas.pedir(listOf(syncAtual), segurar = recyclerView.textoEmUso)
-                .forEach { notifyItemChanged(it) }
+                .forEach { notifyItemChanged(it, AtualizacaoDaFala) }
         }
     }
 
@@ -371,6 +371,17 @@ class ParagrafoAdapter(
     override fun getItemCount() = when (modo) {
         AdapterModo.ALTERACOES -> maxOf(paragrafosOriginais.size, paragrafos.size)
         else -> paragrafos.size
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        val soFala = payloads.isNotEmpty() && payloads.all { it === AtualizacaoDaFala }
+        val par = if (soFala && position == syncAtual) paragrafos.getOrNull(position) else null
+        if (par != null && holder is VHLeitura) {
+            val tv = holder.tv
+            if (segurarTextoDoBind(holder, par, position, tv.hasSelection() && tv.isFocused)) return
+            if (holder.textoArmado == par.texto && tv.moverDestaque(progressPct, palavraSyncAtual, tema)) return
+        }
+        onBindViewHolder(holder, position)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -642,7 +653,26 @@ private fun android.text.SpannableString.aplicarDestaques(
     }
 }
 
-internal fun fimDoTrechoLido(texto: String, progresso: Float): Int {
+private object AtualizacaoDaFala
+internal class SpanDoTrechoLido(cor: Int) : BackgroundColorSpan(cor)
+
+/** Os dois marcadores só mudam a pintura. O texto, a seleção, a busca e a quebra das linhas ficam intactos. */
+private fun TextView.moverDestaque(progresso: Float, palavra: IntRange?, tema: TemaLeitura): Boolean {
+    val atual = text as? SpannableString
+    val marcador = atual?.getSpans(0, atual.length, SpanDoTrechoLido::class.java)?.singleOrNull()
+    val semFala = progresso <= 0f && palavra == null
+    val fim = if (atual == null || semFala || hasSelection()) 0 else fimDoTrechoLido(atual, progresso)
+    if (atual == null || marcador == null || fim == 0) return false
+    if (atual.getSpanEnd(marcador) != fim) {
+        atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    val anterior = atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()
+    if (anterior != null) atual.removeSpan(anterior)
+    if (palavra != null) atual.aplicarPalavraAtual(palavra, tema)
+    return true
+}
+
+internal fun fimDoTrechoLido(texto: CharSequence, progresso: Float): Int {
     var fim = (texto.length * progresso).toInt().coerceIn(0, texto.length)
     while (fim < texto.length && !texto[fim].isWhitespace()) fim++
     return fim
@@ -666,7 +696,7 @@ private fun TextView.aplicarTextoComSyncEDestaques(
     if (prog > 0) {
         // Trecho já lido em cor translúcida (rb-56): a seleção nativa aparece por baixo do span.
         spannable.setSpan(
-            android.text.style.BackgroundColorSpan(corDoTrechoLido(tema)),
+            SpanDoTrechoLido(corDoTrechoLido(tema)),
             0, prog,
             android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
         )

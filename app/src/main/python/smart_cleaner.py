@@ -242,7 +242,8 @@ def smart_clean_paragraphs_json(
     paragrafos_json: str,
     formato: str,
     idioma: str = "pt",
-    blacklist: Any = None
+    blacklist: Any = None,
+    compacto: bool = False,
 ) -> str:
     """
     `smart_clean_paragraphs_for_tts` com entrada e saída em JSON: a lista de parágrafos atravessa a ponte
@@ -251,6 +252,12 @@ def smart_clean_paragraphs_json(
     """
     paragrafos = json.loads(paragrafos_json) if paragrafos_json else []
     limpos, removidas = smart_clean_paragraphs_for_tts(paragrafos, formato, idioma, blacklist)
+    if compacto:
+        # null aponta para o parágrafo bruto. Uma string vazia continua significando remoção.
+        for i, original in enumerate(paragrafos):
+            if limpos[i] == original:
+                limpos[i] = None
+        return json.dumps({"d": limpos, "r": removidas}, ensure_ascii=False, separators=(",", ":"))
     return json.dumps({"paragrafos": limpos, "removidas": removidas}, ensure_ascii=False, separators=(",", ":"))
 
 

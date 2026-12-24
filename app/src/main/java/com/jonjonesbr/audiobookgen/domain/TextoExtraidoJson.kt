@@ -5,41 +5,17 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import java.io.Reader
 import java.io.Writer
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * [TextoExtraido] em JSON: o formato que o Python devolve na extração (chaves longas) e o do cache de texto
+ * [TextoExtraido] em JSON compacto, compartilhado entre a extração do Python e o cache de texto
  * do leitor (chaves curtas, para o arquivo ficar pequeno). Ler uma string só é muito mais rápido que ler o
  * dicionário Python campo a campo pela ponte Java↔Python.
  */
 object TextoExtraidoJson {
 
-    /** Resultado de `extrair_texto_estruturado_json`: {"ok", "erro"?, "capitulos", "paragrafos", "total_chars"}. */
-    fun daExtracao(json: String, tituloSemNome: String): Result<TextoExtraido> {
-        val raiz = JSONObject(json)
-        if (!raiz.optBoolean("ok", false)) {
-            return Result.failure(IllegalStateException(raiz.optString("erro", "")))
-        }
-        val capitulos = raiz.optJSONArray("capitulos") ?: JSONArray()
-        val paragrafos = raiz.optJSONArray("paragrafos") ?: JSONArray()
-        return Result.success(
-            TextoExtraido(
-                capitulos = List(capitulos.length()) { i ->
-                    val c = capitulos.getJSONObject(i)
-                    Capitulo(
-                        titulo = c.optString("titulo").ifEmpty { tituloSemNome },
-                        indiceParagrafoInicio = c.optInt("inicio"),
-                        indiceParagrafoFim = c.optInt("fim")
-                    )
-                },
-                paragrafos = List(paragrafos.length()) { i ->
-                    val p = paragrafos.getJSONObject(i)
-                    Paragrafo(p.optString("texto"), p.optInt("char_offset"), p.optInt("capitulo_idx"))
-                },
-                totalChars = raiz.optInt("total_chars")
-            )
-        )
+    /** O Python entrega as mesmas linhas compactas do cache, ou um objeto com a mensagem de erro. */
+    fun daExtracao(json: String, tituloSemNome: String): Result<TextoExtraido> = runCatching {
+        ler(json.reader(), null, tituloSemNome).first
     }
 
     /** Mantém o formato sem montar uma árvore JSON e uma string do livro inteiro na memória. */
@@ -74,7 +50,10 @@ object TextoExtraidoJson {
     }
 
     /** O cache antigo sem "r" continua válido. Um cache truncado deve falhar para ser descartado. */
-    fun doCacheComRemovidas(entrada: Reader): Pair<TextoExtraido, Int> = JsonReader(entrada).use { json ->
+    fun doCacheComRemovidas(entrada: Reader, bruto: TextoExtraido? = null): Pair<TextoExtraido, Int> =
+        ler(entrada, bruto, "")
+
+    private fun ler(entrada: Reader, bruto: TextoExtraido?, semNome: String) = JsonReader(entrada).use { json ->
         var capitulos: List<Capitulo>? = null
         var paragrafos: List<Paragrafo>? = null
         var total: Int? = null
@@ -82,7 +61,16 @@ object TextoExtraidoJson {
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
-                "c" -> capitulos = json.lerLinhas(::Capitulo)
+                "erro" -> error(json.nextString())
+                "c" -> capitulos = json.lerLinhas { nome, inicio, fim ->
+                    Capitulo(nome.ifEmpty { semNome }, inicio, fim)
+                }
+                "d" -> {
+                    val limpo = json.aplicarLimpeza(requireNotNull(bruto))
+                    capitulos = limpo.capitulos
+                    paragrafos = limpo.paragrafos
+                    total = limpo.totalChars
+                }
                 "p" -> paragrafos = json.lerLinhas(::Paragrafo)
                 "t" -> total = json.nextInt()
                 "r" -> removidas = json.nextInt()
@@ -92,5 +80,28 @@ object TextoExtraidoJson {
         json.endObject()
         require(json.peek() == JsonToken.END_DOCUMENT)
         TextoExtraido(requireNotNull(capitulos), requireNotNull(paragrafos), requireNotNull(total)) to removidas
+    }
+
+    private fun JsonReader.aplicarLimpeza(bruto: TextoExtraido): TextoExtraido {
+        val paragrafos = ArrayList<Paragrafo>(bruto.paragrafos.size)
+        var offset = 0
+        beginArray()
+        for (original in bruto.paragrafos) {
+            val texto = if (peek() == JsonToken.NULL) {
+                nextNull()
+                original.texto
+            } else {
+                nextString()
+            }.trim()
+            if (texto.isBlank()) continue
+            val igual = texto == original.texto
+            val trecho = if (igual && original.charOffset == offset) original else {
+                original.copy(texto = if (igual) original.texto else texto, charOffset = offset)
+            }
+            paragrafos.add(trecho)
+            offset += texto.length + 2
+        }
+        endArray()
+        return TextoExtraido(reconstruirCapitulos(bruto.capitulos, paragrafos), paragrafos, offset)
     }
 }

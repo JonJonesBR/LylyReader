@@ -54,6 +54,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // Caminho do arquivo aberto no leitor - usado para verificar se o sync é relevante
     private var caminhoArquivoAtual: String = ""
 
+    private var extracaoJob: Job? = null
+    private var limpezaJob: Job? = null
+
     // Job de scroll sync
     private var syncJob: Job? = null
 
@@ -70,6 +73,10 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // ── Extração ──────────────────────────────────────────────────────────────
 
     fun carregarArquivo(caminho: String) {
+        // Ao girar a tela durante a extração, a nova Activity observa a mesma tarefa.
+        if (caminho == caminhoArquivoAtual && extracaoJob?.isActive == true) return
+        extracaoJob?.cancel()
+        limpezaJob?.cancel()
         // As duas estruturas guardam referências ao texto inteiro do livro anterior.
         syncJob?.cancel()
         ancorasCache = null
@@ -77,8 +84,14 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         caminhoArquivoAtual = caminho
         buscaGeracao++
         buscaJob?.cancel()
-        _uiState.update { it.copy(carregando = true, erro = null, texto = null) }
-        viewModelScope.launch {
+        _uiState.update {
+            it.copy(
+                carregando = true, erro = null, texto = null, textoOriginalBruto = null, textoLimpo = null,
+                limpandoTexto = false, spansRemovidos = emptyList(), temEdicoes = false,
+                buscaResultados = emptyList(), buscaIndiceAtual = -1, selecaoInicio = null, selecaoFim = null
+            )
+        }
+        extracaoJob = viewModelScope.launch {
             when (val result = extractUseCase.invoke(caminho)) {
                 is ExtractionResult.Success -> {
                     // limpandoTexto já junto com o texto: quem lê o estado nunca vê o texto bruto "pronto" antes de a
@@ -321,17 +334,12 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         val primeiraDaAbertura = _uiState.value.textoOriginalBruto == null
         val caminho = caminhoArquivoAtual
 
-        _uiState.update {
-            it.copy(
-                limpandoTexto = true
-            )
-        }
-
-        viewModelScope.launch {
+        limpezaJob?.cancel()
+        _uiState.update { it.copy(limpandoTexto = true) }
+        limpezaJob = viewModelScope.launch {
             try {
-                val (textoLimpo, totalLinhasRemovidas) = withContext(Dispatchers.IO) {
-                    limparComCache(textoAtual, formato)
-                }
+                val (textoLimpo, totalLinhasRemovidas) =
+                    TextoNarravelDoLivro(getApplication()).limpar(caminho, textoAtual, formato)
                 if (primeiraDaAbertura) migrarPosicaoSalva(caminho, textoLimpo.paragrafos.size)
 
                 _uiState.update {
@@ -346,6 +354,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                         limpandoTexto = false
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("ReaderViewModel", "Erro na limpeza de texto: ${e.message}", e)
                 _uiState.update { it.copy(limpandoTexto = false) }
@@ -361,10 +371,6 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         MigracaoDaPosicao.migrarSePdf(getApplication(), caminho, totalAtual)
     }
 
-    /** Limpeza do texto bruto [textoAtual] (regras e cache em [TextoNarravelDoLivro], compartilhados com a fila). */
-    private suspend fun limparComCache(textoAtual: TextoExtraido, formato: String): Pair<TextoExtraido, Int> =
-        TextoNarravelDoLivro(getApplication()).limpar(caminhoArquivoAtual, textoAtual, formato)
-
     fun ativarModoEdicao() {
         _uiState.update { it.copy(modoEdicao = true, mostrandoAlteracoes = false) }
     }
@@ -377,7 +383,6 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val resultado = withContext(Dispatchers.IO) {
                     // O texto pode ter vindo do cache, sem o Python ter sido iniciado nesta sessão
-                    // (ver limparComCache).
                     val motor = com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase(getApplication<Application>())
                     check(motor.inicializarMotorSeNecessario()) { "Motor Python indisponível para excluir ocorrências" }
                     Python.getInstance()
@@ -385,6 +390,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                         .callAttr("remove_global_occurrences", textoAtual.paragrafos.map { it.texto }, trecho)
                         .asList()
                 }
+                if (textoEfetivo() !== textoAtual) return@launch
                 var offset = 0
                 val paragrafos = resultado[0].asList().mapIndexedNotNull { indice, pyTexto ->
                     val texto = pyTexto.toString().trim()

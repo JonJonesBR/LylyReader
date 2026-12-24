@@ -245,14 +245,4 @@ class SincroniaAudiobookTest {
             assertEquals("parágrafo $i", i, paragrafoNoAudiobook(posicao, 20_000L, emptyList(), t, ancoras))
         }
     }
-
-    @Test
-    fun trechosDeJsonIgnoraLixo() {
-        assertEquals(
-            listOf(TrechoAudio(10, "Olá mundo")),
-            trechosDeJson("""[{"inicio_ms":10,"texto":"Olá mundo"},{"inicio_ms":-1,"texto":"x"},{"texto":"sem início"}]"""),
-        )
-        assertEquals(emptyList<TrechoAudio>(), trechosDeJson("não é json"))
-        assertEquals(emptyList<TrechoAudio>(), trechosDeJson(null))
-    }
 }

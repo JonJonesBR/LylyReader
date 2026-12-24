@@ -385,14 +385,25 @@ def extrair_texto_estruturado(caminho_arquivo: str) -> dict:
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e) + "\n" + _tb.format_exc()}
 
 
-def extrair_texto_estruturado_json(caminho_arquivo: str) -> str:
+def extrair_texto_estruturado_json(caminho_arquivo: str, compacto: bool = False) -> str:
     """
     O mesmo de `extrair_texto_estruturado`, serializado em JSON numa string só. O leitor lia o dicionário
     campo a campo pela ponte Java↔Python (umas 6 chamadas por parágrafo, dezenas de milhares num livro);
     uma string atravessa a ponte de uma vez e o Kotlin a decodifica em milissegundos.
     """
     import json
-    return json.dumps(extrair_texto_estruturado(caminho_arquivo), ensure_ascii=False, separators=(",", ":"))
+    dados = extrair_texto_estruturado(caminho_arquivo)
+    if compacto and dados.get("ok"):
+        # Mesmo formato do cache lido por TextoExtraidoJson. Substitui cada dicionário
+        # na própria lista para liberar as chaves e os campos antes de serializar.
+        capitulos = dados["capitulos"]
+        paragrafos = dados["paragrafos"]
+        for i, c in enumerate(capitulos):
+            capitulos[i] = (c.get("titulo") or "", c.get("inicio", 0), c.get("fim", 0))
+        for i, p in enumerate(paragrafos):
+            paragrafos[i] = (p["texto"], p["char_offset"], p["capitulo_idx"])
+        dados = {"c": capitulos, "p": paragrafos, "t": dados["total_chars"]}
+    return json.dumps(dados, ensure_ascii=False, separators=(",", ":"))
 
 
 def _montar_resultado(capitulos_raw, paragrafos_raw):

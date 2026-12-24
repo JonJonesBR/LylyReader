@@ -15,7 +15,6 @@ import collections
 import contextlib
 import hashlib
 import json
-import math
 import os
 import re
 import shutil
@@ -47,8 +46,7 @@ from tts import (
     converter_tts_auto, motor_da_voz, concatenar_grupo_com_pausa,
     adicionar_metadados_e_capitulos_mp3,
     agrupar_blocos_por_limite, obter_duracao_ffprobe, validar_voz_tts,
-    JuncaoCancelada, _CONCAT_BATCH_SIZE, _concatenar_mp3_puro, _is_wav,
-    intercalar_silencios, apagar_silencios, _duracao_wav, duracao_real_silencio_ms,
+    JuncaoCancelada, _concatenar_mp3_puro, _is_wav, _duracao_wav, duracao_real_silencio_ms,
     zerar_diagnostico_edge, com_orcamento_retry,
 )
 from cover_art import obter_capa
@@ -375,138 +373,20 @@ def _limpar_job(jh: str):
         shutil.rmtree(d, ignore_errors=True)
 
 
-# ── Junção incremental (P3.1): lotes derivados de _CONCAT_BATCH_SIZE blocos ───
-
-_PREFIXO_LOTE = "batch_"
-_VERSAO_MANIFESTO_LOTE = 2
-
-def _caminho_lote(jh: str, g: int) -> str:
-    return os.path.join(_job_dir(jh), f"{_PREFIXO_LOTE}{g}.mp3")
-
-def _caminho_manifesto_lote(jh: str, g: int) -> str:
-    return os.path.join(_job_dir(jh), f"{_PREFIXO_LOTE}{g}.json")
-
-def _assinatura_arquivos(arquivos: list) -> list:
-    """Tamanho e data de modificação de cada bloco: detecta bloco trocado depois de o lote ser feito."""
-    return [[os.path.getsize(a), os.stat(a).st_mtime_ns] for a in arquivos]
-
 def _formato_homogeneo(arquivos: list) -> bool:
-    """True se todos os blocos são do mesmo formato (todos WAV ou todos MP3). A junção mista descarta
-    arquivos, então lote só vale quando não há mistura."""
-    return len({_is_wav(a) for a in arquivos}) <= 1
+    if not arquivos:
+        return True
+    itens = iter(arquivos)
+    wav = _is_wav(next(itens))
+    return all(_is_wav(a) == wav for a in itens)
 
-def _juncao_incremental_ativa() -> bool:
-    """Lotes só são usados sem FFmpeg (Android), onde a junção é binária e as pausas entre blocos são
-    silêncios gerados em Python (ver tts.intercalar_silencios)."""
-    return shutil.which("ffmpeg") is None
-
-def _lote_valido(jh: str, g: int, arquivos: list, pausas: Optional[list] = None) -> bool:
-    """O lote g existe e o manifesto bate com os blocos atuais (mesmos nomes, tamanhos e datas) e com as
-    pausas entre eles (`pausas[i]` = ms depois do bloco i; None = sem pausas)."""
-    saida = _caminho_lote(jh, g)
-    manifesto = _caminho_manifesto_lote(jh, g)
-    try:
-        if not (os.path.exists(saida) and os.path.getsize(saida) > 500 and os.path.exists(manifesto)):
-            return False
-        with open(manifesto, encoding="utf-8") as f:
-            dados = json.load(f)
-        return (
-            dados.get("versao") == _VERSAO_MANIFESTO_LOTE
-            and dados.get("arquivos") == [os.path.basename(a) for a in arquivos]
-            and dados.get("assinatura") == _assinatura_arquivos(arquivos)
-            and dados.get("pausas") == _pausas_internas(pausas, len(arquivos))
-        )
-    except Exception:
-        return False
-
-def _pausas_internas(pausas: Optional[list], n: int) -> Optional[list]:
-    """Pausas entre os blocos de um lote (sem a do último, que fica para a junção final); None sem pausas."""
-    if not pausas:
-        return None
-    internas = [int(p or 0) for p in pausas[:max(0, n - 1)]]
-    return internas if any(internas) else None
-
-def _gerar_lote_sync(jh: str, g: int, arquivos: list, pausas: Optional[list] = None) -> bool:
-    """Junta os blocos de um grupo cheio num lote derivado (roda em thread), com o silêncio de `pausas`
-    entre eles. Reaproveita o lote se ele já bater com os blocos. Ao regravar, apaga o manifesto antes:
-    lote sem manifesto correspondente nunca é usado."""
-    try:
-        if _lote_valido(jh, g, arquivos, pausas):
-            return True
-        if not _formato_homogeneo(arquivos):
-            return False
-        saida = _caminho_lote(jh, g)
-        manifesto = _caminho_manifesto_lote(jh, g)
-        tmp_saida = saida + ".tmp"
-        tmp_manifesto = manifesto + ".tmp"
-        assinatura = _assinatura_arquivos(arquivos)
-        internas = _pausas_internas(pausas, len(arquivos))
-        silencios: dict = {}
-        try:
-            lista = arquivos
-            if internas:
-                lista = intercalar_silencios(arquivos, internas, _job_dir(jh), silencios)
-                if lista is None:
-                    return False
-            if not _concatenar_mp3_puro(lista, tmp_saida, estrito=True):
-                return False
-            if os.path.exists(manifesto):
-                os.remove(manifesto)
-            os.replace(tmp_saida, saida)
-            with open(tmp_manifesto, "w", encoding="utf-8") as f:
-                json.dump({
-                    "versao": _VERSAO_MANIFESTO_LOTE,
-                    "arquivos": [os.path.basename(a) for a in arquivos],
-                    "assinatura": assinatura,
-                    "pausas": internas,
-                }, f)
-            os.replace(tmp_manifesto, manifesto)
-            return True
-        finally:
-            apagar_silencios(silencios)
-            for tmp in (tmp_saida, tmp_manifesto):
-                if os.path.exists(tmp):
-                    try:
-                        os.remove(tmp)
-                    except OSError:
-                        pass
-    except Exception as e:
-        logger.warning(f"Lote {g} de junção não foi gerado: {e}")
-        return False
-
-def _lista_para_juncao(
-    total: int, indices_validos: list, temp_files: list, jh: str, pausas: Optional[list] = None,
-) -> tuple:
-    """Lista da junção final e a pausa depois de cada item: cada grupo cheio de blocos válidos entra como
-    o lote pronto (se o manifesto bater), com as pausas internas já dentro dele; os demais entram bloco a
-    bloco. `pausas[i]` é a pausa depois do bloco i. Juntar a lista com essas pausas dá os mesmos bytes
-    que juntar todos os blocos em ordem com as pausas de cada um."""
-    validos = set(indices_validos)
-    lista = []
-    pausas_lista = []
-
-    def pausa(i: int) -> int:
-        return int(pausas[i] or 0) if pausas and i < len(pausas) else 0
-
-    for g in range(math.ceil(total / _CONCAT_BATCH_SIZE)):
-        idxs = list(range(g * _CONCAT_BATCH_SIZE, min(total, (g + 1) * _CONCAT_BATCH_SIZE)))
-        if len(idxs) == _CONCAT_BATCH_SIZE and all(i in validos for i in idxs):
-            if _lote_valido(jh, g, [temp_files[i] for i in idxs], [pausa(i) for i in idxs] if pausas else None):
-                lista.append(_caminho_lote(jh, g))
-                pausas_lista.append(pausa(idxs[-1]))
-                continue
-        for i in idxs:
-            if i in validos:
-                lista.append(temp_files[i])
-                pausas_lista.append(pausa(i))
-    return lista, pausas_lista
 
 def _limpar_lotes(jh: str) -> None:
     """Apaga os lotes derivados do job (batch_*). Blocos (part_*) e checkpoint ficam para a retomada."""
     pasta = _job_dir(jh)
     try:
         for nome in os.listdir(pasta):
-            if nome.startswith(_PREFIXO_LOTE):
+            if nome.startswith("batch_"):
                 try:
                     os.remove(os.path.join(pasta, nome))
                 except OSError:
@@ -1000,14 +880,11 @@ async def _processar_nucleo(
     blacklist=None,
     speaker_map_path: Optional[str] = None,
     metricas: Optional[MetricasConversao] = None,
-    tarefas_lote: Optional[list] = None,
     etiquetas: Optional[dict] = None,
     zerar_cancelamento: bool = True,
     caminho_epub_capa: Optional[str] = None,  # EPUB de onde tirar a capa do MP3 (None = capa gerada)
 ) -> dict:
-    """Corpo da conversão (ver `processar`). Registra tempos em `metricas`. Os lotes da junção
-    incremental entram em `tarefas_lote` (quem chama espera as que sobrarem). Com
-    `zerar_cancelamento=False`, um cancelamento pedido antes (na extração do texto) vale aqui."""
+    """Converte o livro e registra tempos. Com zerar_cancelamento=False, mantém o pedido da extração."""
     if metricas is None:
         metricas = MetricasConversao()
     zerar_diagnostico_edge()
@@ -1156,15 +1033,9 @@ async def _processar_nucleo(
     duracoes_ms = {i: d for i, d in _carregar_duracoes(jh, checkpoint).items() if i in completed_valid}
     del checkpoint, completed_set
 
-    # Junção incremental (P3.1): grupos cheios de _CONCAT_BATCH_SIZE blocos viram lotes assim que
-    # ficam prontos, durante a síntese. Só ativa sem FFmpeg (ver _juncao_incremental_ativa).
-    juncao_incremental = _juncao_incremental_ativa()
-    if tarefas_lote is None:
-        tarefas_lote = []
-    lotes_disparados: set = set()
-    # Um lote por vez: na retomada, todos os grupos prontos viram lote juntos, e cada lote carrega
-    # ~50 WAV na memória. Serializar limita o pico de memória.
-    sem_lotes = asyncio.Semaphore(1)
+    # Versões anteriores duplicavam o áudio em batch_* durante a síntese. A retomada só usa part_*.
+    if completed_valid:
+        _limpar_lotes(jh)
 
     # Pausa depois de cada bloco: a do mapa de personagens (troca de voz) ou a escolhida em Ajustes.
     pausa_ms = int(CONFIG.get("edge_pausa_entre_blocos_ms", 600))
@@ -1173,10 +1044,6 @@ async def _processar_nucleo(
         else pausa_ms
         for i in range(total)
     ]
-
-    async def _gerar_lote_serial(g: int, arquivos: list, pausas: list):
-        async with sem_lotes:
-            return await asyncio.to_thread(_gerar_lote_sync, jh, g, arquivos, pausas)
 
     # Progresso (P6): grava no máximo ~1 vez por segundo ou a cada 10 blocos. Gravação forçada no fim
     # da síntese, em cada rodada de retry e no cancelamento/pausa, para a retomada não perder blocos.
@@ -1193,24 +1060,7 @@ async def _processar_nucleo(
         _salvar_progresso(jh, completed_valid, duracoes_ms,
                           ajustes=ajustes_atual if ajustes_atual is not None else ajustes_salvos)
 
-    def _disparar_lote_se_pronto(g: int) -> None:
-        if not juncao_incremental or g in lotes_disparados:
-            return
-        idxs = list(range(g * _CONCAT_BATCH_SIZE, (g + 1) * _CONCAT_BATCH_SIZE))
-        if idxs[-1] >= total or not all(i in completed_valid for i in idxs):
-            return  # grupo incompleto (ou último, parcial): fica para a junção final, bloco a bloco
-        lotes_disparados.add(g)
-        arquivos_grupo = [temp_files[i] for i in idxs]
-        pausas_grupo = [pausas_blocos[i] for i in idxs]
-        tarefas_lote.append(asyncio.create_task(_gerar_lote_serial(g, arquivos_grupo, pausas_grupo)))
-
-    async def _aguardar_lotes() -> None:
-        if tarefas_lote:
-            await asyncio.gather(*tarefas_lote, return_exceptions=True)
-
-    async def _cancelado() -> dict:
-        # Espera os lotes em andamento antes de limpá-los, para nenhum ser gravado depois do cancelamento.
-        await _aguardar_lotes()
+    def _cancelado() -> dict:
         _persistir_progresso(forcado=True)  # pausa: a retomada precisa de todos os blocos prontos
         return _retorno_cancelado(jh)
 
@@ -1314,7 +1164,6 @@ async def _processar_nucleo(
                 if duracao is not None:
                     duracoes_ms[idx] = duracao
                 _persistir_progresso()
-                _disparar_lote_se_pronto(idx // _CONCAT_BATCH_SIZE)
             # A regra "menos de 1 s = cache" só vale para motor de rede (o cache de áudio é deles): um bloco
             # curto de motor local pode terminar em menos de 1 s e ainda assim é trabalho real.
             de_rede = motor_da_voz(chunk_voices[idx]) in _MOTORES_DE_REDE
@@ -1327,9 +1176,6 @@ async def _processar_nucleo(
     # Motor local: a 1ª síntese demora (carrega o modelo). Avisa já no início; o batimento segue depois.
     if pending and any(_voz_local(v) for v in set(chunk_voices)):
         _cb(_pct_sintese(), linha_de_etapa("preparando_voz"))
-    # Grupos que já estavam completos (retomada) viram lote logo no início, sem esperar bloco novo.
-    for g in range(math.ceil(total / _CONCAT_BATCH_SIZE)):
-        _disparar_lote_se_pronto(g)
     batimento = _iniciar_batimento(
         _cb, _pct_sintese, lambda: tracker.mensagem_simples(_pct_sintese(), lenta=_lenta_agora()),
     )
@@ -1348,7 +1194,7 @@ async def _processar_nucleo(
         metricas.registrar_etapa("sintese", ms_desde(inicio_sintese))
 
     if _cancelar_flag:
-        return await _cancelado()
+        return _cancelado()
     if chave_recusada[0]:
         return {"ok": False, "erro": chave_recusada[0], "job": jh}
 
@@ -1410,7 +1256,7 @@ async def _processar_nucleo(
         metricas.registrar_etapa("sintese", ms_desde(inicio_retry))
 
         if _cancelar_flag:
-            return await _cancelado()
+            return _cancelado()
         if chave_recusada[0]:
             return {"ok": False, "erro": chave_recusada[0], "job": jh}
         if orcamento_esgotou:
@@ -1422,9 +1268,6 @@ async def _processar_nucleo(
     falhos_final = _chunks_falhos(total, completed_valid, temp_files)
     if falhos_final:
         logger.error(f"Conversão incompleta: {len(falhos_final)}/{total} blocos falharam após {_MAX_RODADAS_RETRY} retries.")
-        # Lotes em andamento terminam antes do retorno: um "Tentar de novo" imediato não pode juntar o
-        # mesmo grupo enquanto uma thread ainda grava o batch dele.
-        await _aguardar_lotes()
         _persistir_progresso(forcado=True)
         if motor_ativo == "elevenlabs":
             dica = _dica_erro_elevenlabs()
@@ -1441,8 +1284,6 @@ async def _processar_nucleo(
             "job": jh,
         }
 
-    # Lotes em andamento precisam terminar antes de ler os blocos; cancelamento é checado antes da junção.
-    await _aguardar_lotes()
     if _cancelar_flag:
         return _retorno_cancelado(jh)
 
@@ -1516,14 +1357,6 @@ async def _processar_nucleo(
         except OSError as e:
             logger.warning(f"Não foi possível apagar o temporário da conversão: {e}")
 
-    # Com lotes, a lista da junção são os lotes prontos + blocos avulsos (mesmos bytes; ver _lista_para_juncao).
-    # Sem lotes, a junção segue a lista de blocos com as pausas, como antes.
-    usa_lotes = juncao_incremental and formato_homogeneo
-    if usa_lotes:
-        arquivos_juncao, pausas_juncao = _lista_para_juncao(total, indices_validos, temp_files, jh, pausas_blocos)
-    else:
-        arquivos_juncao, pausas_juncao = arquivos_validos, pausas_blocos
-
     caps_com_ts: list = []
     trechos: list = []
     duracao_seg = 0.0
@@ -1533,7 +1366,7 @@ async def _processar_nucleo(
         try:
             ok_concat = await _com_batimento(
                 concatenar_grupo_com_pausa(
-                    arquivos_juncao, saida_tmp, pausa_ms, pausas_juncao, on_progress=_progresso_juncao,
+                    arquivos_validos, saida_tmp, pausa_ms, pausas_blocos, on_progress=_progresso_juncao,
                     cancelado=lambda: _cancelar_flag, estrito=True,
                 ),
                 _cb, _pct_juncao, _msg_juncao,
@@ -1662,7 +1495,7 @@ async def _processar_nucleo(
         "ok": True, "caminho": saida_mp3, "duracao": duracao_str, "tamanho_mb": tam_mb,
         "capitulos": caps_com_ts,
         # JSON numa string só: milhares de trechos atravessam a ponte Python→Kotlin de uma vez.
-        "trechos_json": json.dumps(trechos, ensure_ascii=False),
+        "trechos_json": json.dumps(trechos, ensure_ascii=False, separators=(",", ":")),
     }
 
 
@@ -1693,7 +1526,6 @@ async def processar(
     resumo é logado em INFO como "[METRICAS] ...", mesmo quando a conversão falha.
     """
     metricas = MetricasConversao()
-    lotes: list = []
     # Prévia e job ativo são da conversão que começa agora: nada sobra de uma anterior.
     _apagar_previa()
     _zerar_job_ativo()
@@ -1708,14 +1540,10 @@ async def processar(
         with com_idioma_do_livro(idioma_do_texto(texto)):
             resultado = await _processar_nucleo(
                 texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
-                capitulos_info, blacklist, speaker_map_path, metricas=metricas, tarefas_lote=lotes,
+                capitulos_info, blacklist, speaker_map_path, metricas=metricas,
                 etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
             )
     finally:
-        # Lotes da junção incremental ainda em voo não podem gravar depois que a conversão terminou
-        # (erro ou retorno antecipado): espera o que sobrou antes de sair.
-        if lotes:
-            await asyncio.gather(*lotes, return_exceptions=True)
         # Fim da conversão (sucesso, erro ou pausa): a prévia só vale durante a geração.
         _zerar_job_ativo()
         _apagar_previa()

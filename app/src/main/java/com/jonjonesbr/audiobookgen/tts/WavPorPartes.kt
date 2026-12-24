@@ -1,0 +1,57 @@
+package com.jonjonesbr.audiobookgen.tts
+
+import java.io.File
+import java.io.OutputStream
+import kotlin.math.abs
+
+private const val BYTES_POR_BLOCO = 32 * 1024
+private const val BITS_POR_BYTE = 8
+private const val MS_POR_SEGUNDO = 1000
+private const val RIFF_FIXO = 36
+
+internal fun escreverWav16BitMono(samples: FloatArray, sampleRate: Int, output: File) =
+    escreverPartesWav(listOf(samples), sampleRate, output)
+
+/** Usa o mesmo ganho para todas as frases e mantém o arredondamento da pausa em amostras inteiras. */
+internal fun escreverComLimiteDePico(
+    partes: List<FloatArray>, taxa: Int, arquivo: File, pausaMs: Int, picoMaximo: Float
+) {
+    var pico = 0f
+    for (parte in partes) {
+        for (amostra in parte) pico = maxOf(pico, abs(amostra))
+    }
+    val ganho = if (pico <= picoMaximo) 1f else picoMaximo / pico
+    escreverPartesWav(partes, taxa, arquivo, pausaMs * taxa / MS_POR_SEGUNDO, ganho)
+}
+
+/** PCM16 little-endian. Evita concatenar as frases em outro FloatArray e guardar o WAV inteiro na memória. */
+internal fun escreverPartesWav(
+    partes: List<FloatArray>, taxa: Int, arquivo: File, pausaAmostras: Int = 0, ganho: Float = 1f
+) {
+    val total = partes.sumOf { it.size.toLong() } + pausaAmostras.toLong() * partes.lastIndex.coerceAtLeast(0)
+    val bytes = total * Short.SIZE_BYTES
+    require(bytes in 0L..(Int.MAX_VALUE - RIFF_FIXO).toLong())
+    val buffer = ByteArray(minOf(bytes.toInt(), BYTES_POR_BLOCO))
+    val pausa = if (partes.size > 1) ByteArray(pausaAmostras * Short.SIZE_BYTES) else byteArrayOf()
+    arquivo.outputStream().use { saida ->
+        saida.write(cabecalhoPcmMono(taxa, bytes.toInt()))
+        partes.forEachIndexed { indice, parte ->
+            if (indice > 0 && pausa.isNotEmpty()) saida.write(pausa)
+            saida.gravarPcm(parte, ganho, buffer)
+        }
+    }
+}
+
+private fun OutputStream.gravarPcm(parte: FloatArray, ganho: Float, buffer: ByteArray) {
+    var n = 0
+    for (amostra in parte) {
+        val valor = ((amostra * ganho).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
+        buffer[n++] = valor.toByte()
+        buffer[n++] = (valor shr BITS_POR_BYTE).toByte()
+        if (n == buffer.size) {
+            write(buffer)
+            n = 0
+        }
+    }
+    if (n > 0) write(buffer, 0, n)
+}

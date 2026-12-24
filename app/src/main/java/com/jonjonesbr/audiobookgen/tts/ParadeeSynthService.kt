@@ -129,8 +129,8 @@ class ParadeeSynthService : Service() {
             ParadeeVozes.SAMPLE_RATE
         )
         // Corte suave na faixa do zumbido metálico que o modelo destilado deixa na voz (ver SuavizadorParadee).
-        val suavizado = SuavizadorParadee.aplicar(juntado, ParadeeVozes.SAMPLE_RATE)
-        escreverWav16BitMono(suavizado, ParadeeVozes.SAMPLE_RATE, output)
+        SuavizadorParadee.aplicarNoLugar(juntado, ParadeeVozes.SAMPLE_RATE)
+        escreverWav16BitMono(juntado, ParadeeVozes.SAMPLE_RATE, output)
     }
 
     /** Fonemiza um trecho com o espeak nativo (já inicializado) e devolve o IPA. Em debug, registra no log. */

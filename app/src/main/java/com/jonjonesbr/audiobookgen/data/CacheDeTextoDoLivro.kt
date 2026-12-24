@@ -41,11 +41,10 @@ object CacheDeTextoDoLivro {
 
     /** Texto limpo e quantas linhas a limpeza removeu. */
     @Suppress("TooGenericExceptionCaught") // cache estragado nunca pode impedir a abertura do livro
-    fun lerComRemovidas(context: Context, chave: String?): Pair<TextoExtraido, Int>? {
-        val arquivo = arquivoDa(context, chave ?: return null)
-        if (!arquivo.isFile) return null
+    fun lerComRemovidas(context: Context, chave: String?, bruto: TextoExtraido? = null): Pair<TextoExtraido, Int>? {
+        val arquivo = chave?.let { arquivoDa(context, it) }?.takeIf { it.isFile } ?: return null
         return try {
-            val lido = TextoExtraidoJson.doCacheComRemovidas(arquivo.bufferedReader())
+            val lido = arquivo.lerTextoCompacto { TextoExtraidoJson.doCacheComRemovidas(it, bruto) }
             arquivo.setLastModified(System.currentTimeMillis()) // usado agora: fica entre os mais recentes
             lido
         } catch (e: Exception) {
@@ -55,15 +54,27 @@ object CacheDeTextoDoLivro {
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
     fun gravar(context: Context, chave: String?, texto: TextoExtraido, removidas: Int = 0) {
+        publicar(context, chave) { arquivo ->
+            arquivo.gravarTextoCompacto(texto.totalChars) { TextoExtraidoJson.paraCache(it, texto, removidas) }
+        }
+    }
+
+    fun gravarLimpeza(context: Context, chave: String?, alteracoes: String) {
+        publicar(context, chave) { arquivo ->
+            arquivo.gravarTextoCompacto(alteracoes.length) { it.write(alteracoes) }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun publicar(context: Context, chave: String?, escrever: (File) -> Unit) {
         val destino = arquivoDa(context, chave ?: return)
         try {
             destino.parentFile?.mkdirs()
             val temporario = File.createTempFile(destino.name, ".tmp", destino.parentFile)
             var publicado = false
             try {
-                TextoExtraidoJson.paraCache(temporario.bufferedWriter(), texto, removidas)
+                escrever(temporario)
                 publicado = temporario.renameTo(destino)
             } finally {
                 if (!publicado) temporario.delete()
@@ -79,7 +90,8 @@ object CacheDeTextoDoLivro {
         val arquivo = chaveBruto(context, caminho)?.let { arquivoDa(context, it) }
         if (arquivo == null || !arquivo.isFile) return null
         return runCatching {
-            android.util.JsonReader(arquivo.reader(Charsets.UTF_8)).use { leitor ->
+            arquivo.lerTextoCompacto { entrada ->
+                val leitor = android.util.JsonReader(entrada)
                 val amostra = StringBuilder()
                 leitor.beginObject()
                 while (leitor.hasNext() && amostra.length < TAMANHO_AMOSTRA) {

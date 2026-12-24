@@ -188,15 +188,17 @@ object VoiceReferenceAudio {
             RandomAccessFile(temporario, "rw").use { f ->
                 f.setLength(0)
                 val dadosBytes = amostras.size * 2
-                val cab = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-                cab.put("RIFF".toByteArray()).putInt(36 + dadosBytes).put("WAVE".toByteArray())
-                cab.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-                    .putInt(taxa).putInt(taxa * 2).putShort(2).putShort(16)
-                cab.put("data".toByteArray()).putInt(dadosBytes)
-                f.write(cab.array())
-                val corpo = ByteBuffer.allocate(dadosBytes).order(ByteOrder.LITTLE_ENDIAN)
-                amostras.forEach { corpo.putShort(it) }
-                f.write(corpo.array())
+                f.write(cabecalhoPcmMono(taxa, dadosBytes))
+                val bytes = ByteArray(minOf(DEFAULT_BUFFER_SIZE, dadosBytes))
+                val curtas = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                var posicao = 0
+                while (posicao < amostras.size) {
+                    val n = minOf(curtas.capacity(), amostras.size - posicao)
+                    curtas.rewind()
+                    curtas.put(amostras, posicao, n)
+                    f.write(bytes, 0, n * Short.SIZE_BYTES)
+                    posicao += n
+                }
             }
             if (!temporario.renameTo(arquivo)) {
                 throw IOException("Não foi possível trocar ${arquivo.name} pelo WAV novo")
@@ -239,16 +241,17 @@ object VoiceReferenceAudio {
                 rec.startRecording()
                 thread = Thread {
                     val buf = ShortArray(2048)
+                    val bytes = ByteBuffer.allocate(buf.size * Short.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
                     while (gravando) {
                         val n = rec.read(buf, 0, buf.size)
                         if (n <= 0) continue
                         var pico = 0
-                        val bytes = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
+                        bytes.clear()
                         for (i in 0 until n) {
                             bytes.putShort(buf[i])
                             pico = maxOf(pico, abs(buf[i].toInt()))
                         }
-                        synchronized(acumulado) { acumulado.write(bytes.array()) }
+                        synchronized(acumulado) { acumulado.write(bytes.array(), 0, bytes.position()) }
                         nivel = pico / 32768f
                         if (segundos >= PocketCustomVoices.MAX_RECORD_SECONDS) gravando = false
                     }

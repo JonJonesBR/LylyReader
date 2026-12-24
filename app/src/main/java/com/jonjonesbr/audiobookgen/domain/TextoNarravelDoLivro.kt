@@ -40,7 +40,7 @@ class TextoNarravelDoLivro(private val context: Context) {
     }
 
     /**
-     * Corpo de ReaderViewModel.limparComCache movido; roda em Dispatchers.IO. Sob [mutex], o resultado (do cache ou
+     * Roda em Dispatchers.IO. Sob [mutex], o resultado (do cache ou
      * recém-limpo) passa pela migração da versão da limpeza antes de voltar: tela e fila "Ler tudo" passam por aqui.
      */
     suspend fun limpar(caminho: String, bruto: TextoExtraido, formato: String): Pair<TextoExtraido, Int> =
@@ -65,40 +65,27 @@ class TextoNarravelDoLivro(private val context: Context) {
         val blacklist = BlacklistStore(context).load()
         val chave = CacheDeTextoDoLivro.chaveBruto(context, caminho)
             ?.let { CacheDeTextoDoLivro.chaveLimpo(it, formato, idioma, blacklist) }
-        val cacheado = CacheDeTextoDoLivro.lerComRemovidas(context, chave)
+        val cacheado = CacheDeTextoDoLivro.lerComRemovidas(context, chave, bruto)
         if (cacheado != null) return cacheado
         // O texto bruto pode ter vindo do cache, sem o Python ter sido iniciado nesta sessão.
         check(PythonEngineUseCase(context).inicializarMotorSeNecessario()) {
             "Motor Python indisponível para a limpeza"
         }
 
-        val entrada = org.json.JSONArray().apply {
-            bruto.paragrafos.forEach { put(it.texto) }
-        }.toString()
-        val saida = org.json.JSONObject(
-            Python.getInstance().getModule("smart_cleaner").callAttr(
-                "smart_clean_paragraphs_json", entrada, formato, idioma, org.json.JSONArray(blacklist).toString()
-            ).toString()
-        )
-        val limpos = saida.getJSONArray("paragrafos")
-        var offset = 0
-        val paragrafosLimpos = (0 until limpos.length()).mapNotNull { indice ->
-            val texto = limpos.getString(indice).trim()
-            if (texto.isBlank()) return@mapNotNull null
-            val original = bruto.paragrafos[indice]
-            val conteudo = if (texto == original.texto) original.texto else texto
-            original.copy(texto = conteudo, charOffset = offset).also {
-                offset += texto.length + 2
-            }
+        // A resposta compacta indica com null quais textos devem ser reutilizados, inclusive na reabertura.
+        val entrada = java.io.StringWriter()
+        android.util.JsonWriter(entrada).use { json ->
+            json.beginArray()
+            bruto.paragrafos.forEach { json.value(it.texto) }
+            json.endArray()
         }
-        val textoLimpo = TextoExtraido(
-            capitulos = reconstruirCapitulos(bruto.capitulos, paragrafosLimpos),
-            paragrafos = paragrafosLimpos,
-            totalChars = offset
-        )
-        val removidas = saida.optInt("removidas")
-        CacheDeTextoDoLivro.gravar(context, chave, textoLimpo, removidas)
-        return textoLimpo to removidas
+        val alteracoes = Python.getInstance().getModule("smart_cleaner").callAttr(
+            "smart_clean_paragraphs_json", entrada.toString(), formato, idioma,
+            org.json.JSONArray(blacklist).toString(), true
+        ).toString()
+        val resultado = TextoExtraidoJson.doCacheComRemovidas(alteracoes.reader(), bruto)
+        CacheDeTextoDoLivro.gravarLimpeza(context, chave, alteracoes)
+        return resultado
     }
 
     private companion object {
