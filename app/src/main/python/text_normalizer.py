@@ -142,7 +142,8 @@ arma armas mala malas caixa caixas chave chaves luz luzes voz vozes amiga amigas
 tia tias avó avós esposa esposas rainha rainhas princesa princesas bruxa bruxas cidade cidades pergunta perguntas
 resposta respostas notícia notícias ideia ideias razão razões lágrima lágrimas perna pernas orelha orelhas unha unhas
 cabeça cabeças espada espadas pista pistas ordem ordens vida vidas morte mortes guerra guerras batalha batalhas
-missão missões nação nações canção canções
+missão missões nação nações canção canções xícara xícaras colher colheres
+dose doses dúzia dúzias garrafa garrafas taça taças
 """.split())
 _SUFIXOS_FEMININOS = ("ção", "ções", "são", "sões", "dade", "dades", "agem", "agens", "ência", "ências", "ância", "âncias")
 
@@ -226,6 +227,13 @@ def _romano_para_int(r: str) -> int:
 _INVISIVEIS = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 
+# Quatro dígitos dos dois lados, sem moeda antes
+_MEIA_RISCA_DE_ANOS = re.compile(r"(?<![\w.,$€£-])(?<![$€£] )([12]\d{3})\u2013(?=[12]\d{3}(?![\w-]|[.,]\d))")
+_MEIA_RISCA_DE_PAGINAS = re.compile(
+    r"\b((?:p[áa]g(?:ina)?s?|pp?|cap(?:[íi]tulo)?s?)\.?\s+\d+)\u2013(?=\d)", re.IGNORECASE
+)
+
+
 def _sanitizar(texto: str, lang: str = "pt") -> str:
     """Remove ruído de extração de documentos e troca link e e-mail por uma palavra (a tela os mostra)."""
     t = texto.replace("\u00a0", " ").replace("\u202f", " ")
@@ -247,6 +255,11 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
         lambda m: (m.group(1) or m.group(2)) + " ",
         t,
     )
+    # Em português, anos ("1990–2000") e páginas ou capítulos ("págs. 10–15") viram hífen, que a leitura de intervalo
+    # entende. Os outros ("3–5 anos", "R$ 10–20") seguem com a pausa.
+    if lang == "pt":
+        t = _MEIA_RISCA_DE_ANOS.sub(r"\1-", t)
+        t = _MEIA_RISCA_DE_PAGINAS.sub(r"\1-", t)
     t = re.sub(r"[ \t]*[\u2013\u2014][ \t]*", " — ", t)
     t = re.sub(r"(?m)^\s*([*_=-])\1{2,}\s*$", "", t)
     t = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", t)
@@ -555,13 +568,159 @@ def _expandir_referencias_biblicas(texto: str) -> str:
     return _REF_BIBLICA.sub(_referencia_biblica, texto)
 
 
-_PALAVRAS_COM_NUMERO = r"cap[ií]tulo|p[áa]ginas?|apartamento|edi[çc](?:ão|ões)|inciso|par[áa]grafo|s[ée]culos?"
+_PALAVRAS_COM_NUMERO = r"cap[ií]tulos?|p[áa]ginas?|apartamento|edi[çc](?:ão|ões)|inciso|par[áa]grafo|s[ée]culos?"
 
 
 def _numero_depois_de_palavra(m) -> str:
     """'página 2' → 'página dois'; 'páginas 10-15' → 'páginas dez a quinze'."""
     texto = m.group(1) + " " + _numero_extenso(int(m.group(2)))
     return texto + (" a " + _numero_extenso(int(m.group(3))) if m.group(3) else "")
+
+
+# Medidas (PT-BR): abreviação → (singular, plural). Valor absoluto abaixo de 2 usa o singular.
+_MEDIDAS_PT = {
+    "km/h": ("quilômetro por hora", "quilômetros por hora"),
+    "km": ("quilômetro", "quilômetros"),
+    "cm": ("centímetro", "centímetros"),
+    "mm": ("milímetro", "milímetros"),
+    "m": ("metro", "metros"),
+    "m²": ("metro quadrado", "metros quadrados"),
+    "m³": ("metro cúbico", "metros cúbicos"),
+    "kg": ("quilo", "quilos"),
+    "mg": ("miligrama", "miligramas"),
+    "g": ("grama", "gramas"),
+    "ml": ("mililitro", "mililitros"),
+    "l": ("litro", "litros"),
+    "min": ("minuto", "minutos"),
+    "GB": ("gigabyte", "gigabytes"),
+    "MB": ("megabyte", "megabytes"),
+    "KB": ("quilobyte", "quilobytes"),
+    "TB": ("terabyte", "terabytes"),
+    "°C": ("grau celsius", "graus celsius"),
+    "°F": ("grau fahrenheit", "graus fahrenheit"),
+}
+_NUMERO_DE_MEDIDA = r"\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?"
+
+
+def _valor_numerico(texto: str) -> float:
+    """'1,5' → 1.5; '1.234' → 1234 (ponto de milhar); '1.5' → 1.5."""
+    if "," in texto:
+        return float(texto.replace(".", "").replace(",", "."))
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", texto):
+        return float(texto.replace(".", ""))
+    return float(texto)
+
+
+def _medida_por_extenso(numero: str, abrev: str) -> str:
+    """'2,5' + 'kg' → 'dois vírgula cinco quilos'; '1' + 'kg' → 'um quilo'."""
+    singular, plural = _MEDIDAS_PT[abrev]
+    nome = singular if abs(_valor_numerico(numero)) < 2 else plural
+    return _decimal_extenso(numero) + " " + nome
+
+
+def _expandir_unidades_pt(texto: str) -> str:
+    """10 km → dez quilômetros; 5 GB → cinco gigabytes. 'G' maiúsculo é rede (4G → quatro gê)."""
+    # Antes do laço: sem 'g' minúsculo, "4G" casaria com grama. Só "G" solto, sem "B" colado.
+    texto = re.sub(
+        rf"(?<![\w.,])({_NUMERO_DE_MEDIDA})\s?G(?![\w²³])",
+        lambda m: _decimal_extenso(m.group(1)) + " gê",
+        texto,
+    )
+    # Maiores primeiro: "km/h" antes de "km", "MB" antes de "m". Só o 'g' diferencia maiúscula.
+    for abrev in sorted(_MEDIDAS_PT, key=len, reverse=True):
+        texto = re.sub(
+            rf"(?<![\w./,])({_NUMERO_DE_MEDIDA})\s*{re.escape(abrev)}(?![\w²³])",
+            lambda m, k=abrev: _medida_por_extenso(m.group(1), k),
+            texto,
+            flags=0 if abrev == "g" else re.IGNORECASE,
+        )
+    return texto
+
+
+# Placar: "3x1" só com palavra de jogo na mesma frase; "3x4" de foto e "10x15 cm" ficam como estão.
+_CONTEXTO_DE_PLACAR = re.compile(r"ganh|venc|perd|empat|placar|vit[óo]ria|derrota|goleou|bateu", re.IGNORECASE)
+_PLACAR = re.compile(
+    r"(?<![\w.,/])(?<!\d [xX×] )(\d{1,2})\s?[xX×]\s?(\d{1,2})(?![\w/]|[.,]\d)(?!\s?[xX×]\s?\d)"
+    r"(?!\s?(?:cm|mm|km|kg|mg|ml|m|g|l)\b)"
+)
+
+
+def _placar(m) -> str:
+    """'ganhou de 3x1' → 'ganhou de três a um'. Sem palavra de jogo na frase, o texto fica igual."""
+    trecho = m.string[max(0, m.start() - 60):m.start()]
+    if not _CONTEXTO_DE_PLACAR.search(re.split(r"[.!?;\n]", trecho)[-1]):
+        return m.group(0)
+    return f"{_numero_extenso(int(m.group(1)))} a {_numero_extenso(int(m.group(2)))}"
+
+
+# Fração: só denominador de 2 a 10. "dia 3/4" e "de 3/4 a 5/4" são datas; "nota 9/10" é nota: ficam como estão.
+_FRACOES_PT = {3: "terço", 4: "quarto", 5: "quinto", 6: "sexto", 7: "sétimo", 8: "oitavo", 9: "nono", 10: "décimo"}
+_ANTES_DE_DATA_OU_NOTA = frozenset("dia dias nota notas avaliação pontuação parte partes volume volumes".split())
+_ANTES_AMBIGUO = frozenset("em de do da dos das no na desde até a ao".split())
+# Depois de "de" ou "em", só é fração se vier o que ela mede: "de 1/2 xícara", "em 3/4 dos casos"
+_DEPOIS_DE_FRACAO = re.compile(
+    r"\s+(?:d[aeo]s?\s+[^\W\d]|(?:x[íi]cara|colher|copo|litro|quilo|metro|hora|dose|dúzia|garrafa|taça|pacote|limão)\w*\b)"
+)
+_MEDIDA_DE_FRACAO = r"(?:\s?(km|kg|cm|ml|m²|m³|g|l|m)(?![\w²³/]))?"
+_FRACAO = re.compile(r"(?<![\w.,/])(?<!\d\s)(\d{1,2})/(\d{1,2})" + _MEDIDA_DE_FRACAO + r"(?![\w/]|[.,]\d)")
+_FRACAO_MISTA = re.compile(r"(?<![\w.,/])(\d{1,2}) 1/2(?![\w/]|[.,]\d)")
+
+
+# "dias 1/2 e 2/3": a segunda da dupla segue a primeira, que não se sabe se é data
+_DEPOIS_DE_OUTRA_BARRA = re.compile(r"\d/\d{1,2}\s+(?:e|ou|a)\s+$")
+_MEIA_EM_MEIA_HORA = re.compile(r"\b1/2 em 1/2 hora\b")
+
+
+def _palavra_antes(texto: str, pos: int) -> str:
+    m = re.search(r"([^\W\d_]+)[ \t]+$", texto[max(0, pos - 20):pos])
+    return m.group(1).lower() if m else ""
+
+
+def _eh_fracao(m) -> bool:
+    if not (2 <= int(m.group(2)) <= 10 and 1 <= int(m.group(1)) < int(m.group(2))):
+        return False
+    antes = _palavra_antes(m.string, m.start())
+    if antes in _ANTES_DE_DATA_OU_NOTA:
+        return False
+    ambiguo = antes in _ANTES_AMBIGUO or _DEPOIS_DE_OUTRA_BARRA.search(m.string[max(0, m.start() - 12):m.start()])
+    return not ambiguo or bool(m.group(3)) or _DEPOIS_DE_FRACAO.match(m.string, m.end()) is not None
+
+
+def _fracao(m) -> str:
+    """'1/2 xícara' → 'meia xícara'; '3/4' → 'três quartos'; '1/2 kg' → 'meio quilo'; '3/4 l' → 'três quartos de litro'."""
+    if not _eh_fracao(m):
+        return m.group(0)
+    n, d = int(m.group(1)), int(m.group(2))
+    medida = _MEDIDAS_PT[m.group(3)][0] if m.group(3) else ""
+    if d == 2:
+        meio = "meia" if not medida and _concorda_feminino(_proxima_palavra(m.string, m.end())) else "meio"
+        return f"{meio} {medida}".strip()
+    fracao = _numero_extenso(n) + " " + _FRACOES_PT[d] + ("" if n == 1 else "s")
+    return f"{fracao} de {medida}" if medida else fracao
+
+
+def _fracao_mista(m) -> str:
+    """'1 1/2 xícara' → 'uma e meia xícara'; '2 1/2 litros' → 'dois e meio litros'."""
+    fem = _concorda_feminino(_proxima_palavra(m.string, m.end()))
+    return _numero_extenso(int(m.group(1)), fem=fem) + (" e meia" if fem else " e meio")
+
+
+# Intervalo de anos: só 1000 a 2100 em ordem crescente; telefone e CEP têm outros tamanhos. Com moeda antes, é preço.
+_INTERVALO_DE_ANOS = re.compile(r"(?<![\w.,/$€£-])(?<![$€£]\s)(\d{4})-(\d{4})(?![\w/-]|[.,]\d)")
+_UNIDADE_DEPOIS = re.compile(
+    r"\s?(?:%|(?:" + "|".join(re.escape(u) for u in sorted(_MEDIDAS_PT, key=len, reverse=True)) + r")(?![\w²³]))",
+    re.IGNORECASE,
+)
+
+
+def _intervalo_de_anos(m) -> str:
+    """'1990-2000' → 'mil novecentos e noventa a dois mil'."""
+    a, b = int(m.group(1)), int(m.group(2))
+    if not 1000 <= a < b <= 2100:
+        return m.group(0)
+    # "1000-2000 km": o segundo número fica para a leitura da unidade
+    fim = m.group(2) if _UNIDADE_DEPOIS.match(m.string, m.end()) else _numero_extenso(b)
+    return f"{_numero_extenso(a)} a {fim}"
 
 
 def _expandir_numeros_pt(texto: str) -> str:
@@ -596,6 +755,10 @@ def _expandir_numeros_pt(texto: str) -> str:
     texto = re.sub(r"(?<![\w:])(\d{1,2})h(\d{2})?(?![\w])", _hora, texto)
     texto = re.sub(r"(?<![\w:.,])(\d{1,2}):(\d{2})(?!\d|[\w:.,]\d)", _hora, texto)
 
+    # Placar (3x1) e intervalo de anos (1990-2000), antes de unidades e números avulsos
+    texto = _PLACAR.sub(_placar, texto)
+    texto = _INTERVALO_DE_ANOS.sub(_intervalo_de_anos, texto)
+
     # Milhar separado por espaço (PDF): 12 000 → 12000
     texto = re.sub(
         r"(?<![\w.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\w]|[.,]\d)",
@@ -613,28 +776,8 @@ def _expandir_numeros_pt(texto: str) -> str:
         texto,
     )
 
-    # Unidades (PT-BR): 10km → dez quilômetros
-    unidades = {
-        "km": "quilômetros",
-        "m": "metros",
-        "cm": "centímetros",
-        "mm": "milímetros",
-        "kg": "quilos",
-        "g": "gramas",
-        "mg": "miligramas",
-        "l": "litros",
-        "ml": "mililitros",
-        "°C": "graus celsius",
-        "°F": "graus fahrenheit",
-        "km/h": "quilômetros por hora",
-    }
-    for abrev, extenso in sorted(unidades.items(), key=lambda x: -len(x[0])):
-        texto = re.sub(
-            rf"\b(\d+(?:[.,]\d+)?)\s*{re.escape(abrev)}\b",
-            lambda m, e=extenso: _decimal_extenso(m.group(1)) + " " + e,
-            texto,
-            flags=re.IGNORECASE,
-        )
+    # Unidades (PT-BR): 10km → dez quilômetros; 2 m² → dois metros quadrados
+    texto = _expandir_unidades_pt(texto)
 
     # Moedas e réis antigos (função própria, mais abaixo)
     texto = _expandir_moedas_pt(texto)
@@ -646,9 +789,14 @@ def _expandir_numeros_pt(texto: str) -> str:
 
     texto = re.sub(r"\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/(\d{4})\b", _data_pt, texto)
 
-    # Capítulo N, página N, apartamento N → por extenso; "páginas 10-15" lê os dois números
+    # Frações depois das datas: "1/2 xícara" → "meia xícara"; "1 1/2" primeiro, senão lê "1/2" sozinho
+    texto = _MEIA_EM_MEIA_HORA.sub("meia em meia hora", texto)
+    texto = _FRACAO_MISTA.sub(_fracao_mista, texto)
+    texto = _FRACAO.sub(_fracao, texto)
+
+    # Capítulo N, página N, apartamento N → por extenso; "páginas 10-15" e "capítulos 3 a 5" leem os dois números
     texto = re.sub(
-        r"\b(" + _PALAVRAS_COM_NUMERO + r")\s+(\d+)(?:[-–](\d+))?\b(?![.,]\d)",
+        r"\b(" + _PALAVRAS_COM_NUMERO + r")\s+(\d+)(?:(?:[-–]|\s+a\s+)(\d+))?\b(?![.,]\d)",
         _numero_depois_de_palavra,
         texto,
         flags=re.IGNORECASE,
