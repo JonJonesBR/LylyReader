@@ -92,17 +92,15 @@ class KokoroTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var mensagemErro: String? = null
         // Vozes Piper, Paradee, Tiny-Voca e KittenTTS 2 (motor "kokoro"): travessão/hífen no início
-        // abre o áudio com vazio e um som avulso — mesma limpeza que o Pocket usa. Kokoro não muda.
+        // abre o áudio com vazio e um som avulso — mesma limpeza que o Pocket usa. Kokoro não tira travessão.
         val piper = voz.startsWith("piper-") || ParadeeVozes.ehParadee(voz) ||
             TinyVocaVozes.ehTinyVoca(voz) || KittenVozes.ehKitten(voz)
-        val textoFinal = if (piper) {
-            withContext(Dispatchers.IO) {
-                val idioma = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
-                val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = false, semTravessoes = true)
-                if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
+        // A tela mostra o texto do autor ("Dr.", "R$ 15"): a voz fala o normalizado, no idioma da própria voz.
+        val textoFinal = withContext(Dispatchers.IO) {
+            val idioma = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            textoParaFala(texto, idioma, numerosSoltos = false, semTravessoes = piper) { t, id, numeros, travessoes ->
+                normalizarViaPython(context, t, id, numeros, travessoes)
             }
-        } else {
-            texto
         }
         val acabamento = AcabamentoAudio.modoNaLeitura()
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFinal, acabamento) { temporary ->
@@ -223,6 +221,47 @@ internal fun normalizarViaPython(
 }
 
 /**
+ * Texto que a voz fala: [normalizar] escreve números e abreviações por extenso. Vazio vindo do normalizador
+ * de um texto com letras cai no original, para nunca sintetizar silêncio por engano. Função pura: o
+ * normalizador real (Python) entra por [normalizar].
+ */
+internal fun textoParaFala(
+    texto: String,
+    idioma: String,
+    numerosSoltos: Boolean,
+    semTravessoes: Boolean,
+    normalizar: (texto: String, idioma: String, numerosSoltos: Boolean, semTravessoes: Boolean) -> String
+): String {
+    val resultado = normalizar(texto, idioma, numerosSoltos, semTravessoes)
+    return if (resultado.isBlank() && texto.any { it.isLetterOrDigit() }) texto else resultado
+}
+
+/**
+ * Texto falado pelas vozes do aparelho e da ElevenLabs, que leem mal "Dr." e "R$" (a tela mostra o texto do autor).
+ * Usa o idioma do celular. A chave do cache de áudio tem de usar este mesmo texto.
+ */
+internal suspend fun textoFaladoNoIdiomaDoAparelho(context: Context, texto: String): String =
+    withContext(Dispatchers.IO) {
+        val idioma = java.util.Locale.getDefault().toLanguageTag()
+        textoParaFala(texto, idioma, numerosSoltos = false, semTravessoes = false) { t, id, numeros, travessoes ->
+            normalizarViaPython(context, t, id, numeros, travessoes)
+        }
+    }
+
+/**
+ * Texto falado pelo Supertonic, que também lê mal dígitos soltos ("99", "500", "10h30"): números por extenso, no
+ * idioma do texto (mesmo normalizador do Pocket).
+ */
+internal suspend fun textoFaladoDoSupertonic(context: Context, texto: String, voz: String): String =
+    withContext(Dispatchers.IO) {
+        val idioma = if (voz.endsWith("-pt", ignoreCase = true)) "pt-BR"
+        else com.jonjonesbr.audiobookgen.util.LanguageDetector.detectLanguage(texto)
+        textoParaFala(texto, idioma, numerosSoltos = true, semTravessoes = false) { t, id, numeros, travessoes ->
+            normalizarViaPython(context, t, id, numeros, travessoes)
+        }
+    }
+
+/**
  * Normaliza [texto] para o idioma da voz Pocket [voz] (padrão pt-BR). Se o normalizador devolver
  * vazio, mantém o texto original para nunca sintetizar silêncio por engano. Função pura: o
  * normalizador real (Python) entra por [normalizar].
@@ -250,14 +289,7 @@ class OnnxTtsSynthesizer(
 
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var mensagemErro: String? = null
-        // O Supertonic também lê mal dígitos ("99", "500", "10h30"): escreve os números por extenso,
-        // no idioma do texto, antes de sintetizar (mesmo normalizador do Pocket).
-        val textoFalado = withContext(Dispatchers.IO) {
-            val idioma = if (voz.endsWith("-pt", ignoreCase = true)) "pt-BR"
-            else com.jonjonesbr.audiobookgen.util.LanguageDetector.detectLanguage(texto)
-            val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = true, semTravessoes = false)
-            if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
-        }
+        val textoFalado = textoFaladoDoSupertonic(context, texto, voz)
         val acabamento = AcabamentoAudio.modoNaLeitura()
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado, acabamento) { temporary ->
             engine().synthesize(textoFalado, voz, temporary, ritmo).fold(
@@ -291,8 +323,9 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         val apiKey = SecurePreferences.getElevenLabsKey(context)
         val vozReal = voz.removePrefix(PREFIXO_VOZ)
         var mensagemErro: String? = null
-        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, texto) { temporary ->
-            engine.synthesizeSync(texto, vozReal, apiKey, ritmo, temporary).fold(
+        val textoFalado = textoFaladoNoIdiomaDoAparelho(context, texto)
+        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
+            engine.synthesizeSync(textoFalado, vozReal, apiKey, ritmo, temporary).fold(
                 onSuccess = { true },
                 onFailure = { erro -> mensagemErro = erro.message; false }
             )
@@ -335,14 +368,15 @@ class AndroidTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         val speed = ritmo / RITMO_BASE
         var ultimaMensagem = "motivo desconhecido"
+        val textoFalado = textoFaladoNoIdiomaDoAparelho(context, texto)
         val arquivo = TtsChunkCache.getOrSynthesize(
-            context, voz, ritmo, texto, AcabamentoAudio.modoNaLeitura()
+            context, voz, ritmo, textoFalado, AcabamentoAudio.modoNaLeitura()
         ) { arquivoTemporario ->
             var sucesso = false
             var tentativa = 1
             var deveParar = false
             while (!sucesso && !deveParar && tentativa <= MAX_TENTATIVAS) {
-                val res = AndroidTtsEngineCache.synthesize(context, voz, texto, arquivoTemporario, speed)
+                val res = AndroidTtsEngineCache.synthesize(context, voz, textoFalado, arquivoTemporario, speed)
                 sucesso = res.isSuccess
                 if (!sucesso) {
                     ultimaMensagem = res.exceptionOrNull()?.message ?: "motivo desconhecido"

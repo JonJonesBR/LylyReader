@@ -34,7 +34,8 @@ class SanitizarTrechoParaTtsTest(unittest.TestCase):
         self.assertEqual("\"citação\" 'x'", sanitizar_trecho_para_tts("«citação» ‘x’"))
 
     def test_travessoes_viram_hifen(self):
-        self.assertEqual("a-b-c", sanitizar_trecho_para_tts("a–b—c"))
+        self.assertEqual("1990-95", sanitizar_trecho_para_tts("1990–95"))
+        self.assertEqual("ela - e saiu", sanitizar_trecho_para_tts("ela—e saiu"))
 
     def test_acentos_sao_preservados(self):
         self.assertEqual("ação, coração, é", sanitizar_trecho_para_tts("ação, coração, é"))

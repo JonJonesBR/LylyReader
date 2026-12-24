@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeakerAttributorTest {
@@ -20,6 +21,44 @@ class SpeakerAttributorTest {
             ),
             result.paragraphs.single().segments.map { it.speakerId to it.text }
         )
+    }
+
+    @Test
+    fun `atribuicaoComAspasCurvasIgualAComAspasRetas`() {
+        val esperado = listOf("character:marina", "narrator")
+        listOf(
+            "“Eu volto”, disse Marina. Ela fechou a porta.",
+            "\"Eu volto\", disse Marina. Ela fechou a porta.",
+            "«Eu volto», disse Marina. Ela fechou a porta."
+        ).forEach { paragrafo ->
+            val result = OfflineSpeakerAttributor.analyze(listOf(paragrafo))
+            assertEquals(esperado, result.paragraphs.single().segments.map { it.speakerId })
+        }
+    }
+
+    @Test
+    fun `titulo abreviado nao junta personagens diferentes`() {
+        val result = OfflineSpeakerAttributor.analyze(
+            listOf(
+                "“Bom dia”, disse o Sr. Darcy.",
+                "“Boa tarde”, respondeu o sr. Bingley.",
+                "“Entre”, pediu a Sra. Bennet.",
+                "“Já vou.” O Dr. Lima respondeu sem olhar.",
+                "“Quem é?”, perguntou Darcy.",
+            )
+        )
+
+        assertEquals(
+            listOf("character:darcy", "character:bingley", "character:bennet", "character:lima", "character:darcy"),
+            result.paragraphs.map { it.segments.first().speakerId }
+        )
+        assertEquals("Sr. Darcy", result.speakers.first { it.id == "character:darcy" }.name)
+    }
+
+    @Test
+    fun `travessao no meio da palavra da frase nao vira fala`() {
+        // "ela—e" é travessão colado numa palavra, não marcador de diálogo.
+        assertTrue(OfflineSpeakerAttributor.partsOf("Ela disse ela—e saiu.").none { it.speech })
     }
 
     @Test

@@ -224,8 +224,8 @@ def _romano_para_int(r: str) -> int:
 _INVISIVEIS = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 
-def _sanitizar(texto: str) -> str:
-    """Remove ruído de extração de documentos."""
+def _sanitizar(texto: str, lang: str = "pt") -> str:
+    """Remove ruído de extração de documentos e troca link e e-mail por uma palavra (a tela os mostra)."""
     t = texto.replace("\u00a0", " ").replace("\u202f", " ")
     t = t.replace("\uf0fe", "").replace("\ufffe", "")
     t = _INVISIVEIS.sub("", t)
@@ -233,8 +233,11 @@ def _sanitizar(texto: str) -> str:
     t = re.sub(r"(?<=\d)\s?\u00b0(?![CcFf])", " graus", t)  # 360° → 360 graus
     t = t.replace("\u201c", '"').replace("\u201d", '"')
     t = t.replace("\u2018", "'").replace("\u2019", "'")
-    t = re.sub(r"https?://\S+|www\.\S+", "", t, flags=re.IGNORECASE)
-    t = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "", t)
+    # O último caractere do link não pode ser pontuação: "exemplo.org/a." perde só o endereço, o ponto fica
+    palavra_link = "enlace" if lang == "es" else "link"
+    palavra_email = "correo" if lang == "es" else "e-mail"
+    t = re.sub(r"(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)\]\"'\u00bb]", lambda _m: palavra_link, t, flags=re.IGNORECASE)
+    t = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", lambda _m: palavra_email, t)
     t = re.sub(r"[ \t]+([,.;:!?])", r"\1", t)
     # espaço depois de pontuação colada; horas "7:45" (dígito:dígito) ficam intactas
     t = re.sub(
@@ -294,6 +297,8 @@ def _expandir_abreviacoes_pt(texto: str) -> str:
     # "S. Paulo", "S. João": abreviação de "são" diante de nome próprio (maiúscula). Os pontos
     # cardeais N./S./L./O. foram retirados: sozinhos são ambíguos com iniciais e com "São".
     texto = re.sub(r"\bS\.\s*(?=[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ])", "são ", texto)
+    # "nº 45" tem número: vira por extenso antes das abreviações, senão a fala leria o dígito.
+    texto = re.sub(r"\b[nN][\u00ba\u00b0]\s*(\d+)\b(?![.,]\d)", lambda m: "número " + _numero_extenso(int(m.group(1))), texto)
     for padrao, repl in subs:
         texto = re.sub(padrao, repl, texto, flags=re.IGNORECASE)
     return texto
@@ -362,7 +367,7 @@ def _expandir_numeros_pt(texto: str) -> str:
         return " ".join(partes)
 
     texto = re.sub(r"(?<![\w:])(\d{1,2})h(\d{2})?(?![\w])", _hora, texto)
-    texto = re.sub(r"(?<![\w:.,])(\d{1,2}):(\d{2})(?![\w:.,]\d)", _hora, texto)
+    texto = re.sub(r"(?<![\w:.,])(\d{1,2}):(\d{2})(?!\d|[\w:.,]\d)", _hora, texto)
 
     # Milhar separado por espaço (PDF): 12 000 → 12000
     texto = re.sub(
@@ -452,6 +457,13 @@ def _expandir_numeros_pt(texto: str) -> str:
         lambda m: m.group(1) + " " + _numero_extenso(int(m.group(2))),
         texto,
         flags=re.IGNORECASE,
+    )
+
+    # Só em "capítulo": romano minúsculo ("capítulo iv") e o XXXX aditivo de edições antigas ("LXXXXIX")
+    texto = re.sub(
+        r"\b((?i:cap[íi]tulo))\s+((?i:L?X{4}(?:IX|IV|V?I{0,4}))|[ivx]+)\b",
+        lambda m: m.group(1) + " " + _numero_extenso(_romano_para_int(m.group(2))),
+        texto,
     )
 
     # Romanos maiúsculos e válidos depois de seção: Capítulo X, Parte II, inciso IV, anexo II
@@ -1016,7 +1028,7 @@ def normalizar(
     t = unicodedata.normalize("NFC", texto)
 
     # 1. Sanitização básica
-    t = _sanitizar(t)
+    t = _sanitizar(t, idioma.lower()[:2])
     if sem_travessoes:
         t = _remover_travessoes(t)
         t = _parenteses_por_pausa(t)

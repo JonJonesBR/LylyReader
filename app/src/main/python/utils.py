@@ -290,10 +290,6 @@ def limpar_texto_avancado(texto: str) -> str:
     texto = re.sub(r"\n{3,}", "\n\n", texto)
     texto = re.sub(r" {2,}", " ", texto)
     texto = re.sub(r"\n\s*\d{1,3}\s*\n", "\n", texto)
-    texto = re.sub(r"https?://\S+", "", texto)
-    texto = re.sub(r"\S+@\S+\.\S+", "", texto)
-    texto = texto.replace("\u201c", '"').replace("\u201d", '"')
-    texto = texto.replace("\u2018", "'").replace("\u2019", "'")
     texto = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", texto)
     return texto.strip()
 
@@ -315,6 +311,8 @@ def sanitizar_trecho_para_tts(texto: str) -> str:
     """
     original = texto or ""
     normalizado = unicodedata.normalize("NFKC", original)
+    # Travessão colado entre palavras ("ela—e saiu") é pausa: sem espaços viraria a palavra "ela-e".
+    normalizado = re.sub(r"(?<=\w)—(?=\w)", " - ", normalizado)
     for origem, destino in _TROCAS_TIPOGRAFICAS_TTS.items():
         normalizado = normalizado.replace(origem, destino)
     partes = []

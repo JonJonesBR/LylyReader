@@ -50,7 +50,7 @@ object OfflineSpeakerAttributor {
     const val MAX_CHARACTER_SPEAKERS = 15
 
     /** Subir quando o algoritmo mudar: os mapas em cache de versões anteriores são reanalisados. */
-    const val ANALYSIS_VERSION = 3
+    const val ANALYSIS_VERSION = 4
 
     /** Parágrafos sem fala depois dos quais a alternância e o pronome deixam de valer. */
     private const val MAX_GAP_PARAGRAPHS = 3
@@ -58,7 +58,10 @@ object OfflineSpeakerAttributor {
     /** Para alternar falas, a última fala resolvida pode estar a até este nº de parágrafos (narração no meio vale). */
     private const val ALTERNATION_MAX_GAP = 2
 
-    private const val NAME = "[\\p{Lu}][\\p{L}’'\\-]*(?:\\s+[\\p{Lu}][\\p{L}’'\\-]*){0,2}"
+    /** Título abreviado antes do nome, com o artigo que o acompanha ("o Sr. Darcy", "a Dra. Lima", "Mr. Bingley"). */
+    private const val TITLE =
+        "(?:(?:(?i:o|a|the|el|la)\\s+)?(?:(?i:sra?|srta|dra?|profa?|mrs?|ms)|D)\\.\\s+)?"
+    private const val NAME = "$TITLE[\\p{Lu}][\\p{L}’'\\-]*(?:\\s+[\\p{Lu}][\\p{L}’'\\-]*){0,2}"
     private const val VERBS_PT = "disse|diz|perguntou|pergunta|respondeu|responde|falou|fala|gritou|grita|sussurrou|sussurra|murmurou|murmura|comentou|comenta|retrucou|retruca|chamou|chama|resmungou|resmunga|pediu|pede|ordenou|ordena|exclamou|exclama|questionou|questiona|acrescentou|acrescenta|continuou|continua|insistiu|insiste|declarou|declara|explicou|explica|concluiu|conclui|replicou|replica|balbuciou|gemeu|berrou|bradou|rugiu|cochichou|sugeriu|sugere|ponderou|observou|observa|lembrou|lembra|avisou|alertou|gaguejou|interrompeu|completou|emendou|retorquiu|afirmou|afirma|negou|confessou|admitiu|rebateu|indagou|inquiriu|suspirou|suspira|riu|sorriu|anunciou|prosseguiu|sentenciou|confirmou|provocou|agradeceu|reclamou|protestou|concordou|repetiu|começou|fez|advertiu|prometeu|atalhou|gracejou|brincou|rosnou|grunhiu|cumprimentou"
     private const val VERBS_EN = "said|says|asked|asks|replied|replies|answered|answers|whispered|whispers|shouted|shouts|cried|muttered|murmured|exclaimed|added|adds|continued|explained|demanded|called|yelled|snapped|sighed|laughed|remarked|declared|suggested|insisted|responded|inquired|announced|growled|stammered|gasped"
     private const val VERBS_ES = "dijo|dice|preguntó|pregunta|respondió|susurró|gritó|murmuró|exclamó|añadió|contestó|replicó|comentó|explicó|insistió|declaró|sugirió|ordenó|suspiró|balbuceó|interrumpió|continuó|afirmó"
@@ -95,7 +98,8 @@ object OfflineSpeakerAttributor {
     )
     private val titleTokens = setOf(
         "dona", "senhora", "sra", "srta", "senhorita", "seu", "senhor", "sr", "dom", "dr", "dra", "doutor",
-        "doutora", "professor", "professora", "capitao", "rei", "rainha", "tio", "tia", "padre", "frei",
+        "doutora", "prof", "profa", "d", "professor", "professora", "capitao", "rei", "rainha", "tio", "tia",
+        "padre", "frei",
         "lord", "lady", "sir", "mr", "mrs", "ms", "miss", "don"
     )
     private val articleTokens = setOf("o", "a", "the", "el", "la")
@@ -415,7 +419,7 @@ object OfflineSpeakerAttributor {
     fun idOf(name: String): String = speakerId(name)
 
     private fun speakerId(name: String): String {
-        val tokens = name.trim().split(Regex("\\s+")).map(::simplify).filter { it.isNotBlank() }
+        val tokens = name.trim().split(Regex("\\s+")).map { simplify(it).trimEnd('.') }.filter { it.isNotBlank() }
         val key = when {
             tokens.isEmpty() -> "unknown"
             tokens.first() in articleTokens -> tokens.joinToString("-")
