@@ -1,8 +1,10 @@
+import asyncio
 import json
 import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -152,3 +154,49 @@ class ConversaoPontaAPontaTest(unittest.TestCase):
                     audio_cache.CACHE.DIR,
                     cpa.TEMP_DIR,
                 ) = estado_anterior
+
+
+def _docx_com_capitulos(caminho):
+    """DOCX com 3 capítulos (título em Heading1) e corpo longo o bastante para vários blocos."""
+    namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    xml = []
+    for k in (1, 2, 3):
+        xml.append(f'<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Capitulo {k}</w:t></w:r></w:p>')
+        for j in range(12):
+            frase = f"Parágrafo {j} do capítulo {k}. " + ("Texto corrido para encher o parágrafo. " * 8)
+            xml.append(f"<w:p><w:r><w:t>{frase}</w:t></w:r></w:p>")
+    documento = f'<w:document xmlns:w="{namespace}"><w:body>{"".join(xml)}</w:body></w:document>'
+    with zipfile.ZipFile(caminho, "w") as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("word/document.xml", documento)
+
+
+@unittest.skipIf(aa is None, "módulos de conversão indisponíveis")
+class CapitulosNoAudiobookTest(unittest.TestCase):
+    def test_texto_narrado_igual_ao_de_antes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caminho = os.path.join(tmp, "livro.docx")
+            _docx_com_capitulos(caminho)
+            esperado = cpa.remover_secao_notas_final(cpa.extrair_texto_limpo(caminho, ".docx"))
+            capturado = {}
+
+            async def processar_falso(**kwargs):
+                capturado.update(kwargs)
+                return {"ok": True}
+
+            with mock.patch.object(cpa, "processar", processar_falso):
+                asyncio.run(cpa.processar_arquivo(caminho_arquivo=caminho, voz="voz"))
+
+        self.assertEqual(esperado, capturado["texto"])
+        self.assertIsNotNone(capturado["capitulos_info"])
+        self.assertEqual(3, len(capturado["capitulos_info"]))
+
+    def test_retomada_de_conversao_antiga_continua(self):
+        # Hash de um job feito antes desta mudança: as marcas de capítulo não entram no identificador.
+        texto = "Capítulo 1. " + ("Era uma vez um livro com frases curtas. " * 30) + "\n\nCapítulo 2. " + (
+            "Outra frase do segundo capítulo. " * 20)
+        blocos = cpa.dividir_em_sentencas(texto, limite=2500)
+        self.assertEqual(
+            "1ce0b57fea82242f",
+            cpa._job_hash(blocos, "pt-BR-ThalitaMultilingualNeural", "padrao", velocidade="+0%", tom="+0Hz"),
+        )
