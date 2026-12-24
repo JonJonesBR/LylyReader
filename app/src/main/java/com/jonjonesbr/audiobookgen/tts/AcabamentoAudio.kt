@@ -10,6 +10,9 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private const val BYTES_POR_AMOSTRA = 2
+private const val TAMANHO_CABECALHO = 44
+
 /**
  * "Acabamento do áudio": na leitura guiada é sempre ligado; na conversão segue a preferência.
  * Cada trecho sintetizado por um motor local sai com o
@@ -49,8 +52,6 @@ object AcabamentoAudio {
     /** Rampa nas bordas do corte: cortar no meio de um som deixava um estalo. */
     private const val RAMPA_MS = 5
     internal const val MS_POR_SEGUNDO = 1_000
-    private const val BYTES_POR_AMOSTRA = 2
-    private const val TAMANHO_CABECALHO = 44
     private const val BLOCO_PCM_BYTES = 64 * 1024
     private const val BITS = 16
     private const val FORMATO_PCM: Short = 1
@@ -194,20 +195,20 @@ object AcabamentoAudio {
             if (!publicado) temporario.delete()
         }
     }
-    private fun escreverAmostras(
-        arquivo: File, buffer: ByteBuffer, pcm: java.nio.ShortBuffer, amostras: ShortArray, faixa: IntRange
-    ) {
-        arquivo.outputStream().use { saida ->
-            var inicio = faixa.first
-            while (inicio <= faixa.last) {
-                val n = minOf(faixa.last - inicio + 1, pcm.capacity())
-                pcm.rewind()
-                pcm.put(amostras, inicio, n)
-                val de = if (inicio == faixa.first) 0 else TAMANHO_CABECALHO
-                saida.write(buffer.array(), de, TAMANHO_CABECALHO + n * BYTES_POR_AMOSTRA - de)
-                inicio += n
-            }
+}
+
+private fun escreverAmostras(
+    arquivo: File, buffer: ByteBuffer, pcm: java.nio.ShortBuffer, amostras: ShortArray, faixa: IntRange
+) {
+    arquivo.outputStream().use { saida ->
+        var inicio = faixa.first
+        while (inicio <= faixa.last) {
+            val n = minOf(faixa.last - inicio + 1, pcm.capacity())
+            pcm.rewind()
+            pcm.put(amostras, inicio, n)
+            val de = if (inicio == faixa.first) 0 else TAMANHO_CABECALHO
+            saida.write(buffer.array(), de, TAMANHO_CABECALHO + n * BYTES_POR_AMOSTRA - de)
+            inicio += n
         }
     }
-
 }
