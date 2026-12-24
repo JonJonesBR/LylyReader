@@ -78,7 +78,7 @@ object CacheDeTextoDoLivro {
             } finally {
                 if (!publicado) temporario.delete()
             }
-            if (publicado) podar(destino.parentFile)
+            if (publicado) destino.parentFile?.limitarCacheDeTexto(MAX_ARQUIVOS)
         } catch (e: Exception) {
             Log.w(TAG, "Não foi possível guardar o texto do livro", e)
         }
@@ -114,18 +114,18 @@ object CacheDeTextoDoLivro {
         }.getOrNull()
     }
 
-    private fun podar(pasta: File?) {
-        val arquivos = pasta?.listFiles { f -> f.name.endsWith(".json") } ?: return
-        if (arquivos.size > MAX_ARQUIVOS) {
-            arquivos.map { it to it.lastModified() }.sortedByDescending { it.second }
-                .drop(MAX_ARQUIVOS).forEach { it.first.delete() }
-        }
-    }
-
     @OptIn(ExperimentalStdlibApi::class)
     private fun arquivoDa(context: Context, chave: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(chave.toByteArray(Charsets.UTF_8))
             .toHexString()
         return File(File(context.cacheDir, PASTA), "$hash.json")
+    }
+}
+
+private fun File.limitarCacheDeTexto(limite: Int) {
+    val arquivos = listFiles { f -> f.name.endsWith(".json") } ?: return
+    if (arquivos.size > limite) {
+        arquivos.map { it to it.lastModified() }.sortedByDescending { it.second }
+            .drop(limite).forEach { it.first.delete() }
     }
 }
