@@ -2,6 +2,11 @@ package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
+import com.jonjonesbr.audiobookgen.domain.DIAS_RETIDOS
+import com.jonjonesbr.audiobookgen.domain.TotaisArquivados
+import com.jonjonesbr.audiobookgen.domain.mesclarImportacao
+import com.jonjonesbr.audiobookgen.domain.podarParaArquivo
+import com.jonjonesbr.audiobookgen.domain.sequenciaDeDias
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -10,7 +15,7 @@ import java.time.format.DateTimeFormatter
 private const val PREFS = "audiobookgen_prefs"
 private const val KEY_DIAS = "stats_dias"
 private const val KEY_LIVROS_CONCLUIDOS = "stats_livros_concluidos"
-private const val DIAS_RETIDOS = 60
+private const val KEY_TOTAIS_ARQUIVADOS = "stats_totais_arquivados"
 
 // DateTimeFormatter é imutável e seguro entre threads (o SimpleDateFormat compartilhado não era: o player,
 // a leitura guiada e o leitor gravam de threads diferentes).
@@ -23,8 +28,9 @@ private val travaStats = Any()
  * Estatísticas de leitura/escuta 100% locais (nada é enviado a servidor algum).
  *
  * Acumula minutos ouvidos (audiolivro convertido + leitura guiada) e minutos lidos por dia
- * (chave "yyyy-MM-dd", fuso do aparelho), mais o conjunto de livros já concluídos. Mesmo
- * padrão de storage JSON-em-prefs do [RecentReadingsStore].
+ * (chave "yyyy-MM-dd", fuso do aparelho), mais o conjunto de livros já concluídos. Os dias
+ * mais antigos que a janela de [DIAS_RETIDOS] são somados em [TotaisArquivados], então o total
+ * nunca encolhe. Mesmo padrão de storage JSON-em-prefs do [RecentReadingsStore].
  */
 object StatsStore {
     private const val JANELA_GRAFICO_DIAS = 7
@@ -65,11 +71,12 @@ object StatsStore {
         }
     }
 
+    /** Total = o que já foi arquivado + os dias ainda retidos, para o número não encolher com a poda. */
     fun totais(ctx: Context): Totais {
-        val dias = carregarDias(ctx)
+        val (dias, arquivado) = synchronized(travaStats) { carregarDias(ctx) to carregarArquivado(ctx) }
         return Totais(
-            totalMinutosOuvidos = dias.sumOf { it.minutosOuvidos },
-            totalMinutosLidos = dias.sumOf { it.minutosLidos },
+            totalMinutosOuvidos = arquivado.ouvidos + dias.sumOf { it.minutosOuvidos },
+            totalMinutosLidos = arquivado.lidos + dias.sumOf { it.minutosLidos },
             livrosConcluidos = carregarLivrosConcluidos(ctx).size,
             streakDias = calcularStreak(dias)
         )
@@ -85,17 +92,19 @@ object StatsStore {
         }
     }
 
-    /** JSON com dias + livros concluídos, para backup completo (Fase 5). */
-    fun paraJson(ctx: Context): String =
+    /** JSON com dias, livros concluídos e totais arquivados, para backup completo (Fase 5). */
+    fun paraJson(ctx: Context): String = synchronized(travaStats) {
         JSONObject()
             .put("dias", diasParaJsonArray(carregarDias(ctx)))
             .put("livrosConcluidos", JSONArray(carregarLivrosConcluidos(ctx)))
+            .put("totaisArquivados", arquivadoParaJson(carregarArquivado(ctx)))
             .toString()
+    }
 
     /**
-     * Importa de um backup, mesclando de forma conservadora: por dia, mantém o MAIOR valor
-     * entre local e importado (nunca perde progresso já registrado); livros concluídos vira
-     * união dos dois conjuntos.
+     * Importa de um backup sem perder nem dobrar histórico: vale o arquivo com `ate` mais recente
+     * (ver [mesclarImportacao]). Livros concluídos vira união dos dois conjuntos. Backup antigo,
+     * sem `totaisArquivados`, conta como arquivo zerado e não apaga o que já existe aqui.
      */
     fun importarMerge(ctx: Context, json: String) {
         val obj = try { JSONObject(json) } catch (_: Exception) { return }
@@ -105,32 +114,13 @@ object StatsStore {
 
 private fun prefsDe(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-/** Dias consecutivos (incluindo hoje) com pelo menos 1 minuto ouvido ou lido. */
+/** Dias consecutivos com pelo menos 1 minuto ouvido ou lido (ver [sequenciaDeDias]). */
 private fun calcularStreak(dias: List<StatsStore.DiaStats>): Int {
-    val comAtividade = dias.filter { it.minutosOuvidos > 0 || it.minutosLidos > 0 }.map { it.data }.toSet()
-    var dia = LocalDate.now()
-    var streak = 0
-    while (comAtividade.contains(formatoData.format(dia))) {
-        streak++
-        dia = dia.minusDays(1)
-    }
-    return streak
+    val comAtividade = dias.filter { it.minutosOuvidos > 0 || it.minutosLidos > 0 }
+        .mapNotNull { runCatching { LocalDate.parse(it.data, formatoData) }.getOrNull() }
+        .toSet()
+    return sequenciaDeDias(comAtividade, LocalDate.now())
 }
-
-private fun diasParaJsonArray(dias: List<StatsStore.DiaStats>): JSONArray {
-    val arr = JSONArray()
-    dias.forEach {
-        arr.put(JSONObject().put("data", it.data).put("ouvidos", it.minutosOuvidos).put("lidos", it.minutosLidos))
-    }
-    return arr
-}
-
-private fun diasDeJsonArray(arr: JSONArray): List<StatsStore.DiaStats> =
-    (0 until arr.length()).mapNotNull { i ->
-        val o = arr.optJSONObject(i) ?: return@mapNotNull null
-        val data = o.optString("data", "")
-        if (data.isBlank()) null else StatsStore.DiaStats(data, o.optInt("ouvidos", 0), o.optInt("lidos", 0))
-    }
 
 private fun carregarDias(ctx: Context): List<StatsStore.DiaStats> {
     val raw = prefsDe(ctx).getString(KEY_DIAS, "[]") ?: "[]"
@@ -139,8 +129,19 @@ private fun carregarDias(ctx: Context): List<StatsStore.DiaStats> {
     }
 }
 
-private fun salvarDias(ctx: Context, dias: List<StatsStore.DiaStats>) {
-    prefsDe(ctx).edit().putString(KEY_DIAS, diasParaJsonArray(dias).toString()).apply()
+private fun carregarArquivado(ctx: Context): TotaisArquivados {
+    val raw = prefsDe(ctx).getString(KEY_TOTAIS_ARQUIVADOS, null) ?: return TotaisArquivados(0, 0, null)
+    return lerListaProtegida(prefsDe(ctx), KEY_TOTAIS_ARQUIVADOS, raw) {
+        listOf(arquivadoDeJson(JSONObject(raw)))
+    }.firstOrNull() ?: TotaisArquivados(0, 0, null)
+}
+
+/** Dias e arquivo na mesma edição: a poda nunca grava um sem o outro. */
+private fun salvarEstado(ctx: Context, dias: List<StatsStore.DiaStats>, arquivado: TotaisArquivados) {
+    prefsDe(ctx).edit()
+        .putString(KEY_DIAS, diasParaJsonArray(dias).toString())
+        .putString(KEY_TOTAIS_ARQUIVADOS, arquivadoParaJson(arquivado).toString())
+        .apply()
 }
 
 private fun carregarLivrosConcluidos(ctx: Context): List<String> {
@@ -168,21 +169,15 @@ private fun somarHoje(ctx: Context, ouvidos: Int, lidos: Int) {
     } else {
         dias.add(StatsStore.DiaStats(hoje, ouvidos, lidos))
     }
-    salvarDias(ctx, dias.takeLast(DIAS_RETIDOS))
+    val poda = podarParaArquivo(dias, DIAS_RETIDOS, carregarArquivado(ctx))
+    salvarEstado(ctx, poda.retidos, poda.arquivado)
 }
 
 private fun mesclarBackup(ctx: Context, obj: JSONObject) {
     val importados = diasDeJsonArray(obj.optJSONArray("dias") ?: JSONArray())
-    val locais = carregarDias(ctx).associateBy { it.data }.toMutableMap()
-    importados.forEach { dia ->
-        val atual = locais[dia.data]
-        locais[dia.data] = if (atual == null) dia else StatsStore.DiaStats(
-            dia.data,
-            maxOf(atual.minutosOuvidos, dia.minutosOuvidos),
-            maxOf(atual.minutosLidos, dia.minutosLidos)
-        )
-    }
-    salvarDias(ctx, locais.values.sortedBy { it.data }.takeLast(DIAS_RETIDOS))
+    val arquivoImportado = arquivadoDeJson(obj.optJSONObject("totaisArquivados"))
+    val poda = mesclarImportacao(carregarDias(ctx), carregarArquivado(ctx), importados, arquivoImportado)
+    salvarEstado(ctx, poda.retidos, poda.arquivado)
 
     val livrosArr = obj.optJSONArray("livrosConcluidos") ?: JSONArray()
     val livrosImportados = (0 until livrosArr.length()).mapNotNull {
