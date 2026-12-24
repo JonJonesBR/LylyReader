@@ -1,30 +1,22 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
-import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
-import com.jonjonesbr.audiobookgen.data.BibliotecaStore
-import com.jonjonesbr.audiobookgen.data.DocumentRepository
-import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.service.AudioPlayerService
 import com.jonjonesbr.audiobookgen.service.ConversionNotificationManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * Porta de entrada do app, sem tela própria (a antiga tela de conversão foi aposentada pela Fase P):
  *  - ícone do app e demais aberturas → Biblioteca;
- *  - arquivo compartilhado/aberto de outro app → entra na biblioteca e abre a tela do livro;
+ *  - arquivo, texto ou link compartilhado de outro app → entra na biblioteca (ver [EntradaCompartilhada]);
  *  - notificação de conversão concluída → toca o audiobook (no app ou em outro player, conforme a preferência);
  *  - pedido para iniciar a fila → tela Conversões.
  * O nome da classe fica porque notificações, widget e atalhos já gravados apontam para ela.
@@ -82,15 +74,7 @@ class MainActivity : AppCompatActivity() {
             val nome = intent.getStringExtra(EXTRA_ABRIR_AUDIOBOOK_NOME) ?: arquivo.nameWithoutExtension
             return abrirAudiobook(arquivo.absolutePath, nome)
         }
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_SEND -> @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            Intent.ACTION_VIEW -> intent.data
-            else -> null
-        }
-        if (uri != null) {
-            importarCompartilhado(uri)
-            return true
-        }
+        if (EntradaCompartilhada.veioNo(intent)) return EntradaCompartilhada(this).tratar(intent)
         if (intent.getBooleanExtra(EXTRA_INICIAR_FILA, false)) {
             intent.removeExtra(EXTRA_INICIAR_FILA)
             startActivity(Intent(this, ConversoesActivity::class.java).putExtra(ConversoesActivity.EXTRA_INICIAR_FILA, true))
@@ -98,48 +82,6 @@ class MainActivity : AppCompatActivity() {
         }
         startActivity(Intent(this, MeusLivrosActivity::class.java))
         return false
-    }
-
-    // ── Arquivo compartilhado: vira livro da biblioteca ──────────────────────
-
-    private fun importarCompartilhado(uri: Uri) {
-        lifecycleScope.launch {
-            val meta = withContext(Dispatchers.IO) {
-                DocumentRepository(applicationContext).extrairMetadadosArquivo(uri)
-            }
-            val nome = meta.nome
-            val biblioteca = Intent(this@MainActivity, MeusLivrosActivity::class.java)
-            if (!ehFormatoSuportado(nome)) {
-                val ext = nome.substringAfterLast('.', "")
-                Toast.makeText(
-                    this@MainActivity,
-                    getString(R.string.status_unsupported_format, ext),
-                    Toast.LENGTH_LONG
-                ).show()
-                startActivity(biblioteca)
-            } else if (meta.tamanhoBytes > BibliotecaStore.LIMITE_BYTES) {
-                Toast.makeText(this@MainActivity, R.string.extracao_arquivo_grande, Toast.LENGTH_LONG).show()
-                startActivity(biblioteca)
-            } else {
-                Toast.makeText(this@MainActivity, R.string.bib_importando, Toast.LENGTH_SHORT).show()
-                val livro = runCatching {
-                    BibliotecaStore.importarDeUri(applicationContext, uri, nome)
-                }.getOrNull()
-                if (livro == null) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        R.string.status_file_read_error_detail,
-                        Toast.LENGTH_LONG
-                    ).show()
-                    startActivity(biblioteca)
-                } else {
-                    val abrirLivro = Intent(this@MainActivity, LivroActivity::class.java)
-                        .putExtra(LivroActivity.EXTRA_ID, livro.id)
-                    startActivities(arrayOf(biblioteca, abrirLivro))
-                }
-            }
-            finish()
-        }
     }
 
     // ── Notificação de conversão concluída ───────────────────────────────────

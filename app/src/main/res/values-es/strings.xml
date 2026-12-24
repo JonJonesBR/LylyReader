@@ -1335,6 +1335,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="bib_add_link">De un enlace</string>
     <string name="bib_add_link_sub">Dirección directa de un archivo (EPUB, PDF, TXT...)</string>
     <string name="link_titulo">Importar desde un enlace</string>
+    <string name="compartilhado_texto_vazio">No se recibió ningún texto para añadir.</string>
     <string name="link_hint">Pega la dirección del archivo</string>
     <string name="link_aviso">Funciona con enlaces directos, incluso de Google Drive y Dropbox. El contenido descargado es tu responsabilidad.</string>
     <string name="link_declaracao">Declaro que tengo derecho a usar este contenido (es mío, es de dominio público o tengo permiso).</string>

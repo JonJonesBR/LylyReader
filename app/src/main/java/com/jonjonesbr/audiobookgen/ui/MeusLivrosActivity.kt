@@ -59,6 +59,9 @@ import java.io.File
 /** Abre direto o painel "Adicionar" (usado pela lição 1 da central "Aprender o app"). */
 const val EXTRA_ABRIR_ADICIONAR = "extra_abrir_adicionar"
 
+/** Endereço recebido de outro app pelo Compartilhar: abre o diálogo de importar por link já preenchido. */
+const val EXTRA_LINK_COMPARTILHADO = "extra_link_compartilhado"
+
 /**
  * Meus livros: tudo que foi importado ou baixado (arquivos em `filesDir/livros`), com abas, busca, ordenação, cartão
  * "Continuar", capas e ações por livro. Ver Fase N do plano.
@@ -81,6 +84,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private lateinit var tvVazioTexto: TextView
     private lateinit var btnExemplo: android.widget.Button
     private var suprimirDica = false
+
+    /** O diálogo do link compartilhado está aberto: voltar para a tela não abre outro por cima. */
+    private var linkCompartilhadoNaTela = false
     private var ofertandoVozes = false
     private lateinit var etBusca: EditText
     private lateinit var tvTitulo: TextView
@@ -348,6 +354,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
             suprimirDica = true // o painel já está na tela: nada de dica por cima
             mostrarAdicionar()
         }
+        abrirLinkCompartilhado()
         // Só em build de depuração: importa o link do extra, sem digitar no diálogo (o MIUI bloqueia toque por adb).
         intent.getStringExtra("extra_debug_link")?.takeIf { applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 }?.let {
             intent.removeExtra("extra_debug_link")
@@ -659,10 +666,23 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
     // ── Importar de um link (Fase P-E) ───────────────────────────────────────
 
+    /** Link recebido pelo Compartilhar: o diálogo abre preenchido; a declaração de direitos continua sendo pedida. */
+    private fun abrirLinkCompartilhado() {
+        val link = intent.getStringExtra(EXTRA_LINK_COMPARTILHADO) ?: return
+        if (linkCompartilhadoNaTela) return
+        linkCompartilhadoNaTela = true
+        mostrarDialogoLink(link) {
+            linkCompartilhadoNaTela = false
+            // Na rotação o diálogo fecha com a activity antiga: o endereço fica para a nova abrir de novo.
+            if (!isChangingConfigurations) intent.removeExtra(EXTRA_LINK_COMPARTILHADO)
+        }
+    }
+
     /** Link direto de um arquivo, com a declaração de que a pessoa tem o direito de usá-lo (a responsabilidade é dela). */
-    private fun mostrarDialogoLink() {
+    private fun mostrarDialogoLink(preenchido: String? = null, aoFechar: () -> Unit = {}) {
         val vista = layoutInflater.inflate(R.layout.dialog_importar_link, null)
         val campo = vista.findViewById<android.widget.EditText>(R.id.etLinkLivro)
+        preenchido?.let { campo.setText(it) }
         val declaracao = vista.findViewById<android.widget.CheckBox>(R.id.cbLinkDireitos)
         val dialogo = AlertDialog.Builder(this)
             .setTitle(R.string.link_titulo)
@@ -670,6 +690,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
             .setPositiveButton(R.string.link_baixar, null)
             .setNegativeButton(android.R.string.cancel, null)
             .create()
+        dialogo.setOnDismissListener { aoFechar() }
         dialogo.setOnShowListener {
             val baixar = dialogo.getButton(AlertDialog.BUTTON_POSITIVE)
             baixar.isEnabled = false
