@@ -33,7 +33,7 @@
         android:paddingEnd="20dp"
         android:paddingTop="4dp"
         android:paddingBottom="12dp"
-        tools:text="Soneca"/>
+        tools:text="Timer de sono"/>
 
     <!-- Presets em grade de 4 colunas; o texto (5 min, 1 h, 1 h 30) é montado em SleepTimerDialog. -->
     <GridLayout

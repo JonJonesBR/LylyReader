@@ -196,7 +196,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         bindeado = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
-    /** Contagem regressiva da soneca no botão do mini-player: "Soneca" desarmada, só a contagem armada
+    /** Contagem regressiva da soneca no botão do mini-player: "Timer" desarmada, só a contagem armada
      *  (o ícone fica no início, via app:icon).
      *  Achado real (2026-09-16): o botão nunca teve essa atualização, só o texto fixo do XML. A notificação já mostra o
      *  texto certo internamente (`android.text`, confirmado via dumpsys), mas o layout de mídia
