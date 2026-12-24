@@ -1354,20 +1354,22 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
 
 
     <string name="bib_add_link">De un enlace</string>
-    <string name="bib_add_link_sub">Dirección directa de un archivo (EPUB, PDF, TXT...)</string>
+    <string name="bib_add_link_sub">Artículo web o archivo (EPUB, PDF, TXT...)</string>
     <string name="link_titulo">Importar desde un enlace</string>
     <string name="compartilhado_texto_vazio">No se recibió ningún texto para añadir.</string>
     <string name="compartilhado_falha_vazio">Este archivo está vacío, así que no hay nada que añadir.</string>
     <string name="compartilhado_falha_sem_permissao">LylyReader no pudo abrir este archivo. Compártelo de nuevo desde la app que lo tiene.</string>
     <string name="compartilhado_falha_ilegivel">No se pudo leer este archivo. Puede estar dañado o protegido con contraseña.</string>
-    <string name="link_hint">Pega la dirección del archivo</string>
-    <string name="link_aviso">Funciona con enlaces directos, incluso de Google Drive y Dropbox. El contenido descargado es tu responsabilidad.</string>
+    <string name="link_hint">Pega la dirección del artículo o del archivo</string>
+    <string name="link_aviso">Usa la dirección de un artículo web (solo entra el texto) o de un archivo, incluso de Google Drive y Dropbox. Las páginas con inicio de sesión o solo para suscriptores pueden no abrirse. El contenido descargado es tu responsabilidad.</string>
     <string name="link_declaracao">Declaro que tengo derecho a usar este contenido (es mío, es de dominio público o tengo permiso).</string>
     <string name="link_baixar">Descargar</string>
     <string name="link_baixando">Descargando...</string>
     <string name="link_erro_invalido">Dirección no válida. Usa un enlace que empiece con https://</string>
     <string name="link_erro_http">Por seguridad, solo se aceptan enlaces que empiezan con https://. Cambia http:// por https://.</string>
     <string name="link_erro_pagina">Este enlace abre una página, no un archivo. Usa la dirección directa del archivo.</string>
+    <string name="link_erro_sem_artigo">No encontramos un texto para leer en esta página. Puede pedir inicio de sesión o suscripción. Ábrela en el navegador, selecciona el texto y compártelo con LylyReader.</string>
+    <string name="link_erro_recusado">El sitio no dejó que la app abriera esta dirección. Si es un artículo, ábrelo en el navegador, selecciona el texto y compártelo con LylyReader.</string>
     <string name="link_erro_formato">Formato no compatible. Usa EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3 o FB2.</string>
     <string name="link_erro_grande">El archivo es demasiado grande (límite de 200 MB).</string>
     <string name="link_erro_rede">No se pudo descargar: %1$s</string>
@@ -1428,7 +1430,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="primeiro_livro_biblioteca">Biblioteca pública</string>
     <string name="primeiro_livro_biblioteca_cd">Buscar libros legales y gratuitos</string>
     <string name="primeiro_livro_link">Pegar un enlace</string>
-    <string name="primeiro_livro_link_cd">Descargar un libro desde un enlace directo</string>
+    <string name="primeiro_livro_link_cd">Añadir un artículo web o un libro desde un enlace</string>
     <string name="acessibilidade_papel_link">Enlace</string>
     <string name="primeiro_livro_exemplo">Usar el libro de ejemplo</string>
     <string name="primeiro_livro_agora_nao">Ahora no</string>

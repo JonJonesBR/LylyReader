@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.LinkDeArtigo
 import com.jonjonesbr.audiobookgen.domain.LinkDeLivro
 import com.jonjonesbr.audiobookgen.domain.LinkException
 import com.jonjonesbr.audiobookgen.domain.MotivoLink
@@ -15,15 +16,22 @@ import java.net.URI
 import java.net.URL
 
 /**
- * Baixa o arquivo de um link direto para o cache (Fase P-E). Segue redirecionamentos à mão (no máximo 6; nunca de https para
- * http), recusa páginas da web e arquivos acima de [LinkDeLivro.MAX_BYTES] e só aceita formatos de livro suportados.
+ * Baixa o arquivo ou a página de um link para o cache (Fase P-E). Segue redirecionamentos à mão (no máximo 6; nunca de
+ * https para http), respeita os tetos de tamanho ([LinkDeLivro.MAX_BYTES], [LinkDeArtigo.MAX_BYTES]) e, fora páginas da
+ * web, só aceita formatos de livro suportados.
  */
 object LinkDownloader {
     private const val TIMEOUT_MS = 20_000
     private const val MAX_REDIRECIONAMENTOS = 6
+    internal const val PREFIXO_TEMPORARIO = "link_"
+    private const val NOME_DA_PAGINA = "pagina.html"
     private const val USER_AGENT = "LylyReader/1 (leitor de audiobooks)"
 
-    class Baixado(val arquivo: File, val nome: String)
+    /** [pagina] só vem quando o link abriu uma página da web, que ainda não é um livro. */
+    class Baixado(val arquivo: File, val nome: String, val pagina: Pagina? = null)
+
+    /** Endereço final (depois dos redirecionamentos) e charset informado pelo servidor. */
+    class Pagina(val url: String, val charset: String?)
 
     suspend fun baixar(ctx: Context, url: String, aoProgredir: (bytes: Long, total: Long) -> Unit): Baixado =
         withContext(Dispatchers.IO) {
@@ -52,18 +60,22 @@ object LinkDownloader {
                         atual = proximo
                         continue
                     }
-                    if (codigo != HttpURLConnection.HTTP_OK) throw LinkException(MotivoLink.REDE, "O servidor respondeu $codigo")
+                    if (codigo != HttpURLConnection.HTTP_OK) {
+                        throw LinkException(LinkDeArtigo.motivoDaResposta(codigo), "O servidor respondeu $codigo")
+                    }
                     break
                 }
                 val resposta = conn!!
                 val tipo = resposta.contentType
-                if (LinkDeLivro.ehPaginaWeb(tipo)) throw LinkException(MotivoLink.PAGINA_WEB)
+                val pagina = paginaDe(atual.toString(), tipo)
+                val limite = if (pagina == null) LinkDeLivro.MAX_BYTES else LinkDeArtigo.MAX_BYTES
+                val grandeDemais = if (pagina == null) MotivoLink.GRANDE else MotivoLink.SEM_ARTIGO
                 val total = resposta.contentLengthLong
-                if (total > LinkDeLivro.MAX_BYTES) throw LinkException(MotivoLink.GRANDE)
-                val nome = LinkDeLivro.nomeComExtensao(
+                if (total > limite) throw LinkException(grandeDemais)
+                val nome = if (pagina != null) NOME_DA_PAGINA else LinkDeLivro.nomeComExtensao(
                     LinkDeLivro.nomeDoArquivo(atual.toString(), resposta.getHeaderField("Content-Disposition")), tipo
                 ) ?: throw LinkException(MotivoLink.FORMATO)
-                val saida = File.createTempFile("link_", ".tmp", ctx.cacheDir)
+                val saida = File.createTempFile(PREFIXO_TEMPORARIO, ".tmp", ctx.cacheDir)
                 try {
                     var lidos = 0L
                     resposta.inputStream.use { entrada ->
@@ -74,14 +86,14 @@ object LinkDownloader {
                                 val n = entrada.read(buffer)
                                 if (n < 0) break
                                 lidos += n
-                                if (lidos > LinkDeLivro.MAX_BYTES) throw LinkException(MotivoLink.GRANDE)
+                                if (lidos > limite) throw LinkException(grandeDemais)
                                 destino.write(buffer, 0, n)
                                 aoProgredir(lidos, total)
                             }
                         }
                     }
                     if (lidos == 0L) throw LinkException(MotivoLink.REDE, "Arquivo vazio")
-                    Baixado(saida, nome)
+                    Baixado(saida, nome, pagina)
                 } catch (e: Throwable) {
                     saida.delete()
                     throw if (e is IOException) LinkException(MotivoLink.REDE, e.message) else e
@@ -90,6 +102,13 @@ object LinkDownloader {
                 conn?.disconnect()
             }
         }
+
+    /** Null: o link trouxe um arquivo. Recusa página que não pode ser artigo (tela do Drive, `.epub` sem arquivo). */
+    private fun paginaDe(url: String, tipo: String?): Pagina? {
+        if (!LinkDeLivro.ehPaginaWeb(tipo)) return null
+        if (!LinkDeArtigo.podeSerArtigo(url)) throw LinkException(MotivoLink.PAGINA_WEB)
+        return Pagina(url, LinkDeArtigo.charsetDe(tipo))
+    }
 
     private val REDIRECIONAMENTOS = setOf(
         HttpURLConnection.HTTP_MOVED_PERM, HttpURLConnection.HTTP_MOVED_TEMP, HttpURLConnection.HTTP_SEE_OTHER, 307, 308

@@ -1362,20 +1362,22 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
 
 
     <string name="bib_add_link">From a link</string>
-    <string name="bib_add_link_sub">Direct address of a file (EPUB, PDF, TXT...)</string>
+    <string name="bib_add_link_sub">Web article or file (EPUB, PDF, TXT...)</string>
     <string name="link_titulo">Import from a link</string>
     <string name="compartilhado_texto_vazio">No text was received to add.</string>
     <string name="compartilhado_falha_vazio">This file is empty, so there is nothing to add.</string>
     <string name="compartilhado_falha_sem_permissao">LylyReader could not open this file. Share it again from the app that has it.</string>
     <string name="compartilhado_falha_ilegivel">This file could not be read. It may be damaged or protected by a password.</string>
-    <string name="link_hint">Paste the file address</string>
-    <string name="link_aviso">Works with direct links, including Google Drive and Dropbox. You are responsible for what you download.</string>
+    <string name="link_hint">Paste the address of the article or file</string>
+    <string name="link_aviso">Use the address of a web article (only its text is added) or of a file, including Google Drive and Dropbox. Pages that need a login or a subscription may not open. You are responsible for what you download.</string>
     <string name="link_declaracao">I declare that I have the right to use this content (it is mine, it is public domain or I have permission).</string>
     <string name="link_baixar">Download</string>
     <string name="link_baixando">Downloading...</string>
     <string name="link_erro_invalido">Invalid address. Use a link that starts with https://</string>
     <string name="link_erro_http">For safety, only https:// links are accepted. Change http:// to https://.</string>
     <string name="link_erro_pagina">This link opens a web page, not a file. Use the direct address of the file.</string>
+    <string name="link_erro_sem_artigo">No text to read was found on this page. It may need a login or a subscription. Open it in the browser, select the text and share it with LylyReader.</string>
+    <string name="link_erro_recusado">The site did not let the app open this address. If it is an article, open it in the browser, select the text and share it with LylyReader.</string>
     <string name="link_erro_formato">Unsupported format. Use EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3 or FB2.</string>
     <string name="link_erro_grande">The file is too large (limit of 200 MB).</string>
     <string name="link_erro_rede">Could not download: %1$s</string>
@@ -1436,7 +1438,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="primeiro_livro_biblioteca">Public library</string>
     <string name="primeiro_livro_biblioteca_cd">Search free, legal books</string>
     <string name="primeiro_livro_link">Paste a link</string>
-    <string name="primeiro_livro_link_cd">Download a book from a direct link</string>
+    <string name="primeiro_livro_link_cd">Add a web article or a book from a link</string>
     <string name="acessibilidade_papel_link">Link</string>
     <string name="primeiro_livro_exemplo">Use the sample book</string>
     <string name="primeiro_livro_agora_nao">Not now</string>

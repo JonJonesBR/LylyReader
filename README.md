@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 
 ### Import and books
 - Import EPUB, PDF, TXT, DOC, DOCX, MOBI and Markdown from the share sheet or the file picker.
-- Import a book from a direct link (for example Google Drive, Dropbox or a direct file link).
+- Import a web article or a book from a link (for example a news page, Google Drive, Dropbox or a direct file link).
 - Download all results of a search in the background.
 - A library with tabs (All, Reading, With audio, Downloaded), search, covers, "Continue" shortcuts and sorting.
 - Backup and restore of bookmarks, highlights, progress, statistics and settings in a single ZIP, with a merge that never deletes local data.

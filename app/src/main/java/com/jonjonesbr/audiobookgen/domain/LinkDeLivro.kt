@@ -4,14 +4,14 @@ import java.net.URI
 import java.net.URLDecoder
 
 /** Por que um link não pôde virar livro. */
-enum class MotivoLink { VAZIO, INVALIDO, INSEGURO, PAGINA_WEB, FORMATO, GRANDE, REDE }
+enum class MotivoLink { VAZIO, INVALIDO, INSEGURO, PAGINA_WEB, SEM_ARTIGO, RECUSADO, FORMATO, GRANDE, REDE }
 
 class LinkException(val motivo: MotivoLink, mensagem: String? = null) : Exception(mensagem ?: motivo.name)
 
 /**
- * Importar um livro de um link direto (Fase P-E). O app só baixa o arquivo para a biblioteca: não faz busca nem confere o
- * conteúdo, e a pessoa declara ter o direito de usá-lo. Aqui ficam as regras puras (testadas); o download está em
- * [com.jonjonesbr.audiobookgen.data.LinkDownloader].
+ * Importar um livro ou um artigo da web de um link (Fase P-E). O app só baixa o arquivo para a biblioteca: não faz
+ * busca nem confere o conteúdo, e a pessoa declara ter o direito de usá-lo. Aqui ficam as regras puras (testadas); o
+ * download está em [com.jonjonesbr.audiobookgen.data.LinkDownloader].
  */
 object LinkDeLivro {
     const val MAX_BYTES = 200L * 1024L * 1024L
@@ -78,7 +78,7 @@ object LinkDeLivro {
         return "$semExt.$ext"
     }
 
-    /** HTML só entra por arquivo do aparelho: o que um link devolve em HTML é uma página da web. */
+    /** O que um link devolve em HTML é uma página da web: segue como artigo, não como arquivo de livro. */
     private fun paraLink(formato: FormatoDeLivro?): FormatoDeLivro? = formato?.takeIf { it != FormatoDeLivro.HTML }
 
     private fun decodificar(s: String): String = runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)

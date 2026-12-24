@@ -19,11 +19,13 @@ _RE_CHARSET = re.compile(rb"<meta[^>]+?charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IG
 
 def _codificacao_do_meta(dados: bytes):
     achado = _RE_CHARSET.search(dados[:65536])
-    if not achado:
-        return None
+    return _codificacao_conhecida(achado.group(1).decode("ascii")) if achado else None
+
+
+def _codificacao_conhecida(declarada: str):
     try:
-        nome = codecs.lookup(achado.group(1).decode("ascii")).name
-    except LookupError:
+        nome = codecs.lookup(declarada).name
+    except (LookupError, ValueError):
         return None
     # Um <meta> lido como ASCII não pode estar em UTF-16/32.
     if nome.startswith(("utf-16", "utf-32")):
@@ -32,9 +34,10 @@ def _codificacao_do_meta(dados: bytes):
     return "cp1252" if nome in ("iso8859-1", "ascii") else nome
 
 
-def _decodificar(dados: bytes) -> str:
+def decodificar_html(dados: bytes, charset=None) -> str:
+    """Texto da página. charset é o informado pelo servidor e, como nos navegadores, vale mais que o do <meta>."""
     com_bom = dados.startswith((codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
-    codificacao = None if com_bom else _codificacao_do_meta(dados)
+    codificacao = None if com_bom else _codificacao_conhecida(charset or "") or _codificacao_do_meta(dados)
     if codificacao:
         try:
             return dados.decode(codificacao, errors="replace")
@@ -54,7 +57,7 @@ def extrair_blocos(caminho: str) -> list:
         dados = entrada.read(LIMITE_BYTES + 1)
     if len(dados) > LIMITE_BYTES:
         raise ValueError("invalido: HTML grande demais")
-    soup = BeautifulSoup(_decodificar(dados).replace(_MARCA_DE_TITULO, ""), "html.parser")
+    soup = BeautifulSoup(decodificar_html(dados).replace(_MARCA_DE_TITULO, ""), "html.parser")
     blocos = []
     titulos = dict.fromkeys(("h1", "h2", "h3"), _marcar_titulo)
     for linha in "".join(pedacos_de_texto(soup, _TAGS_FORA, titulos)).split("\n"):
