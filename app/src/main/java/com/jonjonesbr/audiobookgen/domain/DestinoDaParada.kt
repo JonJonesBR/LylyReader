@@ -6,6 +6,9 @@ import androidx.work.WorkInfo
 /** Quem pediu a parada da conversão, quando foi o app (pausa ou cancelamento). */
 enum class MotivoParada { PAUSAR, CANCELAR, LIMITE_DO_SISTEMA }
 
+/** O que reenviar ao Python a cada progresso, porque ele zera a marca de parada ao começar. */
+enum class ReforcoDaParada { NENHUM, PAUSAR, DESCARTAR }
+
 /** Para onde vai o item da fila quando a execução para. */
 enum class DestinoDaParada { PAUSADA, CANCELADA, INTERROMPIDA }
 
@@ -20,6 +23,13 @@ object RegraDaParada {
         MotivoParada.PAUSAR, MotivoParada.LIMITE_DO_SISTEMA -> DestinoDaParada.PAUSADA
         MotivoParada.CANCELAR -> DestinoDaParada.CANCELADA
         null -> if (canceladoPeloApp) DestinoDaParada.CANCELADA else DestinoDaParada.INTERROMPIDA
+    }
+
+    /** Pausa preserva o que já foi gerado; cancelamento apaga. Sem pedido do app, nada a reenviar. */
+    fun reforco(pedido: MotivoParada?): ReforcoDaParada = when (pedido) {
+        MotivoParada.PAUSAR, MotivoParada.LIMITE_DO_SISTEMA -> ReforcoDaParada.PAUSAR
+        MotivoParada.CANCELAR -> ReforcoDaParada.DESCARTAR
+        null -> ReforcoDaParada.NENHUM
     }
 
     /**
