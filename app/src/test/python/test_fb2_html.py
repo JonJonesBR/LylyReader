@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 import tempfile
@@ -10,6 +11,7 @@ PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
 sys.path.insert(0, str(PYTHON_SRC))
 
 import audiobook_android  # noqa: E402
+import core_processor_android as cpa  # noqa: E402
 import utils  # noqa: E402
 from metadados_livro import metadados_json  # noqa: E402
 
@@ -231,6 +233,62 @@ class FormatosDaConversaoTest(unittest.TestCase):
 
         for extensao in (".azw3", ".fb2", ".html", ".htm", ".xhtml"):
             self.assertIn(extensao, core_processor_android.FORMATOS_SUPORTADOS)
+
+
+class CapitulosNoMp3Test(_Base):
+    """A conversão marca no MP3 os mesmos capítulos que o Leitor mostra."""
+
+    TITULOS = ["Do título", "Do livro", "A denúncia"]
+
+    def _corpo(self, capitulo: int) -> list:
+        return [f"Parágrafo {n} do capítulo {capitulo}, com palavras de sobra para encher o bloco. " * 6 for n in range(5)]
+
+    def _html(self) -> str:
+        return "<html><body>" + "".join(
+            f"<h2>{titulo}</h2>" + "".join(f"<p>{p}</p>" for p in self._corpo(k))
+            for k, titulo in enumerate(self.TITULOS)
+        ) + "</body></html>"
+
+    def _marcas(self, caminho: str, **opcoes):
+        """capitulos_info e texto que a conversão receberia."""
+        recebido = {}
+
+        async def processar(**argumentos):
+            recebido.update(argumentos)
+            return {"ok": True}
+
+        with mock.patch.object(cpa, "processar", processar):
+            asyncio.run(cpa.processar_arquivo(caminho, voz="pt-BR-FranciscaNeural", **opcoes))
+        return recebido["capitulos_info"], recebido["texto"]
+
+    def _conferir(self, caminho: str):
+        marcas, texto = self._marcas(caminho)
+        self.assertEqual(self.TITULOS, [m["titulo"] for m in marcas])
+        blocos = utils.dividir_em_sentencas(texto, limite=cpa._config.get_chunk_limite())
+        self.assertEqual(0, marcas[0]["inicio_chunk"])
+        self.assertEqual(len(blocos), marcas[-1]["fim_chunk"])
+        for k, marca in enumerate(marcas[1:], start=1):
+            inicio = marca["inicio_chunk"]
+            self.assertIn(f"Parágrafo 0 do capítulo {k}", " ".join(blocos[max(inicio - 1, 0):inicio + 1]))
+
+    def test_fb2(self):
+        secoes = "".join(
+            f"<section><title><p>{titulo}</p></title>" + "".join(f"<p>{p}</p>" for p in self._corpo(k)) + "</section>"
+            for k, titulo in enumerate(self.TITULOS)
+        )
+        livro = '<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">'
+        self._conferir(self._gravar("livro.fb2", f"{livro}<body>{secoes}</body></FictionBook>"))
+
+    def test_html_htm_e_xhtml(self):
+        for extensao in ("html", "htm", "xhtml"):
+            with self.subTest(extensao=extensao):
+                self._conferir(self._gravar(f"livro.{extensao}", self._html()))
+
+    def test_blacklist_ou_livro_sem_titulos_sai_sem_marcas(self):
+        caminho = self._gravar("livro.html", self._html())
+        self.assertIsNone(self._marcas(caminho, blacklist='["palavra"]')[0])
+        sem_titulos = self._gravar("solto.html", "".join(f"<p>{p}</p>" for p in self._corpo(1)))
+        self.assertIsNone(self._marcas(sem_titulos)[0])
 
 
 if __name__ == "__main__":

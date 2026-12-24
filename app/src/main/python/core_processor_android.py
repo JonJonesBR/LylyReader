@@ -718,7 +718,7 @@ def _montar_capitulos_info(texto: str, chunk_limite: int):
     return capitulos_info_final, limites_chunks, max(acumulado, 1), total_caps
 
 
-# Capítulos de PDF, DOCX, DOC e MOBI são os que o Leitor mostra (extrair_texto_estruturado). Só viram marcas:
+# Fora EPUB, TXT e MD, os capítulos são os que o Leitor mostra (extrair_texto_estruturado). Só viram marcas:
 # o texto narrado continua o de extrair_texto_limpo.
 _RE_CAPITULO_SO_PAGINA = re.compile(r"Página \d+")
 _TOKENS_DA_CHAVE_DO_CAPITULO = 8  # começo do capítulo, usado para achá-lo no texto
@@ -827,7 +827,7 @@ def _marcas_pelos_capitulos(texto: str, capitulos: list, chunk_limite: int):
 
 
 def _marcas_do_arquivo(capitulos: list, texto: str, chunk_limite: int):
-    """Marcas de PDF/DOCX/DOC/MOBI a partir dos capítulos do Leitor. Capítulo só por página não marca."""
+    """Marcas de capítulo a partir dos capítulos do Leitor (tudo menos EPUB, TXT e MD). Só por página não marca."""
     if len(capitulos) < 2 or all(_RE_CAPITULO_SO_PAGINA.fullmatch(titulo) for titulo, _ in capitulos):
         return None
     return _marcas_pelos_capitulos(texto, capitulos, chunk_limite)
@@ -1761,7 +1761,7 @@ async def processar_arquivo(
 
     Para EPUB/TXT/MD, o progress_cb recebe mensagens com "Capítulo X de N" quando
     o arquivo contém múltiplos capítulos detectáveis (capítulos viram chapter marks
-    no MP3, navegáveis no player). PDF/DOCX/DOC/MOBI usam os capítulos do Leitor, sem mudar o texto narrado.
+    no MP3, navegáveis no player). Os outros formatos usam os capítulos do Leitor, sem mudar o texto narrado.
     """
     ext = Path(caminho_arquivo).suffix.lower()
     if ext not in FORMATOS_SUPORTADOS:
@@ -1798,7 +1798,7 @@ async def processar_arquivo(
     montado = None
     if ext in (".epub", ".txt", ".md"):
         montado = _montar_capitulos_info(texto, _config.get_chunk_limite())
-    elif ext in (".pdf", ".docx", ".doc", ".mobi") and not _texto_muda_na_narracao(blacklist, estilo):
+    elif not _texto_muda_na_narracao(blacklist, estilo):
         montado = _montar_capitulos_do_arquivo(caminho_arquivo, texto)
 
     if montado is not None:
