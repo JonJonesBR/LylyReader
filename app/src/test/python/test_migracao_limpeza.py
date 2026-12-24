@@ -9,7 +9,6 @@ sys.path.insert(0, str(PYTHON_SRC))
 
 import limpeza_v1
 import migracao_limpeza
-import smart_cleaner
 
 
 def _sem_apagar(paragrafos, formato="epub", idioma="pt", blacklist=None):
@@ -43,23 +42,35 @@ class LimpezaV1CongeladaTest(unittest.TestCase):
         paragrafos.append("Anúncio da editora que aparece no fim.")
         return paragrafos
 
+    # Saídas da limpeza v1 gravadas à mão (congeladas): não podem mudar com a limpeza atual.
+    SAIDAS_V1 = [
+        (["", "", "", ""], 4),
+        (["", "", "", "Fim."], 3),
+        (["doutor Lima chegou às 10h.",
+          "Custou dez reais e cinquenta centavos em doze de março de dois mil e vinte.",
+          "capítulo quatro", "", ""], 2),
+        (["Ele disse que sim.", "", "1. A partida", "Texto final."], 1),
+    ]
+
     def test_v1_congelada_repete_a_limpeza_de_hoje(self):
         for formato in ("epub", "pdf"):
-            for exemplo in self.EXEMPLOS:
+            for exemplo, (esperado, removidas) in zip(self.EXEMPLOS, self.SAIDAS_V1):
                 with self.subTest(formato=formato, exemplo=exemplo):
-                    esperado = smart_cleaner.smart_clean_paragraphs_for_tts(exemplo, formato, "pt", [])
                     obtido = limpeza_v1.smart_clean_paragraphs_for_tts(exemplo, formato, "pt", [])
-                    self.assertEqual(esperado, obtido)
+                    self.assertEqual((esperado, removidas), obtido)
 
     def test_v1_congelada_com_pdf_cabecalho_blacklist_e_idiomas(self):
         paragrafos = self._pdf_com_cabecalho()
         blacklist = ["Anúncio da editora"]
+        esperado = []
+        for numero in range(1, 26):
+            esperado.append("Livro de Exemplo - Página %d" % numero)
+            esperado.append("Parágrafo %d com texto narrativo, vírgulas e um número 1.234." % numero)
+        esperado.append("que aparece no fim.")
         for idioma in ("pt", "en", "es"):
             with self.subTest(idioma=idioma):
-                esperado = smart_cleaner.smart_clean_paragraphs_for_tts(paragrafos, "pdf", idioma, blacklist)
                 obtido = limpeza_v1.smart_clean_paragraphs_for_tts(paragrafos, "pdf", idioma, blacklist)
-                self.assertEqual(esperado, obtido)
-                self.assertGreaterEqual(len(obtido[0]), 25)
+                self.assertEqual((esperado, 1), obtido)
 
 
 class MigrarTest(unittest.TestCase):

@@ -3,26 +3,18 @@ package com.jonjonesbr.audiobookgen.data
 import android.content.Context
 import android.util.Log
 import com.chaquo.python.Python
-import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.EntradaDaMigracao
 import com.jonjonesbr.audiobookgen.domain.ItemMigrado
 import com.jonjonesbr.audiobookgen.domain.LeituraSalva
 import com.jonjonesbr.audiobookgen.domain.PREFIXO_ID_DESTAQUE
 import com.jonjonesbr.audiobookgen.domain.PREFIXO_ID_MARCADOR
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
-import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
-import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
-import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
-import com.jonjonesbr.audiobookgen.domain.analisarPersonagens
 import com.jonjonesbr.audiobookgen.domain.itensComPrefixo
-import com.jonjonesbr.audiobookgen.domain.migrarEdicoesDeFalas
-import com.jonjonesbr.audiobookgen.domain.migrarEstadoDaIa
 import com.jonjonesbr.audiobookgen.domain.migrarProporcional
 import com.jonjonesbr.audiobookgen.domain.posicaoMigrada
 import com.jonjonesbr.audiobookgen.domain.versoesAMigrar
-import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -111,7 +103,7 @@ object MigracaoDaLimpeza {
             dep.aposGravarItens()
             // Os personagens só migram com a saída do Python (a análise é do texto antigo); sem ela, a versão fica.
             if (versao == estado.versaoPersonagens && saida != null &&
-                migrarPersonagens(context, caminho, saida, textos.limpo.capitulos)
+                MigracaoDosPersonagens.migrar(context, caminho, saida, textos.limpo.capitulos)
             ) {
                 prefs.salvarVersaoPersonagens(caminho, estado.versaoAtual)
             }
@@ -197,52 +189,6 @@ object MigracaoDaLimpeza {
         val gravou = prefs.migrarPosicaoLeitura(caminho, estado.posicao, estado.versaoLivro, nova)
         return gravou || prefs.versaoLimpeza(caminho) >= estado.versaoAtual
     }
-
-    /**
-     * Personagens: correções do usuário e da IA e as vozes escolhidas passam para o texto novo, e a análise é salva de
-     * novo. Só migra o que está gravado para o texto antigo. Devolve false se algum save falhou (a versão dos
-     * personagens fica para a próxima abertura). Nunca derruba a limpeza.
-     */
-    @Suppress("TooGenericExceptionCaught") // a migração dos personagens não pode derrubar a limpeza do texto
-    private fun migrarPersonagens(context: Context, caminho: String, saida: Saida, capitulos: List<Capitulo>): Boolean =
-        try {
-            val pasta = PersonagensDoLivro.pasta(context)
-            val attr = SpeakerAttributionStore(pasta)
-            val ai = SpeakerAiStore(pasta)
-            val edits = SpeakerEditsStore(pasta)
-            val temAnalise = attr.load(caminho, saida.antigos) != null
-            // As do texto novo só existem se o usuário escolheu vozes enquanto a migração estava pendente.
-            val vozes = attr.previousVoices(caminho, saida.antigos) + attr.previousVoices(caminho, saida.novos)
-            val antigas = edits.load(caminho, saida.antigos)
-            val editsOk = antigas.isEmpty() || edits.save(
-                caminho,
-                saida.novos,
-                migrarEdicoesDeFalas(antigas, saida.antigos, saida.novos, saida.mapa, saida.exatos),
-            )
-            val estadoIa = ai.load(caminho, saida.antigos)
-            val semIa = estadoIa.labels.isEmpty() && estadoIa.doneParagraphs.isEmpty()
-            val iaOk = semIa || ai.save(
-                caminho,
-                saida.novos,
-                migrarEstadoDaIa(estadoIa, saida.antigos, saida.novos, saida.mapa, saida.exatos),
-            )
-            // Análise nova se havia uma para o texto antigo ou vozes escolhidas: as vozes não podem se perder.
-            val analisar = temAnalise || vozes.isNotEmpty()
-            val analiseOk = !analisar || attr.save(
-                caminho,
-                saida.novos,
-                analisarPersonagens(pasta, caminho, saida.novos, vozes),
-                capitulos,
-            )
-            editsOk && iaOk && analiseOk
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Migração dos personagens falhou; a versão deles fica para a próxima abertura", e)
-            false
-        }
-
-    private const val TAG = "MigracaoDaLimpeza"
 }
 
 /** Saída do Python para uma versão antiga da limpeza: textos antigo e novo, mapa, exatos e os itens migrados. */
