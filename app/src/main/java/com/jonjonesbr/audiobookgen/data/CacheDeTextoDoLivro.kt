@@ -34,6 +34,9 @@ object CacheDeTextoDoLivro {
     fun chaveLimpo(chaveBruto: String, formato: String, idioma: String, blacklist: List<String>): String =
         "limpo|$chaveBruto|$formato|$idioma|${blacklist.joinToString("\u0001")}"
 
+    /** O preparo em segundo plano só precisa saber se há cache. O leitor verifica o conteúdo ao abrir. */
+    internal fun existe(context: Context, chave: String): Boolean = arquivoDa(context, chave).isFile
+
     fun ler(context: Context, chave: String?): TextoExtraido? = lerComRemovidas(context, chave)?.first
 
     /** Texto limpo e quantas linhas a limpeza removeu. */
@@ -42,8 +45,7 @@ object CacheDeTextoDoLivro {
         val arquivo = arquivoDa(context, chave ?: return null)
         if (!arquivo.isFile) return null
         return try {
-            val json = arquivo.readText(Charsets.UTF_8)
-            val lido = TextoExtraidoJson.doCacheComRemovidas(json)
+            val lido = TextoExtraidoJson.doCacheComRemovidas(arquivo.bufferedReader())
             arquivo.setLastModified(System.currentTimeMillis()) // usado agora: fica entre os mais recentes
             lido
         } catch (e: Exception) {
@@ -59,9 +61,14 @@ object CacheDeTextoDoLivro {
         try {
             destino.parentFile?.mkdirs()
             val temporario = File.createTempFile(destino.name, ".tmp", destino.parentFile)
-            temporario.writeText(TextoExtraidoJson.paraCache(texto, removidas), Charsets.UTF_8)
-            if (!temporario.renameTo(destino)) temporario.delete()
-            podar(destino.parentFile)
+            var publicado = false
+            try {
+                TextoExtraidoJson.paraCache(temporario.bufferedWriter(), texto, removidas)
+                publicado = temporario.renameTo(destino)
+            } finally {
+                if (!publicado) temporario.delete()
+            }
+            if (publicado) podar(destino.parentFile)
         } catch (e: Exception) {
             Log.w(TAG, "Não foi possível guardar o texto do livro", e)
         }
@@ -98,12 +105,16 @@ object CacheDeTextoDoLivro {
 
     private fun podar(pasta: File?) {
         val arquivos = pasta?.listFiles { f -> f.name.endsWith(".json") } ?: return
-        arquivos.sortedByDescending { it.lastModified() }.drop(MAX_ARQUIVOS).forEach { it.delete() }
+        if (arquivos.size > MAX_ARQUIVOS) {
+            arquivos.map { it to it.lastModified() }.sortedByDescending { it.second }
+                .drop(MAX_ARQUIVOS).forEach { it.first.delete() }
+        }
     }
 
+    @OptIn(ExperimentalStdlibApi::class)
     private fun arquivoDa(context: Context, chave: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(chave.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .toHexString()
         return File(File(context.cacheDir, PASTA), "$hash.json")
     }
 }

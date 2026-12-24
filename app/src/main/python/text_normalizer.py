@@ -241,21 +241,25 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     t = t.replace("\uf0fe", "").replace("\ufffe", "")
     t = _INVISIVEIS.sub("", t)
     t = re.sub(r"[\u2122\u00a9\u00ae]", "", t)  # marca/copyright: o motor leria o símbolo
-    t = re.sub(r"(?<=\d)\s?\u00b0(?![CcFf])", " graus", t)  # 360° → 360 graus
+    if "°" in t:
+        t = re.sub(r"(?<=\d)\s?\u00b0(?![CcFf])", " graus", t)  # 360° → 360 graus
     t = t.replace("\u201c", '"').replace("\u201d", '"')
     t = t.replace("\u2018", "'").replace("\u2019", "'")
     # O último caractere do link não pode ser pontuação: "exemplo.org/a." perde só o endereço, o ponto fica
-    palavra_link = "enlace" if lang == "es" else "link"
-    palavra_email = "correo" if lang == "es" else "e-mail"
-    t = re.sub(r"(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)\]\"'\u00bb]", lambda _m: palavra_link, t, flags=re.IGNORECASE)
-    t = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", lambda _m: palavra_email, t)
+    if "://" in t or "w" in t or "W" in t:
+        palavra_link = "enlace" if lang == "es" else "link"
+        t = re.sub(r"(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)\]\"'\u00bb]", palavra_link, t, flags=re.IGNORECASE)
+    if "@" in t:
+        palavra_email = "correo" if lang == "es" else "e-mail"
+        t = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", palavra_email, t)
     t = re.sub(r"[ \t]+([,.;:!?])", r"\1", t)
-    # espaço depois de pontuação colada; horas "7:45" (dígito:dígito) ficam intactas
-    t = re.sub(
-        r"(?<!\d)([!?;:])(?=[^\s\n])|(?<=\d)([!?;:])(?=[^\s\n\d])",
-        lambda m: (m.group(1) or m.group(2)) + " ",
-        t,
-    )
+    # Espaço depois de pontuação colada; horas "7:45" (dígito:dígito) ficam intactas.
+    if re.search(r"[!?;:]", t):
+        t = re.sub(
+            r"(?<!\d)([!?;:])(?=[^\s\n])|(?<=\d)([!?;:])(?=[^\s\n\d])",
+            lambda m: (m.group(1) or m.group(2)) + " ",
+            t,
+        )
     # Em português, anos ("1990–2000") e páginas ou capítulos ("págs. 10–15") viram hífen, que a leitura de intervalo
     # entende. Os outros ("3–5 anos", "R$ 10–20") seguem com a pausa.
     if lang == "pt" and "–" in t:
@@ -264,15 +268,19 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
             lambda m: f"{m.group(1)}-{m.group(2)}" if _fim_abreviado(m) else m.group(0), t
         )
         t = _MEIA_RISCA_DE_PAGINAS.sub(r"\1-", t)
-    t = re.sub(r"[ \t]*[\u2013\u2014][ \t]*", " — ", t)
-    t = re.sub(r"(?m)^\s*([*_=-])\1{2,}\s*$", "", t)
+    if "–" in t or "—" in t:
+        t = re.sub(r"[ \t]*[\u2013\u2014][ \t]*", " — ", t)
+    if "***" in t or "___" in t or "===" in t or "---" in t:
+        t = re.sub(r"(?m)^\s*([*_=-])\1{2,}\s*$", "", t)
     if "\n" in t:
         t = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", t)
         t = re.sub(r"(?<=\w)[ \t]*\n[ \t]*(?=\w)", " ", t)
         t = re.sub(r"[ \t]+\n", "\n", t)
         t = re.sub(r"\n{3,}", "\n\n", t)
-    t = re.sub(r"(?<!\.)\.{3}(?!\.)", ". ", t)
-    t = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", t)
+    if "..." in t:
+        t = re.sub(r"(?<!\.)\.{3}(?!\.)", ". ", t)
+    if "_" in t:
+        t = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", t)
     t = re.sub(r"[ \t]{2,}", " ", t)
     return t.strip()
 
@@ -947,6 +955,8 @@ def _expandir_valores_pt(texto: str) -> str:
 
 
 def _expandir_romanos_de_secao_pt(texto: str) -> str:
+    if not re.search(r"\s[IVXLCDM]|\b(?i:cap[íi]tulo)\s", texto):
+        return texto
     # Só em "capítulo": romano minúsculo ("capítulo iv") e o XXXX aditivo de edições antigas ("LXXXXIX")
     texto = re.sub(
         r"\b((?i:cap[íi]tulo))\s+((?i:L?X{4}(?:IX|IV|V?I{0,4}))|[ivx]+)\b",
@@ -1092,7 +1102,7 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
     """Registra as palavras que [texto] escreve com minúsculas. Devolve quantas são."""
     global _vocabulario_unido
     palavras = frozenset(
-        m.group(0).lower() for m in _PALAVRA.finditer(texto or "") if not m.group(0).isupper()
+        palavra.lower() for m in _PALAVRA.finditer(texto or "") if not (palavra := m.group()).isupper()
     )
     _vocabularios.pop(chave, None)
     _vocabularios[chave] = palavras
@@ -1102,7 +1112,7 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
         _vocabularios.pop(antigo)
         _moeda_dos_livros.pop(antigo, None)
     _atualizar_livro_em_reis()
-    _vocabulario_unido = frozenset().union(*_vocabularios.values())
+    _vocabulario_unido = palavras if len(_vocabularios) == 1 else frozenset().union(*_vocabularios.values())
     return len(palavras)
 
 
@@ -1611,7 +1621,8 @@ def normalizar(
     t = unicodedata.normalize("NFC", texto)
 
     # 1. Sanitização básica
-    t = _sanitizar(t, idioma.lower()[:2])
+    lang = idioma.lower()[:2]
+    t = _sanitizar(t, lang)
     if sem_travessoes:
         t = _remover_travessoes(t)
         t = _parenteses_por_pausa(t)
@@ -1624,7 +1635,6 @@ def normalizar(
     t = _suavizar_caixa_alta(t)
 
     # 3. Expansões específicas do idioma
-    lang = idioma.lower()[:2]
 
     if lang == "pt":
         # Antes das abreviações e das horas: "Mt 5:3" e "João 3:16" não podem virar horário

@@ -70,6 +70,10 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // ── Extração ──────────────────────────────────────────────────────────────
 
     fun carregarArquivo(caminho: String) {
+        // As duas estruturas guardam referências ao texto inteiro do livro anterior.
+        syncJob?.cancel()
+        ancorasCache = null
+        synchronized(lockCacheBusca) { cacheBusca = null }
         caminhoArquivoAtual = caminho
         buscaGeracao++
         buscaJob?.cancel()
@@ -203,13 +207,13 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     private fun iniciarSync() {
         syncJob?.cancel()
         syncJob = viewModelScope.launch {
+            val nomeArquivo = java.io.File(caminhoArquivoAtual).nameWithoutExtension
             PlayerStateHolder.state.collect { playerState ->
                 val texto = textoEfetivo() ?: return@collect
 
                 // O audiobook gerado deste livro (vínculo gravado na conversão); o nome só vale para MP3 sem vínculo.
                 val mp3DoLivro = com.jonjonesbr.audiobookgen.data.LinkedBookStore
                     .mp3Vinculado(getApplication(), caminhoArquivoAtual)
-                val nomeArquivo = java.io.File(caminhoArquivoAtual).nameWithoutExtension
                 val coincide = (mp3DoLivro != null && playerState.caminho == mp3DoLivro) ||
                     playerState.trackName.contains(nomeArquivo, ignoreCase = true) ||
                     nomeArquivo.contains(playerState.trackName, ignoreCase = true)
@@ -461,6 +465,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 buscaIndiceAtual = -1
             )
         }
+        if (!visivel) synchronized(lockCacheBusca) { cacheBusca = null }
         if (!visivel) adapter?.let { a ->
             a.buscaResultados = emptyList(); a.buscaIndiceAtual = -1; a.buscaTrechos = emptyMap()
             a.notifyDataSetChanged()
@@ -513,7 +518,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                         cacheBusca = CacheBuscaPreparada(paragrafos, resultado.preparados)
                     }
                 }
-                val resultados = resultado.trechos.keys.sorted()
+                // buildMap preserva a ordem em que os parágrafos foram percorridos.
+                val resultados = resultado.trechos.keys.toList()
                 val indiceAtual = indiceInicialBusca(resultados, paragrafoNaTela)
                 _uiState.update {
                     it.copy(buscaResultados = resultados, buscaIndiceAtual = indiceAtual)

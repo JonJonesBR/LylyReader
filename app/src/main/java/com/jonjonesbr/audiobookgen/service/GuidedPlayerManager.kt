@@ -725,8 +725,8 @@ class GuidedPlayerManager(
         atualizarCapitulosDaTransicao(newParagraphs, capitulos)
         // Idempotente: se o conteúdo é o mesmo (ex.: reconexão ao reabrir o leitor), apenas
         // atualiza as referências sem limpar o prefetch já em andamento nem o índice atual.
-        val mesmoConteudo = newParagraphs.size == paragraphs.size &&
-            newParagraphs.indices.all { newParagraphs[it].texto == paragraphs[it].texto }
+        val mesmoConteudo = newParagraphs === paragraphs || (newParagraphs.size == paragraphs.size &&
+            newParagraphs.indices.all { newParagraphs[it].texto == paragraphs[it].texto })
         if (!mesmoConteudo) {
             // Um prefetch em andamento lê `paragraphs`/índices da lista antiga (dentro do
             // mutex) — sem cancelar aqui, ele segue rodando sobre a lista nova assim
@@ -740,7 +740,7 @@ class GuidedPlayerManager(
             // recomeçava o livro do início. Agora reencontra o mesmo parágrafo na lista nova.
             val anterior = currentIndex
             currentIndex = remapearIndice(
-                paragraphs.map { it.texto }, newParagraphs.map { it.texto }, anterior, textoAncora
+                TextosDosParagrafos(paragraphs), TextosDosParagrafos(newParagraphs), anterior, textoAncora
             )
             if (currentIndex >= 0 && _state.value.index == anterior) {
                 _state.update { it.copy(index = currentIndex) }
@@ -749,7 +749,7 @@ class GuidedPlayerManager(
             // do livro novo assim que o tick de escuta cruzasse o próximo minuto inteiro.
             contadorDeEscuta.zerar()
             com.jonjonesbr.audiobookgen.tts.VocabularioDoLivro.registrar(
-                context, "leitura", newParagraphs.joinToString("\n") { it.texto }
+                context, "leitura", newParagraphs
             )
         }
         this.paragraphs = newParagraphs
@@ -765,17 +765,31 @@ class GuidedPlayerManager(
         if (indice !in antigos.indices || novos.isEmpty()) return -1
         val estimado = (indice.toLong() * novos.size / antigos.size).toInt().coerceIn(0, novos.lastIndex)
         val alvos = listOfNotNull(ancora, antigos[indice]).distinct()
-        fun maisPerto(candidatos: List<Int>) = candidatos.minByOrNull { kotlin.math.abs(it - estimado) }
         for (alvo in alvos) {
-            maisPerto(novos.indices.filter { novos[it] == alvo })?.let { return it }
+            maisPerto(novos, estimado) { it == alvo }?.let { return it }
         }
-        val novosNormalizados by lazy { novos.map(::normalizarParaComparar) }
         for (alvo in alvos) {
             val normalizado = normalizarParaComparar(alvo)
-            if (normalizado.isEmpty()) continue
-            maisPerto(novos.indices.filter { novosNormalizados[it] == normalizado })?.let { return it }
+            if (normalizado.isNotEmpty()) {
+                maisPerto(novos, estimado) { normalizarParaComparar(it) == normalizado }?.let { return it }
+            }
         }
         return estimado
+    }
+
+    /** Começa na posição provável. No empate vale a anterior, como na busca desde o começo. */
+    private inline fun maisPerto(novos: List<String>, estimado: Int, aceita: (String) -> Boolean): Int? {
+        for (distancia in 0..maxOf(estimado, novos.lastIndex - estimado)) {
+            val antes = estimado - distancia
+            val depois = estimado + distancia
+            val encontrado = when {
+                antes >= 0 && aceita(novos[antes]) -> antes
+                distancia > 0 && depois <= novos.lastIndex && aceita(novos[depois]) -> depois
+                else -> null
+            }
+            if (encontrado != null) return encontrado
+        }
+        return null
     }
 
     private fun normalizarParaComparar(texto: String): String =
@@ -1493,4 +1507,10 @@ class GuidedPlayerManager(
         playerEngine = null
         coroutineScope.cancel()
     }
+}
+
+/** Vista sem cópia usada apenas durante o remapeamento. */
+private class TextosDosParagrafos(private val paragrafos: List<Paragrafo>) : AbstractList<String>() {
+    override val size: Int get() = paragrafos.size
+    override fun get(index: Int): String = paragrafos[index].texto
 }

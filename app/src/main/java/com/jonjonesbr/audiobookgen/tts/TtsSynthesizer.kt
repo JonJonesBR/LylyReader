@@ -58,8 +58,8 @@ interface TtsSynthesizer {
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(pythonUseCase, motorEfetivo, SecurePreferences.getGeminiKeys(context))
             }
+            val doLivro by lazy { com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context) }
             val comPronuncia = PronunciationSynthesizer(doMotor) {
-                val doLivro = com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context)
                 com.jonjonesbr.audiobookgen.domain.DicionarioDoLivro.efetivo(
                     com.jonjonesbr.audiobookgen.data.PronunciationStore.get(context),
                     doLivro.load(caminhoDoLivro.orEmpty())

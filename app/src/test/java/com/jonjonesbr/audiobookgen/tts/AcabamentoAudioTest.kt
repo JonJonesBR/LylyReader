@@ -143,4 +143,25 @@ class AcabamentoAudioTest {
             arquivo.delete()
         }
     }
+
+    @Test fun corteEVolumeMantemTodasAsAmostrasEntreBlocos() {
+        val arquivo = File.createTempFile("acabamento-longo", ".wav")
+        val audio = silencio(601) + ShortArray(100_003) { (it % 10_000 - 5_000).toShort() } + silencio(403)
+        fun wav(amostras: ShortArray): ByteArray {
+            val pcm = ByteBuffer.allocate(amostras.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            pcm.asShortBuffer().put(amostras)
+            return cabecalhoPcmMono(taxa, pcm.capacity()) + pcm.array()
+        }
+        try {
+            arquivo.writeBytes(wav(audio))
+            AcabamentoAudio.aplicar(arquivo, AcabamentoAudio.Modo.COMPLETO)
+            val aparado = AcabamentoAudio.aparar(audio, canais = 1, taxa = taxa)
+            assertArrayEquals(wav(AcabamentoAudio.igualarVolume(aparado)), arquivo.readBytes())
+            arquivo.writeBytes(wav(audio))
+            AcabamentoAudio.aplicar(arquivo, AcabamentoAudio.Modo.VOLUME)
+            assertArrayEquals(wav(AcabamentoAudio.igualarVolume(audio)), arquivo.readBytes())
+        } finally {
+            arquivo.delete()
+        }
+    }
 }

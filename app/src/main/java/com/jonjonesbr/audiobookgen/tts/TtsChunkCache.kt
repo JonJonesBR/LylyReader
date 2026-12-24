@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,6 +27,10 @@ object TtsChunkCache {
     private const val PREFIX = "tts_v2_"
     private const val TAMANHO_HASH_HEX = 16
     private const val TAMANHO_MINIMO_AUDIO = 500L
+    private const val BLOCO_COPIA_BYTES = 64 * 1024
+    private val RIFF = "RIFF".toByteArray(Charsets.US_ASCII)
+    private val WAVE = "WAVE".toByteArray(Charsets.US_ASCII)
+    private val ID3 = "ID3".toByteArray(Charsets.US_ASCII)
     // Incrementar quando formato, parâmetros ou comportamento de síntese mudar.
     private const val VERSAO_SINTESE = 1
     private const val POCKET_PASSOS_DO_CACHE_SEM_SUFIXO = 1
@@ -188,9 +193,8 @@ object TtsChunkCache {
             FileInputStream(file).use { input ->
                 val header = ByteArray(12)
                 if (input.read(header) < 4) return false
-                val wav = header.copyOfRange(0, 4).contentEquals("RIFF".toByteArray(Charsets.US_ASCII)) &&
-                    header.copyOfRange(8, 12).contentEquals("WAVE".toByteArray(Charsets.US_ASCII))
-                val mp3Tag = header.copyOfRange(0, 3).contentEquals("ID3".toByteArray(Charsets.US_ASCII))
+                val wav = RIFF.indices.all { header[it] == RIFF[it] && header[8 + it] == WAVE[it] }
+                val mp3Tag = ID3.indices.all { header[it] == ID3[it] }
                 val mp3Frame = (header[0].toInt() and 0xFF) == 0xFF &&
                     (header[1].toInt() and 0xE0) == 0xE0
                 wav || mp3Tag || mp3Frame
@@ -298,8 +302,8 @@ object TtsChunkCache {
         val cached = getOrSynthesize(context, voice, speedPct, text, acabamento) { temporary ->
             synthesize(temporary)
         } ?: return@runBlocking false
-        cached.copyTo(output, overwrite = true)
-        output.exists() && arquivoValido(output)
+        cached.copyTo(output, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
+        arquivoValido(output)
     }
 
     /** Arquivos de áudio publicados (não conta os temporários em andamento). */
@@ -318,13 +322,31 @@ object TtsChunkCache {
         if (tetoBytes <= 0L) return 0
         // O teto vale para os dois caches de áudio juntos: o das vozes do leitor (tts_v2_*) e o
         // dos trechos das vozes online gerados na conversão de audiobook (Python, audio_chunks/*.bin).
-        val arquivos = arquivosPublicados(context).associateBy { "tts/" + it.name } +
-            arquivosPython(context).associateBy { "py/" + it.name }
-        val remover = CachePolicy.selecionarParaRemover(
-            arquivos.map { (chave, arquivo) -> CachePolicy.Arquivo(chave, arquivo.length(), arquivo.lastModified()) },
-            tetoBytes, agora
-        )
-        return remover.count { arquivos[it.nome]?.delete() == true }
+        val pasta = dir(context)
+        val arquivos = buildList<CachePolicy.Arquivo> {
+            adicionarArquivos(pasta) { it.startsWith(PREFIX) }
+            adicionarArquivos(File(pasta, "audio_chunks")) { it.endsWith(".bin") }
+        }
+        val remover = CachePolicy.selecionarParaRemover(arquivos, tetoBytes, agora)
+        return remover.count { item ->
+            val arquivo = File(item.nome)
+            // O player pode ter voltado a usar o trecho durante a varredura.
+            agora - arquivo.lastModified() >= CachePolicy.PROTEGER_RECENTES_MS && arquivo.delete()
+        }
+    }
+
+    /** Uma leitura dos atributos por arquivo. Não monta mapas intermediários de caminhos e arquivos. */
+    private fun MutableList<CachePolicy.Arquivo>.adicionarArquivos(pasta: File, aceitar: (String) -> Boolean) {
+        for (nome in pasta.list().orEmpty()) {
+            if (!aceitar(nome)) continue
+            val arquivo = File(pasta, nome)
+            val dados = runCatching {
+                Files.readAttributes(arquivo.toPath(), BasicFileAttributes::class.java)
+            }.getOrNull()
+            if (dados?.isRegularFile == true) {
+                add(CachePolicy.Arquivo(arquivo.path, dados.size(), dados.lastModifiedTime().toMillis()))
+            }
+        }
     }
 
     private fun arquivosPython(context: Context): List<File> =

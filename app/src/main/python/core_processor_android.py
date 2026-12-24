@@ -22,7 +22,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from mutagen.mp3 import MP3 as _MutagenMP3
 
@@ -35,7 +35,7 @@ from config_android import (
 from utils import (
     formatar_duracao, dividir_em_sentencas, dividir_em_capitulos,
     garantir_temp_dir, ProgressTracker, aplicar_intervalo, ler_texto_pronto,
-    extrair_texto_limpo, contar_estatisticas, sanitizar_trecho_para_tts,
+    extrair_texto_limpo, sanitizar_trecho_para_tts,
     precisa_sanear, remover_secao_notas_final,
     PCT_FIM_SINTESE, PCT_FIM_JUNCAO, PCT_FIM_TIMBRE, PCT_FIM_METADADOS, PCT_FIM_CAPITULOS,
     fracao_sintese, pct_sintese_global, pct_nao_regride,
@@ -139,17 +139,15 @@ def _zerar_job_ativo() -> None:
     _job_ativo.update(jh=None, total=0)
 
 
-def _prefixo_contiguo(concluidos, total: int) -> list:
+def _prefixo_contiguo(concluidos, total: int) -> Iterable[int]:
     """Índices 0..k-1 todos concluídos, sem pular nenhum. Para no primeiro bloco que falta."""
-    prefixo = []
     for i in range(total):
         if i not in concluidos:
             break
-        prefixo.append(i)
-    return prefixo
+        yield i
 
 
-def _limitar_por_duracao(indices: list, duracoes_ms: dict, limite_ms: int) -> list:
+def _limitar_por_duracao(indices: Iterable[int], duracoes_ms: dict, limite_ms: int) -> list:
     """Corta a sequência antes de passar de `limite_ms`. Bloco sem duração conta 0. O primeiro bloco
     sempre entra, mesmo que sozinho passe do limite."""
     escolhidos = []
@@ -172,21 +170,23 @@ def _arquivos_da_previa() -> list:
     if not jh or total <= 0:
         return []
     pasta = _job_dir(jh)
-    caminhos = [os.path.join(pasta, f"part_{i}.mp3") for i in range(total)]
-    concluidos = {
-        i for i in _carregar_progresso(jh)
-        if 0 <= i < total and os.path.exists(caminhos[i]) and os.path.getsize(caminhos[i]) > 500
-    }
-    indices = _prefixo_contiguo(concluidos, total)
-    if not indices:
-        return []
-    duracoes = _carregar_duracoes(jh)
-    for i in indices:
-        if not duracoes.get(i):
-            lida = _duracao_ms_bloco(caminhos[i])
-            if lida:
-                duracoes[i] = lida
-    escolhidos = _limitar_por_duracao(indices, duracoes, _PREVIA_LIMITE_MS)
+    checkpoint = _ler_checkpoint(jh)
+    concluidos = _carregar_progresso(jh, checkpoint)
+    duracoes = _carregar_duracoes(jh, checkpoint)
+    caminhos = []
+
+    def prefixo_disponivel():
+        # Só consulte o disco até o primeiro buraco ou até encher o tempo da prévia.
+        for i in _prefixo_contiguo(concluidos, total):
+            caminho = os.path.join(pasta, f"part_{i}.mp3")
+            if not _bloco_disponivel(caminho):
+                break
+            if not duracoes.get(i):
+                duracoes[i] = _duracao_ms_bloco(caminho) or 0
+            caminhos.append(caminho)
+            yield i
+
+    escolhidos = _limitar_por_duracao(prefixo_disponivel(), duracoes, _PREVIA_LIMITE_MS)
     arquivos = [caminhos[i] for i in escolhidos]
     if not _formato_homogeneo(arquivos):
         return []
@@ -316,43 +316,41 @@ def _retomada_compativel(salva: Optional[str], atual: Optional[str]) -> bool:
 def _job_dir(job_hash: str) -> str:
     return os.path.join(TEMP_DIR, f"job_{job_hash}")
 
-def _carregar_progresso(jh: str) -> set:
-    pf = os.path.join(_job_dir(jh), "progress.json")
-    if os.path.exists(pf):
-        try:
-            with open(pf) as f:
-                indices = json.load(f).get("completed", [])
-            # Um índice negativo apontaria para o fim do livro. Preserve os demais blocos válidos.
-            if isinstance(indices, list):
-                return {i for i in indices if type(i) is int and i >= 0}
-        except Exception:
-            pass
-    return set()
+def _ler_checkpoint(jh: str) -> dict:
+    """Um único retrato do arquivo por retomada ou prévia, inclusive durante gravações concorrentes."""
+    try:
+        with open(os.path.join(_job_dir(jh), "progress.json")) as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
 
-def _carregar_duracoes(jh: str) -> dict:
-    """Durações (ms) por índice de bloco, gravadas ao concluir cada bloco (P3.3).
-    Checkpoint antigo, sem o campo, devolve {}: quem usa cai na leitura do arquivo."""
-    pf = os.path.join(_job_dir(jh), "progress.json")
-    if os.path.exists(pf):
-        try:
-            with open(pf) as f:
-                bruto = json.load(f).get("duracoes_ms", {})
-            return {int(k): int(v) for k, v in bruto.items()}
-        except Exception:
-            pass
-    return {}
 
-def _carregar_ajustes(jh: str) -> Optional[str]:
+def _carregar_progresso(jh: str, checkpoint=None) -> set:
+    dados = _ler_checkpoint(jh) if checkpoint is None else checkpoint
+    indices = dados.get("completed", [])
+    # Um índice negativo apontaria para o fim do livro. Preserve os demais blocos válidos.
+    return {i for i in indices if type(i) is int and i >= 0} if isinstance(indices, list) else set()
+
+
+def _carregar_duracoes(jh: str, checkpoint=None) -> dict:
+    """Sem durações válidas o chamador lê os arquivos de áudio, inclusive em checkpoints antigos."""
+    dados = _ler_checkpoint(jh) if checkpoint is None else checkpoint
+    bruto = dados.get("duracoes_ms")
+    if not isinstance(bruto, dict):
+        return {}
+    try:
+        return {int(k): int(v) for k, v in bruto.items()}
+    except (ValueError, TypeError, OverflowError):
+        return {}
+
+
+def _carregar_ajustes(jh: str, checkpoint=None) -> Optional[str]:
     """Assinatura dos ajustes de síntese gravada no checkpoint. Checkpoint antigo, sem o campo, devolve None."""
-    pf = os.path.join(_job_dir(jh), "progress.json")
-    if os.path.exists(pf):
-        try:
-            with open(pf) as f:
-                valor = json.load(f).get("ajustes")
-            return valor if isinstance(valor, str) else None
-        except Exception:
-            pass
-    return None
+    dados = _ler_checkpoint(jh) if checkpoint is None else checkpoint
+    valor = dados.get("ajustes")
+    return valor if isinstance(valor, str) else None
+
 
 def _salvar_progresso(jh: str, completed: set, duracoes: Optional[dict] = None, ajustes: Optional[str] = None):
     """Grava o progresso por escrita atômica (arquivo temporário + os.replace): uma queda no meio
@@ -366,7 +364,7 @@ def _salvar_progresso(jh: str, completed: set, duracoes: Optional[dict] = None, 
     try:
         temporario = pf + ".tmp"
         with open(temporario, "w") as f:
-            json.dump(dados, f)
+            f.write(json.dumps(dados, separators=(",", ":")))
         os.replace(temporario, pf)
     except Exception:
         pass
@@ -594,19 +592,16 @@ def _retorno_cancelado(jh: str) -> dict:
     return {"ok": False, "erro": "Cancelado pelo usuário.", "job": jh}
 
 
+def _bloco_disponivel(caminho: str) -> bool:
+    try:
+        return os.path.getsize(caminho) > 500
+    except OSError:
+        return False
+
+
 def _chunks_falhos(total: int, completed_valid: set, temp_files: list) -> list:
     """Retorna índices de chunks que ainda precisam ser convertidos."""
-    falhos = []
-    for i in range(total):
-        if i not in completed_valid:
-            falhos.append(i)
-            continue
-        try:
-            if not os.path.exists(temp_files[i]) or os.path.getsize(temp_files[i]) <= 500:
-                falhos.append(i)
-        except OSError:
-            falhos.append(i)
-    return falhos
+    return [i for i in range(total) if i not in completed_valid or not _bloco_disponivel(temp_files[i])]
 
 
 def _kokoro_oficial(voz: str) -> bool:
@@ -758,7 +753,7 @@ def _chave_do_capitulo(trechos: list) -> str:
     """Primeiras palavras do capítulo, sem espaços; vazia se forem poucas para achá-lo com segurança."""
     tokens = []
     for trecho in trechos:
-        tokens.extend(trecho.split())
+        tokens.extend(trecho.split(None, _TOKENS_DA_CHAVE_DO_CAPITULO))
         if len(tokens) >= _TOKENS_DA_CHAVE_DO_CAPITULO:
             break
     return "".join(tokens[:_TOKENS_DA_CHAVE_DO_CAPITULO]) if len(tokens) >= _TOKENS_MINIMOS_DA_CHAVE else ""
@@ -833,10 +828,11 @@ def _marcas_do_arquivo(capitulos: list, texto: str, chunk_limite: int):
     return _marcas_pelos_capitulos(texto, capitulos, chunk_limite)
 
 
-def _montar_capitulos_do_arquivo(caminho: str, texto: str):
+def _montar_capitulos_do_arquivo(caminho: str, texto: str, estrutura=None):
     """Marcas de capítulo do arquivo (mesmo retorno de _montar_capitulos_info). Falha só tira as marcas."""
     try:
-        return _marcas_do_arquivo(_capitulos_do_leitor(caminho), texto, _config.get_chunk_limite())
+        capitulos = _capitulos_do_leitor(caminho) if estrutura is None else _capitulos_de_estrutura(estrutura)
+        return _marcas_do_arquivo(capitulos, texto, _config.get_chunk_limite())
     except Exception as e:
         logger.warning(f"Capítulos do arquivo indisponíveis; o áudio sai sem marcas ({e}).")
         return None
@@ -862,21 +858,11 @@ def _inicios_dos_chunks(
     # Duração de cada chunk válido
     chunk_dur_map: dict = {}
     for i, f in enumerate(temp_files):
-        if os.path.exists(f) and os.path.getsize(f) > 500:
+        if _bloco_disponivel(f):
             if duracoes_ms and i in duracoes_ms:
                 chunk_dur_map[f] = duracoes_ms[i]
-                continue
-            try:
-                # Detecta WAV pelo magic bytes (Gemini sem FFmpeg salva WAV como .mp3)
-                with open(f, 'rb') as _fh:
-                    magic = _fh.read(4)
-                if magic == b'RIFF':
-                    # Só o chunk 'data' conta; o cabeçalho não é áudio (0 se o cabeçalho não for válido)
-                    chunk_dur_map[f] = int(_duracao_wav(f) * 1000)
-                else:
-                    chunk_dur_map[f] = int(_MutagenMP3(f).info.length * 1000)
-            except Exception:
-                chunk_dur_map[f] = 0
+            else:
+                chunk_dur_map[f] = _duracao_ms_bloco(f) or 0
 
     # Ordem real de concatenação
     concat_order = [(f, chunk_dur_map.get(f, 0)) for f in arquivos_validos]
@@ -944,6 +930,10 @@ def _calcular_timestamps_capitulos(
     adicionar_chapter_marks().
     """
     inicios = _inicios_dos_chunks(temp_files, arquivos_validos, saida_mp3, duracoes_ms, pausas_apos)
+    return _capitulos_na_linha_do_tempo(capitulos_info, temp_files, inicios)
+
+
+def _capitulos_na_linha_do_tempo(capitulos_info: list, temp_files: list, inicios) -> list:
     if inicios is None:
         return []
     chunk_start_times, chunk_dur_map, total_ms = inicios
@@ -1145,23 +1135,26 @@ async def _processar_nucleo(
 
     # Ajustes de Supertonic/Pocket ficam fora do hash: retomada com ajustes diferentes descarta o job antes de ler.
     ajustes_atual = _assinatura_ajustes(set(chunk_voices))
-    ajustes_salvos = _carregar_ajustes(jh)
+    checkpoint = _ler_checkpoint(jh)
+    ajustes_salvos = _carregar_ajustes(jh, checkpoint)
     if not _retomada_compativel(ajustes_salvos, ajustes_atual):
         logger.warning(f"Job {jh}: ajustes de voz mudaram desde o checkpoint; a conversão recomeça do zero.")
         _limpar_job(jh)
         os.makedirs(job_directory, exist_ok=True)
         ajustes_salvos = None
+        checkpoint = {}
 
-    completed_set   = _carregar_progresso(jh)
+    completed_set = _carregar_progresso(jh, checkpoint)
     temp_files      = [os.path.join(job_directory, f"part_{i}.mp3") for i in range(total)]
     completed_valid = {
         idx for idx in completed_set
         if idx < total  # guard against stale progress from different run
-        and os.path.exists(temp_files[idx]) and os.path.getsize(temp_files[idx]) > 500
+        and _bloco_disponivel(temp_files[idx])
     }
     pending = [i for i in range(total) if i not in completed_valid]
     # Durações por bloco (P3.3): as já salvas valem só para blocos concluídos e válidos.
-    duracoes_ms = {i: d for i, d in _carregar_duracoes(jh).items() if i in completed_valid}
+    duracoes_ms = {i: d for i, d in _carregar_duracoes(jh, checkpoint).items() if i in completed_valid}
+    del checkpoint, completed_set
 
     # Junção incremental (P3.1): grupos cheios de _CONCAT_BATCH_SIZE blocos viram lotes assim que
     # ficam prontos, durante a síntese. Só ativa sem FFmpeg (ver _juncao_incremental_ativa).
@@ -1485,8 +1478,8 @@ async def _processar_nucleo(
             "job": jh,
         }
 
-    indices_validos = list(range(total))
-    arquivos_validos = [temp_files[i] for i in indices_validos]
+    indices_validos = range(total)
+    arquivos_validos = temp_files
 
     if not arquivos_validos:
         return {"ok": False, "erro": "Nenhum chunk de áudio foi gerado.", "job": jh}
@@ -1529,7 +1522,7 @@ async def _processar_nucleo(
     if usa_lotes:
         arquivos_juncao, pausas_juncao = _lista_para_juncao(total, indices_validos, temp_files, jh, pausas_blocos)
     else:
-        arquivos_juncao, pausas_juncao = arquivos_validos, [pausas_blocos[i] for i in indices_validos]
+        arquivos_juncao, pausas_juncao = arquivos_validos, pausas_blocos
 
     caps_com_ts: list = []
     trechos: list = []
@@ -1566,26 +1559,8 @@ async def _processar_nucleo(
         tem_capitulos = bool(capitulos_info and len(capitulos_info) > 1)
         msg_metadados = linha_de_etapa("metadados")
         _cb(PCT_FIM_TIMBRE, msg_metadados)
-        if tem_capitulos:
-            inicio_etapa = time.perf_counter()
-            try:
-                caps_com_ts = await _com_batimento(
-                    asyncio.to_thread(
-                        _calcular_timestamps_capitulos,
-                        capitulos_info, temp_files, arquivos_validos, saida_tmp, duracoes_ms,
-                        _pausas_reais(temp_files, indices_validos, pausas_blocos),
-                    ),
-                    _cb, PCT_FIM_TIMBRE, msg_metadados,
-                )
-            except Exception as e:
-                logger.warning(f"Chapter marks falhou (não-crítico): {e}")
-                caps_com_ts = []
-            metricas.registrar_etapa("capitulos", ms_desde(inicio_etapa))
-            if _cancelar_flag:
-                return _retorno_cancelado(jh)
-
-        # Início de cada trecho no MP3, para o leitor destacar o trecho exato que está tocando (não-crítico).
-        # Antes de _limpar_job: sem os blocos no disco, as durações lidas deles somem.
+        # Capítulos e destaque do texto usam a mesma linha do tempo. Só leia os blocos e o MP3 final uma vez.
+        inicio_etapa = time.perf_counter()
         try:
             inicios = await _com_batimento(
                 asyncio.to_thread(
@@ -1595,10 +1570,25 @@ async def _processar_nucleo(
                 ),
                 _cb, PCT_FIM_TIMBRE, msg_metadados,
             )
-            if inicios is not None:
-                trechos = _trechos_para_sincronia(chunks, temp_files, inicios[0])
         except Exception as e:
-            logger.warning(f"Sincronia texto-áudio falhou (não-crítico): {e}")
+            logger.warning(f"Linha do tempo indisponível (não-crítico): {e}")
+            inicios = None
+        if _cancelar_flag:
+            return _retorno_cancelado(jh)
+
+        if tem_capitulos:
+            try:
+                caps_com_ts = _capitulos_na_linha_do_tempo(capitulos_info, temp_files, inicios)
+            except Exception as e:
+                logger.warning(f"Chapter marks falhou (não-crítico): {e}")
+            metricas.registrar_etapa("capitulos", ms_desde(inicio_etapa))
+
+        if inicios is not None:
+            try:
+                trechos = _trechos_para_sincronia(chunks, temp_files, inicios[0])
+            except Exception as e:
+                logger.warning(f"Sincronia texto-áudio falhou (não-crítico): {e}")
+            del inicios
         if _cancelar_flag:
             return _retorno_cancelado(jh)
 
@@ -1773,7 +1763,12 @@ async def processar_arquivo(
     try:
         if progress_cb:
             progress_cb(0, linha_de_etapa("extraindo"))
-        texto = extrair_texto_limpo(caminho_arquivo, ext)
+        estrutura = None
+        if ext in (".pdf", ".docx", ".fb2", ".html", ".htm", ".xhtml") and not _texto_muda_na_narracao(blacklist, estilo):
+            estrutura = {}
+            texto = extrair_texto_limpo(caminho_arquivo, ext, estrutura=estrutura)
+        else:
+            texto = extrair_texto_limpo(caminho_arquivo, ext)
     except Exception as e:
         return {"ok": False, "erro": f"Erro ao ler arquivo: {e}"}
     if _cancelar_flag:
@@ -1788,7 +1783,8 @@ async def processar_arquivo(
         logger.info(f"Seção de notas finais removida: {tamanho_antes_notas - len(texto)} caracteres.")
 
     titulo = Path(caminho_arquivo).stem
-    stats  = contar_estatisticas(texto)
+    # O resumo só precisa de palavras. Não materialize listas de todas as frases, palavras e parágrafos.
+    palavras = sum(1 for _ in re.finditer(r"\S+", texto)) if progress_cb else 0
 
     # ── Progresso por capítulo e marcas no MP3 ────────────────────────────────
     cb_final = progress_cb
@@ -1799,7 +1795,8 @@ async def processar_arquivo(
     if ext in (".epub", ".txt", ".md"):
         montado = _montar_capitulos_info(texto, _config.get_chunk_limite())
     elif not _texto_muda_na_narracao(blacklist, estilo):
-        montado = _montar_capitulos_do_arquivo(caminho_arquivo, texto)
+        montado = _montar_capitulos_do_arquivo(caminho_arquivo, texto, estrutura)
+    del estrutura
 
     if montado is not None:
         capitulos_info_final, limites_chunks, total_chunks_estimado, total_caps = montado
@@ -1823,11 +1820,11 @@ async def processar_arquivo(
             cb_final = cb_com_capitulo
 
             progress_cb(1, linha_de_etapa(
-                "resumo", formato=ext[1:].upper(), capitulos=total_caps, palavras=stats['palavras'],
+                "resumo", formato=ext[1:].upper(), capitulos=total_caps, palavras=palavras,
             ))
     elif progress_cb:
         # Sem capítulos: o resumo não traz a contagem de capítulos (a tela mostra só formato e palavras).
-        progress_cb(1, linha_de_etapa("resumo", formato=ext[1:].upper(), palavras=stats['palavras']))
+        progress_cb(1, linha_de_etapa("resumo", formato=ext[1:].upper(), palavras=palavras))
 
     return await processar(
         texto=texto,

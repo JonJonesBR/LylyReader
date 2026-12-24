@@ -18,9 +18,13 @@ fun posicaoResultadoBusca(resultados: List<Int>, indiceAtual: Int): Int? =
  * apóstrofos unificados, espaços repetidos viram um só) e [origem] diz, para cada caractere de
  * [normal], de que posição do texto original ele veio — para destacar o trecho exato achado.
  */
-class TextoBuscavel(val normal: String, val origem: IntArray)
+class TextoBuscavel(val normal: String, private val origem: IntArray?) {
+    // Na maioria dos parágrafos a normalização não desloca nenhum caractere.
+    fun posicaoOriginal(i: Int): Int = origem?.get(i) ?: i
+}
 
 private const val LIMITE_ASCII = 128
+private const val LIMITE_LATIN1 = 256
 
 // Alguns caracteres viram mais de um ao normalizar ("ﬁ" -> "fi"); o vetor cresce se precisar.
 private const val FOLGA_EXPANSAO = 16
@@ -42,29 +46,54 @@ private fun normalizarCaractere(c: Char): String = when (c) {
     }
 }
 
+// As letras usuais do português, inglês e espanhol não precisam de uma nova String por ocorrência.
+private val LATIN1 = Array(LIMITE_LATIN1) { normalizarCaractere(it.toChar()) }
+
+/** Constrói o mapa de posições só a partir do primeiro deslocamento, como "ﬁ" ou espaços repetidos. */
+private class PreparacaoBusca(private val tamanho: Int) {
+    private val normal = StringBuilder(tamanho)
+    private var origem: IntArray? = null
+
+    fun adicionar(c: Char, indice: Int) {
+        val pos = normal.length
+        var mapa = origem
+        if (mapa == null && indice != pos) {
+            mapa = IntArray(tamanho + FOLGA_EXPANSAO) { it }
+            origem = mapa
+        }
+        if (mapa != null) {
+            if (pos == mapa.size) {
+                mapa = mapa.copyOf(pos * 2)
+                origem = mapa
+            }
+            mapa[pos] = indice
+        }
+        normal.append(c)
+    }
+
+    fun resultado() = TextoBuscavel(normal.toString(), origem)
+}
+
 /** Prepara [texto] para a busca (ver [TextoBuscavel]). */
 fun prepararParaBusca(texto: String): TextoBuscavel {
-    val normal = StringBuilder(texto.length)
-    var origem = IntArray(texto.length + FOLGA_EXPANSAO)
-    var n = 0
+    val busca = PreparacaoBusca(texto.length)
+    var temTexto = false
     var ultimoFoiEspaco = false
     for (i in texto.indices) {
         val c = texto[i]
         if (c.isWhitespace() || c == ' ') {
-            if (!ultimoFoiEspaco && n > 0) {
-                if (n == origem.size) origem = origem.copyOf(n * 2)
-                normal.append(' '); origem[n++] = i
-            }
+            if (!ultimoFoiEspaco && temTexto) busca.adicionar(' ', i)
             ultimoFoiEspaco = true
-            continue
-        }
-        ultimoFoiEspaco = false
-        for (ch in normalizarCaractere(c)) {
-            if (n == origem.size) origem = origem.copyOf(n * 2)
-            normal.append(ch); origem[n++] = i
+        } else {
+            ultimoFoiEspaco = false
+            val letras = if (c.code < LATIN1.size) LATIN1[c.code] else normalizarCaractere(c)
+            for (ch in letras) {
+                busca.adicionar(ch, i)
+                temTexto = true
+            }
         }
     }
-    return TextoBuscavel(normal.toString(), origem.copyOf(n))
+    return busca.resultado()
 }
 
 /** A consulta digitada no mesmo formato de [TextoBuscavel.normal] (sem espaços nas pontas). */
@@ -76,16 +105,14 @@ fun normalizarConsulta(consulta: String): String = prepararParaBusca(consulta).n
  */
 fun ocorrenciasBusca(texto: TextoBuscavel, consultaNormal: String): List<IntRange> {
     if (consultaNormal.isEmpty()) return emptyList()
-    val achados = mutableListOf<IntRange>()
-    var de = 0
-    while (true) {
-        val i = texto.normal.indexOf(consultaNormal, de)
-        if (i < 0) break
-        val fim = i + consultaNormal.length - 1
-        achados += texto.origem[i]..texto.origem[fim]
-        de = i + consultaNormal.length
+    var i = texto.normal.indexOf(consultaNormal)
+    return if (i < 0) emptyList() else buildList {
+        while (i >= 0) {
+            val fim = i + consultaNormal.length - 1
+            add(texto.posicaoOriginal(i)..texto.posicaoOriginal(fim))
+            i = texto.normal.indexOf(consultaNormal, fim + 1)
+        }
     }
-    return achados
 }
 
 /**

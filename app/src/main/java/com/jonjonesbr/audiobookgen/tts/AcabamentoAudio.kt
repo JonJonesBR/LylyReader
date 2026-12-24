@@ -51,6 +51,7 @@ object AcabamentoAudio {
     internal const val MS_POR_SEGUNDO = 1_000
     private const val BYTES_POR_AMOSTRA = 2
     private const val TAMANHO_CABECALHO = 44
+    private const val BLOCO_PCM_BYTES = 64 * 1024
     private const val BITS = 16
     private const val FORMATO_PCM: Short = 1
     private const val TAMANHO_FMT = 16
@@ -71,20 +72,15 @@ object AcabamentoAudio {
     fun aplicar(arquivo: File, modo: Modo, voz: String? = null) {
         if (modo == Modo.NENHUM) return
         runCatching {
-            lerPcm(arquivo)?.let { (buffer, canais, taxa) ->
-                val pcm = buffer.asShortBuffer()
-                val amostras = ShortArray(pcm.remaining())
-                pcm.get(amostras)
-                // O corte mantém só os índices. A escrita em bloco já desloca o início para o cabeçalho.
+            lerPcm(arquivo)?.let { audio ->
+                val (amostras, canais, taxa) = audio
                 val faixa = if (modo == Modo.COMPLETO) faixaComRampas(amostras, canais, taxa) else amostras.indices
                 if (!faixa.isEmpty()) {
                     val quantidade = faixa.last - faixa.first + 1
                     ajustarVolume(amostras, faixa) { rms ->
                         voz?.let { ContrasteDeVolume.alvo(it, rms, quantidade, canais, taxa) } ?: RMS_ALVO
                     }
-                    pcm.rewind()
-                    pcm.put(amostras, faixa.first, quantidade)
-                    gravarPcm(arquivo, quantidade, canais, taxa, buffer)
+                    gravarPcm(arquivo, audio, faixa)
                 }
             }
         }
@@ -150,20 +146,34 @@ object AcabamentoAudio {
         }
     }
 
-    private fun lerPcm(arquivo: File): Triple<ByteBuffer, Int, Int>? =
+    // A análise precisa das amostras, mas a conversão little-endian só precisa de um bloco por vez.
+    private data class AudioPcm(val amostras: ShortArray, val canais: Int, val taxa: Int, val buffer: ByteBuffer)
+
+    private fun lerPcm(arquivo: File): AudioPcm? =
         RandomAccessFile(arquivo, "r").use { raf ->
             val cab = lerCabecalhoWav(raf)?.takeIf { it.comprimivel } ?: return null
-            // Reserva o cabeçalho para reutilizar o mesmo buffer na escrita, inclusive após cortes.
-            val dados = cab.tamanhoDados.toInt() / BYTES_POR_AMOSTRA * BYTES_POR_AMOSTRA
-            val buffer = ByteBuffer.allocate(TAMANHO_CABECALHO + dados).order(ByteOrder.LITTLE_ENDIAN)
-            raf.seek(cab.offsetDados)
-            raf.readFully(buffer.array(), TAMANHO_CABECALHO, dados)
+            require(cab.tamanhoDados <= Int.MAX_VALUE - RIFF_SEM_DADOS)
+            val dados = cab.tamanhoDados.toInt()
+            val amostras = ShortArray(dados / BYTES_POR_AMOSTRA)
+            val buffer = ByteBuffer.allocate(TAMANHO_CABECALHO + minOf(dados, BLOCO_PCM_BYTES))
+                .order(ByteOrder.LITTLE_ENDIAN)
             buffer.position(TAMANHO_CABECALHO)
-            Triple(buffer, cab.canais, cab.taxa)
+            val pcm = buffer.asShortBuffer()
+            raf.seek(cab.offsetDados)
+            var inicio = 0
+            while (inicio < amostras.size) {
+                val n = minOf(amostras.size - inicio, pcm.capacity())
+                raf.readFully(buffer.array(), TAMANHO_CABECALHO, n * BYTES_POR_AMOSTRA)
+                pcm.rewind()
+                pcm.get(amostras, inicio, n)
+                inicio += n
+            }
+            AudioPcm(amostras, cab.canais, cab.taxa, buffer)
         }
 
-    private fun gravarPcm(arquivo: File, quantidade: Int, canais: Int, taxa: Int, buffer: ByteBuffer) {
-        val dados = quantidade * BYTES_POR_AMOSTRA
+    private fun gravarPcm(arquivo: File, audio: AudioPcm, faixa: IntRange) {
+        val (amostras, canais, taxa, buffer) = audio
+        val dados = (faixa.last - faixa.first + 1) * BYTES_POR_AMOSTRA
         buffer.rewind()
         buffer.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(RIFF_SEM_DADOS + dados)
         buffer.put("WAVE".toByteArray(Charsets.US_ASCII))
@@ -173,10 +183,24 @@ object AcabamentoAudio {
         buffer.putShort(BITS.toShort())
         buffer.put("data".toByteArray(Charsets.US_ASCII)).putInt(dados)
         val temporario = File(arquivo.parentFile, arquivo.name + ".acab")
-        temporario.outputStream().use { it.write(buffer.array(), 0, TAMANHO_CABECALHO + dados) }
-        if (!temporario.renameTo(arquivo)) {
-            temporario.copyTo(arquivo, overwrite = true)
-            temporario.delete()
+        val pcm = buffer.asShortBuffer()
+        var publicado = false
+        try {
+            temporario.outputStream().use { saida ->
+                var inicio = faixa.first
+                while (inicio <= faixa.last) {
+                    val n = minOf(faixa.last - inicio + 1, pcm.capacity())
+                    pcm.rewind()
+                    pcm.put(amostras, inicio, n)
+                    val de = if (inicio == faixa.first) 0 else TAMANHO_CABECALHO
+                    saida.write(buffer.array(), de, TAMANHO_CABECALHO + n * BYTES_POR_AMOSTRA - de)
+                    inicio += n
+                }
+            }
+            publicado = temporario.renameTo(arquivo)
+            if (!publicado) temporario.copyTo(arquivo, overwrite = true)
+        } finally {
+            if (!publicado) temporario.delete()
         }
     }
 }

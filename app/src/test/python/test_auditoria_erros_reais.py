@@ -77,7 +77,6 @@ def test_opf_com_entidade_e_recusado_antes_do_ebooklib(tmp_path):
 
 
 def test_conversao_de_epub_recusado_nao_abre_o_ebooklib(tmp_path, monkeypatch):
-    import utils
 
     monkeypatch.setattr(audiobook_android._LeitorZipSeguro, "LIMITE_ENTRADA", 1000)
     caminho = _gravar_epub(
@@ -87,7 +86,8 @@ def test_conversao_de_epub_recusado_nao_abre_o_ebooklib(tmp_path, monkeypatch):
     def _nao_chamar(*_a, **_k):
         raise AssertionError("o ebooklib não pode abrir um EPUB recusado")
 
-    monkeypatch.setattr(utils.epub, "read_epub", _nao_chamar)
+    from ebooklib import epub
+    monkeypatch.setattr(epub, "read_epub", _nao_chamar)
     texto = " ".join(extrair_texto_limpo(str(caminho), ".epub").split())
     # Cai no extrator do leitor, que lê só o texto (dentro do teto) e converte o livro.
     assert TEXTO_BOM in texto

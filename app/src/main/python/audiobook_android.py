@@ -392,24 +392,21 @@ def extrair_texto_estruturado_json(caminho_arquivo: str) -> str:
     uma string atravessa a ponte de uma vez e o Kotlin a decodifica em milissegundos.
     """
     import json
-    return json.dumps(extrair_texto_estruturado(caminho_arquivo), ensure_ascii=False)
+    return json.dumps(extrair_texto_estruturado(caminho_arquivo), ensure_ascii=False, separators=(",", ":"))
 
 
 def _montar_resultado(capitulos_raw, paragrafos_raw):
     """Monta o dicionário de retorno calculando charOffset acumulado."""
     offset = 0
-    paragrafos = []
+    # Os extratores já criaram uma lista própria de parágrafos. Complete-a sem duplicar os dicionários.
     for p in paragrafos_raw:
-        paragrafos.append({
-            "texto": p["texto"],
-            "char_offset": offset,
-            "capitulo_idx": p.get("capitulo_idx", 0)
-        })
+        p["char_offset"] = offset
+        p.setdefault("capitulo_idx", 0)
         offset += len(p["texto"])
     return {
         "ok": True,
         "capitulos": capitulos_raw,
-        "paragrafos": paragrafos,
+        "paragrafos": paragrafos_raw,
         "total_chars": offset
     }
 
@@ -977,11 +974,14 @@ def _capitulos_pdf(paragrafos: list, sumario: list) -> dict:
 def _inicios_pelo_sumario(paragrafos: list, sumario: list) -> list:
     """(índice do primeiro parágrafo, título) de cada entrada do sumário, na ordem do livro."""
     inicios = []
+    inicio = 0
     for titulo, pagina in sorted(sumario, key=lambda entrada: entrada[1]):
-        inicio = next((i for i, p in enumerate(paragrafos) if p["pagina"] >= pagina), None)
-        if inicio is None or (inicios and inicios[-1][0] == inicio):
-            continue
-        inicios.append((inicio, titulo))
+        while inicio < len(paragrafos) and paragrafos[inicio]["pagina"] < pagina:
+            inicio += 1
+        if inicio == len(paragrafos):
+            break
+        if not inicios or inicios[-1][0] != inicio:
+            inicios.append((inicio, titulo))
     return inicios
 
 
@@ -1131,15 +1131,18 @@ def _paragrafos_docx(caminho: str) -> list:
 
 
 def _extrair_docx(caminho: str) -> dict:
-    capitulos_raw = []
-    paragrafos_raw = []
-    cap_idx = 0
-
     try:
         paragrafos_lidos = _paragrafos_docx(caminho)
     except ValueError as e:
         return {"ok": False, "erro": str(e)}
 
+    return _estrutura_docx(paragrafos_lidos)
+
+
+def _estrutura_docx(paragrafos_lidos: list) -> dict:
+    capitulos_raw = []
+    paragrafos_raw = []
+    cap_idx = 0
     for texto, eh_titulo in paragrafos_lidos:
         if eh_titulo:
             capitulos_raw.append({
@@ -1169,6 +1172,10 @@ def _extrair_por_blocos(extrair_blocos, caminho: str) -> dict:
     except ValueError as e:
         return {"ok": False, "erro": str(e)}
 
+    return _estrutura_dos_blocos(blocos)
+
+
+def _estrutura_dos_blocos(blocos: list) -> dict:
     capitulos_raw = []
     paragrafos_raw = []
     for texto, eh_titulo in blocos:

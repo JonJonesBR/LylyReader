@@ -206,6 +206,8 @@ class JuncaoEstritaTest(unittest.TestCase):
             self.assertFalse(tts._concatenar_mp3_puro([mp3_a, os.path.join(tmp, "nao_existe.mp3")], saida, estrito=True))
             self.assertFalse(tts._concatenar_mp3_puro([mp3_a, vazio], saida, estrito=True))
             self.assertFalse(tts._concatenar_mp3_puro([wav_a, mp3_a], saida, estrito=True))
+            self.assertFalse(tts._concatenar_mp3_puro([mp3_a, wav_a], saida, estrito=True))
+            self.assertFalse(tts._concatenar_mp3_puro([wav_a, trunc], saida, estrito=True))
             self.assertFalse(tts._concatenar_wav_puro([wav_a, wav_44k], saida, estrito=True))
             self.assertFalse(tts._concatenar_wav_puro([wav_a, trunc], saida, estrito=True))
 
@@ -234,6 +236,18 @@ class JuncaoEstritaTest(unittest.TestCase):
             with mock.patch.object(tts, "executar_ffmpeg", side_effect=FileNotFoundError("sem ffmpeg")):
                 self.assertTrue(asyncio.run(tts._concatenar_lista([mp3_a, mp3_b, mp3_c], saida, estrito=True)))
             self.assertGreater(os.path.getsize(saida), 1500)
+
+    def test_juncao_preserva_primeiro_id3_e_remove_padding_dos_demais(self):
+        cabecalho = b"ID3\x03\x00\x00\x00\x00\x00\x0a" + bytes(10)
+        parte_a = b"\xff\xfb" + b"A" * 800
+        parte_b = b"\xff\xfb" + b"B" * (tts._COPIA_BUFFER_BYTES + 45)
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b, saida = (os.path.join(tmp, nome) for nome in ("a", "b", "saida"))
+            Path(a).write_bytes(cabecalho + parte_a)
+            Path(b).write_bytes(cabecalho + bytes(143) + parte_b)
+            for estrito in (True, False):
+                self.assertTrue(tts._concatenar_mp3_puro([a, b], saida, estrito=estrito))
+                self.assertEqual(cabecalho + parte_a + parte_b, Path(saida).read_bytes())
 
     def test_bloco_removido_antes_da_juncao_aborta_sem_montar(self):
         with tempfile.TemporaryDirectory() as tmp:

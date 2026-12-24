@@ -147,12 +147,14 @@ class BibliotecaAdapter(
     /** Capa tipográfica na hora; se o livro tem imagem própria, troca quando ela carregar (a marca evita capa errada na rolagem). */
     private fun mostrarCapa(view: CapaView, livro: LivroBiblioteca) {
         view.tag = livro.id
-        view.setImageDrawable(CapaTipografica(livro.titulo, livro.autor, livro.id, serifa(view)))
-        val arquivo = capaDe(livro) ?: return
-        CapasDaBiblioteca.emCache(arquivo)?.let {
-            view.setImageDrawable(BitmapDrawable(view.resources, it))
+        val arquivo = capaDe(livro)
+        val pronta = arquivo?.let(CapasDaBiblioteca::emCache)
+        if (pronta != null) {
+            view.setImageDrawable(BitmapDrawable(view.resources, pronta))
             return
         }
+        view.setImageDrawable(CapaTipografica(livro.titulo, livro.autor, livro.id, serifa(view)))
+        if (arquivo == null) return
         scope.launch {
             val imagem = CapasDaBiblioteca.carregar(arquivo) ?: return@launch
             if (view.tag == livro.id) view.setImageDrawable(BitmapDrawable(view.resources, imagem))

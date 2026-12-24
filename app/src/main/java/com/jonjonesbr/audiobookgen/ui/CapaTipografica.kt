@@ -14,12 +14,10 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
-import android.util.LruCache
 import androidx.appcompat.widget.AppCompatImageView
 import com.jonjonesbr.audiobookgen.domain.corDaCapa
 import com.jonjonesbr.audiobookgen.domain.linhasQueCabem
 import com.jonjonesbr.audiobookgen.domain.tamanhoRelativoDoTitulo
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -131,25 +129,14 @@ class CapaView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
 /** Capas reais (`capa.jpg` da biblioteca) com cache em memória; falha = null (a tela usa a capa tipográfica). */
 object CapasDaBiblioteca {
-    private const val CACHE_KB = 6 * 1024
-    private const val DIVISOR_CACHE_PRESSAO = 2
     private const val LADO_MAX_PX = 480
-
-    private val cache = object : LruCache<String, Bitmap>(CACHE_KB) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
-    }
+    private val cache = CacheDeCapas.livros
 
     fun emCache(arquivo: File): Bitmap? = cache.get(chave(arquivo))
 
-    /** Reduz o cache de bitmaps pela metade em pressão moderada de memória. */
-    fun reduzirCache() {
-        cache.trimToSize(CACHE_KB / DIVISOR_CACHE_PRESSAO)
-    }
+    fun reduzirCache() = CacheDeCapas.reduzir()
 
-    /** Esvazia todo o cache de bitmaps em pressão crítica de memória. */
-    fun limparCache() {
-        cache.evictAll()
-    }
+    fun limparCache() = CacheDeCapas.limpar()
 
     internal fun tamanhoCacheKb(): Int = cache.size()
 
@@ -160,14 +147,16 @@ object CapasDaBiblioteca {
     private fun chave(arquivo: File) = arquivo.absolutePath + "@" + arquivo.lastModified()
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun carregar(arquivo: File): Bitmap? = emCache(arquivo) ?: withContext(Dispatchers.IO) {
+    suspend fun carregar(arquivo: File): Bitmap? = withContext(CacheDeCapas.leituraLocal) {
         try {
+            val id = chave(arquivo)
+            cache.get(id)?.let { return@withContext it }
             val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(arquivo.absolutePath, limites)
             var amostra = 1
             while (limites.outWidth / (amostra * 2) >= LADO_MAX_PX && limites.outHeight / (amostra * 2) >= LADO_MAX_PX) amostra *= 2
             BitmapFactory.decodeFile(arquivo.absolutePath, BitmapFactory.Options().apply { inSampleSize = amostra })
-                ?.also { cache.put(chave(arquivo), it) }
+                ?.also { cache.put(id, it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

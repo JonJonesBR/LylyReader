@@ -22,17 +22,17 @@ fun estimarDuracaoDoAudio(palavras: Int, ritmo: Int): Duration {
 }
 
 /** Quantas palavras há no texto: sequências de caracteres sem espaço, somadas em todos os trechos. */
-fun contarPalavras(trechos: Iterable<String>): Int {
+fun contarPalavras(trechos: Iterable<String>): Int = trechos.sumOf { contarPalavrasNoTrecho(it) }
+
+internal fun contarPalavrasNoTrecho(trecho: String): Int {
     var palavras = 0
-    for (trecho in trechos) {
-        var dentroDePalavra = false
-        for (caractere in trecho) {
-            if (caractere.isWhitespace()) {
-                dentroDePalavra = false
-            } else if (!dentroDePalavra) {
-                dentroDePalavra = true
-                palavras++
-            }
+    var dentroDePalavra = false
+    for (caractere in trecho) {
+        if (caractere.isWhitespace()) {
+            dentroDePalavra = false
+        } else if (!dentroDePalavra) {
+            dentroDePalavra = true
+            palavras++
         }
     }
     return palavras

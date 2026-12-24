@@ -418,12 +418,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private fun aplicar() {
         val prog = progressos
         val audio = audios
-        val filtrados = ordenar(
-            filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true })
-                .filter { estante.colecao == null || it.colecao == estante.colecao },
-            ordem,
-            prog
-        )
+        val livros = filtrar(todos, aba, consulta, { prog[it.id] }, { audio[it.id] == true })
+        val daColecao = estante.colecao?.let { nome -> livros.filter { it.colecao == nome } } ?: livros
+        val filtrados = ordenar(daColecao, ordem, prog)
         val itens = mutableListOf<ItemBiblioteca>()
         var idContinuar: String? = null
         caminhoContinuar = null
@@ -445,8 +442,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
             }
         }
         // O livro do cartão "Continuar" não se repete logo abaixo, na grade (continua em "Lendo").
-        filtrados.filter { it.id != idContinuar }
-            .mapTo(itens) { ItemBiblioteca.Livro(it, prog[it.id], audio[it.id] == true) }
+        for (livro in filtrados) {
+            if (livro.id != idContinuar) itens += ItemBiblioteca.Livro(livro, prog[livro.id], audio[livro.id] == true)
+        }
         adapter.submitList(itens)
         reavaliarIndicadorGuided() // o mini-player some quando o cartão já mostra o mesmo livro
 
@@ -456,7 +454,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
         val bibliotecaVazia = todos.isEmpty()
         tvVazioTitulo.setText(if (bibliotecaVazia) R.string.bib_vazio_titulo else R.string.bib_filtro_vazio)
         tvVazioTexto.visibility = if (bibliotecaVazia) View.VISIBLE else View.GONE
-        val exemploPresente = todos.any { it.id == appPrefs.livroExemploId }
+        val idExemplo = appPrefs.livroExemploId
+        val exemploPresente = todos.any { it.id == idExemplo }
         btnExemplo.visibility = if (LivroDeExemploRegras.deveOferecer(todos.size, consulta.isNotBlank() || aba != AbaBiblioteca.TODOS, exemploPresente)) {
             View.VISIBLE
         } else View.GONE

@@ -23,14 +23,14 @@ def _gravar_audio(arquivo):
 @unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
 class PrefixoContiguoTest(unittest.TestCase):
     def test_para_no_primeiro_bloco_que_falta(self):
-        self.assertEqual([0, 1, 2], cpa._prefixo_contiguo({0, 1, 2, 4}, 6))
+        self.assertEqual([0, 1, 2], list(cpa._prefixo_contiguo({0, 1, 2, 4}, 6)))
 
     def test_sem_nada_concluido_devolve_vazio(self):
-        self.assertEqual([], cpa._prefixo_contiguo(set(), 5))
-        self.assertEqual([], cpa._prefixo_contiguo({3, 4}, 5))
+        self.assertEqual([], list(cpa._prefixo_contiguo(set(), 5)))
+        self.assertEqual([], list(cpa._prefixo_contiguo({3, 4}, 5)))
 
     def test_tudo_concluido_devolve_todos(self):
-        self.assertEqual([0, 1, 2], cpa._prefixo_contiguo({0, 1, 2}, 3))
+        self.assertEqual([0, 1, 2], list(cpa._prefixo_contiguo({0, 1, 2}, 3)))
 
 
 @unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
@@ -81,6 +81,16 @@ class GerarPreviaTest(unittest.TestCase):
             self.assertRegex(os.path.basename(saida), r"^previa_\d+\.mp3$")
             self.assertGreater(os.path.getsize(saida), 0)
             self.assertFalse(os.path.exists(saida + ".tmp"))
+
+    def test_previa_le_checkpoint_uma_vez_e_para_ao_exceder_o_limite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            duracoes = {0: cpa._PREVIA_LIMITE_MS, 1: 1000, 2: 1000}
+            jh = self._job(tmp, 3, set(duracoes), duracoes=duracoes)
+            with mock.patch.object(cpa, "_ler_checkpoint", wraps=cpa._ler_checkpoint) as ler, \
+                    mock.patch.object(cpa, "_bloco_disponivel", wraps=cpa._bloco_disponivel) as consultar:
+                self.assertTrue(self._gerar(tmp, jh, 3))
+            ler.assert_called_once_with(jh)
+            self.assertEqual(2, consultar.call_count)
 
     def test_cada_previa_tem_nome_novo_e_so_uma_fica_no_disco(self):
         with tempfile.TemporaryDirectory() as tmp:

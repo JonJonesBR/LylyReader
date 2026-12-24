@@ -150,9 +150,15 @@ def _detectar_cabecalhos_rodape_pdf(linhas: List[str]) -> List[bool]:
         return [False] * len(linhas)
 
     from collections import Counter
-    # Conta frequência de cada linha (normalizada)
-    contagem = Counter(l.strip() for l in linhas if l.strip())
-    total_nao_vazias = sum(1 for l in linhas if l.strip())
+    # A proporção considera todas as linhas, mas só as curtas podem se repetir como cabeçalho.
+    contagem = Counter()
+    total_nao_vazias = 0
+    for linha in linhas:
+        s = linha.strip()
+        if s:
+            total_nao_vazias += 1
+            if len(s) < 60:
+                contagem[s] += 1
     threshold = max(3, total_nao_vazias * 0.05)  # aparece em ≥5% das linhas
 
     marcadas = []
@@ -196,26 +202,30 @@ def smart_clean_paragraphs_for_tts(
     from narration_normalizer import limpar_para_tela
 
     linhas = []
-    indices = []
-    for indice, paragrafo in enumerate(paragrafos):
-        for linha in str(paragrafo).splitlines() or [""]:
-            linhas.append(linha)
-            indices.append(indice)
+    fins = []
+    for paragrafo in paragrafos:
+        linhas.extend(str(paragrafo).splitlines() or [""])
+        fins.append(len(linhas))
 
     remover = _detectar_bloco_toc(linhas)
     if formato.lower() == "pdf":
         hf_mask = _detectar_cabecalhos_rodape_pdf(linhas)
         remover = [toc or hf for toc, hf in zip(remover, hf_mask)]
 
-    resultado = [[] for _ in paragrafos]
+    # Limpe cada parágrafo ao terminar suas linhas, sem guardar uma segunda lista de listas do livro.
+    limpos = []
     total_removidas = 0
-    for posicao, (indice, linha) in enumerate(zip(indices, linhas)):
-        if _classificar_linha(linha) or remover[posicao]:
-            total_removidas += 1
-        else:
-            resultado[indice].append(linha)
-
-    limpos = [limpar_para_tela("\n".join(linhas_paragrafo)) for linhas_paragrafo in resultado]
+    inicio = 0
+    for fim in fins:
+        mantidas = []
+        for posicao in range(inicio, fim):
+            linha = linhas[posicao]
+            if remover[posicao] or _classificar_linha(linha):
+                total_removidas += 1
+            else:
+                mantidas.append(linha)
+        limpos.append(limpar_para_tela("\n".join(mantidas)) if mantidas else "")
+        inicio = fim
 
     for term in normalize_blacklist(blacklist):
         pattern = re.compile(re.escape(term), re.IGNORECASE)
@@ -241,7 +251,7 @@ def smart_clean_paragraphs_json(
     """
     paragrafos = json.loads(paragrafos_json) if paragrafos_json else []
     limpos, removidas = smart_clean_paragraphs_for_tts(paragrafos, formato, idioma, blacklist)
-    return json.dumps({"paragrafos": limpos, "removidas": removidas}, ensure_ascii=False)
+    return json.dumps({"paragrafos": limpos, "removidas": removidas}, ensure_ascii=False, separators=(",", ":"))
 
 
 def remove_global_occurrences(paragrafos: List[str], trecho: str) -> Tuple[List[str], int]:

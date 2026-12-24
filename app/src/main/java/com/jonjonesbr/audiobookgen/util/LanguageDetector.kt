@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.util
 
+import com.jonjonesbr.audiobookgen.domain.Paragrafo
+
 /**
  * Detecta o idioma provável de um texto por análise de palavras comuns.
  * Suporta: português, inglês, espanhol.
@@ -32,7 +34,7 @@ object LanguageDetector {
     // na pontuação. A flag inline (?U) resolvia isso na JVM de desktop, mas quebrava a
     // inicialização deste objeto em runtime real no Android (ART) — \p{L}/\p{N} são
     // Unicode-aware por definição, sem depender de nenhuma flag, e funcionam nos dois.
-    private val REGEX_QUEBRA_PALAVRAS = Regex("[^\\p{L}\\p{N}]+")
+    private val PALAVRA = java.util.regex.Pattern.compile("[\\p{L}\\p{N}]+")
 
     fun detectLanguage(text: String, sampleSize: Int = TAMANHO_AMOSTRA): String =
         identificar(text, sampleSize, exigirVencedor = false) ?: "pt-BR"
@@ -46,27 +48,45 @@ object LanguageDetector {
      */
     fun idiomaDoLivro(text: String): String? {
         val inicio = ((text.length - TAMANHO_AMOSTRA_LIVRO) / 2).coerceAtLeast(0)
-        val miolo = text.drop(inicio).take(TAMANHO_AMOSTRA_LIVRO)
+        val miolo = text.substring(inicio, minOf(inicio + TAMANHO_AMOSTRA_LIVRO, text.length))
         return identificar(miolo, TAMANHO_AMOSTRA_LIVRO, exigirVencedor = true)
     }
 
+    /** Mesma fatia central de joinToString("\n"), sem criar o texto de todo o livro na tela. */
+    internal fun amostraDoMiolo(paragrafos: List<Paragrafo>): String {
+        if (paragrafos.isEmpty()) return ""
+        val tamanho = paragrafos.sumOf { it.texto.length } + paragrafos.lastIndex
+        val inicio = ((tamanho - TAMANHO_AMOSTRA_LIVRO) / 2).coerceAtLeast(0)
+        val fim = minOf(inicio + TAMANHO_AMOSTRA_LIVRO, tamanho)
+        val amostra = StringBuilder(fim - inicio)
+        var offset = 0
+        for (p in paragrafos) {
+            val proximo = offset + p.texto.length
+            if (proximo > inicio) amostra.append(p.texto, maxOf(0, inicio - offset), minOf(proximo, fim) - offset)
+            if (proximo in inicio until fim) amostra.append('\n')
+            offset = proximo + 1
+            if (offset >= fim) break
+        }
+        return amostra.toString()
+    }
+
     private fun identificar(text: String, sampleSize: Int, exigirVencedor: Boolean): String? {
-        val sample = text.take(sampleSize).lowercase()
-        val words = sample.split(REGEX_QUEBRA_PALAVRAS)
-            .filter { it.isNotBlank() }
+        val words = PALAVRA.matcher(text.take(sampleSize).lowercase())
 
         var ptScore = 0
         var enScore = 0
         var esScore = 0
 
-        for (word in words) {
+        while (words.find()) {
+            val word = words.group()
             if (word in PT_WORDS) ptScore++
             if (word in EN_WORDS) enScore++
             if (word in ES_WORDS) esScore++
         }
 
         val maior = maxOf(ptScore, enScore, esScore)
-        if (exigirVencedor && (maior < 2 || listOf(ptScore, enScore, esScore).count { it == maior } != 1)) {
+        val empate = exigirVencedor && intArrayOf(ptScore, enScore, esScore).count { it == maior } > 1
+        if (maior == 0 || empate || (exigirVencedor && maior < 2)) {
             return null
         }
         return when (maior) {
@@ -82,10 +102,6 @@ object LanguageDetector {
      * (sem evidência de idioma). Mesmo critério de amostra; o resultado, quando não é null, é igual
      * ao de [detectLanguage].
      */
-    fun detectLanguageOrNull(text: String, sampleSize: Int = TAMANHO_AMOSTRA): String? {
-        val sample = text.take(sampleSize).lowercase()
-        val haEvidencia = sample.split(REGEX_QUEBRA_PALAVRAS)
-            .any { it in PT_WORDS || it in EN_WORDS || it in ES_WORDS }
-        return if (haEvidencia) detectLanguage(text, sampleSize) else null
-    }
+    fun detectLanguageOrNull(text: String, sampleSize: Int = TAMANHO_AMOSTRA): String? =
+        identificar(text, sampleSize, exigirVencedor = false)
 }

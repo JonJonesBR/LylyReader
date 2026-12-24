@@ -811,8 +811,19 @@ class ReaderActivity : BasePlayerActivity() {
     private fun observarViewModel() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Ao voltar à tela, sempre aplique o estado completo. Durante a fala chegam até 20
+                // posições por segundo, sem mudança nas barras, controles, seleção ou capítulo.
+                var anterior: ReaderUiState? = null
                 viewModel.uiState.collect { state ->
-                    atualizarUI(state)
+                    val ultimo = anterior
+                    val soProgresso = ultimo != null && ultimo.progressPct != state.progressPct &&
+                        ultimo.copy(progressPct = state.progressPct) == state
+                    if (soProgresso && !guiadaEmOutroLivro() && adapter.modo == AdapterModo.LEITURA) {
+                        adapter.atualizarProgresso(state.progressPct)
+                    } else {
+                        atualizarUI(state)
+                    }
+                    anterior = state
                 }
             }
         }
@@ -857,8 +868,7 @@ class ReaderActivity : BasePlayerActivity() {
         atualizarFabs()
 
         // Scroll sync automático (só se não foi scroll manual). Só rola quando o
-        // parágrafo muda — atualizarUI roda a cada tick de progresso (20fps) e
-        // re-rolar para o mesmo índice causava flicker (#3).
+        // parágrafo muda. Rolar de novo para o mesmo índice causava flicker (#3).
         rolagemController.sincronizarComAudiobook(state)
 
         // Tema do fundo e margem horizontal da lista de parágrafos.

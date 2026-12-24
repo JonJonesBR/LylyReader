@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.util
 
+import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -14,6 +15,20 @@ class IdiomaDoLivroTest {
 
     @Test fun detectaEspanholMesmoComCabecalhoEmIngles() {
         assertEquals("es-ES", LanguageDetector.idiomaDoLivro(cabecalhoEmIngles + corpoEmEspanhol + licencaEmIngles))
+    }
+
+    @Test fun amostraDeParagrafosConfereComTextoUnidoMesmoNasQuebras() {
+        val casos = listOf(
+            emptyList(), listOf("", "", "A", ""), listOf(cabecalhoEmIngles, corpoEmEspanhol, licencaEmIngles),
+            listOf("x", "a".repeat(4000), "y"), List(4500) { if (it % 2 == 0) "ab" else "" }
+        )
+        for (partes in casos) {
+            val texto = partes.joinToString("\n")
+            val inicio = ((texto.length - 4000) / 2).coerceAtLeast(0)
+            val amostra = LanguageDetector.amostraDoMiolo(partes.map { Paragrafo(it, 0, 0) })
+            assertEquals(texto.drop(inicio).take(4000), amostra)
+            assertEquals(LanguageDetector.idiomaDoLivro(texto), LanguageDetector.idiomaDoLivro(amostra))
+        }
     }
 
     @Test fun trechosReaisDeLivros() {

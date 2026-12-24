@@ -24,6 +24,10 @@ data class LivroBiblioteca(
     val favorito: Boolean = false,
     val colecao: String? = null
 ) {
+    // A mesma chave serve à busca e a todas as comparações de uma ordenação. copy() cria chaves novas.
+    internal val tituloParaBusca by lazy { semAcentos(titulo) }
+    internal val autorParaBusca by lazy { semAcentos(autor.orEmpty()) }
+
     fun toJson(): String = JSONObject().apply {
         put("id", id)
         put("titulo", titulo)
@@ -123,9 +127,11 @@ fun nomeSeguroNaPasta(nome: String): String {
     return if (base.lowercase() in nomesReservados || base.startsWith(".")) "livro_${base.trimStart('.')}" else base
 }
 
+private val marcasDeAcento = Regex("\\p{M}+")
+
 /** Minúsculas e sem acentos, para comparar/ordenar. */
 fun semAcentos(texto: String): String =
-    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(marcasDeAcento, "").lowercase()
 
 enum class AbaBiblioteca { TODOS, LENDO, COM_AUDIO, LIDOS, FAVORITOS, HISTORICO }
 
@@ -153,9 +159,7 @@ fun filtrar(
             AbaBiblioteca.COM_AUDIO -> temAudio(livro)
             AbaBiblioteca.LIDOS -> progresso(livro)?.let { it >= PROGRESSO_CONCLUIDO } == true
         }
-        naAba && (termo.isEmpty() ||
-            semAcentos(livro.titulo).contains(termo) ||
-            (livro.autor?.let { semAcentos(it).contains(termo) } == true))
+        naAba && (termo.isEmpty() || termo in livro.tituloParaBusca || termo in livro.autorParaBusca)
     }
 }
 
@@ -168,16 +172,16 @@ fun ordenar(
 ): List<LivroBiblioteca> = when (ordem) {
     OrdemBiblioteca.PROGRESSO -> livros.sortedByDescending { progressos[it.id] }
     OrdemBiblioteca.RECENTES -> livros.sortedByDescending { it.abertoEm ?: it.adicionadoEm }
-    OrdemBiblioteca.TITULO -> livros.sortedBy { semAcentos(it.titulo) }
+    OrdemBiblioteca.TITULO -> livros.sortedBy { it.tituloParaBusca }
     OrdemBiblioteca.AUTOR -> livros.sortedWith(
-        compareBy<LivroBiblioteca> { it.autor.isNullOrBlank() }.thenBy { semAcentos(it.autor.orEmpty()) }
-            .thenBy { semAcentos(it.titulo) }
+        compareBy<LivroBiblioteca> { it.autor.isNullOrBlank() }.thenBy { it.autorParaBusca }
+            .thenBy { it.tituloParaBusca }
     )
 }
 
 /** Livro do cartão "Continuar": o aberto há menos tempo, com progresso conhecido e ainda não concluído. */
 fun continuar(livros: List<LivroBiblioteca>, progresso: (LivroBiblioteca) -> Float?): LivroBiblioteca? =
-    livros.filter { it.abertoEm != null && (progresso(it) ?: return@filter false) < PROGRESSO_CONCLUIDO }
+    livros.asSequence().filter { it.abertoEm != null && (progresso(it) ?: 1f) < PROGRESSO_CONCLUIDO }
         .maxByOrNull { it.abertoEm!! }
 
 /** Sufixos para atualizar a estimativa do cartão em O(1) enquanto o leitor avança. */
@@ -185,7 +189,7 @@ internal fun palavrasRestantesPorParagrafo(paragrafos: List<Paragrafo>): IntArra
     val restantes = IntArray(paragrafos.size)
     var total = 0
     for (i in paragrafos.indices.reversed()) {
-        total += contarPalavras(listOf(paragrafos[i].texto))
+        total += contarPalavrasNoTrecho(paragrafos[i].texto)
         restantes[i] = total
     }
     return restantes

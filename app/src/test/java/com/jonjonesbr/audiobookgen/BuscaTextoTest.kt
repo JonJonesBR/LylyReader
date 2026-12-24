@@ -53,6 +53,13 @@ class BuscaTextoTest {
         assertEquals(listOf("“Olá”"), achar("Ele disse “Olá” e saiu", "\"ola\""))
     }
 
+    @Test fun mantemPosicoesQuandoOMapaCresceDepoisDeUmPrefixoSemDeslocamento() {
+        val ligaduras = "ﬁ".repeat(100)
+        val texto = "Café $ligaduras  e ﬁm."
+        assertEquals(listOf("Café"), achar(texto, "cafe"))
+        assertEquals(listOf("$ligaduras  e ﬁm"), achar(texto, "fi".repeat(100) + " e fim"))
+    }
+
     @Test fun achaTodasAsOcorrencias() {
         assertEquals(listOf("casa", "Casa"), achar("casa e Casa", "casa"))
         assertEquals(emptyList<String>(), achar("nada aqui", "casa"))

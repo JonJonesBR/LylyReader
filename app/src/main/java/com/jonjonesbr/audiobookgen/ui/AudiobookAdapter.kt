@@ -66,7 +66,7 @@ class AudiobookAdapter(
             override fun areContentsTheSame(a: AudiobookItem, b: AudiobookItem) = a == b
         }
         // Chaveadas por AudiobookItem.chaveDaCapa (uri, data e tamanho): arquivo novo não herda a capa antiga.
-        private val COVER_CACHE = LruCache<String, Bitmap>(50)
+        private val COVER_CACHE = CacheDeCapas.audiobooks
         // Arquivos já lidos sem capa embutida: não tenta ler de novo a cada rolagem.
         private val SEM_CAPA_EMBUTIDA = LruCache<String, Boolean>(200)
         private const val PROGRESSO_COMPLETO = 100
@@ -77,6 +77,8 @@ class AudiobookAdapter(
         private const val ORDEM_MENU_DELETAR = 3
         private const val PAYLOAD_PLAYER = "player"
     }
+
+    private val formatoData = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
     var onBindCover: ((AudiobookItem, ImageView) -> Unit)? = null
 
@@ -160,7 +162,7 @@ class AudiobookAdapter(
         holder.tvNome.text = item.nome
 
         val durStr = if (item.duracaoMs > 0) formatarDuracao(item.duracaoMs) else "\u2014"
-        val dataStr = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(item.dataAdicionado))
+        val dataStr = formatoData.format(Date(item.dataAdicionado))
         holder.tvInfo.text = "$durStr  \u00b7  $dataStr"
         holder.tvAutor.text = item.autor.orEmpty()
         holder.tvAutor.visibility = if (item.autor.isNullOrBlank()) View.GONE else View.VISIBLE

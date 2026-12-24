@@ -13,6 +13,7 @@ from text_normalizer import (
     _expandir_siglas,
     _expandir_simbolos,
     _parenteses_por_pausa,
+    _sanitizar,
 )
 
 
@@ -32,6 +33,13 @@ class AbreviacoesPtTest(unittest.TestCase):
 
     def test_romanos_sem_algarismos_decimais(self):
         self.assertEqual(_expandir_numeros_pt("capítulo iv e parte II"), "capítulo quatro e parte dois")
+
+    def test_romano_minusculo_sem_outras_secoes(self):
+        self.assertEqual(_expandir_numeros_pt("capítulo ix"), "capítulo nove")
+
+    def test_link_em_caixa_alta_preserva_pontuacao(self):
+        self.assertEqual(_sanitizar("Veja WWW.EXEMPLO.ORG."), "Veja link.")
+        self.assertEqual(_sanitizar("Ver HTTPS://EXAMPLE.ORG!", "es"), "Ver enlace!")
 
     def test_tratamento_masculino_e_feminino(self):
         self.assertEqual(

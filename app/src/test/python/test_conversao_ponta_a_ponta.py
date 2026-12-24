@@ -86,6 +86,7 @@ class ConversaoPontaAPontaTest(unittest.TestCase):
 
                 with mock.patch.object(tts.edge_tts, "Communicate", _CommunicateFalso), \
                         mock.patch.object(cpa, "TEMP_DIR", cfg.TEMP_DIR), \
+                        mock.patch.object(cpa, "_inicios_dos_chunks", wraps=cpa._inicios_dos_chunks) as linha_do_tempo, \
                         mock.patch.object(cpa, "obter_capa", lambda *_a, **_k: None):
                     res1 = aa.processar_arquivo_sync(
                         caminho_arquivo=livro_path,
@@ -107,6 +108,7 @@ class ConversaoPontaAPontaTest(unittest.TestCase):
 
                     trechos = json.loads(res1.get("trechos_json", "[]"))
                     self.assertGreaterEqual(len(trechos), 1)
+                    linha_do_tempo.assert_called_once()
                     self.assertGreaterEqual(len(chamadas_edge), 1)
                     self.assertTrue(all(v == "pt-BR-ThalitaMultilingualNeural" for _, v, _, _ in chamadas_edge))
                     self.assertTrue(any(pct == 100 for pct, _ in progressos))
@@ -184,8 +186,10 @@ class CapitulosNoAudiobookTest(unittest.TestCase):
                 capturado.update(kwargs)
                 return {"ok": True}
 
-            with mock.patch.object(cpa, "processar", processar_falso):
+            with mock.patch.object(cpa, "processar", processar_falso), \
+                    mock.patch.object(aa, "_paragrafos_docx", wraps=aa._paragrafos_docx) as ler:
                 asyncio.run(cpa.processar_arquivo(caminho_arquivo=caminho, voz="voz"))
+            ler.assert_called_once_with(caminho)
 
         self.assertEqual(esperado, capturado["texto"])
         self.assertIsNotNone(capturado["capitulos_info"])

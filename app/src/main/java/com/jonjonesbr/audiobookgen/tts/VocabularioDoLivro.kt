@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import com.chaquo.python.Python
+import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.util.LanguageDetector
 import com.jonjonesbr.audiobookgen.util.PythonInicio
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -10,7 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -27,6 +31,7 @@ object VocabularioDoLivro {
     private val escopo = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
     )
+    private val gravacao = Mutex()
     @Volatile private var registro: Job? = null
 
     /**
@@ -36,20 +41,33 @@ object VocabularioDoLivro {
     @Volatile var idioma: String? = null
         private set
 
-    @Suppress("TooGenericExceptionCaught") // fronteira com o Python (Chaquopy): qualquer erro só vai ao log
-    fun registrar(context: Context, chave: String, texto: String) {
+    @Synchronized
+    fun registrar(context: Context, chave: String, paragrafos: List<Paragrafo>) {
         val app = context.applicationContext
-        val idiomaDoLivro = LanguageDetector.idiomaDoLivro(texto)?.take(2)
+        val idiomaDoLivro = LanguageDetector.idiomaDoLivro(LanguageDetector.amostraDoMiolo(paragrafos))?.take(2)
         idioma = idiomaDoLivro
+        // A limpeza pode substituir o texto bruto antes do fim do registro. Uma chamada Python já
+        // iniciada não é cancelável: serialize a escrita para o texto antigo nunca sobrescrever o novo.
+        registro?.cancel()
         registro = escopo.launch {
-            try {
-                PythonInicio.garantir(app)
-                val normalizador = Python.getInstance().getModule("text_normalizer")
-                normalizador.callAttr("definir_idioma_do_livro", idiomaDoLivro)
-                normalizador.callAttr("registrar_vocabulario", chave, texto)
-            } catch (erro: Exception) {
-                runCatching { Log.w(TAG, "Vocabulário do livro não registrado", erro) }
+            gravacao.withLock {
+                ensureActive()
+                val texto = paragrafos.joinToString("\n") { it.texto }
+                ensureActive()
+                registrarNoPython(app, chave, texto, idiomaDoLivro)
             }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // fronteira com o Python (Chaquopy): qualquer erro só vai ao log
+    private fun registrarNoPython(app: Context, chave: String, texto: String, idiomaDoLivro: String?) {
+        try {
+            PythonInicio.garantir(app)
+            val normalizador = Python.getInstance().getModule("text_normalizer")
+            normalizador.callAttr("definir_idioma_do_livro", idiomaDoLivro)
+            normalizador.callAttr("registrar_vocabulario", chave, texto)
+        } catch (erro: Exception) {
+            runCatching { Log.w(TAG, "Vocabulário do livro não registrado", erro) }
         }
     }
 

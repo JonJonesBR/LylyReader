@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.domain
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,8 +22,10 @@ object PreparoDoLeitor {
         if (caminhoDoLivro.isBlank() || !preparados.add(caminhoDoLivro)) return
         val app = context.applicationContext
         escopo.launch {
-            // A extração já liga o Python quando o texto não está no cache; se está, nada a fazer além disso.
-            ExtractTextUseCase(app).invoke(caminhoDoLivro)
+            val chave = CacheDeTextoDoLivro.chaveBruto(app, caminhoDoLivro)
+            if (chave != null && !CacheDeTextoDoLivro.existe(app, chave)) {
+                ExtractTextUseCase(app).invoke(caminhoDoLivro)
+            }
         }
     }
 }

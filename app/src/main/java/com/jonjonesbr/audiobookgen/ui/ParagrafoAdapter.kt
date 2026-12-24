@@ -80,6 +80,7 @@ class ParagrafoAdapter(
     private var syncAtual: Int = -1
     private var progressPct: Float = 0f
     private var palavraSyncAtual: IntRange? = null
+    private var palavraPendente = false
     private var tamanhoFonte: Float = FONTE_PADRAO_SP
     private var espacamento: Float = ESPACAMENTO_PADRAO
     private var tema: TemaLeitura = TemaLeitura.CLARO
@@ -215,7 +216,22 @@ class ParagrafoAdapter(
     fun atualizarPalavraSync(intervalo: IntRange?, repintarAgora: Boolean = true) {
         if (this.palavraSyncAtual == intervalo) return
         this.palavraSyncAtual = intervalo
+        palavraPendente = !repintarAgora
         if (repintarAgora && modo == AdapterModo.LEITURA && syncAtual in paragrafos.indices) {
+            repinturas.pedir(listOf(syncAtual), segurar = recyclerView.textoEmUso)
+                .forEach { notifyItemChanged(it) }
+        }
+    }
+
+    /** O fundo avança até o fim da palavra. Não refaça o layout enquanto a área pintada for a mesma. */
+    fun atualizarProgresso(pct: Float) {
+        val anterior = progressPct
+        progressPct = pct
+        val texto = paragrafos.getOrNull(syncAtual)?.texto ?: return
+        val mudouFundo = (anterior > 0f) != (pct > 0f) ||
+            fimDoTrechoLido(texto, anterior) != fimDoTrechoLido(texto, pct)
+        if (mudouFundo || palavraPendente) {
+            palavraPendente = false
             repinturas.pedir(listOf(syncAtual), segurar = recyclerView.textoEmUso)
                 .forEach { notifyItemChanged(it) }
         }
@@ -256,6 +272,7 @@ class ParagrafoAdapter(
         this.syncAtual = syncAtual
         if (syncAtual < 0) this.palavraSyncAtual = null
         this.progressPct = progressPct
+        palavraPendente = false
         this.tamanhoFonte = tamanhoFonte
         this.espacamento = espacamento
         this.tema = tema
@@ -415,7 +432,7 @@ class ParagrafoAdapter(
         val estaSelecao = inicio != null && fim != null
                 && position >= inicio && position <= fim
         val estaBuscaAtual = position == posicaoResultadoBusca(buscaResultados, buscaIndiceAtual)
-        val estaBuscaMatch = buscaResultados.contains(position)
+        val estaBuscaMatch = buscaResultados.binarySearch(position) >= 0
 
         val paleta = paletaDoLeitor(tema)
         val corFundo = when {
@@ -625,6 +642,12 @@ private fun android.text.SpannableString.aplicarDestaques(
     }
 }
 
+internal fun fimDoTrechoLido(texto: String, progresso: Float): Int {
+    var fim = (texto.length * progresso).toInt().coerceIn(0, texto.length)
+    while (fim < texto.length && !texto[fim].isWhitespace()) fim++
+    return fim
+}
+
 /**
  * Texto do parágrafo em sincronia da leitura guiada (com overlay mostrando o quanto já foi
  * lido) + destaques salvos, se houver. Função de topo — extraída de [bindLeitura] pra não
@@ -639,10 +662,7 @@ private fun TextView.aplicarTextoComSyncEDestaques(
 ) {
     val spannable = android.text.SpannableString(texto)
 
-    var prog = (texto.length * progressPct).toInt().coerceIn(0, texto.length)
-    while (prog < texto.length && !texto[prog].isWhitespace()) {
-        prog++
-    }
+    val prog = fimDoTrechoLido(texto, progressPct)
     if (prog > 0) {
         // Trecho já lido em cor translúcida (rb-56): a seleção nativa aparece por baixo do span.
         spannable.setSpan(

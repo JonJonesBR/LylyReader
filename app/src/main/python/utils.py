@@ -12,16 +12,11 @@ import collections
 import statistics
 import unicodedata
 from typing import Optional
-import ebooklib
-from ebooklib import epub
-from pypdf import PdfReader
-from bs4 import BeautifulSoup, CData, NavigableString
 
 import config_android as _config
 from config_android import CHUNK_LIMITE, IDIOMA_PATTERNS, logger, TEMP_DIR, TEXTO_PRONTO
 from audio_cache import CACHE  # noqa: F401
 from narration_normalizer import sanitize_text_noise
-import pdf_extract
 
 
 def garantir_temp_dir():
@@ -410,16 +405,22 @@ def _cortar_frase_longa(frase: str, limite: int) -> list:
     """Parte uma frase maior que `limite` no último espaço antes do limite, para não partir palavras.
     Só corta à força quando uma palavra sozinha já passa do limite."""
     pedacos = []
-    restante = frase
-    while len(restante) > limite:
-        # Qualquer espaço vale, inclusive quebra de linha (lista sem pontuação, uma palavra por linha)
-        corte = next((i for i in range(limite, 0, -1) if restante[i].isspace()), limite)
-        # Pedaço vazio (espaços das pontas) não vira bloco: o TTS não tem o que ler nele.
-        if restante[:corte].strip():
-            pedacos.append(restante[:corte].rstrip())
-        restante = restante[corte:].lstrip()
-    if restante:
-        pedacos.append(restante)
+    if limite <= 0:
+        raise ValueError("O limite de caracteres deve ser positivo.")
+    # Mantenha um cursor. Copiar todo o sufixo a cada corte custa caro em capítulos sem pontuação.
+    inicio = 0
+    n = len(frase)
+    while n - inicio > limite:
+        fim = inicio + limite
+        corte = next((i for i in range(fim, inicio, -1) if frase[i].isspace()), fim)
+        pedaco = frase[inicio:corte].rstrip()
+        if pedaco:
+            pedacos.append(pedaco)
+        inicio = corte
+        while inicio < n and frase[inicio].isspace():
+            inicio += 1
+    if inicio < n:
+        pedacos.append(frase[inicio:])
     return pedacos
 
 
@@ -444,8 +445,14 @@ def dividir_em_sentencas(texto: str, limite: int = CHUNK_LIMITE) -> list:
 
 
 def detectar_idioma(texto: str) -> dict | None:
-    _n = len(texto)
-    _amostra = texto[:2000] + texto[_n // 2: _n // 2 + 1000] + texto[max(0, _n - 1000):]
+    return _detectar_no_intervalo(texto, 0, len(texto))
+
+
+def _detectar_no_intervalo(texto: str, inicio: int, fim: int) -> dict | None:
+    # As três amostras são pequenas mesmo quando o intervalo é metade de um livro.
+    meio = (inicio + fim) // 2
+    _amostra = (texto[inicio:min(inicio + 2000, fim)] + texto[meio:min(meio + 1000, fim)]
+                + texto[max(inicio, fim - 1000):fim])
     palavras = re.findall(r'\b[a-záàâãéèêíïóôõöúùüçñ]+\b', _amostra.lower())
     if len(palavras) < 10:
         return None
@@ -470,21 +477,20 @@ def idioma_do_texto(texto: str) -> str | None:
     licença em inglês (Project Gutenberg), então o miolo vem antes; sem resultado nele, ou em texto curto
     (amostra de voz), vale o texto todo."""
     n = len(texto)
-    trechos = (texto,) if n < 2000 else (texto[n // 4: 3 * n // 4], texto)
-    for trecho in trechos:
-        resultado = detectar_idioma(trecho)
-        if resultado:
-            return resultado["idioma"]
-    return None
+    resultado = _detectar_no_intervalo(texto, n // 4, 3 * n // 4) if n >= 2000 else None
+    resultado = resultado or detectar_idioma(texto)
+    return resultado["idioma"] if resultado else None
 
 
 def remover_ruido_pdf_paginas(paginas: list[str]) -> list[str]:
     """Remove cabeçalho, rodapé, número de página e contato de cada página (ver pdf_extract)."""
+    import pdf_extract
     return pdf_extract.remover_ruido_paginas(paginas)
 
 
 def corrigir_texto_pdf(texto: str) -> str:
     """Parágrafos de um texto de PDF, separados por linha em branco (ver pdf_extract)."""
+    import pdf_extract
     return "\n\n".join(pdf_extract.paragrafos_de_texto(texto))
 
 
@@ -500,6 +506,7 @@ def _processar_mobi_para_texto(caminho: str) -> str:
             return extrair_texto_limpo(path, ".epub")
         if kind == "pdf":
             return extrair_texto_limpo(path, ".pdf")
+        from bs4 import BeautifulSoup
         # kind == "html": Mobipocket antigo (KF7 puro), sem equivalente EPUB
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             soup = BeautifulSoup(f.read(), "html.parser")
@@ -585,6 +592,8 @@ def pedacos_de_texto(raiz, tags_fora=(), troca_de_tag=None) -> list:
     """Texto visível em pedaços, com "\n" nas fronteiras de bloco, numa passada só, sem recursão e sem mexer na
     árvore: inserir as quebras nela custa o quadrado do número de parágrafos e um capítulo gigante levava minutos.
     `troca_de_tag` (nome da tag -> função) escreve o texto da tag no lugar do conteúdo dela."""
+    from bs4 import CData, NavigableString
+
     troca_de_tag = troca_de_tag or {}
     pedacos = []
     pilha = [(filho, False) for filho in reversed(raiz.contents)]
@@ -625,6 +634,9 @@ def _textos_epub_com_ebooklib(caminho: str) -> list:
     """Texto de cada capítulo (ordem da spine) pelo ebooklib. Um item que falha é pulado."""
     import zipfile
 
+    import ebooklib
+    from ebooklib import epub
+    from bs4 import BeautifulSoup
     from audiobook_android import ArquivoSuspeitoError, _LeitorZipSeguro, verificar_epub_antes_do_ebooklib
 
     nomes_estruturais = [
@@ -701,33 +713,51 @@ def _textos_epub_para_conversao(caminho: str) -> list:
     raise ValueError(r.get("erro") or "invalido: EPUB sem texto legível")
 
 
-def _textos_pdf_para_conversao(caminho: str) -> list:
+def _guardar_estrutura(destino, construir):
+    """As marcas do audiobook são opcionais. Uma falha nelas não pode interromper a narração."""
+    if destino is not None:
+        try:
+            destino.update(construir())
+        except Exception as e:
+            logger.warning(f"Capítulos indisponíveis; o áudio sai sem marcas ({e}).")
+
+
+def _textos_pdf_para_conversao(caminho: str, estrutura=None) -> list:
     """Texto do PDF para conversão: pypdf; sem texto, o extrator do leitor (pdfminer, se
     disponível); sem nada, erro de PDF escaneado."""
     try:
+        import pdf_extract
+        from pypdf import PdfReader
+
         reader = PdfReader(caminho)
         paragrafos = pdf_extract.paragrafos_do_pdf(pdf_extract.texto_das_paginas(reader.pages))
     except Exception as e:
         raise ValueError(erro_pdf_legivel(e)) from e
     # Parágrafos já saem sem cabeçalho/rodapé, com as quebras de página juntadas e sem página só de números.
-    if paragrafos:
-        return ["\n\n".join(p["texto"] for p in paragrafos)]
-
     import audiobook_android
+
+    if paragrafos:
+        _guardar_estrutura(estrutura, lambda: audiobook_android._capitulos_pdf(
+            paragrafos, audiobook_android._sumario_pdf(reader, len(reader.pages))
+        ))
+        return ["\n\n".join(p["texto"] for p in paragrafos)]
 
     r = audiobook_android._extrair_pdf(caminho)
     if r.get("ok"):
+        if estrutura is not None:
+            estrutura.update(r)
         return ["\n\n".join(p["texto"] for p in r["paragrafos"])]
     raise ValueError(MENSAGEM_PDF_ESCANEADO)
 
 
-def extrair_texto_limpo(caminho: str, ext: str) -> str:
+def extrair_texto_limpo(caminho: str, ext: str, *, estrutura=None) -> str:
+    """Quando pedida, obtém também a estrutura do leitor sem abrir e extrair o mesmo arquivo duas vezes."""
     texto_final = []
     try:
         if ext == ".epub":
             texto_final.extend(_textos_epub_para_conversao(caminho))
         elif ext == ".pdf":
-            texto_final.extend(_textos_pdf_para_conversao(caminho))
+            texto_final.extend(_textos_pdf_para_conversao(caminho, estrutura))
         elif ext in [".txt", ".md"]:
             texto_final.append(_ler_texto_com_encoding(caminho))
         elif ext == ".docx":
@@ -735,18 +765,22 @@ def extrair_texto_limpo(caminho: str, ext: str) -> str:
 
             # Mesmo leitor do app: inclui tabelas, listas, caixas de texto e hyperlinks.
             paragrafos = audiobook_android._paragrafos_docx(caminho)
+            _guardar_estrutura(estrutura, lambda: audiobook_android._estrutura_docx(paragrafos))
             texto_final.append("\n\n".join(texto for texto, _ in paragrafos))
         elif ext == ".doc":
             import doc_extract
             texto_final.append(doc_extract.extrair_texto_doc(caminho))
         elif ext in [".mobi", ".azw3"]:
             texto_final.append(_processar_mobi_para_texto(caminho))
-        elif ext == ".fb2":
-            import fb2_extract
-            texto_final.extend(texto for texto, _ in fb2_extract.extrair_blocos(caminho))
-        elif ext in [".html", ".htm", ".xhtml"]:
-            import html_extract
-            texto_final.extend(texto for texto, _ in html_extract.extrair_blocos(caminho))
+        elif ext in (".fb2", ".html", ".htm", ".xhtml"):
+            import audiobook_android
+            if ext == ".fb2":
+                from fb2_extract import extrair_blocos
+            else:
+                from html_extract import extrair_blocos
+            blocos = extrair_blocos(caminho)
+            _guardar_estrutura(estrutura, lambda: audiobook_android._estrutura_dos_blocos(blocos))
+            texto_final.extend(texto for texto, _ in blocos)
     except Exception as e:
         logger.error(f"Erro na extração ({ext}): {e}")
         raise

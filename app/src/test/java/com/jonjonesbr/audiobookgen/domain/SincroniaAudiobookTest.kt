@@ -55,6 +55,13 @@ class SincroniaAudiobookTest {
         texto.paragrafos[indice].charOffset + texto.paragrafos[indice].texto.indexOf(trecho)
 
     @Test
+    fun mantemPosicoesQuandoOIndiceDePalavrasCresce() {
+        val t = livro("sol ".repeat(1_100), "O café da manhã estava servido no pátio.")
+        val trechos = listOf(TrechoAudio(1_000, "O cafe da manha estava servido no patio."))
+        assertEquals(listOf(1_000L to caractereEm(t, 1)), ancorasDeSincronia(trechos, t))
+    }
+
+    @Test
     fun ancorasAchamCadaTrechoPeloComecoDoTextoSempreParaFrente() {
         val t = livro(
             "Capítulo um.",

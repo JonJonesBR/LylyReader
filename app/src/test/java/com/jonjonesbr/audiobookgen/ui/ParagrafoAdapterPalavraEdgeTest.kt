@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
@@ -75,6 +76,20 @@ class ParagrafoAdapterPalavraEdgeTest {
         assertEquals(4, (vh.tv.text as Spannable).getSpanStart(spansComPalavra[0]))
         assertEquals(9, (vh.tv.text as Spannable).getSpanEnd(spansComPalavra[0]))
         assertEquals(corDaPalavraAtual(TemaLeitura.SEPIA), spansComPalavra[0].backgroundColor)
+
+        var repinturas = 0
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                repinturas += itemCount
+            }
+        })
+        adapter.atualizarProgresso(0.35f)
+        assertEquals(0, repinturas)
+        adapter.atualizarProgresso(0.60f)
+        assertEquals(1, repinturas)
+        adapter.atualizarPalavraSync(10..18, repintarAgora = false)
+        adapter.atualizarProgresso(0.65f)
+        assertEquals(2, repinturas)
 
         adapter.atualizarPalavraSync(null, repintarAgora = false)
         adapter.onBindViewHolder(vh, 0)

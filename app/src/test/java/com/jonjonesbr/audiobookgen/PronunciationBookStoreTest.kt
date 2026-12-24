@@ -115,6 +115,24 @@ class PronunciationBookStoreTest {
     }
 
     @Test
+    fun dicionarioDoLivroContinuaAtualizadoAposAlternarEntreLivros() {
+        comPasta("pronuncia-livro-alternar") { root ->
+            val leitor = PronunciationBookStore(root)
+            val editor = PronunciationBookStore(root)
+            assertTrue(editor.save(LIVRO, dicionario))
+            assertEquals(dicionario.entries, leitor.load(LIVRO).entries)
+            repeat(20) { i ->
+                val nome = "outro-$i.epub"
+                assertTrue(editor.save(nome, PronunciationDictionary.EMPTY))
+                assertTrue(leitor.load(nome).isEmpty())
+            }
+            assertEquals(dicionario.entries, leitor.load(LIVRO).entries)
+            assertTrue(editor.apagarIdentidade(LIVRO))
+            assertTrue(leitor.load(LIVRO).isEmpty())
+        }
+    }
+
+    @Test
     fun `salvar de novo troca o que o cache devolve`() {
         comPasta("pronuncia-livro-cache-salvar") { root ->
             val store = PronunciationBookStore(root)

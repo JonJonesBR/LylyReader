@@ -16,13 +16,11 @@ data class PronunciationEntry(val word: String, val spoken: String)
  * de uma troca nunca é trocado de novo). Função pura, sem Android além do org.json.
  */
 class PronunciationDictionary(entries: List<PronunciationEntry>) {
-    val entries: List<PronunciationEntry> = entries
+    private val entriesByWord = entries.asSequence()
         .map { PronunciationEntry(collapse(it.word), it.spoken.trim()) }
         .filter { it.word.isNotEmpty() && it.spoken.isNotEmpty() }
         .associateBy { it.word.lowercase() }   // a última definição da mesma palavra vence
-        .values.toList()
-
-    private val spokenByWord: Map<String, String> = this.entries.associate { it.word.lowercase() to it.spoken }
+    val entries: List<PronunciationEntry> = entriesByWord.values.toList()
 
     private val pattern: Regex? = if (this.entries.isEmpty()) null else {
         val alternation = this.entries
@@ -35,7 +33,7 @@ class PronunciationDictionary(entries: List<PronunciationEntry>) {
 
     fun apply(text: String): String {
         val regex = pattern ?: return text
-        return regex.replace(text) { match -> spokenByWord[collapse(match.value).lowercase()] ?: match.value }
+        return regex.replace(text) { match -> find(match.value)?.spoken ?: match.value }
     }
 
     /** Adiciona ou substitui (mesma palavra, sem diferenciar caixa) uma entrada. */
@@ -46,13 +44,14 @@ class PronunciationDictionary(entries: List<PronunciationEntry>) {
         return PronunciationDictionary(entries.filterNot { it.word.lowercase() == key })
     }
 
-    fun find(word: String): PronunciationEntry? = entries.firstOrNull { it.word.lowercase() == collapse(word).lowercase() }
+    fun find(word: String): PronunciationEntry? = entriesByWord[collapse(word).lowercase()]
 
     fun toJson(): String = JSONArray().apply {
         entries.forEach { put(JSONObject().put("word", it.word).put("spoken", it.spoken)) }
     }.toString()
 
     companion object {
+        private val ESPACOS = Regex("\\s+")
         val EMPTY = PronunciationDictionary(emptyList())
 
         /**
@@ -60,9 +59,9 @@ class PronunciationDictionary(entries: List<PronunciationEntry>) {
          * O livro vence em conflito de palavra (sem diferenciar caixa); a ordem é a do global e depois a do livro.
          */
         fun mesclar(global: PronunciationDictionary, livro: PronunciationDictionary): PronunciationDictionary {
-            val palavrasDoLivro = livro.entries.map { it.word.lowercase() }.toSet()
+            if (global.isEmpty()) return livro
             return PronunciationDictionary(
-                global.entries.filterNot { it.word.lowercase() in palavrasDoLivro } + livro.entries
+                global.entries.filterNot { it.word.lowercase() in livro.entriesByWord } + livro.entries
             )
         }
 
@@ -76,6 +75,6 @@ class PronunciationDictionary(entries: List<PronunciationEntry>) {
             }.getOrDefault(EMPTY)
         }
 
-        private fun collapse(text: String): String = text.trim().replace(Regex("\\s+"), " ")
+        private fun collapse(text: String): String = text.trim().replace(ESPACOS, " ")
     }
 }

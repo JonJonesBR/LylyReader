@@ -43,7 +43,7 @@ from velocidade_motores import VOZES_PARADEE, migrar_voz_kokoro_removida
 _MAX_RETRIES = 5
 _CONCAT_BATCH_SIZE = 50  # Máx. de entradas por operação de concat
 _VOICE_VALIDATION_TTL_SECONDS = 10 * 60
-_COPIA_BUFFER_BYTES = 4 * 1024 * 1024  # buffer da cópia binária da junção (P3.2)
+_COPIA_BUFFER_BYTES = 384 * 1024  # teto do buffer reutilizado na junção (MP3 ou PCM)
 _EDGE_SEM_DADOS_S = 30  # tempo máximo sem receber nenhum pedaço do stream; passou disso, a tentativa é refeita
 _EDGE_IPV4_TTL_S = 15 * 60  # tempo que o fallback para IPv4 fica ativo após timeout/erro de rede
 _ID3_PADDING_MINIMO = 8192  # padding reservado ao gravar tags, para updates futuros sem reescrever
@@ -161,35 +161,21 @@ def _is_voice_recently_valid(voz: str, velocidade: str, tom: str) -> bool:
 
 # ── Concatenação MP3 em Python puro (sem FFmpeg) ──────────────────────────────
 
-def _mp3_audio_offset(path: str) -> int:
-    """
-    Retorna o byte onde os frames MP3 começam, pulando o header ID3v2
-    (incluindo padding opcional após o payload).
-    Necessário para concatenação binária correta (sem duplicar headers).
-    """
-    try:
-        with open(path, 'rb') as f:
-            header = f.read(10)
-            if header[:3] == b'ID3':
-                # ID3v2: tamanho codificado em 4 bytes syncsafe
-                size = (
-                    (header[6] & 0x7F) << 21 |
-                    (header[7] & 0x7F) << 14 |
-                    (header[8] & 0x7F) << 7  |
-                    (header[9] & 0x7F)
-                )
-                base_offset = 10 + size
-                # Pula padding (bytes 0x00) após o payload ID3 até o primeiro sync MP3 (0xFF 0xE* ou 0xFF 0xF*)
-                f.seek(base_offset)
-                padding_data = f.read(4096)  # lê no máximo 4KB de padding
-                for i in range(len(padding_data) - 1):
-                    b = padding_data[i]
-                    if b == 0xFF and (padding_data[i + 1] & 0xE0) == 0xE0:
-                        return base_offset + i
-                return base_offset
-    except Exception:
-        pass
-    return 0
+def _offset_mp3_aberto(f) -> int:
+    """Primeiro quadro depois do ID3v2 e de até 4 KiB de padding. O arquivo começa na posição zero."""
+    header = f.read(10)
+    if len(header) < 10 or header[:3] != b'ID3':
+        return 0
+    # ID3v2 codifica o tamanho do payload em 4 bytes de 7 bits cada.
+    tamanho = ((header[6] & 0x7F) << 21 | (header[7] & 0x7F) << 14 |
+               (header[8] & 0x7F) << 7 | (header[9] & 0x7F))
+    inicio = 10 + tamanho
+    f.seek(inicio)
+    padding = f.read(4096)
+    for i in range(len(padding) - 1):
+        if padding[i] == 0xFF and (padding[i + 1] & 0xE0) == 0xE0:
+            return inicio + i
+    return inicio
 
 
 def _is_wav(path: str) -> bool:
@@ -245,9 +231,6 @@ def _duracao_wav(caminho: str) -> float:
     return tamanho_data / byte_rate
 
 
-_WAV_BLOCO_BYTES = 1024 * 1024  # leitura por bloco ao copiar o PCM na junção WAV (S6)
-
-
 def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
     """
     Passo 1 da junção WAV: localiza o chunk 'data' de cada arquivo sem carregar o áudio.
@@ -260,12 +243,8 @@ def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
     fmt = None  # (sr, ch, bps)
     for arq in arquivos:
         try:
-            if not os.path.exists(arq):
-                if estrito:
-                    return [], None
-                continue
-            tam = os.path.getsize(arq)
             with open(arq, 'rb') as f:
+                tam = os.fstat(f.fileno()).st_size
                 cab = f.read(12)
                 if cab[:4] != b'RIFF' or (estrito and (len(cab) < 12 or cab[8:12] != b'WAVE')):
                     if estrito:
@@ -284,14 +263,11 @@ def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
                     chunk_id = cabecalho[:4]
                     chunk_size = struct.unpack('<I', cabecalho[4:8])[0]
                     if chunk_id == b'fmt ' and chunk_size >= 16:
-                        f.seek(i + 8)
                         corpo = f.read(16)
                         if len(corpo) < 16:
                             raise ValueError("chunk fmt truncado")
                         # fmt: audioFormat(H) channels(H) sampleRate(I) byteRate(I) blockAlign(H) bits(H)
-                        ch_f = struct.unpack('<H', corpo[2:4])[0]
-                        sr_f = struct.unpack('<I', corpo[4:8])[0]
-                        bps_f = struct.unpack('<H', corpo[14:16])[0]
+                        ch_f, sr_f, bps_f = struct.unpack('<2xHI6xH', corpo)
                         if sr_f > 0 and ch_f > 0 and bps_f > 0:
                             fmt_arq = (sr_f, ch_f, bps_f)
                             if fmt is None:
@@ -336,20 +312,22 @@ def _escrever_wav_puro(itens: list, fmt, saida: str, estrito: bool = False) -> b
     hdr += b"data" + struct.pack("<I", total)
     try:
         with open(saida, 'wb') as out:
-            out.write(bytes(hdr))
+            out.write(hdr)
+            maior = max((n for _, _, n in itens), default=0)
+            buffer = memoryview(bytearray(min(maior, _COPIA_BUFFER_BYTES)))
             for arq, offset, n in itens:
                 with open(arq, 'rb') as f:
                     f.seek(offset)
                     restante = n
                     while restante > 0:
-                        bloco = f.read(min(restante, _WAV_BLOCO_BYTES))
-                        if not bloco:
+                        lidos = f.readinto(buffer[:restante])
+                        if not lidos:
                             if estrito:
                                 logger.error(f"Leitura curta ao copiar WAV {arq}: faltaram {restante} bytes")
                                 return False
                             break
-                        out.write(bloco)
-                        restante -= len(bloco)
+                        out.write(buffer[:lidos])
+                        restante -= lidos
         if estrito:
             return os.path.exists(saida) and os.path.getsize(saida) == 44 + total
         return os.path.exists(saida) and os.path.getsize(saida) > 500
@@ -382,61 +360,60 @@ def _concatenar_mp3_puro(arquivos: list, saida: str, estrito: bool = False) -> b
     evitar corrupção do stream MP3. No modo estrito (`estrito=True`), exige todos
     os arquivos presentes, homogêneos, com dados de áudio e sem leitura curta.
     """
-    if estrito:
-        if not arquivos:
-            return False
-        for arq in arquivos:
-            try:
-                if not os.path.exists(arq) or os.path.getsize(arq) <= 0:
-                    logger.warning(f"Arquivo de áudio ausente ou vazio na junção estrita: {arq}")
-                    return False
-            except OSError as e:
-                logger.warning(f"Erro ao inspecionar arquivo na junção estrita ({arq}): {e}")
+    if not arquivos:
+        return False
+    # A varredura de WAV já verifica o formato e o tamanho de todos os blocos antes de escrever.
+    if estrito and _is_wav(arquivos[0]):
+        return _concatenar_wav_puro(arquivos, saida, estrito=True)
+    maior = 0
+    arquivos_validos = []
+    arquivos_wav = []
+    for i, arq in enumerate(arquivos):
+        try:
+            tamanho = os.path.getsize(arq)
+        except OSError:
+            tamanho = 0
+        if tamanho <= 0:
+            if estrito:
+                logger.warning(f"Arquivo de áudio ausente ou vazio na junção estrita: {arq}")
                 return False
-        arquivos_validos = list(arquivos)
-    else:
-        arquivos_validos = [arq for arq in arquivos if os.path.exists(arq) and os.path.getsize(arq) > 0]
-        if not arquivos_validos:
-            return False
-
-    tem_wav = any(_is_wav(arq) for arq in arquivos_validos)
-    if tem_wav:
-        # Verifica se há mistura de WAV e MP3 (situação problemática)
-        tem_mp3 = any(not _is_wav(arq) for arq in arquivos_validos)
-        if tem_mp3:
+            continue
+        if (i > 0 or not estrito) and _is_wav(arq):
             if estrito:
                 logger.error("Mistura de WAV e MP3 detectada na junção estrita.")
                 return False
-            logger.warning(
-                "Mistura de WAV e MP3 detectada na lista de chunks. "
-                "Usando apenas arquivos WAV para evitar corrupção do stream MP3."
-            )
-            arquivos_wav = [arq for arq in arquivos_validos if _is_wav(arq)]
-            return _concatenar_wav_puro(arquivos_wav, saida, estrito=False)
-        return _concatenar_wav_puro(arquivos_validos, saida, estrito=estrito)
+            arquivos_wav.append(arq)
+        else:
+            maior = max(maior, tamanho)
+            arquivos_validos.append(arq)
+    if arquivos_wav:
+        if arquivos_validos:
+            logger.warning("Mistura de WAV e MP3. Usando apenas WAV para evitar corrupção do stream MP3.")
+        return _concatenar_wav_puro(arquivos_wav, saida, estrito=False)
+    if not arquivos_validos:
+        return False
 
-    # Concatenação MP3 padrão - todos os arquivos são MP3
+    # Para MP3 curtos, basta um buffer do tamanho do maior bloco.
     try:
         primeiro_escrito = False
+        buffer = memoryview(bytearray(min(maior, _COPIA_BUFFER_BYTES)))
         with open(saida, 'wb') as out:
             for arq in arquivos_validos:
-                tam = os.path.getsize(arq) if estrito else 0
-                offset = 0 if not primeiro_escrito else _mp3_audio_offset(arq)
-                if estrito:
-                    audio_offset = _mp3_audio_offset(arq)
-                    if tam <= audio_offset:
-                        logger.warning(f"MP3 sem dados de áudio após cabeçalho ID3: {arq}")
-                        return False
                 copiados = 0
                 with open(arq, 'rb') as f:
-                    if offset > 0:
-                        f.seek(offset)
+                    tam = os.fstat(f.fileno()).st_size if estrito else 0
+                    audio_offset = _offset_mp3_aberto(f) if primeiro_escrito or estrito else 0
+                    offset = audio_offset if primeiro_escrito else 0
+                    if estrito and tam <= audio_offset:
+                        logger.warning(f"MP3 sem dados de áudio após cabeçalho ID3: {arq}")
+                        return False
+                    f.seek(offset)
                     while True:
-                        bloco = f.read(_COPIA_BUFFER_BYTES)
-                        if not bloco:
+                        lidos = f.readinto(buffer)
+                        if not lidos:
                             break
-                        out.write(bloco)
-                        copiados += len(bloco)
+                        out.write(buffer[:lidos])
+                        copiados += lidos
                 if estrito and copiados != (tam - offset):
                     logger.error(f"Leitura curta ao copiar MP3 {arq}: {copiados} / {tam - offset}")
                     return False
@@ -485,7 +462,7 @@ def _quadro_mp3_silencioso(caminho: str) -> Optional[tuple]:
     na junção binária dos MP3 sem reencodar nada."""
     try:
         with open(caminho, "rb") as f:
-            f.seek(_mp3_audio_offset(caminho))
+            f.seek(_offset_mp3_aberto(f))
             cab = f.read(4)
     except OSError:
         return None
@@ -524,11 +501,12 @@ def duracao_real_silencio_ms(modelo: str, ms: int) -> float:
     if ms == 0:
         return 0.0
     try:
-        formato = _formato_wav(modelo) if _is_wav(modelo) else None
+        wav = _is_wav(modelo)
+        formato = _formato_wav(modelo) if wav else None
         if formato:
             taxa = formato[0]
             return _amostras_silencio(ms, taxa) * 1000.0 / taxa
-        if _is_wav(modelo):
+        if wav:
             return 0.0
         quadro = _quadro_mp3_silencioso(modelo)
         if quadro is None:
@@ -543,7 +521,8 @@ def gerar_silencio_como(modelo: str, ms: int, saida: str) -> bool:
     Devolve False se o formato não for reconhecido. A duração gravada é a de duracao_real_silencio_ms."""
     ms = max(0, int(ms))
     try:
-        formato = _formato_wav(modelo) if _is_wav(modelo) else None
+        wav = _is_wav(modelo)
+        formato = _formato_wav(modelo) if wav else None
         if formato:
             taxa, canais, bits = formato
             bloco = canais * bits // 8
@@ -554,9 +533,10 @@ def gerar_silencio_como(modelo: str, ms: int, saida: str) -> bool:
                 + b"data" + struct.pack("<I", len(pcm))
             )
             with open(saida, "wb") as f:
-                f.write(cab + pcm)
+                f.write(cab)
+                f.write(pcm)
             return True
-        if _is_wav(modelo):
+        if wav:
             return False
         quadro = _quadro_mp3_silencioso(modelo)
         if quadro is None:
@@ -614,7 +594,7 @@ def timeout_para_texto(texto: str) -> float:
 
 
 def _mp3_audio_offset_bytes(dados: bytes) -> int:
-    """Versão em memória de `_mp3_audio_offset`: byte inicial dos quadros MP3 após eventual ID3v2."""
+    """Versão em memória de `_offset_mp3_aberto`: byte inicial dos quadros MP3 após eventual ID3v2."""
     if len(dados) >= 10 and dados[:3] == b"ID3":
         size = (
             (dados[6] & 0x7F) << 21
@@ -1681,14 +1661,14 @@ async def concatenar_grupo(
         if estrito:
             arq = arquivos[0]
             try:
-                if not os.path.exists(arq) or os.path.getsize(arq) <= 0:
-                    return False
                 if _is_wav(arq):
                     itens, fmt = _varrer_wav_puro([arq], estrito=True)
                     if not itens or fmt is None:
                         return False
-                elif os.path.getsize(arq) <= _mp3_audio_offset(arq):
-                    return False
+                else:
+                    with open(arq, "rb") as f:
+                        if os.fstat(f.fileno()).st_size <= _offset_mp3_aberto(f):
+                            return False
             except OSError:
                 return False
         # copyfile (não copy2): o Android bloqueia copiar xattr/metadados (SELinux) no

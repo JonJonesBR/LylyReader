@@ -1,5 +1,10 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
+import java.io.Reader
+import java.io.Writer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,39 +42,55 @@ object TextoExtraidoJson {
         )
     }
 
-    /** [removidas]: no texto limpo, quantas linhas a limpeza tirou (o leitor mostra o número). */
-    fun paraCache(texto: TextoExtraido, removidas: Int = 0): String = JSONObject()
-        .put("c", JSONArray().apply {
-            texto.capitulos.forEach {
-                put(JSONArray().put(it.titulo).put(it.indiceParagrafoInicio).put(it.indiceParagrafoFim))
+    /** Mantém o formato sem montar uma árvore JSON e uma string do livro inteiro na memória. */
+    fun paraCache(saida: Writer, texto: TextoExtraido, removidas: Int = 0) {
+        JsonWriter(saida).use { json ->
+            json.beginObject().name("c").beginArray()
+            for (c in texto.capitulos) {
+                json.beginArray().value(c.titulo)
+                    .value(c.indiceParagrafoInicio.toLong()).value(c.indiceParagrafoFim.toLong()).endArray()
             }
-        })
-        .put("p", JSONArray().apply {
-            texto.paragrafos.forEach { put(JSONArray().put(it.texto).put(it.charOffset).put(it.indiceCapitulo)) }
-        })
-        .put("t", texto.totalChars)
-        .put("r", removidas)
-        .toString()
+            json.endArray().name("p").beginArray()
+            for (p in texto.paragrafos) {
+                json.beginArray().value(p.texto)
+                    .value(p.charOffset.toLong()).value(p.indiceCapitulo.toLong()).endArray()
+            }
+            json.endArray().name("t").value(texto.totalChars.toLong())
+                .name("r").value(removidas.toLong()).endObject()
+        }
+    }
 
-    /**
-     * Lê o cache uma única vez: o texto e o número de linhas removidas (campo "r"). Cache antigo, sem "r",
-     * conta zero, para continuar valendo sem regravar.
-     */
-    fun doCacheComRemovidas(json: String): Pair<TextoExtraido, Int> {
-        val raiz = JSONObject(json)
-        val c = raiz.getJSONArray("c")
-        val p = raiz.getJSONArray("p")
-        val texto = TextoExtraido(
-            capitulos = List(c.length()) { i ->
-                val a = c.getJSONArray(i)
-                Capitulo(a.getString(0), a.getInt(1), a.getInt(2))
-            },
-            paragrafos = List(p.length()) { i ->
-                val a = p.getJSONArray(i)
-                Paragrafo(a.getString(0), a.getInt(1), a.getInt(2))
-            },
-            totalChars = raiz.getInt("t")
-        )
-        return texto to raiz.optInt("r")
+    /** Cada linha do cache contém uma string e dois índices, tanto para capítulos quanto para parágrafos. */
+    private inline fun <T> JsonReader.lerLinhas(criar: (String, Int, Int) -> T): List<T> {
+        val linhas = ArrayList<T>()
+        beginArray()
+        while (hasNext()) {
+            beginArray()
+            linhas.add(criar(nextString(), nextInt(), nextInt()))
+            endArray()
+        }
+        endArray()
+        return linhas
+    }
+
+    /** O cache antigo sem "r" continua válido. Um cache truncado deve falhar para ser descartado. */
+    fun doCacheComRemovidas(entrada: Reader): Pair<TextoExtraido, Int> = JsonReader(entrada).use { json ->
+        var capitulos: List<Capitulo>? = null
+        var paragrafos: List<Paragrafo>? = null
+        var total: Int? = null
+        var removidas = 0
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "c" -> capitulos = json.lerLinhas(::Capitulo)
+                "p" -> paragrafos = json.lerLinhas(::Paragrafo)
+                "t" -> total = json.nextInt()
+                "r" -> removidas = json.nextInt()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        require(json.peek() == JsonToken.END_DOCUMENT)
+        TextoExtraido(requireNotNull(capitulos), requireNotNull(paragrafos), requireNotNull(total)) to removidas
     }
 }

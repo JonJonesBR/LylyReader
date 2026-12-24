@@ -73,23 +73,38 @@ class PronunciationBookStore(private val directory: File) {
         }
     }
 
-    private fun cacheFile(caminho: String): File = File(directory, "${sha256(caminho)}.json")
+    // A síntese consulta cada trecho. Reaproveite o caminho, mas verifique a versão do arquivo em load().
+    @Volatile private var ultimoArquivo: Pair<String, File>? = null
+
+    private fun cacheFile(caminho: String): File {
+        val anterior = ultimoArquivo
+        if (anterior != null && anterior.first == caminho) return anterior.second
+        return File(directory, "${sha256(caminho)}.json").also { ultimoArquivo = caminho to it }
+    }
 
     private fun invalidar(caminho: String) {
         CACHE.remove(cacheFile(caminho).path)
     }
 
+    @OptIn(ExperimentalStdlibApi::class)
     private fun sha256(valor: String): String = MessageDigest.getInstance("SHA-256")
         .digest(valor.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+        .toHexString()
 
     companion object {
         /** Loja na pasta do app (`filesDir/pronuncias_livro`), a mesma que [com.jonjonesbr.audiobookgen.data.DadosDoLivro] migra e apaga. */
         fun doApp(context: Context): PronunciationBookStore =
             PronunciationBookStore(File(context.filesDir, "pronuncias_livro"))
 
-        /** Cache compartilhado entre instâncias (doApp cria uma por chamada), chaveado pelo caminho do arquivo. */
-        private val CACHE = java.util.concurrent.ConcurrentHashMap<String, Entrada>()
+        // Cada dicionário retém a expressão regular compilada. Guarde só os livros mais recentes.
+        private const val MAX_LIVROS = 16
+        private const val FATOR_DE_CARGA = 0.75f
+        private val CACHE = java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<String, Entrada>(MAX_LIVROS, FATOR_DE_CARGA, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entrada>): Boolean =
+                    size > MAX_LIVROS
+            }
+        )
     }
 }
 

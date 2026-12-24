@@ -9,6 +9,7 @@ import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.player.MediaPlayerEngineImpl
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.service.GuidedState
+import com.jonjonesbr.audiobookgen.ui.CacheDeCapas
 import com.jonjonesbr.audiobookgen.ui.CapasDaBiblioteca
 import io.mockk.Runs
 import io.mockk.every
@@ -105,15 +106,21 @@ class MemoriaSobPressaoTest {
         val bitmaps = (1..QTD_BITMAPS_CACHE).map { indice ->
             Bitmap.createBitmap(LADO_BITMAP_PX, LADO_BITMAP_PX, Bitmap.Config.ARGB_8888).also { bmp ->
                 CapasDaBiblioteca.colocarEmCacheParaTeste("capa_$indice", bmp)
+                CacheDeCapas.audiobooks.put("audio_$indice", bmp)
+                CacheDeCapas.busca.put("busca_$indice", bmp)
             }
         }
         assertTrue(CapasDaBiblioteca.tamanhoCacheKb() > TETO_REDUZIDO_KB)
 
         CapasDaBiblioteca.reduzirCache()
         assertEquals(TETO_REDUZIDO_KB, CapasDaBiblioteca.tamanhoCacheKb())
+        assertEquals(CacheDeCapas.audiobooks.maxSize() / 2, CacheDeCapas.audiobooks.size())
+        assertEquals(CacheDeCapas.busca.maxSize() / 2, CacheDeCapas.busca.size())
 
         CapasDaBiblioteca.limparCache()
         assertEquals(0, CapasDaBiblioteca.tamanhoCacheKb())
+        assertEquals(0, CacheDeCapas.audiobooks.size())
+        assertEquals(0, CacheDeCapas.busca.size())
         bitmaps.forEach { it.recycle() }
     }
 

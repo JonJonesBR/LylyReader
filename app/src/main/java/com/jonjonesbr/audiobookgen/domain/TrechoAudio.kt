@@ -39,16 +39,38 @@ private val CHAVES_EM_ORDEM = listOf(
     1 to PALAVRAS_CHAVE_CURTA,
 )
 
-/**
- * Índice das palavras do livro inteiro: [texto] é " palavra1 palavra2 … " (palavras normalizadas, sem acento e em
- * minúsculas), e [origem] tem, para cada posição de [texto], o caractere global do livro onde começa a palavra dali.
- */
-private class IndicePalavras(val texto: String, val origem: IntArray)
+/** Um par de índices por palavra, sem guardar um inteiro por caractere nem uma lista de cópias das palavras. */
+private class IndicePalavras {
+    private var posicoes = IntArray(CAPACIDADE_INICIAL)
+    private var origens = IntArray(CAPACIDADE_INICIAL)
+    private var quantidade = 0
 
-/** Minúsculas e sem acento: "Coração" e "coracao" viram a mesma palavra (NFKD também desfaz ligaduras, "ﬁ" -> "fi"). */
-private fun normalizar(palavra: String): String =
-    Normalizer.normalize(palavra.lowercase(), Normalizer.Form.NFKD)
+    fun registrar(posicao: Int, origem: Int) {
+        if (quantidade == posicoes.size) {
+            posicoes = posicoes.copyOf(quantidade * 2)
+            origens = origens.copyOf(quantidade * 2)
+        }
+        posicoes[quantidade] = posicao
+        origens[quantidade++] = origem
+    }
+
+    fun origemDe(posicao: Int): Int {
+        val i = ultimoAntes(quantidade) { posicoes[it] <= posicao }
+        return if (i < 0) 0 else origens[i]
+    }
+
+    private companion object {
+        const val CAPACIDADE_INICIAL = 1024
+    }
+}
+
+/** NFKD também desfaz ligaduras. Palavras ASCII já estão normalizadas depois de baixar a caixa. */
+private fun normalizar(palavra: String): String {
+    val minuscula = palavra.lowercase()
+    if (minuscula.all { it <= '\u007f' }) return minuscula
+    return Normalizer.normalize(minuscula, Normalizer.Form.NFKD)
         .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+}
 
 /** Palavras de um trecho do áudio, normalizadas do mesmo jeito que o índice do livro. */
 private fun palavrasNormalizadas(texto: String): List<String> =
@@ -58,19 +80,17 @@ private fun palavrasNormalizadas(texto: String): List<String> =
  * Indexa todos os parágrafos juntos, para que uma chave possa atravessar a fronteira entre dois parágrafos. A posição
  * de cada palavra vem do texto original do parágrafo, então o caractere global continua certo mesmo com acento.
  */
-private fun indexar(texto: TextoExtraido): IndicePalavras {
-    val palavras = texto.paragrafos.flatMap { paragrafo ->
-        PALAVRA.findAll(paragrafo.texto).map { m -> normalizar(m.value) to paragrafo.charOffset + m.range.first }
+private fun indexar(texto: TextoExtraido, indice: IndicePalavras): String {
+    val sb = StringBuilder().append(' ')
+    val padrao = PALAVRA.toPattern()
+    for (paragrafo in texto.paragrafos) {
+        val palavras = padrao.matcher(paragrafo.texto)
+        while (palavras.find()) {
+            indice.registrar(sb.length, paragrafo.charOffset + palavras.start())
+            sb.append(normalizar(palavras.group())).append(' ')
+        }
     }
-    val tamanho = 1 + palavras.sumOf { it.first.length + 1 }
-    val sb = StringBuilder(tamanho).append(' ')
-    val origem = IntArray(tamanho)
-    for ((palavra, inicio) in palavras) {
-        val posicao = sb.length
-        sb.append(palavra).append(' ')
-        origem.fill(inicio, posicao, sb.length)
-    }
-    return IndicePalavras(sb.toString(), origem)
+    return sb.toString()
 }
 
 /**
@@ -80,7 +100,8 @@ private fun indexar(texto: TextoExtraido): IndicePalavras {
  */
 fun ancorasDeSincronia(trechos: List<TrechoAudio>, texto: TextoExtraido): List<Pair<Long, Int>> {
     if (trechos.isEmpty() || texto.paragrafos.isEmpty()) return emptyList()
-    val indice = indexar(texto)
+    val indice = IndicePalavras()
+    val livro = indexar(texto, indice)
     val ancoras = mutableListOf<Pair<Long, Int>>()
     var cursor = 0
     for (trecho in trechos) {
@@ -88,7 +109,8 @@ fun ancorasDeSincronia(trechos: List<TrechoAudio>, texto: TextoExtraido): List<P
         if (palavras.size < PALAVRAS_MINIMAS) continue
         // Texto gravado no limite de caracteres: a última palavra pode vir cortada e fica fora da chave.
         val cortado = trecho.texto.length >= TEXTO_GRAVADO_MAX && palavras.size > PALAVRAS_MINIMAS
-        val achado = acharNoIndice(indice, if (cortado) palavras.dropLast(1) else palavras, cursor) ?: continue
+        val chave = if (cortado) palavras.dropLast(1) else palavras
+        val achado = acharNoIndice(indice, livro, chave, cursor) ?: continue
         ancoras += trecho.inicioMs to achado.first
         cursor = achado.second
     }
@@ -99,18 +121,20 @@ fun ancorasDeSincronia(trechos: List<TrechoAudio>, texto: TextoExtraido): List<P
  * Procura as palavras do trecho no índice, a partir de [cursor]. Devolve o caractere global do começo do trecho e o
  * novo cursor, ou null se nenhuma chave casar dentro da janela.
  */
-private fun acharNoIndice(indice: IndicePalavras, palavras: List<String>, cursor: Int): Pair<Int, Int>? {
+private fun acharNoIndice(
+    indice: IndicePalavras, livro: String, palavras: List<String>, cursor: Int
+): Pair<Int, Int>? {
     for ((pulo, maximo) in CHAVES_EM_ORDEM) {
         // Trecho curto (título, fala breve) usa todas as palavras que tem; pular a 1ª só vale com chave de verdade.
         val tamanho = minOf(maximo, palavras.size - pulo)
         if (tamanho < (if (pulo == 0) PALAVRAS_MINIMAS else PALAVRAS_CHAVE_CURTA)) continue
         val alvo = " " + palavras.subList(pulo, pulo + tamanho).joinToString(" ") + " "
         val janela = if (tamanho >= PALAVRAS_DA_CHAVE) JANELA_CHAVE_LONGA else JANELA_CHAVE_CURTA
-        val i = indice.texto.indexOfAte(alvo, cursor, cursor + janela)
+        val i = livro.indexOfAte(alvo, cursor, cursor + janela)
         if (i < 0) continue
         // i é o espaço logo antes da primeira palavra da chave. Se a chave pulou a 1ª palavra do trecho (ela pode ser
         // um pedaço), o começo do trecho é o da palavra anterior, que termina nesse mesmo espaço.
-        val caractere = indice.origem[if (pulo == 0) i + 1 else i]
+        val caractere = indice.origemDe(if (pulo == 0) i + 1 else i)
         return caractere to i + 1
     }
     return null
@@ -168,10 +192,11 @@ fun paragrafoNoAudiobook(
         val charInicio = paragrafos[inicio].charOffset
         val charFim = paragrafos[fim].charOffset + paragrafos[fim].texto.length
         val alvo = charInicio + dentro * (charFim - charInicio)
-        return (inicio..fim).lastOrNull { paragrafos[it].charOffset <= alvo } ?: inicio
+        val deslocamento = ultimoAntes(fim - inicio + 1) { paragrafos[inicio + it].charOffset <= alvo }
+        return inicio + deslocamento.coerceAtLeast(0)
     }
     val alvo = (posicaoMs.toDouble() / duracaoMs).coerceIn(0.0, 1.0) * texto.totalChars
-    return paragrafos.indexOfLast { it.charOffset <= alvo }.coerceAtLeast(0)
+    return ultimoAntes(paragrafos.size) { paragrafos[it].charOffset <= alvo }.coerceAtLeast(0)
 }
 
 /**
@@ -230,7 +255,7 @@ private fun entreDuasAncoras(alvo: Int, inicio: Pair<Long, Int>, fim: Pair<Long,
 }
 
 /** Maior índice (de 0 a [tamanho] - 1) em que [antes] vale, numa lista em que vale até certo ponto; -1 se nenhum. */
-private fun ultimoAntes(tamanho: Int, antes: (Int) -> Boolean): Int {
+private inline fun ultimoAntes(tamanho: Int, antes: (Int) -> Boolean): Int {
     var inicio = 0
     var fim = tamanho - 1
     var achado = -1

@@ -1,9 +1,15 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import java.io.StringWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class TextoExtraidoJsonTest {
 
     private val texto = TextoExtraido(
@@ -14,20 +20,30 @@ class TextoExtraidoJsonTest {
 
     @Test
     fun `ida e volta com removidas preserva tudo`() {
-        val json = TextoExtraidoJson.paraCache(texto, removidas = 7)
-        assertEquals(texto to 7, TextoExtraidoJson.doCacheComRemovidas(json))
+        val saida = StringWriter()
+        TextoExtraidoJson.paraCache(saida, texto, removidas = 7)
+        assertEquals(texto to 7, TextoExtraidoJson.doCacheComRemovidas(saida.toString().reader()))
     }
 
     @Test
     fun `cache antigo sem o campo de removidas conta zero`() {
         val json = """{"c": [["Um", 0, 1]], "p": [["Oi", 0, 0]], "t": 2}"""
         assertEquals(TextoExtraido(listOf(Capitulo("Um", 0, 1)), listOf(Paragrafo("Oi", 0, 0)), 2) to 0,
-            TextoExtraidoJson.doCacheComRemovidas(json))
+            TextoExtraidoJson.doCacheComRemovidas(json.reader()))
     }
 
-    @Test(expected = org.json.JSONException::class)
+    @Test
+    fun cacheAceitaCamposExtrasEParagrafoMaiorQueOBuffer() {
+        val longo = "Água e sol. ".repeat(2000)
+        val json = """{"t":3,"extra":[1,2],"p":[["$longo",1,2]],"c":[],"r":4}"""
+        val (lido, removidas) = TextoExtraidoJson.doCacheComRemovidas(json.reader())
+        assertEquals(Paragrafo(longo, 1, 2), lido.paragrafos.single())
+        assertEquals(4, removidas)
+    }
+
+    @Test(expected = java.io.IOException::class)
     fun `cache estragado lanca excecao para ser descartado`() {
-        TextoExtraidoJson.doCacheComRemovidas("{\"c\": [")
+        TextoExtraidoJson.doCacheComRemovidas("{\"c\": [".reader())
     }
 
     @Test

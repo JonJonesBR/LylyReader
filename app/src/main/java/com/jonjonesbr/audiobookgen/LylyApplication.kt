@@ -13,6 +13,11 @@ import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager
 import com.jonjonesbr.audiobookgen.ui.CapasDaBiblioteca
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class LylyApplication : Application() {
     @Suppress("LongMethod")
@@ -169,18 +174,22 @@ class LylyApplication : Application() {
         aliviarMemoriaSobPressao(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, portasAlivioPadrao())
     }
 
+    private val manutencao by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    private var coletaPython: Job? = null
+
     private fun portasAlivioPadrao() = PortasAlivioMemoria(
         reduzirBitmaps = { CapasDaBiblioteca.reduzirCache() },
         limparBitmaps = { CapasDaBiblioteca.limparCache() },
         soltarAudioMemoria = { GuidedPlaybackBridge.manager?.soltarCacheEmMemoria() },
         apararAudioDisco = {
-            thread(name = "trim-audio-cache") {
-                runCatching { com.jonjonesbr.audiobookgen.tts.TtsChunkCache.aparaSeNecessario(this) }
-            }
+            com.jonjonesbr.audiobookgen.tts.TtsChunkCache.aparaSeNecessario(this, emSegundoPlano = true)
         },
         coletarPythonSeIniciado = {
-            if (com.chaquo.python.Python.isStarted()) {
-                runCatching { com.chaquo.python.Python.getInstance().getModule("gc").callAttr("collect") }
+            // Não segure a tela esperando a trava do Python nem empilhe coletas sob pressão.
+            if (coletaPython?.isActive != true && com.chaquo.python.Python.isStarted()) {
+                coletaPython = manutencao.launch {
+                    runCatching { com.chaquo.python.Python.getInstance().getModule("gc").callAttr("collect") }
+                }
             }
         }
     )

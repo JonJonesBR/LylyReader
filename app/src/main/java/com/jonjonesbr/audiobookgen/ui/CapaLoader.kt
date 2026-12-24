@@ -2,7 +2,6 @@ package com.jonjonesbr.audiobookgen.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,19 +15,19 @@ import java.net.URI
 object CapaLoader {
     private const val MAX_BYTES = 300 * 1024
     private const val TIMEOUT_MS = 10_000
-    private const val CACHE_KB = 4 * 1024
+    private const val DOWNLOADS_SIMULTANEOS = 3
     private const val LADO_MAX_PX = 192
     private const val USER_AGENT = "LylyReader/1 (leitor de audiobooks; contato via GitHub JonJonesBR/LylyReader)"
 
-    private val cache = object : LruCache<String, Bitmap>(CACHE_KB) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
-    }
+    private val cache = CacheDeCapas.busca
+    private val downloads = Dispatchers.IO.limitedParallelism(DOWNLOADS_SIMULTANEOS)
 
     fun emCache(url: String): Bitmap? = cache.get(url)
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun carregar(url: String): Bitmap? = cache.get(url) ?: withContext(Dispatchers.IO) {
+    suspend fun carregar(url: String): Bitmap? = cache.get(url) ?: withContext(downloads) {
         try {
+            cache.get(url)?.let { return@withContext it }
             val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS

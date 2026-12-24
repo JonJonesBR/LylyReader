@@ -72,7 +72,9 @@ class TextoNarravelDoLivro(private val context: Context) {
             "Motor Python indisponível para a limpeza"
         }
 
-        val entrada = org.json.JSONArray(bruto.paragrafos.map { it.texto }).toString()
+        val entrada = org.json.JSONArray().apply {
+            bruto.paragrafos.forEach { put(it.texto) }
+        }.toString()
         val saida = org.json.JSONObject(
             Python.getInstance().getModule("smart_cleaner").callAttr(
                 "smart_clean_paragraphs_json", entrada, formato, idioma, org.json.JSONArray(blacklist).toString()
@@ -83,7 +85,9 @@ class TextoNarravelDoLivro(private val context: Context) {
         val paragrafosLimpos = (0 until limpos.length()).mapNotNull { indice ->
             val texto = limpos.getString(indice).trim()
             if (texto.isBlank()) return@mapNotNull null
-            bruto.paragrafos[indice].copy(texto = texto, charOffset = offset).also {
+            val original = bruto.paragrafos[indice]
+            val conteudo = if (texto == original.texto) original.texto else texto
+            original.copy(texto = conteudo, charOffset = offset).also {
                 offset += texto.length + 2
             }
         }
@@ -105,14 +109,20 @@ class TextoNarravelDoLivro(private val context: Context) {
     }
 }
 
-/** Movido do ReaderViewModel (ele continua usando em excluirOcorrencias). */
-internal fun reconstruirCapitulos(capitulos: List<Capitulo>, paragrafos: List<Paragrafo>): List<Capitulo> =
-    capitulos.mapIndexedNotNull { indice, capitulo ->
-        val indices = paragrafos.mapIndexedNotNull { novoIndice, paragrafo ->
-            novoIndice.takeIf { paragrafo.indiceCapitulo == indice }
+/** Em uma passada, encontra os extremos de cada capítulo que sobreviveu à limpeza ou à edição. */
+internal fun reconstruirCapitulos(capitulos: List<Capitulo>, paragrafos: List<Paragrafo>): List<Capitulo> {
+    val primeiros = IntArray(capitulos.size) { -1 }
+    val ultimos = IntArray(capitulos.size)
+    paragrafos.forEachIndexed { i, paragrafo ->
+        val cap = paragrafo.indiceCapitulo
+        if (cap in capitulos.indices) {
+            if (primeiros[cap] < 0) primeiros[cap] = i
+            ultimos[cap] = i
         }
-        if (indices.isEmpty()) null else capitulo.copy(
-            indiceParagrafoInicio = indices.first(),
-            indiceParagrafoFim = indices.last()
+    }
+    return capitulos.mapIndexedNotNull { i, capitulo ->
+        if (primeiros[i] < 0) null else capitulo.copy(
+            indiceParagrafoInicio = primeiros[i], indiceParagrafoFim = ultimos[i]
         )
     }
+}

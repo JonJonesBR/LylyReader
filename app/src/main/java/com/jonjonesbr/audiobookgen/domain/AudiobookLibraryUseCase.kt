@@ -11,11 +11,13 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import android.util.LruCache
 import androidx.annotation.RequiresApi
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
 import com.jonjonesbr.audiobookgen.ui.AudiobookItem
+import com.jonjonesbr.audiobookgen.ui.CacheDeCapas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,6 +29,10 @@ import kotlinx.coroutines.withContext
 object AudiobookLibraryUseCase {
     private const val TAG = "AudiobookLibraryUseCase"
     private const val MS_POR_SEGUNDO = 1000L
+    private const val LIMITE_METADADOS = 256
+    private val metadados = LruCache<ChaveAudio, MetadadosAudio>(LIMITE_METADADOS)
+
+    private data class ChaveAudio(val caminho: String, val tamanho: Long, val revisao: Long)
 
     suspend fun listar(context: Context): List<AudiobookItem> = withContext(Dispatchers.IO) {
         val tmp = mutableListOf<AudiobookItem>()
@@ -67,7 +73,13 @@ object AudiobookLibraryUseCase {
     @Suppress("TooGenericExceptionCaught", "DEPRECATION")
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun carregarDoMediaStore(context: Context, dest: MutableList<AudiobookItem>) {
+        val colunaRevisao = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            MediaStore.MediaColumns.GENERATION_MODIFIED
+        } else {
+            MediaStore.MediaColumns.DATE_MODIFIED
+        }
         val projection = arrayOf(
+            colunaRevisao,
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.SIZE,
@@ -97,6 +109,7 @@ object AudiobookLibraryUseCase {
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
                 val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val revisaoCol = cursor.getColumnIndex(colunaRevisao)
 
                 while (cursor.moveToNext()) {
                     val id      = cursor.getLong(idCol)
@@ -104,7 +117,8 @@ object AudiobookLibraryUseCase {
                     val tamanho = cursor.getLong(sizeCol)
                     val data    = cursor.getLong(dateCol) * MS_POR_SEGUNDO
                     val uri     = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-                    val meta    = lerMetadados(context, uri, null)
+                    val revisao = if (revisaoCol >= 0) cursor.getLong(revisaoCol) else 0L
+                    val meta = metadadosDoArquivo(context, uri, null, tamanho, revisao)
                     val noDisco = if (dataCol >= 0) cursor.getString(dataCol) else null
 
                     dest.add(AudiobookItem(
@@ -132,15 +146,17 @@ object AudiobookLibraryUseCase {
         @Suppress("DEPRECATION")
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dir.listFiles { f -> !f.name.startsWith(".") && f.extension.lowercase() == "mp3" }?.forEach { file ->
-            val meta = lerMetadados(context, null, file.absolutePath)
+            val tamanho = file.length()
+            val data = file.lastModified()
+            val meta = metadadosDoArquivo(context, null, file.absolutePath, tamanho, data)
             val fileUri = Uri.fromFile(file)
             dest.add(AudiobookItem(
                 nome           = NomeDoAudiobook.paraMostrar(meta.titulo, meta.autor, file.name, meta.compositor),
                 nomeArquivo    = file.name,
                 uri            = fileUri,
                 caminho        = file.absolutePath,
-                tamanhoBytes   = file.length(),
-                dataAdicionado = file.lastModified(),
+                tamanhoBytes   = tamanho,
+                dataAdicionado = data,
                 duracaoMs      = meta.duracaoMs,
                 localizacao    = context.getString(R.string.folder_downloads),
                 progressoPct   = PlaybackProgressStore.percent(context, fileUri.toString()),
@@ -211,7 +227,7 @@ object AudiobookLibraryUseCase {
         val tamanho = cursor.getLong(colunas.sizeCol)
         val data = cursor.getLong(colunas.dateCol)
         val fileUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, docId)
-        val meta = lerMetadados(context, fileUri, null)
+        val meta = metadadosDoArquivo(context, fileUri, null, tamanho, data)
 
         return AudiobookItem(
             nome           = NomeDoAudiobook.paraMostrar(meta.titulo, meta.autor, nome, meta.compositor),
@@ -226,6 +242,18 @@ object AudiobookLibraryUseCase {
             titulo         = NomeDoAudiobook.tituloDaEtiqueta(meta.titulo, meta.autor, meta.compositor),
             autor          = NomeDoAudiobook.autorDaEtiqueta(meta.autor)
         )
+    }
+
+    /** A cada listagem o progresso é lido de novo. Só reutilize as etiquetas de arquivos sem alteração. */
+    private fun metadadosDoArquivo(
+        context: Context, uri: Uri?, caminho: String?, tamanho: Long, revisao: Long
+    ): MetadadosAudio {
+        if (tamanho <= 0 || revisao <= 0) return lerMetadados(context, uri, caminho)
+        val chave = ChaveAudio(caminho ?: uri.toString(), tamanho, revisao)
+        return metadados.get(chave) ?: lerMetadados(context, uri, caminho).also {
+            // Arquivo incompleto ou falha transitória: tente novamente na próxima listagem.
+            if (it.duracaoMs > 0) metadados.put(chave, it)
+        }
     }
 
     /**
@@ -259,25 +287,29 @@ object AudiobookLibraryUseCase {
      * [CapaEmbutida.Ausente] só quando o arquivo abriu e não tem capa; se não abrir, [CapaEmbutida.Falha].
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun lerCapaEmbutida(context: Context, uri: Uri, ladoPx: Int): CapaEmbutida = withContext(Dispatchers.IO) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            val abriu = runCatching { retriever.setDataSource(context, uri) }.isSuccess
-            if (!abriu) return@withContext CapaEmbutida.Falha
-            val bytes = retriever.embeddedPicture ?: return@withContext CapaEmbutida.Ausente
-            val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
-            var amostra = 1
-            while (limites.outWidth / (amostra * 2) >= ladoPx && limites.outHeight / (amostra * 2) >= ladoPx) amostra *= 2
-            val opcoes = BitmapFactory.Options().apply { inSampleSize = amostra }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes)
-            if (bitmap != null) CapaEmbutida.Encontrada(bitmap) else CapaEmbutida.Ausente
-        } catch (_: Exception) {
-            CapaEmbutida.Falha
-        } finally {
-            retriever.release()
+    suspend fun lerCapaEmbutida(context: Context, uri: Uri, ladoPx: Int): CapaEmbutida =
+        withContext(CacheDeCapas.leituraLocal) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                val abriu = runCatching { retriever.setDataSource(context, uri) }.isSuccess
+                if (!abriu) return@withContext CapaEmbutida.Falha
+                val bytes = retriever.embeddedPicture ?: return@withContext CapaEmbutida.Ausente
+                val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
+                var amostra = 1
+                val menorLado = minOf(limites.outWidth, limites.outHeight)
+                while (menorLado / (amostra * 2) >= ladoPx) {
+                    amostra *= 2
+                }
+                val opcoes = BitmapFactory.Options().apply { inSampleSize = amostra }
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes)
+                if (bitmap != null) CapaEmbutida.Encontrada(bitmap) else CapaEmbutida.Ausente
+            } catch (_: Exception) {
+                CapaEmbutida.Falha
+            } finally {
+                retriever.release()
+            }
         }
-    }
 
     /**
      * Lido de uma vez do arquivo: [titulo], [autor] e [compositor] são as etiquetas, sem vazio (null se não houver).
