@@ -10,7 +10,7 @@ from typing import List, Dict, Tuple, Any
 # Versão desta limpeza. Os índices de parágrafo gravados (posição, marcadores, destaques, personagens) carregam a
 # versão em que foram criados; ao subir este número, a migração (migracao_limpeza.py) leva esses dados para a nova.
 # Deve bater com VERSAO_DA_LIMPEZA em VersaoDaLimpeza.kt (teste VersaoDaLimpezaTest).
-VERSAO_LIMPEZA = 1
+VERSAO_LIMPEZA = 2
 
 # ── Padrões de Sumário ────────────────────────────────────────────────────────
 
@@ -23,17 +23,21 @@ _TOC_LINE = re.compile(r'^.{3,80}[\s.…·]{3,}\s*\d{1,4}\s*$')
 
 # ── Padrões de Nota de Rodapé ─────────────────────────────────────────────────
 
-# "[1] Texto da nota" ou "1. Texto da nota" no início de parágrafo
-_FOOTNOTE_LINE = re.compile(r'^\s*(\[\d+\]|\d+[\.\)])\s+\S')
-# "1. A partida" / "12) O retorno": título numerado curto, sem ponto final — não é nota de rodapé
-# (antes sumia da leitura, e o ouvinte perdia o nome do capítulo).
-_TITULO_NUMERADO = re.compile(r'^\s*\d{1,3}[\.\)]\s+[^\n]{1,60}(?<![.;:,])\s*$')
+# "[1] Texto da nota" no início de parágrafo
+_FOOTNOTE_LINE = re.compile(r'^\s*\[\d{1,3}\]\s+\S')
+# "1. Ver ..." e "2) Cf. ..." no início de parágrafo: só com a remissão típica de nota. "Ver", "See" e "Véase"
+# também começam frase comum, então exigem algarismo depois no resto da linha ("1. Ver Platão, p. 42.").
+_FOOTNOTE_REMISSIVA = re.compile(
+    r'^\s*\d{1,3}[.)]\s+(?:(?:Vide|Ibid|Idem|Apud)\b|Cf\.|Id\.|In:|Op\.\s*cit|Dispon[ií]vel em'
+    r'|(?:Ver|See|Véase)\b.*\d)',
+    re.IGNORECASE,
+)
 
 # ── Padrões de Dedicatória / Epígrafe ─────────────────────────────────────────
 
+# Só a linha que é o próprio título ("Dedicatória", "Epígrafe:"); frase que começa com "Aos meus" fica.
 _DEDICATION_HEADER = re.compile(
-    r'(?im)^\s*(dedicatória|dedicatoria|dedication|'
-    r'epígrafe|epigraph|aos meus|para minha|to my|à minha)\b'
+    r'(?i)^\s*(dedicatória|dedicatoria|dedication|epígrafe|epigrafe|epigraph)\s*[:.]?\s*$'
 )
 
 # ── Padrões de Cabeçalho/Rodapé (PDF) ────────────────────────────────────────
@@ -47,6 +51,10 @@ _PAGE_NUMBER = re.compile(
 )
 _DECORATIVE_LINE = re.compile(r'^\s*([*_=-])\1{2,}\s*$')
 
+# Fala (começa com travessão ou aspas) ou frase (termina com pontuação final): não é cabeçalho nem item de sumário
+_FALA_OU_FRASE = re.compile(r'^[-–—"“«]|[.!?…]["”»)]?$')
+
+
 def _classificar_linha(linha: str) -> str | None:
     """Retorna categoria da linha se não-narrativa, ou None se narrativa."""
     s = linha.strip()
@@ -56,7 +64,7 @@ def _classificar_linha(linha: str) -> str | None:
         return "sumário"
     if _TOC_LINE.match(s):
         return "sumário"
-    if _FOOTNOTE_LINE.match(s) and not _TITULO_NUMERADO.match(s):
+    if _FOOTNOTE_LINE.match(s) or _FOOTNOTE_REMISSIVA.match(s):
         return "nota_rodape"
     if _DEDICATION_HEADER.match(s):
         return "dedicatoria"
@@ -67,38 +75,40 @@ def _classificar_linha(linha: str) -> str | None:
     return None
 
 
+def _item_de_sumario(s: str) -> bool:
+    """Linha que pode ser item de sumário: linha com número de página ou curta, sem cara de fala ou frase."""
+    return bool(_TOC_LINE.match(s)) or (len(s) <= 80 and not _FALA_OU_FRASE.search(s))
+
+
 def _detectar_bloco_toc(linhas: List[str]) -> List[bool]:
     """
-    Marca linhas pertencentes a blocos de TOC.
-    Um bloco começa com cabeçalho de TOC e termina quando encontra
-    5+ linhas consecutivas sem padrão de TOC.
+    Marca linhas de sumário: o cabeçalho (Sumário, Índice...) e os itens seguidos, desde que haja pelo menos 2.
+    O bloco para no primeiro item que é fala, frase com ponto final, linha longa ou repetição de item já visto.
     """
     marcadas = [False] * len(linhas)
-    em_toc = False
-    linhas_sem_toc = 0
-
-    for i, linha in enumerate(linhas):
-        s = linha.strip()
-        if _TOC_HEADER.match(s):
-            em_toc = True
-            marcadas[i] = True
-            linhas_sem_toc = 0
+    i = 0
+    while i < len(linhas):
+        if not _TOC_HEADER.match(linhas[i].strip()):
+            i += 1
             continue
-
-        if em_toc:
-            if _TOC_LINE.match(s) or not s:
-                marcadas[i] = True
-                if not s:
-                    linhas_sem_toc += 1
-                else:
-                    linhas_sem_toc = 0
-            else:
-                linhas_sem_toc += 1
-                if linhas_sem_toc >= 5:
-                    em_toc = False
-                else:
-                    marcadas[i] = True  # dentro do bloco de TOC
-
+        vistos = set()
+        itens = []
+        j = i + 1
+        while j < len(linhas):
+            s = linhas[j].strip()
+            chave = re.sub(r"[\s.…·]{3,}\d{1,4}$", "", s).casefold()
+            if s and (chave in vistos or not _item_de_sumario(s)):
+                break
+            if s:
+                vistos.add(chave)
+                itens.append(j)
+            j += 1
+        if len(itens) >= 2:
+            for k in range(i, itens[-1] + 1):
+                marcadas[k] = True
+            i = itens[-1] + 1
+        else:
+            i += 1
     return marcadas
 
 
@@ -120,7 +130,7 @@ def _detectar_cabecalhos_rodape_pdf(linhas: List[str]) -> List[bool]:
     for linha in linhas:
         s = linha.strip()
         # Linha curta (< 60 chars) que aparece muitas vezes = header/footer
-        if s and len(s) < 60 and contagem[s] >= threshold:
+        if s and len(s) < 60 and contagem[s] >= threshold and not _FALA_OU_FRASE.search(s):
             marcadas.append(True)
         else:
             marcadas.append(False)

@@ -210,30 +210,34 @@ object MigracaoDaLimpeza {
             val attr = SpeakerAttributionStore(pasta)
             val ai = SpeakerAiStore(pasta)
             val edits = SpeakerEditsStore(pasta)
-            val temAnalise = attr.load(caminho, saida.antigos) != null
+            val antigas = edits.load(caminho, saida.antigos)
+            val estadoIa = ai.load(caminho, saida.antigos)
+            val semIa = estadoIa.labels.isEmpty() && estadoIa.doneParagraphs.isEmpty()
+            // Correção ou estado de IA migrado nesta passada: a análise do texto novo precisa refletir isso.
+            val corrigiu = !antigas.isEmpty() || !semIa
+            val temAnalise = attr.load(caminho, saida.antigos) != null ||
+                (corrigiu && attr.load(caminho, saida.novos) != null)
             // As do texto novo só existem se o usuário escolheu vozes enquanto a migração estava pendente.
             val vozes = attr.previousVoices(caminho, saida.antigos) + attr.previousVoices(caminho, saida.novos)
-            val antigas = edits.load(caminho, saida.antigos)
             val editsOk = antigas.isEmpty() || edits.save(
                 caminho,
                 saida.novos,
                 migrarEdicoesDeFalas(antigas, saida.antigos, saida.novos, saida.mapa, saida.exatos),
             )
-            val estadoIa = ai.load(caminho, saida.antigos)
-            val semIa = estadoIa.labels.isEmpty() && estadoIa.doneParagraphs.isEmpty()
             val iaOk = semIa || ai.save(
                 caminho,
                 saida.novos,
                 migrarEstadoDaIa(estadoIa, saida.antigos, saida.novos, saida.mapa, saida.exatos),
             )
             // Análise nova se havia uma para o texto antigo ou vozes escolhidas: as vozes não podem se perder.
+            // Só grava o mapa novo quando as correções e a IA também foram gravadas no texto novo.
             val analisar = temAnalise || vozes.isNotEmpty()
-            val analiseOk = !analisar || attr.save(
+            val analiseOk = !analisar || (editsOk && iaOk && attr.save(
                 caminho,
                 saida.novos,
                 analisarPersonagens(pasta, caminho, saida.novos, vozes),
                 capitulos,
-            )
+            ))
             editsOk && iaOk && analiseOk
         } catch (e: CancellationException) {
             throw e

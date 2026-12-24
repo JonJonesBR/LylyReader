@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEdits
 import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
@@ -114,6 +115,22 @@ class DadosDoLivroTest {
 
         assertEquals(2, prefs().getInt("reader_personagens_versao_$novo", -1))
         assertEquals("Ana", SpeakerEditsStore(pasta).load(novo, paragrafos).lines[0 to 1])
+    }
+
+    @Test
+    fun personagensMistosFicamNaMenorVersao() {
+        val pasta = File(ctx.filesDir, "speaker_attribution")
+        val paragrafos = listOf("Ana disse “oi”.")
+        // Caminho antigo: correção da IA na versão 1 (ausente = 1). Caminho novo: já tem correções na versão 2.
+        SpeakerAiStore(pasta).save(antigo, paragrafos, SpeakerAiStore.State(mapOf((0 to 1) to "Ana"), setOf(0)))
+        val correcoesDoNovo = SpeakerEdits(aliases = emptyMap(), lines = mapOf((0 to 1) to "Bia"))
+        SpeakerEditsStore(pasta).save(novo, paragrafos, correcoesDoNovo)
+        prefs().edit().putInt("reader_personagens_versao_$novo", 2).apply()
+
+        DadosDoLivro.migrar(ctx, antigo, novo)
+
+        assertEquals(1, prefs().getInt("reader_personagens_versao_$novo", -1))
+        assertEquals(setOf(0), SpeakerAiStore(pasta).load(novo, paragrafos).doneParagraphs)
     }
 
     @Test

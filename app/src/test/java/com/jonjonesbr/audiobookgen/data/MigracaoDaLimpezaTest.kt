@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.data
 import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ItemMigrado
+import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEdits
@@ -15,6 +16,7 @@ import com.jonjonesbr.audiobookgen.domain.versoesAMigrar
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -244,6 +246,31 @@ class MigracaoDaLimpezaTest {
 
         // Os dados continuam na versão antiga: a próxima abertura tenta de novo.
         assertEquals(1, prefs().versaoPersonagens(caminho))
+    }
+
+    @Test
+    fun correcaoDaVersao1EntraNaAnaliseDoTextoNovo() = runBlocking {
+        val pasta = PersonagensDoLivro.pasta(ctx)
+        // Correção da fala 1 do parágrafo antigo 0 ("Eu volto amanhã", Marina), gravada na versão 1.
+        val correcao = SpeakerEdits(lines = mapOf((0 to 1) to OfflineSpeakerAttributor.AI_NARRATOR))
+        SpeakerEditsStore(pasta).save(caminho, falas, correcao)
+        // Análise do texto novo já feita, sem a correção.
+        val semCorrecao = analisarPersonagens(pasta, caminho, falasNoTextoNovo, emptyMap())
+        assertTrue(SpeakerAttributionStore(pasta).save(caminho, falasNoTextoNovo, semCorrecao))
+        val python = pythonFalso(mapa = listOf(1, 2), antigos = falas, novos = falasNoTextoNovo)
+
+        MigracaoDaLimpeza.migrarComDependencias(ctx, caminho, textos(falas, falasNoTextoNovo), dependencias(python))
+
+        // A correção vai para o parágrafo novo 1, e a análise gravada passa a refletir essa correção.
+        val esperado = OfflineSpeakerAttributor.analyze(
+            falasNoTextoNovo,
+            aiOverrides = emptyMap(),
+            edits = SpeakerEdits(lines = mapOf((1 to 1) to OfflineSpeakerAttributor.AI_NARRATOR)),
+        ).paragraphs.map { it.segments }
+        val gravado = SpeakerAttributionStore(pasta).load(caminho, falasNoTextoNovo)?.paragraphs?.map { it.segments }
+        assertEquals(esperado, gravado)
+        assertNotEquals(semCorrecao.paragraphs.map { it.segments }, esperado)
+        assertEquals(2, prefs().versaoPersonagens(caminho))
     }
 
     private val falas = listOf("“Eu volto amanhã”, disse Marina.", "Sem fala aqui.")
