@@ -130,6 +130,21 @@ class ArtigoWebTest(unittest.TestCase):
         blocos = self._blocos(f"<article><header><h2>A linha-fina</h2></header>{_p('Um') * 2}</article>")
         self.assertEqual([("Um título", True), ("A linha-fina", False)], blocos[:2])
 
+    def test_cabecalho_de_secao_abre_capitulo(self):
+        secao = f"<section><header><h2>Capítulo dois</h2></header>{_p('Dois')}</section>"
+        self.assertIn(("Capítulo dois", True), self._blocos(f"<article>{_p('Um')}{secao}</article>"))
+
+    def test_caixas_de_ruido_marcadas_so_pelo_id_saem(self):
+        for nome in ("onetrust-consent-sdk", "cookie-banner", "related-posts", "newsletter-signup", "paywall-box"):
+            with self.subTest(nome):
+                caixa = f'<div id="{nome}"><p>Aviso que não faz parte do texto do artigo.</p></div>'
+                texto = self._textos(f"<article>{_p('Um')}{caixa}{_p('Dois')}</article>")
+                self.assertNotIn("Aviso", texto)
+
+    def test_titulo_so_para_leitor_de_tela_sai(self):
+        oculto = '<h2 class="screen-reader-text">Navegação de posts</h2>'
+        self.assertNotIn("Navegação", self._textos(f"<article>{_p('Um')}{oculto}{_p('Dois')}</article>"))
+
     def test_texto_entre_marcas_enganosas_de_script_fica(self):
         texto = self._textos(
             f'<!-- <script src="x"> -->{_p("Um")}<script>y()</script><div data-x="<style>">{_p("Dois")}</div>'
@@ -184,6 +199,8 @@ class ArtigoWebTest(unittest.TestCase):
         self.assertIsNone(self._extrair(b"<p>" + b"a" * artigo_web.LIMITE_BYTES))
         muitas_tags = "<br>" * artigo_web.LIMITE_DE_TAGS
         self.assertIsNone(self._extrair(f"<article>{_p('Um')}{_p('Dois')}{muitas_tags}</article>"))
+        disfarce = "<a x='<script>'>" + "<br>" * 3 * artigo_web.LIMITE_DE_TAGS + "</script>"
+        self.assertIsNone(self._extrair(f"<article>{_p('Um')}{_p('Dois')}{disfarce}</article>"))
 
     def test_scripts_grandes_nao_contam_no_tamanho(self):
         script = "<SCRIPT>" + "'<b>'" * artigo_web.LIMITE_DE_TAGS + "</Script >"

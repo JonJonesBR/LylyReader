@@ -35,6 +35,7 @@ _COMENTARIOS = {
     "comments", "comentarios", "comments-area", "comments-section", "comments-wrapper", "comment-list", "commentlist",
     "disqus_thread", "respond",
 }
+_SO_PARA_LEITOR_DE_TELA = {"sr-only", "screen-reader-text", "visually-hidden"}
 _NOMES_DE_RUIDO = {"widget", "widget-area", "wp-caption-text", "caption"}
 _RE_RUIDO = re.compile(
     r"(?:^|[\s_-])(?:related|relacionad[oa]s?|shar(?:e|ing)|compartilh\w*|social|sidebar|newsletter|promo\w*|advert\w*"
@@ -43,8 +44,6 @@ _RE_RUIDO = re.compile(
     r"|editsection|metadata|sr-only|screen-reader-text|visually-hidden|catlinks|author-(?:box|bio)|leia-(?:tambem|mais)"
     r"|read-more|skip-link|jp-relatedposts|sharedaddy)(?:$|[\s_-])"
 )
-# O id de uma seção costuma vir do título dela ("como-compartilhar-arquivos"): só vale o nome inteiro ou o inconfundível.
-_RE_ID_DE_RUIDO = re.compile(r"(?:^|[_-])(?:sidebar|breadcrumbs?|navbar)(?:$|[_-])")
 _RE_CONVITE = re.compile(
     r"\W*(?:leia (?:também|mais|ainda)|veja (?:também|mais)|saiba mais|confira|clique aqui|assine|siga |receba "
     r"|read (?:more|also)|see also|related|subscribe|sign up|follow |lea también|lee también|ver más"
@@ -64,7 +63,7 @@ _RE_CREDITO = re.compile(
 _MARCA = "\x01"
 _RE_LINHA_DE_TITULO = re.compile(r"\x01([2-6])")
 _RE_LINK = re.compile(r"\x02[^\x02\x03]*\x03")
-_RE_SCRIPT = re.compile(r"<(script|style)\b", re.IGNORECASE)
+_RE_SEM_TAGS = re.compile(r"<(?:(script|style)\b|!--)", re.IGNORECASE)
 _RE_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -129,16 +128,20 @@ class _Pesos:
         return self._pesos[id(tag)][3] > 0
 
 
-def _contar_tags(pagina: str) -> int:
-    """Estimativa sem montar a árvore: o que há dentro de scripts e estilos não vira tag."""
+def _tags_demais(pagina: str) -> bool:
+    """Estimativa sem montar a árvore: o que há dentro de scripts, estilos e comentários não vira tag. O teto geral
+    segura a página que tenta enganar a conta."""
+    if pagina.count("<") > 3 * LIMITE_DE_TAGS:
+        return True
     total, inicio = 0, 0
-    while abre := _RE_SCRIPT.search(pagina, inicio):
-        fecha = re.compile(f"</{abre.group(1)}\\s*>", re.IGNORECASE).search(pagina, abre.end())
+    while abre := _RE_SEM_TAGS.search(pagina, inicio):
+        fim = f"</{abre.group(1)}\\s*>" if abre.group(1) else "-->"
+        fecha = re.compile(fim, re.IGNORECASE).search(pagina, abre.end())
         if fecha is None:
             break
         total += pagina.count("<", inicio, abre.start())
         inicio = fecha.end()
-    return total + pagina.count("<", inicio)
+    return total + pagina.count("<", inicio) > LIMITE_DE_TAGS
 
 
 def _classes(tag) -> list:
@@ -154,13 +157,20 @@ def _eh_comentarios(tag) -> bool:
     return tag.name not in _TITULOS and not _COMENTARIOS.isdisjoint([*_classes(tag), _id(tag)])
 
 
-def _dentro_de(tag, nome: str) -> bool:
-    """Olha só alguns níveis acima: é onde a marcação de um artigo põe o cabeçalho dele."""
+def _acima(tag, nomes: tuple):
+    """A tag mais próxima com um desses nomes, só alguns níveis acima: é onde fica o cabeçalho de um artigo."""
     for _ in range(_NIVEIS_ACIMA):
         tag = tag.parent
-        if tag is None or tag.name == nome:
-            return tag is not None
-    return False
+        if tag is None or tag.name in nomes:
+            return tag
+    return None
+
+
+def _no_cabecalho_do_artigo(tag) -> bool:
+    """Não vale o cabeçalho de uma seção do artigo: o título dele abre um capítulo."""
+    cabecalho = _acima(tag, ("header",))
+    dono = _acima(cabecalho, ("article", "section")) if cabecalho else None
+    return dono is not None and dono.name == "article"
 
 
 def _eh_corpo_declarado(tag) -> bool:
@@ -170,16 +180,16 @@ def _eh_corpo_declarado(tag) -> bool:
 def _parece_ruido(tag) -> bool:
     if tag.has_attr("hidden") or tag.get("aria-hidden") == "true":
         return True
+    classes = _classes(tag)
     if tag.name in _TITULOS:
-        return False
+        return not _SO_PARA_LEITOR_DE_TELA.isdisjoint(classes)
     if tag.name in _RUIDO:
         # O cabeçalho do artigo traz a linha-fina; o da página, só o logotipo e o menu.
-        return tag.name != "header" or not _dentro_de(tag, "article")
-    classes, nome = _classes(tag), _id(tag)
-    return (
-        not _NOMES_DE_RUIDO.isdisjoint(classes) or any(_RE_RUIDO.search(classe) for classe in classes)
-        or _RE_RUIDO.fullmatch(nome) is not None or _RE_ID_DE_RUIDO.search(nome) is not None
-    )
+        return tag.name != "header" or _acima(tag, ("article",)) is None
+    # O id de uma seção ou de um parágrafo costuma vir do título ("como-compartilhar"): só vale o nome inteiro.
+    inteiro = tag.name in ("section", "p") or "section" in classes
+    pelo_id = (_RE_RUIDO.fullmatch if inteiro else _RE_RUIDO.search)(_id(tag)) is not None
+    return pelo_id or not _NOMES_DE_RUIDO.isdisjoint(classes) or any(_RE_RUIDO.search(nome) for nome in classes)
 
 
 def _eh_convite(tag, pesos) -> bool:
@@ -262,7 +272,7 @@ def _titulo_da_pagina(soup) -> str:
 
 def _marcar(tag) -> str:
     # A linha-fina no cabeçalho do artigo às vezes é um h2: é texto, não o começo de um capítulo.
-    marca = "" if _dentro_de(tag, "header") else f"{_MARCA}{max(2, int(tag.name[1]))}"
+    marca = "" if _no_cabecalho_do_artigo(tag) else f"{_MARCA}{max(2, int(tag.name[1]))}"
     return f"\n{marca}{_texto(tag)}\n"
 
 
@@ -327,7 +337,7 @@ def extrair_artigo(caminho: str, destino: str, charset=None):
     if len(dados) > LIMITE_BYTES:
         return None
     pagina = _RE_CONTROLE.sub("", decodificar_html(dados, charset))
-    if _contar_tags(pagina) > LIMITE_DE_TAGS:
+    if _tags_demais(pagina):
         return None
     soup = BeautifulSoup(pagina, "html.parser")
     titulo = _titulo_da_pagina(soup)[:TAMANHO_DO_TITULO].strip()
