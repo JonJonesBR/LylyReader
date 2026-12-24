@@ -14,12 +14,13 @@ Limitacoes conhecidas (aceitas por escolha, nao por bug):
 - Texto marcado como excluido em "controle de alteracoes" (track changes) e
   incluido na narracao (a distincao exigiria percorrer os runs de formatacao
   CHPX, fora do escopo de um extrator de texto simples).
-- Codigos de campo (hyperlinks, TOC, REF, PAGE etc.) sao removidos por inteiro,
-  inclusive o texto que normalmente apareceria na tela (ex: numero de uma
-  referencia cruzada) - descartar tudo e mais seguro do que arriscar incluir
-  a instrucao de campo (URLs, comandos) como narracao.
+- Campos (hyperlinks, REF etc.): a instrucao (URL, comando) some e o resultado
+  visivel (ex: o texto do link) fica. TOC, PAGE, NUMPAGES e EMBED somem por
+  inteiro, com o resultado.
 """
+import re
 import struct
+import unicodedata
 
 import olefile
 
@@ -172,31 +173,69 @@ def _ler_corpo_documento(ole: "olefile.OleFileIO") -> str:
     return _limpar_texto_doc("".join(partes))
 
 
+# Campos cujo resultado tambem some (sem valor para a narracao).
+_CAMPOS_DESCARTADOS = ("TOC", "PAGE", "NUMPAGES", "EMBED")
+# Marca de paragrafo ou fim de celula: um campo sem fim vai so ate aqui.
+_FIM_DE_PARAGRAFO = re.compile("[\r\x07]")
+
+
+def _achar_campos(bruto: str) -> list:
+    """Campos do Word como (inicio 0x13, separador 0x14 ou None, fim). O fim e a posicao do 0x15; em campo que
+    nunca fecha, a da marca de paragrafo seguinte, para nao engolir o resto do documento."""
+    campos = []
+    abertos = []
+    for m in re.finditer("[\x13\x14\x15]", bruto):
+        if m.group() == "\x13":
+            abertos.append([m.start(), None])
+        elif abertos and m.group() == "\x14" and abertos[-1][1] is None:
+            abertos[-1][1] = m.start()
+        elif abertos and m.group() == "\x15":
+            campos.append((*abertos.pop(), m.start()))
+    fim = -1
+    for inicio, separador in abertos:
+        if fim < inicio:  # a mesma marca serve a todos os campos abertos antes dela
+            marca = _FIM_DE_PARAGRAFO.search(bruto, inicio)
+            fim = marca.start() if marca else len(bruto)
+        campos.append((inicio, separador if separador is not None and separador < fim else None, fim))
+    return campos
+
+
+def _remover_campos(bruto: str) -> str:
+    """Tira os codigos de campo: a instrucao some, o resultado visivel fica. Campo sem 0x14 e os de
+    _CAMPOS_DESCARTADOS somem inteiros."""
+    cortes = []
+    for inicio, separador, fim in _achar_campos(bruto):
+        ate = fim
+        if separador is not None:
+            # O nome do campo abre a instrucao; 80 caracteres bastam e poupam copia de instrucao longa.
+            palavras = bruto[inicio + 1:min(separador, inicio + 80)].split(None, 1)
+            if not palavras or palavras[0].upper() not in _CAMPOS_DESCARTADOS:
+                ate = separador
+        cortes.append((inicio, ate))
+    partes = []
+    lido = 0
+    for inicio, ate in sorted(cortes):
+        if inicio > lido:
+            partes.append(bruto[lido:inicio])
+        lido = max(lido, ate)
+    partes.append(bruto[lido:])
+    return "".join(partes)
+
+
 def _limpar_texto_doc(bruto: str) -> str:
     """Remove marcadores de controle do Word e reconstroi paragrafos legiveis."""
-    # Remove codigos de campo (0x13 instrucao 0x14 resultado 0x15) por
-    # inteiro - mais seguro descartar do que arriscar ler a instrucao de
-    # campo (URLs, comandos de TOC/objetos incorporados) como narracao.
     limpo = []
-    dentro_campo = 0
-    for ch in bruto:
+    for ch in _remover_campos(bruto):
         code = ord(ch)
-        if code == 0x13:
-            dentro_campo += 1
-            continue
-        if code == 0x15:
-            dentro_campo = max(0, dentro_campo - 1)
-            continue
-        if dentro_campo > 0:
-            continue
         if code in (0x0D, 0x07):  # marca de paragrafo / celula-linha de tabela
             limpo.append("\n\n")
         elif code in (0x0B, 0x0C):  # quebra de linha / quebra de pagina
             limpo.append("\n")
         elif code == 0x09:
             limpo.append(" ")
-        elif code < 0x20 and code not in (0x0A,):
-            continue  # outros controles (figuras, notas, anotacoes) descartados
+        elif code != 0x0A and unicodedata.category(ch) == "Cc":
+            # Outros controles (figuras, notas, anotacoes, DEL e C1) nao sao texto.
+            continue
         else:
             limpo.append(ch)
 

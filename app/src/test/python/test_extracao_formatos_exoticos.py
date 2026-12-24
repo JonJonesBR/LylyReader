@@ -18,6 +18,7 @@ sys.path.insert(0, str(PYTHON_SRC))
 
 from audiobook_android import extrair_texto_estruturado  # noqa: E402
 from utils import extrair_texto_limpo  # noqa: E402
+from doc_extract import _limpar_texto_doc  # noqa: E402
 
 
 # ── Auxiliares de geração ─────────────────────────────────────────────────────
@@ -704,6 +705,71 @@ def test_doc_corrompido_devolve_erro_claro(tmp_path):
     with pytest.raises(Exception) as ctx:
         _conversao(doc)
     assert "invalido" in str(ctx.value)
+
+
+# Texto bruto do .doc: \x13 abre o campo, \x14 separa instrução e resultado, \x15 fecha.
+# Testado direto no texto, sem gerar um .doc real.
+
+def test_doc_link_mantem_so_o_texto_visivel():
+    bruto = 'Veja o \x13 HYPERLINK "https://exemplo.org/manual" \x14manual de uso\x15 antes.'
+    assert _limpar_texto_doc(bruto) == "Veja o manual de uso antes."
+
+
+def test_doc_toc_some_inteiro_e_paragrafos_ao_redor_ficam():
+    bruto = (
+        'Sumário\r\x13 TOC \\o "1-3" \x14Capítulo 1\t3\rCapítulo 2\t5\x15\r'
+        "Depois do sumário."
+    )
+    assert _limpar_texto_doc(bruto) == "Sumário\n\nDepois do sumário."
+
+
+def test_doc_campo_aninhado_na_instrucao_nao_vaza_no_texto():
+    bruto = 'Veja \x13 HYPERLINK \x13 PAGE \x14 9 \x15 "u" \x14texto do link\x15 fim.'
+    assert _limpar_texto_doc(bruto) == "Veja texto do link fim."
+
+
+def test_doc_campo_descartado_aninhado_em_link_some_so_ele():
+    bruto = 'Veja \x13 HYPERLINK "u" \x14 o \x13 TOC \x14 X \x15 link\x15 fim.'
+    resultado = _limpar_texto_doc(bruto)
+    assert " ".join(resultado.split()) == "Veja o link fim."
+
+
+def test_doc_campo_sem_fim_nao_perde_os_paragrafos_seguintes():
+    bruto = 'Primeiro \x13 HYPERLINK "u" \x14link\rParágrafo seguinte.\rÚltimo.'
+    assert _limpar_texto_doc(bruto) == "Primeiro link\n\nParágrafo seguinte.\n\nÚltimo."
+
+
+def test_doc_campo_descartado_sem_fim_nao_perde_o_resto_do_livro():
+    bruto = "A \x13 PAGE \x14 1\rSegundo.\rTerceiro."
+    assert _limpar_texto_doc(bruto) == "A\n\nSegundo.\n\nTerceiro."
+
+
+def test_doc_link_de_varios_paragrafos_dentro_do_sumario_nao_vaza():
+    bruto = "\x13 TOC \x14\x13 HYPERLINK \x14Cap\rUm\x15\rCap Dois\x15\rFim"
+    assert _limpar_texto_doc(bruto) == "Fim"
+
+
+def test_doc_campo_sem_resultado_some_inteiro():
+    bruto = 'Antes \x13 HYPERLINK "http://x"\rDepois.'
+    assert _limpar_texto_doc(bruto) == "Antes\n\nDepois."
+
+
+def test_doc_campo_sem_separador_some_e_o_resto_fica():
+    bruto = 'Veja \x13 HYPERLINK "http://x" \x15 fim.'
+    assert " ".join(_limpar_texto_doc(bruto).split()) == "Veja fim."
+
+
+def test_doc_page_numpages_e_embed_somem_com_o_resultado():
+    bruto = "Página \x13 PAGE \x14 1\x15 de \x13 NUMPAGES \x14 9\x15 fim\x13 EMBED Word.Doc \x14 obj\x15."
+    assert " ".join(_limpar_texto_doc(bruto).split()) == "Página de fim."
+
+
+def test_doc_nenhum_controle_sobra_no_texto():
+    bruto = 'A\x01B\x08C\x1fD\x7fE\x85F\x0bG\x13 HYPERLINK "u" \x14H\x15\x09I\x0cJ'
+    resultado = _limpar_texto_doc(bruto)
+    assert not [c for c in resultado if c != "\n" and (ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F)]
+    assert "HYPERLINK" not in resultado
+    assert "http" not in resultado
 
 
 def test_mobi_corrompido_devolve_erro_claro(tmp_path):
