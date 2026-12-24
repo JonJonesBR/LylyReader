@@ -150,7 +150,7 @@ class VoiceSelectionDelegate(
     private fun abrirFluxoVozAndroid(comparacao: Comparacao?) {
         val engines = AndroidTtsEngineDiscovery.listEngines(activity)
         if (engines.isEmpty()) {
-            Toast.makeText(activity, R.string.erro_nenhum_motor_tts, Toast.LENGTH_SHORT).show()
+            avisarSemMotorDeVoz(activity)
             return
         }
         if (engines.size == 1) {

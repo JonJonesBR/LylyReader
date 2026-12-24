@@ -76,7 +76,7 @@
         <EditText
             android:id="@+id/etFiltroVozes"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:hint="@string/hint_filtrar_vozes"
             android:inputType="text"
@@ -88,8 +88,8 @@
 
         <ImageButton
             android:id="@+id/btnLimparFiltroVozes"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/voice_filtro_limpar_desc"

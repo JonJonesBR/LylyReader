@@ -73,7 +73,7 @@
     <string name="dialog_download_piper_message">Downloads this offline voice (about %1$d MB). License: %2$s. Continue?</string>
     <string name="piper_license_notice_public_domain">The Piper model repository lists the voice files under MIT; the model card lists %1$s training data as public domain.</string>
     <string name="piper_license_notice_apache">The Piper model repository lists the voice files under MIT; the model card lists %1$s training data under Apache-2.0.</string>
-    <string name="preview_kokoro_falha">Failed to download the Kokoro voice sample. Check your connection and try again.</string>
+    <string name="preview_kokoro_falha">Could not download the sample of %1$s. Check your connection and try again.</string>
     <string name="dialog_download_android_voice_title">Voice data not installed</string>
     <string name="dialog_download_android_voice_message">This voice is known by the device\'s TTS engine, but its data hasn\'t been downloaded yet. Open the system settings to download it, then come back and pick it again.</string>
     <string name="btn_abrir_configuracoes">Open settings</string>
@@ -122,7 +122,6 @@
     <string name="dialog_audiobook_duplicado_msg">There\'s already an audiobook named \"%1$s\" in your library. Convert it again anyway?</string>
     <string name="dialog_audiobook_duplicado_confirmar">Convert anyway</string>
     <string name="status_unsupported_format">⚠ Unsupported format: .%1$s\nSupported: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
-    <string name="status_file_read_error_detail">❌ Could not read the file.\nCheck if it is corrupted or protected.</string>
     <string name="reader_progresso_iniciando">Starting...</string>
     <string name="status_starting">⏳ Starting...</string>
     <string name="share_audiobook_chooser">Share audiobook</string>
@@ -206,7 +205,6 @@
     <string name="pocket_download_message">Download the %2$s Pocket TTS package (~%1$d MB) for offline use? License: %3$s.</string>
     <string name="pocket_mobile_data_notice">You are not on Wi-Fi. This download will use mobile data.</string>
     <string name="pocket_license_notice">CC BY 4.0 · attribution required</string>
-    <string name="preview_pocket_failure">Could not generate the Pocket sample. Check that this language pack is installed.</string>
     <string name="label_gemini_key">Gemini API Key</string>
     <string name="label_elevenlabs_key">ElevenLabs API Key</string>
 
@@ -459,6 +457,8 @@
     <string name="dialogo_escolher_motor_titulo">Choose a TTS engine</string>
     <string name="toast_carregando_vozes_android">Loading voices…</string>
     <string name="erro_nenhum_motor_tts">No TTS engine found. Install a voice engine (e.g., Google TTS) from the Play Store.</string>
+    <string name="btn_abrir_loja">Open Play Store</string>
+    <string name="toast_sem_loja_de_apps">There is no app store on this device. Install the voice engine another way.</string>
     <string name="erro_nenhuma_voz_motor">No voices found for this engine. Open the engine settings and download voices.</string>
     <string name="erro_precisa_configurar_voz_dispositivo">Set up a device voice first: tap \"Select voice\" → \"Device voices\"</string>
     <string name="aviso_voz_generica_motor">This engine uses its own default voice. Open the engine\'s app and choose the voice/language there — it will apply here automatically.</string>
@@ -1344,6 +1344,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="bib_add_link_sub">Direct address of a file (EPUB, PDF, TXT...)</string>
     <string name="link_titulo">Import from a link</string>
     <string name="compartilhado_texto_vazio">No text was received to add.</string>
+    <string name="compartilhado_falha_vazio">This file is empty, so there is nothing to add.</string>
+    <string name="compartilhado_falha_sem_permissao">LylyReader could not open this file. Share it again from the app that has it.</string>
+    <string name="compartilhado_falha_ilegivel">This file could not be read. It may be damaged or protected by a password.</string>
     <string name="link_hint">Paste the file address</string>
     <string name="link_aviso">Works with direct links, including Google Drive and Dropbox. You are responsible for what you download.</string>
     <string name="link_declaracao">I declare that I have the right to use this content (it is mine, it is public domain or I have permission).</string>
@@ -1367,7 +1370,6 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="status_conversion_error">⚠ Error: %1$s</string>
     <string name="status_concluido">Done!</string>
     <string name="status_gerando_amostra">Generating sample…</string>
-    <string name="status_amostra_onnx_falha">⚠ Failed to generate the ONNX sample. Check that the model was downloaded.</string>
     <string name="status_amostra_falha">⚠ Failed to generate the sample.</string>
     <!-- Assistente que libera a clonagem com o arquivo oficial da Kyutai (sem login no app) -->
     <string name="clone_prep_title_intro">Unlock voice cloning</string>
@@ -1430,7 +1432,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_arquivo_audio_nao_encontrado">Audio file not found.</string>
     <string name="erro_guiada_trecho_nao_tocou">Could not play this passage. Tap play to try again.</string>
     <string name="amostra_pronta">Sample ready</string>
-    <string name="amostra_falha_dispositivo">Could not create a sample with the device voice.</string>
+    <string name="amostra_falha_voz">Could not create the sample for %1$s. Try again or choose another voice.</string>
     <string name="erro_desconhecido">Unknown error</string>
     <string name="estilo_ficcao_cientifica">Science fiction</string>
     <string name="erro_download_desconhecido">Unknown error</string>

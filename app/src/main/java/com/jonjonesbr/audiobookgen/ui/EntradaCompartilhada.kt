@@ -11,11 +11,15 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
+import com.jonjonesbr.audiobookgen.domain.MotivoFalhaImportacao
 import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import com.jonjonesbr.audiobookgen.domain.TextoCompartilhado
 import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.domain.interpretarCompartilhado
+import com.jonjonesbr.audiobookgen.domain.motivoDaFalhaDeImportacao
+import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -69,9 +73,12 @@ class EntradaCompartilhada(private val activity: AppCompatActivity) {
                 activity.startActivity(biblioteca())
             } else {
                 Toast.makeText(activity, R.string.bib_importando, Toast.LENGTH_SHORT).show()
-                abrir(
-                    runCatching { BibliotecaStore.importarDeUri(activity.applicationContext, uri, nome) }.getOrNull()
-                )
+                val resultado = runCatching {
+                    BibliotecaStore.importarDeUri(activity.applicationContext, uri, nome)
+                }
+                // Girar a tela cancela esta importação e a nova tela recomeça: não é falha
+                ensureActive()
+                abrir(resultado)
             }
             activity.finish()
         }
@@ -85,15 +92,32 @@ class EntradaCompartilhada(private val activity: AppCompatActivity) {
         }
     }
 
-    /** Livro importado: abre a tela dele por cima da biblioteca. Sem livro: avisa e fica na biblioteca. */
-    private fun abrir(livro: LivroBiblioteca?) {
+    /** Livro importado: abre a tela dele por cima da biblioteca. Falha: avisa o motivo e fica na biblioteca. */
+    private fun abrir(resultado: Result<LivroBiblioteca>) {
+        resultado.exceptionOrNull()?.let { erro -> avisarFalha(erro) }
+        val livro = resultado.getOrNull()
         if (livro == null) {
-            avisar(R.string.status_file_read_error_detail)
             activity.startActivity(biblioteca())
             return
         }
         val tela = Intent(activity, LivroActivity::class.java).putExtra(LivroActivity.EXTRA_ID, livro.id)
         activity.startActivities(arrayOf(biblioteca(), tela))
+    }
+
+    /** Mostra o motivo; a causa vai para o log sem o nome do livro (o caminho pode vir na exceção). */
+    private fun avisarFalha(erro: Throwable) {
+        val motivo = motivoDaFalhaDeImportacao(erro)
+        CrashLogWriter.log(null, "importarCompartilhado", "motivo=$motivo; tipo=${erro::class.java.simpleName}")
+        avisar(textoDaFalha(motivo))
+    }
+
+    @StringRes
+    private fun textoDaFalha(motivo: MotivoFalhaImportacao): Int = when (motivo) {
+        MotivoFalhaImportacao.VAZIO -> R.string.compartilhado_falha_vazio
+        MotivoFalhaImportacao.GRANDE -> R.string.extracao_arquivo_grande
+        MotivoFalhaImportacao.SEM_PERMISSAO -> R.string.compartilhado_falha_sem_permissao
+        MotivoFalhaImportacao.SEM_ESPACO -> R.string.erro_amigavel_sem_espaco
+        MotivoFalhaImportacao.ILEGIVEL -> R.string.compartilhado_falha_ilegivel
     }
 
     private fun biblioteca() = Intent(activity, MeusLivrosActivity::class.java)
@@ -116,7 +140,7 @@ class EntradaCompartilhada(private val activity: AppCompatActivity) {
             else -> null
         }
 
-        private suspend fun gravarNaBiblioteca(ctx: Context, texto: TextoCompartilhado.Livro): LivroBiblioteca? =
+        private suspend fun gravarNaBiblioteca(ctx: Context, texto: TextoCompartilhado.Livro): Result<LivroBiblioteca> =
             withContext(Dispatchers.IO) {
                 // Nome próprio por pedido: girar a tela no meio não apaga o arquivo da importação que recomeçou.
                 val pasta = File(ctx.cacheDir, PASTA_TEMPORARIA).apply { mkdirs() }
@@ -128,7 +152,7 @@ class EntradaCompartilhada(private val activity: AppCompatActivity) {
                             ctx, arquivo, texto.nomeArquivo, OrigemLivro.ARQUIVO, null,
                             tituloPreferido = texto.nomeArquivo.removeSuffix(".txt")
                         )
-                    }.getOrNull()
+                    }
                 } finally {
                     arquivo.delete()
                 }

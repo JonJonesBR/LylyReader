@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.domain
 
 import android.app.Application
+import androidx.annotation.StringRes
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.textoFaladoDoSupertonic
@@ -30,6 +31,14 @@ sealed class ResultadoAmostra {
  */
 internal fun nomeArquivoCacheAmostra(prefixoMotor: String, voz: String, texto: String): String =
     "preview_${prefixoMotor}_${voz.hashCode()}_${texto.hashCode()}.wav"
+
+/**
+ * Recurso da mensagem de falha da amostra. Quase tudo cita só a voz escolhida; a mensagem de rede
+ * vale só para o download do clipe do Kokoro, nunca para a síntese local nem para outro motor.
+ */
+@StringRes
+internal fun recursoFalhaAmostra(motor: String, porRede: Boolean = false): Int =
+    if (porRede && motor == "kokoro") R.string.preview_kokoro_falha else R.string.amostra_falha_voz
 
 /**
  * Gera a amostra de voz (prévia) para o motor indicado. Não toca áudio nem mexe no estado da
@@ -85,7 +94,7 @@ class AmostraVozUseCase(
                 ResultadoAmostra.Pronta(outFile.absolutePath)
             } else {
                 CrashLogWriter.log(result.exceptionOrNull(), "gerarAmostra", "voz=$voz")
-                ResultadoAmostra.Falha("⚠ " + app.getString(R.string.amostra_falha_dispositivo))
+                ResultadoAmostra.Falha("⚠ " + mensagemFalha(voz, "android"))
             }
         }
 
@@ -131,7 +140,8 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                ResultadoAmostra.Falha(app.getString(R.string.status_amostra_onnx_falha))
+                registrarFalha("onnx", voz, "síntese ONNX sem áudio válido")
+                ResultadoAmostra.Falha("⚠ " + mensagemFalha(voz, "onnx"))
             }
         }
 
@@ -164,9 +174,8 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                ResultadoAmostra.Falha(
-                    synthesizer.ultimoErro() ?: app.getString(R.string.preview_kokoro_falha)
-                )
+                registrarFalha("kokoro", voz, synthesizer.ultimoErro())
+                ResultadoAmostra.Falha(mensagemFalha(voz, "kokoro"))
             }
         }
 
@@ -178,7 +187,8 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                ResultadoAmostra.Falha(app.getString(R.string.preview_kokoro_falha))
+                registrarFalha("kokoro", voz, "download do clipe sem arquivo")
+                ResultadoAmostra.Falha(mensagemFalha(voz, "kokoro", porRede = true))
             }
         }
 
@@ -194,9 +204,8 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                ResultadoAmostra.Falha(
-                    synthesizer.ultimoErro() ?: app.getString(R.string.preview_pocket_failure)
-                )
+                registrarFalha("pocket", voz, synthesizer.ultimoErro())
+                ResultadoAmostra.Falha(mensagemFalha(voz, "pocket"))
             }
         }
 
@@ -210,7 +219,8 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                ResultadoAmostra.Falha(synthesizer.ultimoErro() ?: app.getString(R.string.preview_kokoro_falha))
+                registrarFalha("phonon", voz, synthesizer.ultimoErro())
+                ResultadoAmostra.Falha(mensagemFalha(voz, "phonon"))
             }
         }
 
@@ -239,6 +249,17 @@ class AmostraVozUseCase(
             is PreviewResult.Success -> ResultadoAmostra.Pronta(result.caminho)
             is PreviewResult.Error -> ResultadoAmostra.Falha("⚠ ${result.mensagem}")
         }
+    }
+
+    /** Mensagem de falha que cita a voz escolhida. Sem id técnico: só se a voz não estiver no catálogo. */
+    private fun mensagemFalha(voz: String, motor: String, porRede: Boolean = false): String {
+        val nome = VoiceCatalog.findAny(voz)?.nomeExibido(app) ?: voz
+        return app.getString(recursoFalhaAmostra(motor, porRede), nome)
+    }
+
+    /** A causa técnica da falha vai para o log, nunca para a tela. */
+    private fun registrarFalha(motor: String, voz: String, causa: String?) {
+        CrashLogWriter.log(null, "gerarAmostra", "motor=$motor; voz=$voz; causa=${causa ?: "desconhecida"}")
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import com.jonjonesbr.audiobookgen.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -41,5 +42,22 @@ class AmostraVozUseCaseTest {
         val nomes = listOf("onnx_100" to "um", "onnx_120" to "um", "onnx_100" to "dois", "onnx_120" to "dois")
             .map { (prefixo, texto) -> nomeArquivoCacheAmostra(prefixo, "voz", texto) }
         assertEquals(nomes.size, nomes.toSet().size)
+    }
+
+    @Test
+    fun amostraPhononNaoCitaKokoro() {
+        // Falha do Phonon nunca usa a mensagem do Kokoro (que fala de download).
+        assertNotEquals(R.string.preview_kokoro_falha, recursoFalhaAmostra("phonon", porRede = true))
+        assertEquals(R.string.amostra_falha_voz, recursoFalhaAmostra("phonon"))
+    }
+
+    @Test
+    fun `falha ao baixar a amostra do kokoro usa a mensagem de rede`() {
+        assertEquals(R.string.preview_kokoro_falha, recursoFalhaAmostra("kokoro", porRede = true))
+    }
+
+    @Test
+    fun `falha de sintese local nunca fala de rede`() {
+        assertEquals(R.string.amostra_falha_voz, recursoFalhaAmostra("kokoro"))
     }
 }

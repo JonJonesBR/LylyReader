@@ -73,7 +73,7 @@
     <string name="dialog_download_piper_message">Baixa esta voz offline (aproximadamente %1$d MB). Licença: %2$s. Continuar?</string>
     <string name="piper_license_notice_public_domain">O repositório dos modelos Piper identifica os arquivos de voz sob MIT; o model card informa que os dados de treinamento %1$s estão em domínio público.</string>
     <string name="piper_license_notice_apache">O repositório dos modelos Piper identifica os arquivos de voz sob MIT; o model card informa que os dados de treinamento %1$s estão sob Apache-2.0.</string>
-    <string name="preview_kokoro_falha">Falha ao baixar a amostra da voz Kokoro. Verifique sua conexão e tente novamente.</string>
+    <string name="preview_kokoro_falha">Não foi possível baixar a amostra de %1$s. Verifique sua conexão e tente novamente.</string>
     <string name="dialog_download_android_voice_title">Dados da voz não instalados</string>
     <string name="dialog_download_android_voice_message">O motor de TTS do aparelho conhece essa voz, mas os dados dela ainda não foram baixados. Abra as configurações do sistema para baixar, depois volte e escolha a voz de novo.</string>
     <string name="btn_abrir_configuracoes">Abrir configurações</string>
@@ -122,7 +122,6 @@
     <string name="dialog_audiobook_duplicado_msg">Já existe um audiobook chamado \"%1$s\" na sua biblioteca. Converter de novo mesmo assim?</string>
     <string name="dialog_audiobook_duplicado_confirmar">Converter mesmo assim</string>
     <string name="status_unsupported_format">⚠ Formato não suportado: .%1$s\nSuporte: EPUB, PDF, TXT, MD, DOC, DOCX, MOBI</string>
-    <string name="status_file_read_error_detail">❌ Não foi possível ler o arquivo.\nVerifique se ele não está corrompido ou protegido.</string>
     <string name="reader_progresso_iniciando">Iniciando...</string>
     <string name="status_starting">⏳ Iniciando...</string>
     <string name="share_audiobook_chooser">Compartilhar audiobook</string>
@@ -207,7 +206,6 @@
     <string name="pocket_download_message">Baixar o pacote Pocket TTS em %2$s (~%1$d MB) para usar offline? Licença: %3$s.</string>
     <string name="pocket_mobile_data_notice">Você não está no Wi-Fi. Este download usará dados móveis.</string>
     <string name="pocket_license_notice">CC BY 4.0 · exige atribuição</string>
-    <string name="preview_pocket_failure">Não foi possível gerar a amostra Pocket. Confira se o pacote deste idioma está instalado.</string>
     <string name="label_gemini_key">Chave API Gemini</string>
     <string name="label_elevenlabs_key">Chave API ElevenLabs</string>
 
@@ -467,6 +465,8 @@
     <string name="dialogo_escolher_motor_titulo">Escolha um motor TTS</string>
     <string name="toast_carregando_vozes_android">Carregando vozes…</string>
     <string name="erro_nenhum_motor_tts">Nenhum motor TTS encontrado. Instale um motor de voz (ex.: Google TTS) pela Play Store.</string>
+    <string name="btn_abrir_loja">Abrir a Play Store</string>
+    <string name="toast_sem_loja_de_apps">Não há loja de apps neste aparelho. Instale o motor de voz de outra forma.</string>
     <string name="erro_nenhuma_voz_motor">Nenhuma voz encontrada para este motor. Abra as configurações do motor e baixe vozes.</string>
     <string name="erro_precisa_configurar_voz_dispositivo">Configure uma voz do dispositivo primeiro: toque em \"Selecionar voz\" → \"Vozes do dispositivo\"</string>
     <string name="aviso_voz_generica_motor">Esse motor usa a própria voz padrão dele. Abra o app do motor e escolha lá o idioma/voz desejada — vai refletir aqui automaticamente.</string>
@@ -1349,6 +1349,9 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="bib_add_link_sub">Endereço direto de um arquivo (EPUB, PDF, TXT...)</string>
     <string name="link_titulo">Importar de um link</string>
     <string name="compartilhado_texto_vazio">Nenhum texto recebido para adicionar.</string>
+    <string name="compartilhado_falha_vazio">Este arquivo está vazio, então não há nada para adicionar.</string>
+    <string name="compartilhado_falha_sem_permissao">O LylyReader não conseguiu abrir este arquivo. Compartilhe de novo pelo app que o tem.</string>
+    <string name="compartilhado_falha_ilegivel">Não foi possível ler este arquivo. Ele pode estar danificado ou protegido por senha.</string>
     <string name="link_hint">Cole o endereço do arquivo</string>
     <string name="link_aviso">Funciona com links diretos, inclusive do Google Drive e do Dropbox. O conteúdo baixado é de sua responsabilidade.</string>
     <string name="link_declaracao">Declaro que tenho o direito de usar este conteúdo (é meu, é de domínio público ou tenho permissão).</string>
@@ -1372,7 +1375,6 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="status_conversion_error">⚠ Erro: %1$s</string>
     <string name="status_concluido">Concluído!</string>
     <string name="status_gerando_amostra">Gerando amostra…</string>
-    <string name="status_amostra_onnx_falha">⚠ Falha ao gerar a amostra ONNX. Verifique se o modelo foi baixado.</string>
     <string name="status_amostra_falha">⚠ Falha ao gerar a amostra.</string>
     <!-- Assistente que libera a clonagem com o arquivo oficial da Kyutai (sem login no app) -->
     <string name="clone_prep_title_intro">Liberar a clonagem de voz</string>
@@ -1435,7 +1437,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="erro_arquivo_audio_nao_encontrado">Arquivo de áudio não encontrado.</string>
     <string name="erro_guiada_trecho_nao_tocou">Não foi possível tocar este trecho. Toque em tocar para tentar de novo.</string>
     <string name="amostra_pronta">Amostra pronta</string>
-    <string name="amostra_falha_dispositivo">Falha ao gerar amostra com voz do dispositivo.</string>
+    <string name="amostra_falha_voz">Não foi possível criar a amostra de %1$s. Tente de novo ou escolha outra voz.</string>
     <string name="erro_desconhecido">Erro desconhecido</string>
     <string name="estilo_ficcao_cientifica">Ficção científica</string>
     <string name="erro_download_desconhecido">Erro desconhecido</string>
