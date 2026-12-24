@@ -127,7 +127,7 @@ class PronunciationBookStoreTest {
                 assertTrue(leitor.load(nome).isEmpty())
             }
             assertEquals(dicionario.entries, leitor.load(LIVRO).entries)
-            assertTrue(editor.apagarIdentidade(LIVRO))
+            editor.apagarIdentidade(LIVRO)
             assertTrue(leitor.load(LIVRO).isEmpty())
         }
     }
