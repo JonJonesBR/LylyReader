@@ -7,6 +7,11 @@ import json
 import re
 from typing import List, Dict, Tuple, Any
 
+# Versão desta limpeza. Os índices de parágrafo gravados (posição, marcadores, destaques, personagens) carregam a
+# versão em que foram criados; ao subir este número, a migração (migracao_limpeza.py) leva esses dados para a nova.
+# Deve bater com VERSAO_DA_LIMPEZA em VersaoDaLimpeza.kt (teste VersaoDaLimpezaTest).
+VERSAO_LIMPEZA = 1
+
 # ── Padrões de Sumário ────────────────────────────────────────────────────────
 
 _TOC_HEADER = re.compile(

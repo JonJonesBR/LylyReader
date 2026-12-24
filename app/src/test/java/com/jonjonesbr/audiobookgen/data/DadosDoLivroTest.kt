@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.SpeakerEdits
+import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +38,7 @@ class DadosDoLivroTest {
     @Test
     fun migrarLevaMarcadoresDestaquesRecentesEPosicaoParaOCaminhoNovo() {
         BookmarkStore.adicionar(ctx, antigo, "Cap. 1", 7)
-        HighlightStore.adicionar(ctx, antigo, 3, 0..4, "nota")
+        HighlightStore.adicionar(ctx, antigo, HighlightStore.NovoDestaque(3, 0..4, "nota"))
         RecentReadingsStore.record(ctx, antigo, "Livro")
         prefs().edit().putInt("reader_scroll_$antigo", 40).apply()
 
@@ -70,10 +72,55 @@ class DadosDoLivroTest {
     }
 
     @Test
+    fun totalEVersaoSeguemAPosicaoDoCaminhoAntigoQueVence() {
+        prefs().edit()
+            .putInt("reader_scroll_$antigo", 38).putInt("reader_total_$antigo", 60)
+            .putInt("reader_limpeza_versao_$antigo", 1)
+            .putInt("reader_scroll_$novo", 25).putInt("reader_total_$novo", 90)
+            .putInt("reader_limpeza_versao_$novo", 2)
+            .apply()
+
+        DadosDoLivro.migrar(ctx, antigo, novo)
+
+        assertEquals(38, prefs().getInt("reader_scroll_$novo", -1))
+        assertEquals(60, prefs().getInt("reader_total_$novo", -1))
+        assertEquals(1, prefs().getInt("reader_limpeza_versao_$novo", -1))
+    }
+
+    @Test
+    fun totalEVersaoDoCaminhoNovoFicamQuandoEleVence() {
+        prefs().edit()
+            .putInt("reader_scroll_$antigo", 10).putInt("reader_total_$antigo", 60)
+            .putInt("reader_limpeza_versao_$antigo", 1)
+            .putInt("reader_scroll_$novo", 25).putInt("reader_total_$novo", 90)
+            .putInt("reader_limpeza_versao_$novo", 2)
+            .apply()
+
+        DadosDoLivro.migrar(ctx, antigo, novo)
+
+        assertEquals(90, prefs().getInt("reader_total_$novo", -1))
+        assertEquals(2, prefs().getInt("reader_limpeza_versao_$novo", -1))
+    }
+
+    @Test
+    fun personagensCopiamASuaVersaoJuntoComOsArquivos() {
+        val pasta = File(ctx.filesDir, "speaker_attribution")
+        val paragrafos = listOf("Ana disse “oi”.")
+        val edicoes = SpeakerEdits(aliases = emptyMap(), lines = mapOf((0 to 1) to "Ana"))
+        SpeakerEditsStore(pasta).save(antigo, paragrafos, edicoes)
+        prefs().edit().putInt("reader_personagens_versao_$antigo", 2).apply()
+
+        DadosDoLivro.migrar(ctx, antigo, novo)
+
+        assertEquals(2, prefs().getInt("reader_personagens_versao_$novo", -1))
+        assertEquals("Ana", SpeakerEditsStore(pasta).load(novo, paragrafos).lines[0 to 1])
+    }
+
+    @Test
     fun removerApagaSoOsDadosDoLivroRemovido() {
         BookmarkStore.adicionar(ctx, antigo, "Cap. 1", 7)
         BookmarkStore.adicionar(ctx, novo, "Outro livro", 1)
-        HighlightStore.adicionar(ctx, antigo, 3, 0..4)
+        HighlightStore.adicionar(ctx, antigo, HighlightStore.NovoDestaque(3, 0..4))
         prefs().edit().putInt("reader_scroll_$antigo", 40).putInt("reader_scroll_$novo", 5).apply()
 
         DadosDoLivro.remover(ctx, antigo)

@@ -326,6 +326,9 @@ class SpeakerAiStore(private val directory: File) {
         fileFor(bookIdentity).delete()
     }
 
+    /** Há correções da IA gravadas para o livro (qualquer texto)? Usado pela migração da limpeza. */
+    fun possuiDados(bookIdentity: String): Boolean = bookIdentity.isNotBlank() && fileFor(bookIdentity).isFile
+
     /** Migração de caminho: leva as correções da IA para a identidade nova, se ela ainda não tiver as suas. */
     fun migrarIdentidade(antiga: String, nova: String): Boolean {
         if (antiga.isBlank() || nova.isBlank() || antiga == nova) return false

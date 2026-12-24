@@ -1,8 +1,12 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.CHAVE_VERSAO_LIMPEZA_JSON
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
+import com.jonjonesbr.audiobookgen.domain.ItemMigrado
+import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
 import com.jonjonesbr.audiobookgen.domain.reindexarItensDoLivro
+import com.jonjonesbr.audiobookgen.domain.versaoDoJson
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -18,6 +22,18 @@ object HighlightStore {
     private const val PREFS = "audiobookgen_prefs"
     private const val KEY = "highlights"
 
+    /** Destaque feito na tela: [trecho] é a faixa (índices) dentro do parágrafo [indiceParagrafo]. */
+    data class NovoDestaque(
+        val indiceParagrafo: Int,
+        val trecho: IntRange,
+        val nota: String = "",
+        val textoDoTrecho: String = "",
+    )
+
+    /**
+     * [trecho]: o texto destacado (guardado para conferir a migração da limpeza). [versaoLimpeza]: versão em que os
+     * offsets foram gravados (ausente = 1).
+     */
     data class Highlight(
         val id: String,
         val caminhoLivro: String,
@@ -25,7 +41,9 @@ object HighlightStore {
         val inicio: Int,
         val fim: Int,
         val nota: String,
-        val ts: Long
+        val ts: Long,
+        val trecho: String = "",
+        val versaoLimpeza: Int = 1,
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -38,22 +56,18 @@ object HighlightStore {
      * Android) — NÃO um IntRange inclusive literal, que perderia o último caractere da marca.
      */
     @Synchronized
-    fun adicionar(
-        ctx: Context,
-        caminhoLivro: String,
-        indiceParagrafo: Int,
-        trecho: IntRange,
-        nota: String = ""
-    ) {
-        if (caminhoLivro.isBlank() || trecho.isEmpty()) return
+    fun adicionar(ctx: Context, caminhoLivro: String, novo: NovoDestaque) {
+        if (caminhoLivro.isBlank() || novo.trecho.isEmpty()) return
         val highlight = Highlight(
             id = UUID.randomUUID().toString(),
             caminhoLivro = caminhoLivro,
-            indiceParagrafo = indiceParagrafo,
-            inicio = trecho.first,
-            fim = trecho.last + 1,
-            nota = nota,
-            ts = System.currentTimeMillis()
+            indiceParagrafo = novo.indiceParagrafo,
+            inicio = novo.trecho.first,
+            fim = novo.trecho.last + 1,
+            nota = novo.nota,
+            ts = System.currentTimeMillis(),
+            trecho = novo.textoDoTrecho,
+            versaoLimpeza = VERSAO_DA_LIMPEZA,
         )
         val atuais = loadAll(ctx)
         val mesclados = mesclarDestaque(atuais, highlight)
@@ -96,6 +110,36 @@ object HighlightStore {
     @Synchronized
     fun remover(ctx: Context, id: String) {
         save(ctx, loadAll(ctx).filter { it.id != id })
+    }
+
+    /**
+     * Migração da limpeza: os destaques da [versaoAntiga] do livro passam para o parágrafo e os offsets novos
+     * ([migrados], pelo id) e para a versão atual. Destaque sem entrada em [migrados] fica como está; nenhum é apagado.
+     */
+    @Synchronized
+    fun aplicarMigracaoDaLimpeza(
+        ctx: Context,
+        caminhoLivro: String,
+        versaoAntiga: Int,
+        migrados: Map<String, ItemMigrado>,
+    ) {
+        val atuais = loadAll(ctx)
+        val novos = atuais.map { h ->
+            val migrado = migrados[h.id]
+            if (h.caminhoLivro == caminhoLivro && h.versaoLimpeza == versaoAntiga && migrado != null) {
+                h.copy(
+                    indiceParagrafo = migrado.indice,
+                    inicio = migrado.inicio,
+                    fim = migrado.fim,
+                    // Sem trecho novo (falha do Python), o trecho que já estava gravado fica: nunca grava vazio.
+                    trecho = migrado.trecho.ifEmpty { h.trecho },
+                    versaoLimpeza = VERSAO_DA_LIMPEZA,
+                )
+            } else {
+                h
+            }
+        }
+        if (novos != atuais) save(ctx, novos)
     }
 
     /** Migração de caminho (livro foi para a biblioteca): os destaques passam a apontar para [novo]. */
@@ -150,7 +194,9 @@ object HighlightStore {
                 inicio = o.optInt("inicio", 0),
                 fim = o.optInt("fim", 0),
                 nota = o.optString("nota", ""),
-                ts = o.optLong("ts", 0L)
+                ts = o.optLong("ts", 0L),
+                trecho = o.optString("trecho", ""),
+                versaoLimpeza = versaoDoJson(o),
             )
         }
 
@@ -166,6 +212,8 @@ object HighlightStore {
                     .put("fim", it.fim)
                     .put("nota", it.nota)
                     .put("ts", it.ts)
+                    .put("trecho", it.trecho)
+                    .put(CHAVE_VERSAO_LIMPEZA_JSON, it.versaoLimpeza)
             )
         }
         return arr

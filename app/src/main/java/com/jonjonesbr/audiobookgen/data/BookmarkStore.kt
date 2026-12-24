@@ -1,8 +1,12 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.CHAVE_VERSAO_LIMPEZA_JSON
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
+import com.jonjonesbr.audiobookgen.domain.ItemMigrado
+import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
 import com.jonjonesbr.audiobookgen.domain.reindexarItensDoLivro
+import com.jonjonesbr.audiobookgen.domain.versaoDoJson
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -13,12 +17,14 @@ object BookmarkStore {
     private const val PREFS = "audiobookgen_prefs"
     private const val KEY = "bookmarks"
 
+    /** [versaoLimpeza]: versão da limpeza em que [indiceParagrafo] foi gravado (ausente = 1). */
     data class Bookmark(
         val id: String,
         val caminhoLivro: String,
         val nome: String,
         val indiceParagrafo: Int,
-        val ts: Long
+        val ts: Long,
+        val versaoLimpeza: Int = 1,
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -33,10 +39,34 @@ object BookmarkStore {
             caminhoLivro = caminhoLivro,
             nome = nome,
             indiceParagrafo = indiceParagrafo,
-            ts = System.currentTimeMillis()
+            ts = System.currentTimeMillis(),
+            versaoLimpeza = VERSAO_DA_LIMPEZA,
         )
         val atuais = loadAll(ctx)
         save(ctx, atuais + bookmark)
+    }
+
+    /**
+     * Migração da limpeza: os marcadores da [versaoAntiga] do livro passam para o parágrafo novo ([migrados], pelo id)
+     * e para a versão atual. Marcador sem entrada em [migrados] fica como está.
+     */
+    @Synchronized
+    fun aplicarMigracaoDaLimpeza(
+        ctx: Context,
+        caminhoLivro: String,
+        versaoAntiga: Int,
+        migrados: Map<String, ItemMigrado>,
+    ) {
+        val atuais = loadAll(ctx)
+        val novos = atuais.map { b ->
+            val migrado = migrados[b.id]
+            if (b.caminhoLivro == caminhoLivro && b.versaoLimpeza == versaoAntiga && migrado != null) {
+                b.copy(indiceParagrafo = migrado.indice, versaoLimpeza = VERSAO_DA_LIMPEZA)
+            } else {
+                b
+            }
+        }
+        if (novos != atuais) save(ctx, novos)
     }
 
     @Synchronized
@@ -106,7 +136,8 @@ object BookmarkStore {
                 caminhoLivro = o.optString("caminhoLivro", ""),
                 nome = o.optString("nome", ""),
                 indiceParagrafo = o.optInt("indiceParagrafo", 0),
-                ts = o.optLong("ts", 0L)
+                ts = o.optLong("ts", 0L),
+                versaoLimpeza = versaoDoJson(o),
             )
         }
 
@@ -118,7 +149,8 @@ object BookmarkStore {
                 .put("caminhoLivro", it.caminhoLivro)
                 .put("nome", it.nome)
                 .put("indiceParagrafo", it.indiceParagrafo)
-                .put("ts", it.ts))
+                .put("ts", it.ts)
+                .put(CHAVE_VERSAO_LIMPEZA_JSON, it.versaoLimpeza))
         }
         return arr
     }

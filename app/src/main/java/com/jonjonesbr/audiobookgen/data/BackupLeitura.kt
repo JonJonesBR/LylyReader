@@ -1,7 +1,9 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.domain.CHAVE_VERSAO_LIMPEZA_JSON
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
+import com.jonjonesbr.audiobookgen.domain.versaoDoJson
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,9 +12,11 @@ internal object BackupLeitura {
     private val idValido = Regex("[a-f0-9]{16}")
     private const val PENDENTE = "leitura_pendente_"
 
-    private data class Leitura(val posicao: Int, val total: Int) {
+    /** [limpeza]: versão da limpeza da posição (ausente no backup = 1). */
+    private data class Leitura(val posicao: Int, val total: Int, val limpeza: Int = 1) {
         fun json(id: String): JSONObject =
             JSONObject().put("id", id).put("posicao", posicao).put("total", total)
+                .put(CHAVE_VERSAO_LIMPEZA_JSON, limpeza)
     }
 
     private fun decodificar(texto: String): Map<String, Leitura> {
@@ -25,7 +29,7 @@ internal object BackupLeitura {
             val total = item.get("total") as? Int
             require(id != null && idValido.matches(id) && id !in leituras)
             require(posicao != null && total != null && posicao in 0 until total)
-            leituras[id] = Leitura(posicao, total)
+            leituras[id] = Leitura(posicao, total, versaoDoJson(item))
         }
         return leituras
     }
@@ -55,7 +59,9 @@ internal object BackupLeitura {
         livros.forEach { (id, caminho) ->
             val posicao = app.posicaoLeitura(caminho, -1)
             val total = app.totalParagrafosLeitura(caminho)
-            if (idValido.matches(id) && posicao in 0 until total) lista.put(Leitura(posicao, total).json(id))
+            if (idValido.matches(id) && posicao in 0 until total) {
+                lista.put(Leitura(posicao, total, app.versaoLimpeza(caminho)).json(id))
+            }
         }
         prefs(ctx).all.forEach { (chave, valor) ->
             if (chave.startsWith(PENDENTE) && chave.removePrefix(PENDENTE) !in livros && valor is String) {
@@ -80,7 +86,7 @@ internal object BackupLeitura {
                     editor.putString(PENDENTE + id, leitura.json(id).toString())
                     true
                 }
-                else -> app.restaurarLeitura(caminho, leitura.posicao, leitura.total)
+                else -> app.restaurarLeitura(caminho, leitura.posicao, leitura.total, leitura.limpeza)
             }
         }
         editor.apply()
@@ -94,7 +100,7 @@ internal object BackupLeitura {
         val json = prefs.getString(chave, null) ?: return
         val leitura = decodificar("[$json]").getValue(livro.id)
         val caminho = BibliotecaStore.arquivoDo(ctx, livro).absolutePath
-        AppPrefs(ctx).restaurarLeitura(caminho, leitura.posicao, leitura.total)
+        AppPrefs(ctx).restaurarLeitura(caminho, leitura.posicao, leitura.total, leitura.limpeza)
         prefs.edit().remove(chave).apply()
     }
 }

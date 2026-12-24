@@ -12,6 +12,8 @@ import com.jonjonesbr.audiobookgen.domain.DetectedSpeaker
 import com.jonjonesbr.audiobookgen.domain.GeminiSpeakerClient
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.domain.VERSAO_DA_LIMPEZA
+import com.jonjonesbr.audiobookgen.domain.analisarESalvarPersonagens
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiPlanner
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiRunner
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
@@ -32,6 +34,8 @@ import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import com.jonjonesbr.audiobookgen.util.mostrarErro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -77,14 +81,23 @@ class ReaderPersonagensController(
     private val speakerEditsStore by lazy { SpeakerEditsStore(File(activity.filesDir, "speaker_attribution")) }
     private var speakerAiJob: Job? = null
     private var speakerAnalysisJob: Job? = null
+    private var esperaDaLimpeza: Job? = null
     private var speakerAnalysisParagraphs: List<String>? = null
     private var speakerAttribution: SpeakerAttributionResult? = null
     /** Gênero PROVÁVEL por personagem (heurística sobre o nome); só para resumo e sugestão de vozes. */
     private var speakerGenders: Map<String, SpeakerGender> = emptyMap()
     private val speakerVoiceDownloadFlow by lazy { VoiceDownloadFlow(activity) }
 
-    /** Analisa localmente sem bloquear a abertura nem a primeira fala; o resultado fica por livro. */
+    /**
+     * Analisa localmente sem bloquear a abertura nem a primeira fala; o resultado fica por livro. Só analisa o texto
+     * já limpo: o bruto ainda está na limpeza, e a migração dos personagens (que roda nela) gravaria por cima.
+     */
     fun prepararAtribuicaoDeFalantes(paragrafos: List<Paragrafo>) {
+        val estado = viewModel.uiState.value
+        if (estado.textoLimpo == null && estado.limpandoTexto) {
+            aguardarLimpezaParaAnalisar()
+            return
+        }
         val textos = paragrafos.map { it.texto }
         if (textos == speakerAnalysisParagraphs) return
         speakerAnalysisParagraphs = textos
@@ -97,20 +110,18 @@ class ReaderPersonagensController(
         speakerAnalysisJob = activity.lifecycleScope.launch {
             val (resultado, generos) = withContext(Dispatchers.IO) {
                 val analisado = speakerAttributionStore.load(identidadeLivro, textos)
+                    // Reanálise (livro novo ou algoritmo atualizado): mantém as vozes já escolhidas.
                     ?: run {
-                        // Reanálise (livro novo ou algoritmo atualizado): mantém as vozes já escolhidas.
-                        val vozes = speakerAttributionStore.previousVoices(identidadeLivro, textos)
-                        val novo = OfflineSpeakerAttributor.analyze(
+                        // Job cancelado (o texto mudou) não grava: a análise nova cuida do texto atual.
+                        ensureActive()
+                        val pasta = File(activity.filesDir, "speaker_attribution")
+                        analisarESalvarPersonagens(
+                            pasta,
+                            identidadeLivro,
                             textos,
-                            aiOverrides = speakerAiStore.load(identidadeLivro, textos).labels,
-                            edits = speakerEditsStore.load(identidadeLivro, textos)
-                        ).let { resultado ->
-                            if (vozes.isEmpty()) resultado else resultado.copy(
-                                speakers = resultado.speakers.map { it.copy(voiceId = vozes[it.id] ?: it.voiceId) }
-                            )
-                        }
-                        speakerAttributionStore.save(identidadeLivro, textos, novo, capitulos)
-                        novo
+                            capitulos,
+                            speakerAttributionStore.previousVoices(identidadeLivro, textos),
+                        ).also { appPrefs.salvarVersaoPersonagens(identidadeLivro, VERSAO_DA_LIMPEZA) }
                     }
                 analisado to analisado.speakers.associate {
                     it.id to SpeakerGenderInferrer.infer(it.name, textos)
@@ -125,6 +136,15 @@ class ReaderPersonagensController(
                 guidedPlayerManager?.takeIf { it.caminhoArquivo == identidadeLivro }?.setSpeakerAttribution(resultado)
                 avisarPersonagensEncontradosSeNecessario(resultado)
             }
+        }
+    }
+
+    /** Espera a limpeza terminar (ou falhar) e então analisa o texto que ficou pronto. */
+    private fun aguardarLimpezaParaAnalisar() {
+        if (esperaDaLimpeza?.isActive == true) return
+        esperaDaLimpeza = activity.lifecycleScope.launch {
+            viewModel.uiState.first { it.textoLimpo != null || !it.limpandoTexto }
+            viewModel.textoEfetivo()?.paragrafos?.let { prepararAtribuicaoDeFalantes(it) }
         }
     }
 

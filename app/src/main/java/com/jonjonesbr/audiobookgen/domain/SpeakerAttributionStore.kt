@@ -245,3 +245,27 @@ class SpeakerAttributionStore(private val directory: File) {
         const val KEY_CHAPTERS = "chapters"
     }
 }
+
+/**
+ * Analisa o livro (heurística local com as correções da IA e do usuário), aplica as [vozes] já escolhidas e salva o
+ * resultado. Usada pelo leitor quando não há mapa para o texto atual e pela migração da limpeza.
+ */
+fun analisarESalvarPersonagens(
+    pasta: File,
+    identidade: String,
+    textos: List<String>,
+    capitulos: List<Capitulo>,
+    vozes: Map<String, String>,
+): SpeakerAttributionResult {
+    val novo = OfflineSpeakerAttributor.analyze(
+        textos,
+        aiOverrides = SpeakerAiStore(pasta).load(identidade, textos).labels,
+        edits = SpeakerEditsStore(pasta).load(identidade, textos)
+    ).let { resultado ->
+        if (vozes.isEmpty()) resultado else resultado.copy(
+            speakers = resultado.speakers.map { it.copy(voiceId = vozes[it.id] ?: it.voiceId) }
+        )
+    }
+    SpeakerAttributionStore(pasta).save(identidade, textos, novo, capitulos)
+    return novo
+}

@@ -50,6 +50,16 @@ class HighlightStoreMesclarTest {
     }
 
     @Test
+    fun mesmoTrechoComNotaMantemAVersaoEOTextoDoExistente() {
+        val existente = destaque("1", ts = 10L).copy(trecho = "Lima", versaoLimpeza = 2)
+        val novo = destaque("2", nota = "nova", ts = 20L).copy(versaoLimpeza = 1)
+        val resultado = HighlightStore.mesclarDestaque(listOf(existente), novo).single()
+        assertEquals(2, resultado.versaoLimpeza)
+        assertEquals("Lima", resultado.trecho)
+        assertEquals("nova", resultado.nota)
+    }
+
+    @Test
     fun intervalosDiferentesMesmoSobrepostosViramDestaquesSeparados() {
         val existente = destaque("1", inicio = 0, fim = 10)
         val resultado = HighlightStore.mesclarDestaque(listOf(existente), destaque("2", inicio = 5, fim = 15))
@@ -86,11 +96,11 @@ class HighlightStoreMesclarTest {
     @Test
     fun adicionarDuasVezesNoMesmoTrechoGuardaUmSoDestaque() {
         val livro = "/livros/a.epub"
-        HighlightStore.adicionar(ctx, livro, 3, 0..4)
-        HighlightStore.adicionar(ctx, livro, 3, 0..4)
+        HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 0..4))
+        HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 0..4))
         assertEquals(1, HighlightStore.listarPara(ctx, livro).size)
 
-        HighlightStore.adicionar(ctx, livro, 3, 0..4, "com nota")
+        HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 0..4, "com nota"))
         val lista = HighlightStore.listarPara(ctx, livro)
         assertEquals(1, lista.size)
         assertEquals("com nota", lista[0].nota)
