@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -66,8 +67,9 @@ class ArtigoWebTest(unittest.TestCase):
         blocos = extrair_blocos(str(self.destino))
         self.assertEqual(["A cheia do rio", "O que mudou"], [texto for texto, titulo in blocos if titulo])
         paragrafos = [texto for texto, titulo in blocos if not titulo]
-        self.assertEqual(["Primeiro", "Segundo & meio <b>"], [texto.split(".")[0] for texto in paragrafos[:2]])
-        self.assertEqual(["Primeiro cuidado", "Segundo cuidado"], paragrafos[2:])
+        self.assertEqual("Por Redação, 10 de março", paragrafos[0])
+        self.assertEqual(["Primeiro", "Segundo & meio <b>"], [texto.split(".")[0] for texto in paragrafos[1:3]])
+        self.assertEqual(["Primeiro cuidado", "Segundo cuidado"], paragrafos[3:])
 
     def test_pagina_sem_marcacao_de_artigo(self):
         texto = self._textos(
@@ -114,6 +116,53 @@ class ArtigoWebTest(unittest.TestCase):
         cartao = f'<a href="/x"><h2>Dentro</h2><p>{FRASE * 2}</p></a>'
         blocos = self._blocos(f'<article>{_p("Um")}{cartao}{_p("Dois")}</article>')
         self.assertEqual(["Um título", "Dentro"], [texto for texto, titulo in blocos if titulo])
+
+    def test_titulo_ou_secao_com_nome_de_ruido_fica(self):
+        blocos = self._blocos(
+            f'<article><h2 id="references">Referências</h2>{_p("Um")}<h2 id="h-como-compartilhar-arquivos">Como</h2>'
+            f'{_p("Dois")}<section id="usando-social-login"><h2 class="social">Login</h2>{_p("Três")}</section>'
+            "</article>"
+        )
+        self.assertEqual(["Um título", "Referências", "Como", "Login"], [texto for texto, titulo in blocos if titulo])
+        self.assertEqual(3, sum(not titulo for _, titulo in blocos))
+
+    def test_linha_fina_do_cabecalho_do_artigo_vira_texto(self):
+        blocos = self._blocos(f"<article><header><h2>A linha-fina</h2></header>{_p('Um') * 2}</article>")
+        self.assertEqual([("Um título", True), ("A linha-fina", False)], blocos[:2])
+
+    def test_texto_entre_marcas_enganosas_de_script_fica(self):
+        texto = self._textos(
+            f'<!-- <script src="x"> -->{_p("Um")}<script>y()</script><div data-x="<style>">{_p("Dois")}</div>'
+            f'<style>p {{}}</style><svg class="icon"/><p>{FRASE}</p>'
+        )
+        self.assertIn("Um.", texto)
+        self.assertIn("Dois.", texto)
+        self.assertNotIn("y()", texto)
+
+    def test_caracteres_de_controle_por_entidade(self):
+        texto = self._textos(f"<p>&#1;</p><p>&#1;x</p><p>&#2;y</p>{_p('Um') * 2}")
+        self.assertEqual(["Um título", "x", "y"], texto.splitlines()[:3])
+
+    def test_frase_que_comeca_por_credito_fica(self):
+        frase = "Crédito, consumo e emprego cresceram no trimestre."
+        texto = self._textos(f"<p>Crédito, Ana Lima | Jornal</p><p>{frase}</p>{_p('Um') * 2}")
+        self.assertIn(frase, texto)
+        self.assertNotIn("Ana Lima", texto)
+
+    def test_paginas_hostis_nao_travam(self):
+        cidades = ", ".join(f"<a>c{i}</a>" for i in range(2000))
+        paginas = {
+            "links em sequência": f"{_p('Um') * 2}<p>{cidades} são cidades.</p>",
+            "itens aninhados": f"{_p('Um') * 2}" + "<li>" * 20000 + "<a>x</a>",
+            "muitas irmãs": f"{_p('Um') * 2}" + "<b></b><nav></nav>" * 12000,
+            "links aninhados": f"{_p('Um') * 2}" + "<a>x" * 20000,
+            "cabeçalhos aninhados": f"{_p('Um') * 2}" + "<header>" * 20000,
+        }
+        for nome, corpo in paginas.items():
+            with self.subTest(nome):
+                inicio = time.monotonic()
+                self._textos(corpo)
+                self.assertLess(time.monotonic() - inicio, 30)
 
     def test_subtitulo_sem_texto_embaixo_sai(self):
         texto = _p("Um") * 2

@@ -14,6 +14,7 @@ import java.io.File
 
 /** Do link à biblioteca: um arquivo de livro entra como está; de uma página da web entra só o texto do artigo. */
 object ImportacaoDeLink {
+    private const val IDADE_DA_SOBRA_MS = 60 * 60 * 1000L
 
     /** Trocas para teste (na JVM não há rede nem Python). */
     @Volatile
@@ -31,6 +32,7 @@ object ImportacaoDeLink {
 
     /** Lança [LinkException] com o motivo quando o link não vira livro. */
     suspend fun importar(ctx: Context, url: String): LivroBiblioteca {
+        apagarSobras(ctx)
         val baixado = baixar(ctx, url)
         return try {
             val pagina = baixado.pagina
@@ -42,6 +44,14 @@ object ImportacaoDeLink {
         } finally {
             baixado.arquivo.delete()
         }
+    }
+
+    /** Tela girada ou fechada no instante em que o download termina: ninguém recebe o arquivo para apagar. */
+    private suspend fun apagarSobras(ctx: Context) = withContext(Dispatchers.IO) {
+        val limite = System.currentTimeMillis() - IDADE_DA_SOBRA_MS
+        ctx.cacheDir.listFiles().orEmpty()
+            .filter { it.name.startsWith(LinkDownloader.PREFIXO_TEMPORARIO) && it.lastModified() < limite }
+            .forEach { it.delete() }
     }
 
     private suspend fun importarArtigo(ctx: Context, arquivo: File, pagina: LinkDownloader.Pagina): LivroBiblioteca =

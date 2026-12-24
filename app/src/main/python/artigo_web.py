@@ -18,6 +18,7 @@ LIMITE_DE_TAGS = 100_000  # aberturas e fechamentos; é o que pesa na memória (
 MINIMO_DE_TEXTO = 250  # menos que isso é tela de login, aviso de cookies ou página montada por JavaScript
 TAMANHO_DO_TITULO = 200
 _FRASE_SOLTA = 40  # texto fora de parágrafo só conta para achar o corpo a partir deste tamanho
+_NIVEIS_ACIMA = 4
 _CONVITE_CURTO = 300
 _MANCHETE = 35
 
@@ -42,6 +43,8 @@ _RE_RUIDO = re.compile(
     r"|editsection|metadata|sr-only|screen-reader-text|visually-hidden|catlinks|author-(?:box|bio)|leia-(?:tambem|mais)"
     r"|read-more|skip-link|jp-relatedposts|sharedaddy)(?:$|[\s_-])"
 )
+# O id de uma seção costuma vir do título dela ("como-compartilhar-arquivos"): só vale o nome inteiro ou o inconfundível.
+_RE_ID_DE_RUIDO = re.compile(r"(?:^|[_-])(?:sidebar|breadcrumbs?|navbar)(?:$|[_-])")
 _RE_CONVITE = re.compile(
     r"\W*(?:leia (?:também|mais|ainda)|veja (?:também|mais)|saiba mais|confira|clique aqui|assine|siga |receba "
     r"|read (?:more|also)|see also|related|subscribe|sign up|follow |lea también|lee también|ver más"
@@ -55,28 +58,45 @@ _RE_AVISO = re.compile(
     re.IGNORECASE,
 )
 _RE_CREDITO = re.compile(
-    r"(?:.{0,200}[—–-] Foto: .{1,80}|(?:Crédito|Legenda da foto|Image (?:source|caption)), .{1,200})"
+    r"(?:.{0,200}[—–-] Foto: .{1,80}|(?:Crédito|Legenda da foto|Image (?:source|caption)), [A-ZÀ-Ý].{0,120}(?<![.!?]))"
 )
 # Marcas que não existem em texto de verdade: linha de título (com o nível), começo e fim de link.
 _MARCA = "\x01"
-_RE_SO_LINK = re.compile(r"(?:\W*\x02[^\x02\x03]*\x03\W*)+")
-_RE_SCRIPT = re.compile(r"<(script|style|svg)\b", re.IGNORECASE)
+_RE_LINHA_DE_TITULO = re.compile(r"\x01([2-6])")
+_RE_LINK = re.compile(r"\x02[^\x02\x03]*\x03")
+_RE_SCRIPT = re.compile(r"<(script|style)\b", re.IGNORECASE)
 _RE_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
+def _percorrer(raiz):
+    """Tudo o que há dentro de raiz, na ordem da página. Segue só contents: _remover não mexe nas ligações internas do
+    bs4 (descendants e get_text ainda passariam pelo que saiu)."""
+    pilha = list(reversed(raiz.contents))
+    while pilha:
+        no = pilha.pop()
+        yield no
+        if isinstance(no, Tag):
+            pilha.extend(reversed(no.contents))
+
+
+def _tags(raiz) -> list:
+    return [no for no in _percorrer(raiz) if isinstance(no, Tag)]
+
+
 class _Pesos:
-    """Quanto texto cada tag guarda: de artigo (parágrafos, fora de links), no total e dentro de links."""
+    """Quanto texto cada tag guarda: de artigo (parágrafos, fora de links), no total e dentro de links; e quantos
+    parágrafos há dentro dela."""
 
     def __init__(self, raiz):
-        self._pesos = {id(raiz): [0, 0, 0]}
+        self._pesos = {id(raiz): [0, 0, 0, 0]}
         onde = {id(raiz): (False, False)}
         tags = []
-        for no in raiz.descendants:
+        for no in _percorrer(raiz):
             pai = id(no.parent)
             em_paragrafo, em_link = onde[pai]
             if isinstance(no, Tag):
                 onde[id(no)] = (em_paragrafo or no.name in _PARAGRAFOS, em_link or no.name == "a")
-                self._pesos[id(no)] = [0, 0, 0]
+                self._pesos[id(no)] = [0, 0, 0, 0]
                 tags.append(no)
             elif type(no) is NavigableString:
                 self._contar(self._pesos[pai], len(no.strip()), em_paragrafo, em_link)
@@ -85,6 +105,7 @@ class _Pesos:
             pai = self._pesos[id(tag.parent)]
             for i, valor in enumerate(self._pesos[id(tag)]):
                 pai[i] += valor
+            pai[3] += tag.name in _PARAGRAFOS
 
     @staticmethod
     def _contar(pesos, tamanho, em_paragrafo, em_link):
@@ -101,30 +122,45 @@ class _Pesos:
         return self._pesos[id(tag)][1]
 
     def parte_em_links(self, tag) -> float:
-        _, total, em_links = self._pesos[id(tag)]
+        _, total, em_links, _ = self._pesos[id(tag)]
         return em_links / total if total else 0.0
 
+    def tem_paragrafos(self, tag) -> bool:
+        return self._pesos[id(tag)][3] > 0
 
-def _sem_scripts(pagina: str) -> str:
-    """Scripts e estilos costumam ser a maior parte da página: saem antes de montar a árvore."""
-    partes, inicio = [], 0
+
+def _contar_tags(pagina: str) -> int:
+    """Estimativa sem montar a árvore: o que há dentro de scripts e estilos não vira tag."""
+    total, inicio = 0, 0
     while abre := _RE_SCRIPT.search(pagina, inicio):
         fecha = re.compile(f"</{abre.group(1)}\\s*>", re.IGNORECASE).search(pagina, abre.end())
         if fecha is None:
             break
-        partes.append(pagina[inicio:abre.start()])
+        total += pagina.count("<", inicio, abre.start())
         inicio = fecha.end()
-    return "".join(partes) + pagina[inicio:]
+    return total + pagina.count("<", inicio)
 
 
-def _tags(raiz) -> list:
-    return [no for no in raiz.descendants if isinstance(no, Tag)]
-
-
-def _nomes(tag) -> list:
+def _classes(tag) -> list:
     classes = tag.get("class") or []
-    classes = classes.split() if isinstance(classes, str) else list(classes)
-    return [nome.lower() for nome in classes + (tag.get("id") or "").split()]
+    return (classes if isinstance(classes, str) else " ".join(classes)).lower().split()
+
+
+def _id(tag) -> str:
+    return (tag.get("id") or "").strip().lower()
+
+
+def _eh_comentarios(tag) -> bool:
+    return tag.name not in _TITULOS and not _COMENTARIOS.isdisjoint([*_classes(tag), _id(tag)])
+
+
+def _dentro_de(tag, nome: str) -> bool:
+    """Olha só alguns níveis acima: é onde a marcação de um artigo põe o cabeçalho dele."""
+    for _ in range(_NIVEIS_ACIMA):
+        tag = tag.parent
+        if tag is None or tag.name == nome:
+            return tag is not None
+    return False
 
 
 def _eh_corpo_declarado(tag) -> bool:
@@ -132,10 +168,18 @@ def _eh_corpo_declarado(tag) -> bool:
 
 
 def _parece_ruido(tag) -> bool:
-    if tag.name in _RUIDO or tag.has_attr("hidden") or tag.get("aria-hidden") == "true":
+    if tag.has_attr("hidden") or tag.get("aria-hidden") == "true":
         return True
-    nomes = _nomes(tag)
-    return not _NOMES_DE_RUIDO.isdisjoint(nomes) or any(_RE_RUIDO.search(nome) for nome in nomes)
+    if tag.name in _TITULOS:
+        return False
+    if tag.name in _RUIDO:
+        # O cabeçalho do artigo traz a linha-fina; o da página, só o logotipo e o menu.
+        return tag.name != "header" or not _dentro_de(tag, "article")
+    classes, nome = _classes(tag), _id(tag)
+    return (
+        not _NOMES_DE_RUIDO.isdisjoint(classes) or any(_RE_RUIDO.search(classe) for classe in classes)
+        or _RE_RUIDO.fullmatch(nome) is not None or _RE_ID_DE_RUIDO.search(nome) is not None
+    )
 
 
 def _eh_convite(tag, pesos) -> bool:
@@ -143,21 +187,27 @@ def _eh_convite(tag, pesos) -> bool:
     if tag.name in ("ul", "ol"):
         itens = len(tag.find_all("li", recursive=False))
         return itens > 1 and pesos.parte_em_links(tag) >= 0.9 and pesos.total(tag) >= _MANCHETE * itens
-    if tag.name not in _PARAGRAFOS or not 0 < pesos.total(tag) < _CONVITE_CURTO or pesos.parte_em_links(tag) < 0.5:
+    if tag.name not in _PARAGRAFOS or pesos.tem_paragrafos(tag) or not 0 < pesos.total(tag) < _CONVITE_CURTO:
         return False
-    return _RE_CONVITE.match(tag.get_text()) is not None
+    return pesos.parte_em_links(tag) >= 0.5 and _RE_CONVITE.match(_texto(tag)) is not None
+
+
+def _texto(tag) -> str:
+    return _uma_linha("".join(pedacos_de_texto(tag)))
 
 
 def _remover(tags):
-    for tag in tags:
-        if not tag.decomposed:
-            tag.decompose()
+    """Tira as tags da árvore, um pai de cada vez: o decompose do bs4 procura cada tag entre todas as irmãs."""
+    fora = {id(tag) for tag in tags}
+    pais = {id(tag.parent): tag.parent for tag in tags}
+    for pai in pais.values():
+        pai.contents = [no for no in pai.contents if id(no) not in fora]
 
 
 def _limpar(corpo):
     """Tira o que não é artigo. O que guarda metade ou mais do texto fica: é a moldura da página, não ruído
     (há site com a página inteira dentro de um <form> ou de uma <div class="with-sidebar">)."""
-    _remover([t for t in _tags(corpo) if t.name in _SEM_TEXTO or not _COMENTARIOS.isdisjoint(_nomes(t))])
+    _remover([t for t in _tags(corpo) if t.name in _SEM_TEXTO or _eh_comentarios(t)])
     pesos = _Pesos(corpo)
     metade = pesos.corpo(corpo) / 2
     _remover([
@@ -211,8 +261,9 @@ def _titulo_da_pagina(soup) -> str:
 
 
 def _marcar(tag) -> str:
-    nivel = max(2, int(tag.name[1]))
-    return f"\n{_MARCA}{nivel}{_uma_linha(''.join(pedacos_de_texto(tag)))}\n"
+    # A linha-fina no cabeçalho do artigo às vezes é um h2: é texto, não o começo de um capítulo.
+    marca = "" if _dentro_de(tag, "header") else f"{_MARCA}{max(2, int(tag.name[1]))}"
+    return f"\n{marca}{_texto(tag)}\n"
 
 
 def _marcar_link(tag) -> str:
@@ -221,10 +272,15 @@ def _marcar_link(tag) -> str:
     return "\n".join(ln if not ln.strip() or ln.startswith(_MARCA) else f"\x02{ln}\x03" for ln in linhas)
 
 
+def _so_links(linha: str) -> bool:
+    resto = _RE_LINK.sub("", linha)
+    return len(resto) < len(linha) and not any(letra.isalnum() for letra in resto)
+
+
 def _sem_links_no_fim(linhas: list) -> list:
     """Depois do texto costumam vir assuntos e botões, cada um só um link."""
     fim = len(linhas)
-    while fim and (not linhas[fim - 1].strip() or _RE_SO_LINK.fullmatch(linhas[fim - 1])):
+    while fim and (not linhas[fim - 1].strip() or _so_links(linhas[fim - 1])):
         fim -= 1
     return linhas[:fim]
 
@@ -235,11 +291,12 @@ def _blocos(artigo, titulo: str) -> list:
     troca = dict.fromkeys(_TITULOS, _marcar)
     troca["a"] = _marcar_link
     for linha in _sem_links_no_fim("".join(pedacos_de_texto(artigo, (), troca)).split("\n")):
-        nivel = 0
-        if linha.startswith(_MARCA):
-            nivel, linha = int(linha[1]), linha[2:]
-        texto = _uma_linha(linha)
-        if not texto or _eh_sobra(texto) or (nivel and texto.casefold() == titulo.casefold()):
+        marca = _RE_LINHA_DE_TITULO.match(linha)
+        nivel = int(marca.group(1)) if marca else 0
+        texto = _uma_linha(linha[marca.end():] if marca else linha)
+        # O título já abre o livro; no começo da página ele costuma vir de novo.
+        repetido = texto.casefold() == titulo.casefold() and (nivel or len(blocos) < 5)
+        if not texto or _eh_sobra(texto) or repetido:
             continue
         while nivel and blocos and blocos[-1][0] >= nivel:
             blocos.pop()
@@ -269,8 +326,8 @@ def extrair_artigo(caminho: str, destino: str, charset=None):
         dados = entrada.read(LIMITE_BYTES + 1)
     if len(dados) > LIMITE_BYTES:
         return None
-    pagina = _sem_scripts(_RE_CONTROLE.sub("", decodificar_html(dados, charset)))
-    if pagina.count("<") > LIMITE_DE_TAGS:
+    pagina = _RE_CONTROLE.sub("", decodificar_html(dados, charset))
+    if _contar_tags(pagina) > LIMITE_DE_TAGS:
         return None
     soup = BeautifulSoup(pagina, "html.parser")
     titulo = _titulo_da_pagina(soup)[:TAMANHO_DO_TITULO].strip()

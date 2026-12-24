@@ -23,6 +23,7 @@ import java.net.URL
 object LinkDownloader {
     private const val TIMEOUT_MS = 20_000
     private const val MAX_REDIRECIONAMENTOS = 6
+    internal const val PREFIXO_TEMPORARIO = "link_"
     private const val NOME_DA_PAGINA = "pagina.html"
     private const val USER_AGENT = "LylyReader/1 (leitor de audiobooks)"
 
@@ -74,7 +75,7 @@ object LinkDownloader {
                 val nome = if (pagina != null) NOME_DA_PAGINA else LinkDeLivro.nomeComExtensao(
                     LinkDeLivro.nomeDoArquivo(atual.toString(), resposta.getHeaderField("Content-Disposition")), tipo
                 ) ?: throw LinkException(MotivoLink.FORMATO)
-                val saida = File.createTempFile("link_", ".tmp", ctx.cacheDir)
+                val saida = File.createTempFile(PREFIXO_TEMPORARIO, ".tmp", ctx.cacheDir)
                 try {
                     var lidos = 0L
                     resposta.inputStream.use { entrada ->

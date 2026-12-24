@@ -66,6 +66,19 @@ class ImportacaoDeLinkTest {
     }
 
     @Test
+    fun `download antigo que sobrou no cache sai e o recente fica`() = runBlocking {
+        val antigo = File(contexto.cacheDir, "link_antigo.tmp").apply { writeText("x") }
+        val recente = File(contexto.cacheDir, "link_recente.tmp").apply { writeText("x") }
+        assertTrue(antigo.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L))
+        servir("Meu Livro.txt", "Era uma vez um livro de teste.")
+
+        ImportacaoDeLink.importar(contexto, url)
+
+        assertFalse(antigo.exists())
+        assertTrue(recente.delete())
+    }
+
+    @Test
     fun `pagina entra so com o texto do artigo e o titulo inteiro`() = runBlocking {
         val titulo = "A cheia do rio: o que mudou na cidade, bairro por bairro, desde a primeira semana de março"
         servir("pagina.html", "<nav>menu</nav>", LinkDownloader.Pagina(url, "ISO-8859-1"))
