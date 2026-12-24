@@ -7,7 +7,7 @@ import org.json.JSONObject
  * Tem de bater com VERSAO_LIMPEZA em smart_cleaner.py (teste: VersaoDaLimpezaTest). Ao subir a versão, a migração
  * (MigracaoDaLimpeza) leva para a nova os dados guardados na antiga.
  */
-const val VERSAO_DA_LIMPEZA = 2
+const val VERSAO_DA_LIMPEZA = 3
 
 /** Campo de versão nos JSON de marcador, destaque e backup. Ausente = 1 (dado de antes da versão). */
 const val CHAVE_VERSAO_LIMPEZA_JSON = "limpeza"
