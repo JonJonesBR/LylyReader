@@ -3,7 +3,7 @@ package com.jonjonesbr.audiobookgen.domain
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Velocidade de leitura de referência, em palavras por minuto (mesma base do `estimar_duracao` do Python). */
+/** Velocidade de leitura de referência, em palavras por minuto. */
 private const val PALAVRAS_POR_MINUTO = 150.0
 
 /** Ritmo que corresponde à velocidade normal (100%): o fator de tempo é ritmo / 100. */

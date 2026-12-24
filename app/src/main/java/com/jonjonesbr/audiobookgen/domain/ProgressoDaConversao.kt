@@ -28,10 +28,13 @@ sealed interface TempoRestante {
     data class HorasEMinutos(val horas: Int, val minutos: Int) : TempoRestante
 }
 
-/** Pedaço de uma mensagem de progresso: linha estruturada ou texto comum (etapa, "Capítulo X de N"). */
+/** Pedaço de uma mensagem de progresso: linha estruturada, etapa ou texto comum. */
 sealed interface ParteDaMensagem {
     data class Texto(val texto: String) : ParteDaMensagem
     data class Progresso(val progresso: ProgressoEstruturado) : ParteDaMensagem
+
+    /** Etapa da conversão ("@etapa juntando"): o nome e os valores; o texto sai no idioma do app. */
+    data class Etapa(val nome: String, val valores: Map<String, String>) : ParteDaMensagem
 }
 
 object ProgressoDaConversao {
@@ -39,21 +42,41 @@ object ProgressoDaConversao {
     /** Primeira palavra da linha estruturada. */
     const val PREFIXO = "@progresso"
 
+    /** Primeira palavra da linha de etapa (ver utils.linha_de_etapa no Python). */
+    const val PREFIXO_ETAPA = "@etapa"
+
+    /** Nomes de etapa que o Python manda. Cada um tem a string "conv_etapa_<nome>" nos três idiomas. */
+    val ETAPAS = setOf(
+        "extraindo", "testando_voz", "personagens_indisponiveis", "retomando", "preparando_voz",
+        "juntando", "metadados", "finalizando", "pronto", "capitulo", "resumo",
+    )
+
     /**
-     * Separa a mensagem em linhas. A linha "@progresso" vira [ParteDaMensagem.Progresso]; as outras, texto como estão.
+     * Separa a mensagem em linhas. A linha "@progresso" vira [ParteDaMensagem.Progresso] e a "@etapa",
+     * [ParteDaMensagem.Etapa]; as outras, texto como estão.
      * O capítulo do EPUB/TXT vem na linha de cima da linha estruturada, por isso não basta olhar a mensagem inteira.
      */
     fun partes(mensagem: String): List<ParteDaMensagem> = mensagem.split("\n").map { linha ->
-        ler(linha)?.let { ParteDaMensagem.Progresso(it) } ?: ParteDaMensagem.Texto(linha)
+        val progresso = ler(linha)
+        val etapa = lerEtapa(linha)
+        when {
+            progresso != null -> ParteDaMensagem.Progresso(progresso)
+            etapa != null -> etapa
+            else -> ParteDaMensagem.Texto(linha)
+        }
+    }
+
+    /** Lê uma linha "@etapa <nome> chave=valor ..."; null se não for essa linha ou se faltar o nome. */
+    fun lerEtapa(linha: String): ParteDaMensagem.Etapa? {
+        val palavras = linha.trim().split(' ').filter { it.isNotEmpty() }
+        if (palavras.firstOrNull() != PREFIXO_ETAPA || palavras.size < 2) return null
+        return ParteDaMensagem.Etapa(palavras[1], camposDe(palavras.drop(2)))
     }
 
     /** Lê uma linha "@progresso ..."; null se não for essa linha ou se faltar o percentual. */
     fun ler(linha: String): ProgressoEstruturado? {
         val palavras = linha.trim().split(' ').filter { it.isNotEmpty() }
-        val campos = palavras.drop(1).mapNotNull { palavra ->
-            val igual = palavra.indexOf('=')
-            if (igual <= 0) null else palavra.substring(0, igual) to palavra.substring(igual + 1)
-        }.toMap()
+        val campos = camposDe(palavras.drop(1))
         val pct = campos["pct"]?.toIntOrNull()
         return if (palavras.firstOrNull() == PREFIXO && pct != null) {
             ProgressoEstruturado(
@@ -69,6 +92,12 @@ object ProgressoDaConversao {
             null
         }
     }
+
+    /** Pares "chave=valor" de uma lista de palavras; o que não tem "=" ou não tem chave é ignorado. */
+    private fun camposDe(palavras: List<String>): Map<String, String> = palavras.mapNotNull { palavra ->
+        val igual = palavra.indexOf('=')
+        if (igual <= 0) null else palavra.substring(0, igual) to palavra.substring(igual + 1)
+    }.toMap()
 
     /** Faixa do tempo restante. Abaixo de um minuto não mostra segundos: a estimativa não é tão precisa. */
     fun tempoRestante(etaSegundos: Int?): TempoRestante = when {

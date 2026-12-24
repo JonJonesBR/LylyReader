@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.domain.ParteDaMensagem
 import com.jonjonesbr.audiobookgen.domain.ProgressoDaConversao
 import com.jonjonesbr.audiobookgen.domain.ProgressoEstruturado
 import com.jonjonesbr.audiobookgen.domain.TempoRestante
+import com.jonjonesbr.audiobookgen.util.formatarDuracao
 
 /**
  * Frase de progresso no idioma do app ("18% · faltam cerca de 2 min"), montada a partir dos números que o Python manda.
@@ -13,14 +14,65 @@ import com.jonjonesbr.audiobookgen.domain.TempoRestante
  */
 object TextoDeProgresso {
 
-    /** Troca a linha "@progresso" pela frase; as demais linhas (capítulo, etapa) passam como estão. */
-    fun montar(context: Context, mensagem: String): String {
-        if (!mensagem.contains(ProgressoDaConversao.PREFIXO)) return mensagem
-        return ProgressoDaConversao.partes(mensagem).joinToString("\n") { parte ->
+    private const val MS_POR_SEGUNDO = 1000L
+
+    /**
+     * Troca a linha "@progresso" pela frase e a "@etapa" pelo texto no idioma do app.
+     * Linha que não é de nenhum dos dois (texto comum) passa como está.
+     */
+    fun montar(context: Context, mensagem: String): String =
+        ProgressoDaConversao.partes(mensagem).joinToString("\n") { parte ->
             when (parte) {
                 is ParteDaMensagem.Texto -> parte.texto
                 is ParteDaMensagem.Progresso -> frase(context, parte.progresso)
+                is ParteDaMensagem.Etapa -> textoDaEtapa(context, parte)
             }
+        }
+
+    /** Etapa que o app não conhece vira "Preparando…", nunca o nome cru. */
+    private fun textoDaEtapa(context: Context, etapa: ParteDaMensagem.Etapa): String {
+        val valores = etapa.valores
+        fun inteiro(chave: String): Int = valores[chave]?.toIntOrNull() ?: 0
+        return when (etapa.nome) {
+            "retomando" -> context.getString(R.string.conv_etapa_retomando, inteiro("prontos"), inteiro("total"))
+            "capitulo" -> context.getString(R.string.conv_etapa_capitulo, inteiro("n"), inteiro("total"))
+            "pronto" -> context.getString(
+                R.string.conv_etapa_pronto,
+                formatarDuracao(inteiro("duracao_s") * MS_POR_SEGUNDO),
+                valores["tamanho_mb"].orEmpty(),
+            )
+            "resumo" -> resumo(context, valores)
+            else -> textoSemValores(context, etapa.nome)
+        }
+    }
+
+    private fun textoSemValores(context: Context, nome: String): String {
+        val recurso = when (nome) {
+            "extraindo" -> R.string.conv_etapa_extraindo
+            "testando_voz" -> R.string.conv_etapa_testando_voz
+            "personagens_indisponiveis" -> R.string.conv_etapa_personagens_indisponiveis
+            "preparando_voz" -> R.string.conv_etapa_preparando_voz
+            "juntando" -> R.string.conv_etapa_juntando
+            "metadados" -> R.string.conv_etapa_metadados
+            "finalizando" -> R.string.conv_etapa_finalizando
+            else -> R.string.conv_etapa_generica
+        }
+        return context.getString(recurso)
+    }
+
+    /** Ex.: "MP3 · 3 capítulos · 1200 palavras"; sem capítulos (PDF, TXT, DOCX), só formato e palavras. */
+    private fun resumo(context: Context, valores: Map<String, String>): String {
+        val formato = valores["formato"].orEmpty()
+        val palavras = valores["palavras"]?.toIntOrNull() ?: 0
+        val textoPalavras = context.resources.getQuantityString(R.plurals.conv_etapa_palavras, palavras, palavras)
+        val capitulos = valores["capitulos"]?.toIntOrNull()
+        return if (capitulos == null) {
+            context.getString(R.string.conv_etapa_resumo_sem_capitulos, formato, textoPalavras)
+        } else {
+            val textoCapitulos = context.resources.getQuantityString(
+                R.plurals.conv_etapa_capitulos, capitulos, capitulos
+            )
+            context.getString(R.string.conv_etapa_resumo, formato, textoCapitulos, textoPalavras)
         }
     }
 
