@@ -132,6 +132,69 @@ class PdfExtractTest(unittest.TestCase):
         self.assertIn("constituição", texto)
         self.assertIn("dar-lhe", texto)
 
+    def test_juntar_une_palavra_partida_comum(self):
+        self.assertEqual("exemplo", pdf_extract._juntar("exem-", "plo"))
+
+    def test_juntar_mantem_hifen_antes_de_pronome(self):
+        self.assertEqual("disse-lhe", pdf_extract._juntar("disse-", "lhe"))
+
+    def test_juntar_mantem_hifen_entre_digitos(self):
+        self.assertEqual("1990-2000", pdf_extract._juntar("1990-", "2000"))
+
+    def test_juntar_mantem_hifen_antes_de_nome_proprio(self):
+        self.assertEqual("Rio-São Paulo", pdf_extract._juntar("Rio-", "São Paulo"))
+
+    def test_juntar_une_palavra_toda_maiuscula_mesmo_com_proxima_maiuscula(self):
+        self.assertEqual("CASAMENTO", pdf_extract._juntar("CASA-", "MENTO"))
+
+    def test_juntar_mantem_hifen_da_forma_que_existe_no_livro(self):
+        vocabulario = frozenset({"guarda-chuva"})
+        self.assertEqual("guarda-chuva", pdf_extract._juntar("guarda-", "chuva", vocabulario))
+
+    def test_juntar_reconhece_composta_de_tres_partes(self):
+        vocabulario = frozenset({"pé-de-moleque"})
+        self.assertEqual("pé-de-moleque", pdf_extract._juntar("pé-de-", "moleque", vocabulario))
+        self.assertEqual("pé-de-moleque", pdf_extract._juntar("pé-", "de-moleque", vocabulario))
+
+    def test_juntar_une_composta_que_o_livro_nao_traz_com_hifen(self):
+        self.assertEqual("guardachuva", pdf_extract._juntar("guarda-", "chuva", frozenset()))
+
+    def test_juntar_mantem_hifen_de_prefixo_sem_forma_unida_no_livro(self):
+        self.assertEqual("pré-escolar", pdf_extract._juntar("pré-", "escolar", frozenset({"escolar"})))
+        self.assertEqual("recém-nascido", pdf_extract._juntar("recém-", "nascido"))
+
+    def test_juntar_une_prefixo_quando_o_livro_traz_a_forma_unida(self):
+        self.assertEqual("préescolar", pdf_extract._juntar("pré-", "escolar", frozenset({"préescolar"})))
+
+    def test_juntar_mantem_hifen_dos_dias_da_semana(self):
+        self.assertEqual("Na segunda-feira", pdf_extract._juntar("Na segunda-", "feira"))
+        self.assertEqual("de segunda a sexta-feira", pdf_extract._juntar("de segunda a sexta-", "feira"))
+        self.assertEqual("terças e quartas", pdf_extract._juntar("terças e quar-", "tas"))
+
+    def test_juntar_ex_so_e_prefixo_diante_de_palavra_do_livro(self):
+        self.assertEqual("ele explicou", pdf_extract._juntar("ele ex-", "plicou", frozenset({"marido"})))
+        self.assertEqual("o próximo", pdf_extract._juntar("o pró-", "ximo"))
+        self.assertEqual("o ex-marido", pdf_extract._juntar("o ex-", "marido", frozenset({"marido"})))
+
+    def test_vocabulario_tem_a_forma_com_hifen(self):
+        vocabulario = pdf_extract._vocabulario([[(0, "Compra o guarda-chuva hoje.")]])
+        self.assertIn("guarda-chuva", vocabulario)
+
+    def test_vocabulario_deixa_de_fora_os_pedacos_de_palavra_partida(self):
+        vocabulario = pdf_extract._vocabulario([[(0, "Ele me deu um exem-"), (0, "")], [(0, "plo do mercado.")]])
+        self.assertNotIn("exem", vocabulario)
+        self.assertNotIn("plo", vocabulario)
+        self.assertIn("mercado", vocabulario)
+
+    def test_hifen_composto_que_o_livro_traz_inteiro_continua_com_hifen(self):
+        pagina = (
+            "Ele saiu com o guarda-\nchuva novo que comprou no centro da cidade ontem à tarde.\n\n"
+            "Depois o guarda-chuva ficou na porta de casa para o resto da semana toda."
+        )
+        textos = self.textos(pagina)
+        self.assertEqual(2, len(textos))
+        self.assertTrue(textos[0].startswith("Ele saiu com o guarda-chuva novo"))
+
     def test_justificacao_com_espacos_duplos_vira_um_espaco(self):
         pagina = "      Girando  em  torno       deste  sol,  a  uma  distância"
         self.assertEqual(["Girando em torno deste sol, a uma distância"], self.textos(pagina))

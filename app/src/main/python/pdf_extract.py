@@ -22,6 +22,16 @@ _PRONOMES = {
     "no", "na", "num", "numa",
 }
 
+# Prefixos que pedem hífen ("pré-escolar") quando a forma unida não aparece no livro.
+_PREFIXOS = frozenset({"recém", "vice", "bem", "além", "aquém"})
+# Também são sílabas ("ex-plicar", "pró-ximo", "pós-tumo"): só diante de palavra que o livro usa sozinha.
+_PREFIXOS_OU_SILABAS = frozenset({"ex", "pré", "pós", "pró"})
+_DIAS_DA_SEMANA = frozenset({"segunda", "terça", "quarta", "quinta", "sexta"})
+_RE_PALAVRA = re.compile(r"\w+(?:-\w+)*")
+# "exem-" no fim da linha e "plo" no começo da outra são pedaços, não palavras do livro.
+_RE_FIM_COM_HIFEN = re.compile(r"\S*\w-$")
+_RE_PEDACO_INICIAL = re.compile(r"^\w+(?:-\w+)*")
+
 _RE_NUMERO_DE_PAGINA = re.compile(
     r"^\s*(?:[-\u2013\u2014]\s*)?(?:(?:p[a\u00e1]gina|page|p[a\u00e1]g\.?)\s*)?"
     r"\d{1,4}(?:\s*(?:/|de|of)\s*\d{1,4})?(?:\s*[-\u2013\u2014])?\s*$",
@@ -81,12 +91,14 @@ def paragrafos_do_pdf(textos_paginas: list[str]) -> list[dict]:
     """Parágrafos do PDF, na ordem do texto: [{"texto", "pagina"}] (página 0-based onde o parágrafo começa).
     Sem texto narrável (só números ou símbolos), lista vazia."""
     paginas = _sem_ruido([_linhas(texto) for texto in textos_paginas])
+    # Vocabulário do livro inteiro, uma vez: decide se o hífen de uma palavra partida fica.
+    vocabulario = _vocabulario(paginas)
     # Sem página com linhas suficientes para medir a própria margem, vale a do livro todo.
     base_do_livro = _margem_base([recuo for linhas in paginas for recuo, texto in linhas if texto])
     resultado = []
     for indice_pagina, linhas in enumerate(paginas):
         primeiro_da_pagina = True
-        for paragrafo in _paragrafos_da_pagina(linhas, base_do_livro):
+        for paragrafo in _paragrafos_da_pagina(linhas, base_do_livro, vocabulario):
             anterior = resultado[-1] if resultado else None
             if (
                 primeiro_da_pagina
@@ -95,7 +107,7 @@ def paragrafos_do_pdf(textos_paginas: list[str]) -> list[dict]:
                 and not anterior["titulo"]
                 and not _termina_com_pontuacao(anterior["texto"])
             ):
-                anterior["texto"] = _juntar(anterior["texto"], paragrafo["texto"])
+                anterior["texto"] = _juntar(anterior["texto"], paragrafo["texto"], vocabulario)
             else:
                 resultado.append({
                     "texto": paragrafo["texto"],
@@ -157,7 +169,7 @@ def _sem_ruido(paginas: list[list[tuple[int, str]]]) -> list[list[tuple[int, str
     ]
 
 
-def _paragrafos_da_pagina(linhas: list[tuple[int, str]], base_do_livro: int) -> list[dict]:
+def _paragrafos_da_pagina(linhas: list[tuple[int, str]], base_do_livro: int, vocabulario: frozenset) -> list[dict]:
     """Agrupa as linhas de uma página em parágrafos. "inicia" diz se o parágrafo começou por sinal
     próprio (recuo, travessão, título, linha em branco no meio da página) e não por continuação."""
     com_texto = [(recuo, texto) for recuo, texto in linhas if texto]
@@ -194,7 +206,7 @@ def _paragrafos_da_pagina(linhas: list[tuple[int, str]], base_do_livro: int) -> 
             atual = {"texto": texto, "inicia": inicia, "titulo": titulo, "curta_final": False}
             paragrafos.append(atual)
         else:
-            atual["texto"] = _juntar(atual["texto"], texto)
+            atual["texto"] = _juntar(atual["texto"], texto, vocabulario)
         atual["curta_final"] = len(texto) < curta and _termina_com_pontuacao(texto)
         em_branco = False
         apos_titulo = titulo
@@ -233,14 +245,54 @@ def _margem_base(recuos: list[int]) -> int:
     return min(contagem, key=lambda recuo: (-contagem[recuo], recuo))
 
 
-def _juntar(anterior: str, proximo: str) -> str:
-    """Junta duas partes de um parágrafo: hífen de fim de linha some (salvo antes de pronome); senão, espaço."""
-    if re.search(r"\w-$", anterior) and re.match(r"\w", proximo):
-        primeira = re.match(r"\w+", proximo).group(0).lower()
-        if primeira in _PRONOMES:
-            return anterior + proximo
-        return anterior[:-1] + proximo
-    return f"{anterior} {proximo}"
+def _vocabulario(paginas: list[list[tuple[int, str]]]) -> frozenset:
+    """Palavras inteiras do documento (minúsculas, com o hífen das compostas), sem os pedaços de palavra
+    partida no fim da linha. Uma vez por documento, não por linha."""
+    palavras = set()
+    partida = False
+    for linhas in paginas:
+        for _, texto in linhas:
+            if not texto:
+                continue
+            inteiras = _RE_PEDACO_INICIAL.sub("", texto) if partida else texto
+            partida = _RE_FIM_COM_HIFEN.search(texto) is not None
+            palavras.update(_RE_PALAVRA.findall(_RE_FIM_COM_HIFEN.sub("", inteiras).lower()))
+    return frozenset(palavras)
+
+
+def _juntar(anterior: str, proximo: str, vocabulario: frozenset = frozenset()) -> str:
+    """Junta duas partes de um parágrafo: hífen de fim de linha some, salvo em palavra composta (ver
+    _mantem_hifen); senão, espaço."""
+    if not (re.search(r"\w-$", anterior) and re.match(r"\w", proximo)):
+        return f"{anterior} {proximo}"
+    hifen_fica = _mantem_hifen(anterior, proximo, vocabulario)
+    return anterior + proximo if hifen_fica else anterior[:-1] + proximo
+
+
+def _mantem_hifen(anterior: str, proximo: str, vocabulario: frozenset) -> bool:
+    """Hífen de fim de linha que fica: número ("1990-2000"), nome próprio ("Rio-São Paulo"), palavra composta
+    que o livro traz com hífen e os casos de _pede_hifen."""
+    composto_antes = re.search(r"\w+(?:-\w+)*$", anterior[:-1]).group(0)
+    composto_depois = _RE_PALAVRA.match(proximo).group(0)
+    inicio = composto_antes.rsplit("-", 1)[-1]
+    seguinte = composto_depois.split("-", 1)[0]
+    # "pé-de-" + "moleque" e "pé-" + "de-moleque": a composta inteira ou só as partes vizinhas
+    compostas = {f"{antes}-{depois}".lower() for antes in (composto_antes, inicio) for depois in (composto_depois, seguinte)}
+    return (
+        (inicio[-1].isdigit() and seguinte[0].isdigit())
+        or (seguinte[0].isupper() and not inicio.isupper())
+        or not compostas.isdisjoint(vocabulario)
+        or _pede_hifen(inicio.lower(), seguinte.lower(), vocabulario)
+    )
+
+
+def _pede_hifen(inicio: str, seguinte: str, vocabulario: frozenset) -> bool:
+    """Pronome ("dar-lhe"), dia da semana ("segunda-feira") e prefixo ("recém-nascido") sem a forma unida no livro."""
+    if seguinte in _PRONOMES or (inicio in _DIAS_DA_SEMANA and seguinte in ("feira", "feiras")):
+        return True
+    if inicio + seguinte in vocabulario:
+        return False
+    return inicio in _PREFIXOS or (inicio in _PREFIXOS_OU_SILABAS and seguinte in vocabulario)
 
 
 def _termina_com_pontuacao(texto: str) -> bool:
