@@ -118,7 +118,7 @@ class ExtractTextUseCase(private val context: android.content.Context) {
 
             // Uma string JSON atravessa a ponte Java↔Python de uma vez (antes, ~6 chamadas por parágrafo).
             val json = com.chaquo.python.Python.getInstance().getModule("audiobook_android")
-                .callAttr("extrair_texto_estruturado_json", caminho).toString()
+                .callAttr("extrair_texto_estruturado_json", caminho, true).toString()
             val texto = TextoExtraidoJson.daExtracao(json, context.getString(R.string.capitulo_sem_titulo))
                 .getOrElse { erro ->
                     Log.w(TAG, "Extração falhou: ${erro.message.orEmpty().take(500)}")

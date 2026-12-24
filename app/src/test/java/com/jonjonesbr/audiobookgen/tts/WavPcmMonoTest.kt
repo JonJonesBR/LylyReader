@@ -34,6 +34,17 @@ class WavPcmMonoTest {
         assertEquals(4412f / 44100, dados.segundosPcm16(44100), 0f)
     }
 
+    @Test fun picoGlobalEPausasPreservamCadaAmostraEntreBlocos() {
+        val arquivo = pasta.newFile()
+        val taxa = 22050
+        val partes = listOf(FloatArray(40001) { (it % 11 - 5) / 5f }, floatArrayOf(-1.7f, 2f), floatArrayOf(0.1f))
+        val junto = ParadeeTokens.juntarComPausa(partes, List(partes.size) { 150 }, taxa)
+        val esperado = ByteBuffer.allocate(junto.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (s in junto) esperado.putShort(((s * (0.99f / 2f)).coerceIn(-1f, 1f) * 32767).toInt().toShort())
+        escreverComLimiteDePico(partes, taxa, arquivo, 150, 0.99f)
+        assertArrayEquals(cabecalhoPcmMono(taxa, esperado.capacity()) + esperado.array(), arquivo.readBytes())
+    }
+
     @Test fun pausaSoDepoisDaPontuacaoOriginal() {
         val arquivo = pasta.newFile()
         val partes = listOf("a menina", "voltou.”", "Depois saiu.")

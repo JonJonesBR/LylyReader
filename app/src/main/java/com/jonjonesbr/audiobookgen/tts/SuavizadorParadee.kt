@@ -22,10 +22,13 @@ internal object SuavizadorParadee {
     private const val DECIBEIS_POR_AMPLITUDE = 40.0
 
     /** Devolve [amostras] filtradas (um novo array; o original não muda). */
-    fun aplicar(amostras: FloatArray, taxa: Int): FloatArray {
-        if (amostras.isEmpty() || taxa <= 2 * CENTRO_HZ) return amostras.copyOf()
+    fun aplicar(amostras: FloatArray, taxa: Int): FloatArray =
+        amostras.copyOf().also { aplicarNoLugar(it, taxa) }
+
+    /** A síntese pode reaproveitar o vetor que acabou de juntar, sem alterar as frases de origem. */
+    fun aplicarNoLugar(amostras: FloatArray, taxa: Int) {
+        if (amostras.isEmpty() || taxa <= 2 * CENTRO_HZ) return
         val c = coeficientes(taxa)
-        val saida = FloatArray(amostras.size)
         var x1 = 0.0
         var x2 = 0.0
         var y1 = 0.0
@@ -37,9 +40,8 @@ internal object SuavizadorParadee {
             x1 = x
             y2 = y1
             y1 = y
-            saida[i] = y.toFloat()
+            amostras[i] = y.toFloat()
         }
-        return saida
     }
 
     /** Coeficientes do filtro, já divididos por a0. */

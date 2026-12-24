@@ -286,7 +286,7 @@ class JuncaoEstritaTest(unittest.TestCase):
                 reg_real = cpa._registrar_velocidade
 
                 def _registrar_e_remover(*args, **kwargs):
-                    # Executa exatamente após _aguardar_lotes e antes da revalidação pré-junção:
+                    # Executa exatamente após a síntese e antes da revalidação pré-junção:
                     # remove o segundo arquivo part_*.mp3 do job atual.
                     for root, _dirs, files in os.walk(cfg.TEMP_DIR):
                         partes = sorted(f for f in files if f.startswith("part_") and f.endswith(".mp3"))
@@ -392,13 +392,12 @@ class JuncaoEstritaTest(unittest.TestCase):
                 os.makedirs(cpa._job_dir(jh), exist_ok=True)
                 arq = os.path.join(cpa._job_dir(jh), "part_0000.mp3")
                 Path(arq).write_bytes(mp3_falso(700, semente=1))
-                Path(cpa._caminho_lote(jh, 0)).write_bytes(mp3_falso(700, semente=2))
-                Path(cpa._caminho_manifesto_lote(jh, 0)).write_text(json.dumps({
-                    "arquivos": [os.path.basename(arq)],
-                    "assinatura": cpa._assinatura_arquivos([arq]),
-                    "pausas": None,
-                }), encoding="utf-8")
-                self.assertFalse(cpa._lote_valido(jh, 0, [arq], None))
+                lote = Path(cpa._job_dir(jh), "batch_0.mp3")
+                lote.write_bytes(mp3_falso(700, semente=2))
+                lote.with_suffix(".json").write_text(json.dumps({"arquivos": [os.path.basename(arq)]}))
+                cpa._limpar_lotes(jh)
+                self.assertFalse(lote.exists())
+                self.assertEqual(mp3_falso(700, semente=1), Path(arq).read_bytes())
             finally:
                 cpa.TEMP_DIR = estado_anterior
 

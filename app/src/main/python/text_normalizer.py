@@ -1081,7 +1081,7 @@ _VOGAIS = frozenset("AEIOUYÁÉÍÓÚÂÊÔÃÕÀÜ")
 
 _MAX_VOCABULARIOS = 3
 _vocabularios: dict = {}
-_vocabulario_unido: frozenset = frozenset()
+_grupos_de_palavras: tuple = ()
 _moeda_dos_livros: dict = {}  # chave do livro → "réis", "dólar" ou ""
 
 
@@ -1100,7 +1100,7 @@ def _atualizar_livro_em_reis() -> None:
 
 def registrar_vocabulario(chave: str, texto: str) -> int:
     """Registra as palavras que [texto] escreve com minúsculas. Devolve quantas são."""
-    global _vocabulario_unido
+    global _grupos_de_palavras
     palavras = frozenset(
         palavra.lower() for m in _PALAVRA.finditer(texto or "") if not (palavra := m.group()).isupper()
     )
@@ -1112,16 +1112,17 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
         _vocabularios.pop(antigo)
         _moeda_dos_livros.pop(antigo, None)
     _atualizar_livro_em_reis()
-    _vocabulario_unido = palavras if len(_vocabularios) == 1 else frozenset().union(*_vocabularios.values())
+    # Consulta a partir do livro mais recente, sem duplicar os índices numa união.
+    _grupos_de_palavras = tuple(grupo for grupo in reversed(_vocabularios.values()) if grupo)
     return len(palavras)
 
 
 def esquecer_vocabularios() -> None:
-    global _vocabulario_unido
+    global _grupos_de_palavras
     _vocabularios.clear()
     _moeda_dos_livros.clear()
     _atualizar_livro_em_reis()
-    _vocabulario_unido = frozenset()
+    _grupos_de_palavras = ()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1174,21 +1175,27 @@ def _eh_sigla_conhecida(palavra: str) -> bool:
 
 def _eh_palavra(palavra: str) -> bool:
     minuscula = palavra.lower()
-    return minuscula in _vocabulario_unido or minuscula in _PALAVRAS_CURTAS_COMUNS
+    if minuscula in _PALAVRAS_CURTAS_COMUNS:
+        return True
+    for grupo in _grupos_de_palavras:
+        if minuscula in grupo:
+            return True
+    return False
 
 
 def _le_como_palavra(w: str, em_sequencia: bool) -> bool:
     """Decide se a palavra maiúscula [w] (2+ letras) é lida como palavra ou fica como sigla."""
-    if em_sequencia and _eh_palavra(w):
+    conhecida = _eh_palavra(w)
+    if em_sequencia and conhecida:
         return True  # título: "PARA TI", "TAKE US HOME" (o vocabulário vence a lista de siglas)
     if _eh_sigla_conhecida(w) or not any(c in _VOGAIS for c in w):
         return False  # "OAB", "STF", "CNPJ"
-    if _eh_palavra(w):
+    if conhecida:
         return True  # "viu A CASA"
     if em_sequencia:
         # Num título, palavra curta que o livro nunca escreve em minúsculas é sigla ("A HISTÓRIA DA
         # OAB"). Sem vocabulário registrado não há como saber: lê como palavra.
-        return len(w) >= 4 or not _vocabulario_unido
+        return len(w) >= 4 or not _grupos_de_palavras
     return len(w) >= 5
 
 

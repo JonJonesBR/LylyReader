@@ -1,8 +1,9 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
 import com.jonjonesbr.audiobookgen.domain.TrechoAudio
-import com.jonjonesbr.audiobookgen.domain.trechosDeJson
 import java.io.File
 import java.security.MessageDigest
 
@@ -14,9 +15,10 @@ import java.security.MessageDigest
 object SincroniaAudioStore {
     private const val PASTA = "sincronia_audio"
 
+    @OptIn(ExperimentalStdlibApi::class)
     private fun arquivo(ctx: Context, caminhoMp3: String): File {
         val hash = MessageDigest.getInstance("SHA-256").digest(caminhoMp3.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+            .toHexString()
         return File(File(ctx.filesDir, PASTA), "$hash.json")
     }
 
@@ -30,10 +32,14 @@ object SincroniaAudioStore {
         runCatching {
             destino.parentFile?.mkdirs()
             val temporario = File.createTempFile(destino.name, ".tmp", destino.parentFile)
-            temporario.writeText(json, Charsets.UTF_8)
-            if (!temporario.renameTo(destino)) {
-                destino.delete()
-                if (!temporario.renameTo(destino)) temporario.delete()
+            try {
+                temporario.gravarTextoCompacto(json.length) { it.write(json) }
+                java.nio.file.Files.move(
+                    temporario.toPath(), destino.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } finally {
+                temporario.delete()
             }
         }
     }
@@ -42,7 +48,7 @@ object SincroniaAudioStore {
         if (caminhoMp3.isBlank()) return emptyList()
         val origem = arquivo(ctx, caminhoMp3)
         return if (origem.isFile) {
-            trechosDeJson(runCatching { origem.readText(Charsets.UTF_8) }.getOrNull())
+            runCatching { origem.lerTextoCompacto { lerTrechos(it) } }.getOrDefault(emptyList())
         } else {
             emptyList()
         }
@@ -50,5 +56,44 @@ object SincroniaAudioStore {
 
     fun remover(ctx: Context, caminhoMp3: String) {
         arquivo(ctx, caminhoMp3).delete()
+    }
+}
+
+/** Lê as marcas do audiobook uma por vez. Campos desconhecidos não invalidam os demais trechos. */
+private fun lerTrechos(entrada: java.io.Reader): List<TrechoAudio> = JsonReader(entrada).use { json ->
+    val trechos = ArrayList<TrechoAudio>()
+    json.beginArray()
+    while (json.hasNext()) {
+        if (json.peek() != JsonToken.BEGIN_OBJECT) {
+            json.skipValue()
+            continue
+        }
+        json.lerTrecho()?.let { trechos.add(it) }
+    }
+    json.endArray()
+    require(json.peek() == JsonToken.END_DOCUMENT)
+    trechos
+}
+
+private fun JsonReader.lerTrecho(): TrechoAudio? {
+    var inicio = -1L
+    var texto = ""
+    beginObject()
+    while (hasNext()) {
+        when (nextName()) {
+            "inicio_ms" -> inicio = valorSimples().toLongOrNull() ?: -1L
+            "texto" -> texto = valorSimples()
+            else -> skipValue()
+        }
+    }
+    endObject()
+    return if (inicio >= 0 && texto.isNotBlank()) TrechoAudio(inicio, texto) else null
+}
+
+private fun JsonReader.valorSimples(): String = when (peek()) {
+    JsonToken.STRING, JsonToken.NUMBER -> nextString()
+    else -> {
+        skipValue()
+        ""
     }
 }

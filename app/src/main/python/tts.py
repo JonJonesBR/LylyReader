@@ -143,7 +143,7 @@ def obter_diagnostico_edge() -> dict:
 
 
 class JuncaoCancelada(Exception):
-    """Levantada pela junção quando o cancelamento é pedido entre dois lotes (P4.2)."""
+    """Levantada quando o cancelamento é pedido durante a junção."""
 
 
 def _voice_validation_key(voz: str, velocidade: str, tom: str) -> tuple:
@@ -297,6 +297,30 @@ def _varrer_wav_puro(arquivos: list, estrito: bool = False) -> tuple:
     return itens, fmt
 
 
+def _cabecalho_pcm(sr, ch, bps, total):
+    hdr = bytearray()
+    hdr += b"RIFF" + struct.pack("<I", 36 + total) + b"WAVE"
+    hdr += b"fmt " + struct.pack("<IHHIIHH", 16, 1, ch, sr,
+                                  sr * ch * bps // 8, ch * bps // 8, bps)
+    hdr += b"data" + struct.pack("<I", total)
+    return hdr
+
+
+def _copiar_pcm(out, itens, buffer, estrito):
+    for arq, offset, n in itens:
+        with open(arq, 'rb') as f:
+            f.seek(offset)
+            restante = n
+            while restante > 0:
+                lidos = f.readinto(buffer[:restante])
+                if not lidos:
+                    if estrito:
+                        raise OSError(f"Leitura curta ao copiar WAV {arq}: faltaram {restante} bytes")
+                    break
+                out.write(buffer[:lidos])
+                restante -= lidos
+
+
 def _escrever_wav_puro(itens: list, fmt, saida: str, estrito: bool = False) -> bool:
     """Passo 2 da junção WAV: cabeçalho RIFF e cópia do PCM em blocos, sem segurar tudo na memória."""
     if estrito and (not itens or fmt is None):
@@ -305,29 +329,13 @@ def _escrever_wav_puro(itens: list, fmt, saida: str, estrito: bool = False) -> b
     if estrito and total <= 0:
         return False
     sr, ch, bps = fmt if fmt is not None else (24000, 1, 16)
-    hdr = bytearray()
-    hdr += b"RIFF" + struct.pack("<I", 36 + total) + b"WAVE"
-    hdr += b"fmt " + struct.pack("<IHHIIHH", 16, 1, ch, sr,
-                                  sr * ch * bps // 8, ch * bps // 8, bps)
-    hdr += b"data" + struct.pack("<I", total)
+    hdr = _cabecalho_pcm(sr, ch, bps, total)
     try:
         with open(saida, 'wb') as out:
             out.write(hdr)
             maior = max((n for _, _, n in itens), default=0)
             buffer = memoryview(bytearray(min(maior, _COPIA_BUFFER_BYTES)))
-            for arq, offset, n in itens:
-                with open(arq, 'rb') as f:
-                    f.seek(offset)
-                    restante = n
-                    while restante > 0:
-                        lidos = f.readinto(buffer[:restante])
-                        if not lidos:
-                            if estrito:
-                                logger.error(f"Leitura curta ao copiar WAV {arq}: faltaram {restante} bytes")
-                                return False
-                            break
-                        out.write(buffer[:lidos])
-                        restante -= lidos
+            _copiar_pcm(out, itens, buffer, estrito)
         if estrito:
             return os.path.exists(saida) and os.path.getsize(saida) == 44 + total
         return os.path.exists(saida) and os.path.getsize(saida) > 500
@@ -1723,6 +1731,99 @@ async def concatenar_grupo(
                     pass
 
 
+def _gravar_pausa(out, formato, quadro, ms, cache):
+    """Escreve pausas sem criar arquivos. Mantém até quatro durações de até 64 KiB cada."""
+    if ms in cache:
+        out.write(cache[ms])
+        return
+    if formato:
+        taxa, canais, bits = formato
+        unidade = b'\0'
+        quantidade = _amostras_silencio(ms, taxa) * (canais * bits // 8)
+    elif quadro:
+        unidade, duracao = quadro
+        quantidade = _quadros_silencio(ms, duracao)
+    else:
+        raise ValueError("Formato de áudio sem silêncio conhecido")
+    por_bloco = 65536 // len(unidade)
+    if quantidade > por_bloco:
+        bloco = unidade * por_bloco
+        inteiros, resto = divmod(quantidade, por_bloco)
+        for _ in range(inteiros):
+            out.write(bloco)
+        out.write(unidade * resto)
+    else:
+        dados = unidade * quantidade
+        if len(cache) < 4:
+            cache[ms] = dados
+        out.write(dados)
+
+
+def _copiar_mp3_estrito(out, arquivo, primeiro, buffer):
+    with open(arquivo, 'rb') as entrada:
+        tamanho = os.fstat(entrada.fileno()).st_size
+        if entrada.read(4) == b"RIFF":
+            raise ValueError("WAV misturado com MP3")
+        entrada.seek(0)
+        inicio = _offset_mp3_aberto(entrada)
+        if tamanho <= inicio:
+            raise ValueError(f"MP3 sem áudio em {arquivo}")
+        offset = 0 if primeiro else inicio
+        entrada.seek(offset)
+        copiados = 0
+        while (n := entrada.readinto(buffer)):
+            out.write(buffer[:n])
+            copiados += n
+        if copiados != tamanho - offset:
+            raise OSError(f"Leitura curta em {arquivo}")
+
+
+def _juntar_direto(arquivos, saida, pausas, progresso, cancelado):
+    """Escreve no temporário do job. Só os part_* e o checkpoint são necessários para retomar."""
+    wav = _is_wav(arquivos[0])
+    formato = None
+    silencio = None
+    cache = {}
+    total = len(arquivos)
+    try:
+        # A sincronia só pode contabilizar pausas se reconhecer o formato do primeiro bloco.
+        if wav and any(int(pausas[i] or 0) > 0 for i in range(total - 1)):
+            formato = _formato_wav(arquivos[0])
+            if formato is None:
+                return False
+        tamanho = min(_COPIA_BUFFER_BYTES, max(65536, os.path.getsize(arquivos[0])))
+        buffer = memoryview(bytearray(tamanho))
+        with open(saida, "wb") as out:
+            if wav:
+                out.write(bytes(44))  # Preencher após conhecer a duração, sem reler o áudio.
+            for i, arquivo in enumerate(arquivos):
+                if cancelado and cancelado():
+                    raise JuncaoCancelada()
+                if wav:
+                    itens, atual = _varrer_wav_puro([arquivo], estrito=True)
+                    if not itens or not atual or (formato is not None and atual != formato):
+                        raise ValueError(f"WAV ausente, incompleto ou incompatível em {arquivo}")
+                    formato = atual
+                    _copiar_pcm(out, itens, buffer, True)
+                else:
+                    _copiar_mp3_estrito(out, arquivo, i == 0, buffer)
+                ms = int(pausas[i] or 0)
+                if i + 1 < total and ms > 0:
+                    if not wav and silencio is None:
+                        silencio = _quadro_mp3_silencioso(arquivos[0])
+                    _gravar_pausa(out, formato, silencio, ms, cache)
+                if progresso and (i + 1) % _CONCAT_BATCH_SIZE == 0 and i + 1 < total:
+                    progresso((i + 1) / total)
+            fim = out.tell()
+            if wav:
+                out.seek(0)
+                out.write(_cabecalho_pcm(*formato, fim - 44))
+        return fim > 0 and os.path.getsize(saida) == fim
+    except (OSError, ValueError, OverflowError, struct.error) as erro:
+        logger.error(f"Falha na junção direta: {erro}")
+        return False
+
+
 async def concatenar_grupo_com_pausa(
     arquivos: list, saida: str, pausa_ms: int = 600, pausas_ms: list = None,
     on_progress: Optional[Callable[[float], None]] = None,
@@ -1744,6 +1845,30 @@ async def concatenar_grupo_com_pausa(
         pausas_ms[i] if pausas_ms and i < len(pausas_ms) and pausas_ms[i] is not None else pausa_ms
         for i in range(len(arquivos))
     ]
+    if estrito and shutil.which("ffmpeg") is None:
+        # No Android o arquivo final já é temporário e a publicação é atômica no chamador.
+        # A cópia roda fora do loop, mas o progresso continua na thread da conversão.
+        loop = asyncio.get_running_loop()
+        progresso = (lambda f: loop.call_soon_threadsafe(on_progress, f)) if on_progress else None
+        if cancelado and cancelado():
+            raise JuncaoCancelada()
+        interromper = False
+
+        def parar():
+            return interromper or (cancelado and cancelado())
+
+        tarefa = asyncio.create_task(asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar))
+        try:
+            ok = await asyncio.shield(tarefa)
+        except asyncio.CancelledError:
+            # A thread deve soltar o temporário antes de o chamador fazer a limpeza.
+            interromper = True
+            await asyncio.gather(tarefa, return_exceptions=True)
+            raise
+        if ok and on_progress:
+            on_progress(1.0)
+        return ok
+
     silencios: dict = {}
     try:
         # Silêncio gerado em Python puro, no formato dos blocos (o Android não tem FFmpeg).

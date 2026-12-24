@@ -10,7 +10,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.abs
 
 /**
  * Motor Tiny-Voca (ONNX Runtime; espeak-ng no Haple, dizione-ptbr no SemFence) hospedado no processo
@@ -105,10 +104,9 @@ class TinyVocaSynthService : Service() {
             // Nada falável no trecho: um silêncio curto no lugar do áudio.
             output.writeBytes(SilentWav.bytes(SILENCIO_MS))
         } else {
-            val juntado = ParadeeTokens.juntarComPausa(
-                audios, List(audios.size) { PAUSA_ENTRE_FRASES_MS }, TinyVocaVozes.SAMPLE_RATE
+            escreverComLimiteDePico(
+                audios, TinyVocaVozes.SAMPLE_RATE, output, PAUSA_ENTRE_FRASES_MS, PICO_MAXIMO
             )
-            escreverWav16BitMono(limitarPico(juntado), TinyVocaVozes.SAMPLE_RATE, output)
         }
         conferirSaida(output)
     }
@@ -154,14 +152,6 @@ class TinyVocaSynthService : Service() {
         } catch (e: NadaParaPronunciar) {
             null
         }
-
-    /** Só reduz o volume se o pico passar de [PICO_MAXIMO] (limit_peak); áudio mais baixo fica como está. */
-    private fun limitarPico(audio: FloatArray): FloatArray {
-        val pico = audio.maxOfOrNull { abs(it) } ?: 0f
-        if (pico <= PICO_MAXIMO) return audio
-        val ganho = PICO_MAXIMO / pico
-        return FloatArray(audio.size) { audio[it] * ganho }
-    }
 
     private fun conferirSaida(output: File) {
         if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {

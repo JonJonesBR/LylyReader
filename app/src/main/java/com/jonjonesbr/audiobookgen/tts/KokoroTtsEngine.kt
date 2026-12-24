@@ -17,9 +17,6 @@ import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * KokoroTtsEngine — síntese TTS neural local via Sherpa-ONNX (Kokoro-82M, bundle
@@ -114,7 +111,7 @@ internal fun dividirEmChunks(texto: String, limite: Int = MAX_CHARS_POR_CHUNK): 
  * vez de por tamanho bruto de caractere — necessário porque pacotes BYOM/Parte A podem não
  * respeitar pontuação na síntese (ex.: o MMS-TTS do Meta ignora `.`/`!`/`?` completamente,
  * colando as frases sem pausa nenhuma). Sintetizando oração por oração e emendando com o gap de
- * silêncio já existente ([concatenarComGap]), a pausa entre frases vem do lado de fora do
+ * silêncio já existente ([escreverPartesWav]), a pausa entre frases vem do lado de fora do
  * modelo em vez de depender dele saber pontuação — funciona independente do pacote respeitar
  * pontuação ou não. Orações anormalmente longas (sem pontuação de frase por um trecho grande)
  * ainda caem no corte por tamanho ([dividirEmChunks]) como rede de segurança, mesmo motivo de
@@ -130,22 +127,6 @@ internal fun dividirParaByom(texto: String): List<String> {
     }
 }
 
-/** Grava [samples] (float [-1,1]) como WAV PCM 16-bit mono. */
-internal fun escreverWav16BitMono(samples: FloatArray, sampleRate: Int, output: File) {
-    val numSamples = samples.size
-    val dataSize = numSamples * Short.SIZE_BYTES
-
-    FileOutputStream(output).use { fos ->
-        fos.write(cabecalhoPcmMono(sampleRate, dataSize))
-        val pcmBuf = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
-        for (s in samples) {
-            val clamped = s.coerceIn(-1.0f, 1.0f)
-            pcmBuf.putShort((clamped * AMPLITUDE_MAX_16_BIT).toInt().toShort())
-        }
-        fos.write(pcmBuf.array())
-    }
-}
-
 private const val MAX_CHARS_POR_CHUNK = 450
 private const val TAMANHO_MIN_ARQUIVO_VALIDO = 500
 private const val MAX_TENTATIVAS_PROCESSO_ISOLADO = 3
@@ -154,7 +135,6 @@ private const val MAX_TENTATIVAS_PROCESSO_ISOLADO = 3
 // provavelmente causou a morte (ver comentário em sintetizarViaProcessoIsoladoComRetry).
 private const val ESPERA_ENTRE_TENTATIVAS_MS = 2_500L
 private const val GAP_SEGUNDOS_ENTRE_CHUNKS = 0.1f
-private const val AMPLITUDE_MAX_16_BIT = 32767
 // Medido em device (Redmi, fp32): RTF ~1,6-2,3 tanto com 4 quanto com 8 threads — o modelo
 // não escala além de ~4 neste hardware; mais threads só aquecem. Mantido em 4.
 private const val ORT_THREADS_MIN = 2
@@ -288,11 +268,7 @@ class KokoroTtsEngine(
                     partes.add(audio.samples)
                 }
 
-                escreverWav16BitMono(
-                    concatenarComGap(partes, sampleRate),
-                    sampleRate,
-                    outputFile
-                )
+                escreverPartesWav(partes, sampleRate, outputFile, (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt())
                 if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                     return@withContext Result.failure(
                         RuntimeException("Arquivo WAV inválido gerado (size=${outputFile.length()}).")
@@ -409,7 +385,7 @@ class KokoroTtsEngine(
                 lastChunkErrorReason = null
                 partes.add(audio.samples)
             }
-            escreverWav16BitMono(concatenarComGap(partes, sampleRate), sampleRate, outputFile)
+            escreverPartesWav(partes, sampleRate, outputFile, (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt())
             if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                 return Result.failure(
                     RuntimeException("Arquivo WAV inválido gerado (size=${outputFile.length()}).")
@@ -583,21 +559,6 @@ class KokoroTtsEngine(
         lastChunkErrorReason = t.message ?: t.javaClass.simpleName
         Log.e(TAG, "generateWithConfig falhou: $lastChunkErrorReason", t)
         null
-    }
-
-    /** Emenda os chunks com 0,1s de silêncio entre eles (mesma razão do Supertonic: o nativo
-     * insere pausas DENTRO da chamada; emendar direto colaria frases de chunks distintos). */
-    private fun concatenarComGap(partes: List<FloatArray>, sampleRate: Int): FloatArray {
-        val gapSamples = (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt()
-        val totalGap = gapSamples * (partes.size - 1).coerceAtLeast(0)
-        val all = FloatArray(partes.sumOf { it.size } + totalGap)
-        var pos = 0
-        for ((idx, parte) in partes.withIndex()) {
-            if (idx > 0) pos += gapSamples
-            parte.copyInto(all, pos)
-            pos += parte.size
-        }
-        return all
     }
 
     private companion object {

@@ -13,6 +13,7 @@ import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -77,9 +78,12 @@ class ParagrafoAdapterPalavraEdgeTest {
         assertEquals(9, (vh.tv.text as Spannable).getSpanEnd(spansComPalavra[0]))
         assertEquals(corDaPalavraAtual(TemaLeitura.SEPIA), spansComPalavra[0].backgroundColor)
 
+        val original = vh.tv.text
+        val parciais = mutableListOf<Any>()
         var repinturas = 0
         adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                payload?.let { parciais.add(it) }
                 repinturas += itemCount
             }
         })
@@ -90,11 +94,22 @@ class ParagrafoAdapterPalavraEdgeTest {
         adapter.atualizarPalavraSync(10..18, repintarAgora = false)
         adapter.atualizarProgresso(0.65f)
         assertEquals(2, repinturas)
+        assertEquals(2, parciais.size)
+        adapter.onBindViewHolder(vh, 0, parciais)
+        assertSame(original, vh.tv.text)
+        conferirDestaquesNaUltimaPalavra(vh.tv.text as Spannable)
 
         adapter.atualizarPalavraSync(null, repintarAgora = false)
         adapter.onBindViewHolder(vh, 0)
         val spansSemPalavra = (vh.tv.text as? Spannable)?.getSpans(0, vh.tv.text.length, SpanDaPalavraAtual::class.java)
             ?: emptyArray()
         assertEquals(0, spansSemPalavra.size)
+    }
+
+    private fun conferirDestaquesNaUltimaPalavra(atual: Spannable) {
+        val faixa = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).single()
+        assertEquals(atual.length, atual.getSpanEnd(faixa))
+        val palavra = atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).single()
+        assertEquals(10, atual.getSpanStart(palavra))
     }
 }

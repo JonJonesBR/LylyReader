@@ -56,90 +56,83 @@ class JuncaoIncrementalTest(unittest.TestCase):
         with open(saida, "rb") as f:
             return f.read()
 
-    def _incremental(self, blocos: list, total_grupos_cheios: int, pausas: list) -> tuple:
-        for g in range(total_grupos_cheios):
-            idxs = range(g * 50, (g + 1) * 50)
-            self.assertTrue(core._gerar_lote_sync(JH, g, [blocos[i] for i in idxs], [pausas[i] for i in idxs]))
-        lista, pausas_lista = core._lista_para_juncao(len(blocos), list(range(len(blocos))), blocos, JH, pausas)
-        saida = os.path.join(self.pasta, "incremental.mp3")
-        self.assertTrue(asyncio.run(tts.concatenar_grupo_com_pausa(lista, saida, 600, pausas_lista)))
-        with open(saida, "rb") as f:
-            return f.read(), lista
+    def _juntar(self, blocos, pausas, **opcoes):
+        with patch("tts.shutil.which", return_value=None):
+            return asyncio.run(tts.concatenar_grupo_com_pausa(
+                blocos, os.path.join(self.pasta, "final.mp3"), 600, pausas, estrito=True, **opcoes,
+            ))
 
-    @staticmethod
-    def _pausas(n: int) -> list:
-        # Pausa padrão com trocas de voz curtas no meio, como no modo multi-personagem.
-        return [160 if i % 9 == 4 else 600 for i in range(n)]
+    def _comparar(self, blocos):
+        pausas = [0, 160, 600, 15, 100, 200, 2000] * (1 + len(blocos) // 7)
+        esperado = self._direta(blocos, pausas)
+        progresso = []
+        with patch("tts.intercalar_silencios", side_effect=AssertionError("pausa no disco")), \
+                patch("tts._concatenar_lista", side_effect=AssertionError("lote no disco")):
+            self.assertTrue(self._juntar(blocos, pausas, on_progress=progresso.append))
+        self.assertEqual(esperado, Path(self.pasta, "final.mp3").read_bytes())
+        self.assertEqual(sorted(progresso), progresso)
+        self.assertGreater(len(progresso), 1)
+        self.assertEqual(1.0, progresso[-1])
 
-    def test_lotes_mp3_geram_os_mesmos_bytes_da_juncao_direta(self):
-        blocos = self._blocos_mp3(120)
-        pausas = self._pausas(120)
-        direta = self._direta(blocos, pausas)
-        incremental, lista = self._incremental(blocos, total_grupos_cheios=2, pausas=pausas)
-        self.assertEqual([core._caminho_lote(JH, 0), core._caminho_lote(JH, 1)], lista[:2])
-        self.assertEqual(22, len(lista))
-        self.assertEqual(direta, incremental)
+    def test_mp3_com_id3_e_pausas_igual_a_juncao_em_lotes(self):
+        self._comparar(self._blocos_mp3(121))
 
-    def test_lotes_wav_geram_os_mesmos_bytes_da_juncao_direta(self):
-        blocos = self._blocos_wav(60)
-        pausas = self._pausas(60)
-        direta = self._direta(blocos, pausas)
-        incremental, lista = self._incremental(blocos, total_grupos_cheios=1, pausas=pausas)
-        self.assertEqual(11, len(lista))
-        self.assertEqual(direta, incremental)
+    def test_wav_com_pausas_igual_a_juncao_em_lotes(self):
+        self._comparar(self._blocos_wav(103))
 
-    def test_lista_com_lotes_e_igual_a_concatenar_todos_os_blocos(self):
-        blocos = self._blocos_mp3(100)
-        for g in range(2):
-            core._gerar_lote_sync(JH, g, blocos[g * 50:(g + 1) * 50])
-        lista, _ = core._lista_para_juncao(100, list(range(100)), blocos, JH)
-        self.assertEqual([core._caminho_lote(JH, 0), core._caminho_lote(JH, 1)], lista)
+    def test_nao_gera_pausa_que_a_sincronia_nao_reconhece(self):
+        blocos = self._blocos_wav(2)
+        with patch("tts._formato_wav", return_value=None):
+            self.assertFalse(self._juntar(blocos, [100, 0]))
+            self.assertTrue(self._juntar(blocos, [0, 0]))
 
-    def test_lote_feito_com_outras_pausas_nao_e_usado(self):
+    def test_nao_reutiliza_pausa_antiga(self):
         blocos = self._blocos_mp3(50)
-        self.assertTrue(core._gerar_lote_sync(JH, 0, blocos, [600] * 50))
-        self.assertTrue(core._lote_valido(JH, 0, blocos, [600] * 50))
-        self.assertFalse(core._lote_valido(JH, 0, blocos, [300] * 50))
-        lista, pausas = core._lista_para_juncao(50, list(range(50)), blocos, JH, [300] * 50)
-        self.assertEqual(blocos, lista)
-        self.assertEqual([300] * 50, pausas)
+        self.assertTrue(self._juntar(blocos, [600] * 50))
+        self.assertTrue(self._juntar(blocos, [300] * 50))
+        self.assertEqual(self._direta(blocos, [300] * 50), Path(self.pasta, "final.mp3").read_bytes())
 
-    def test_formato_misto_nao_gera_lote(self):
-        blocos = self._blocos_mp3(49) + self._blocos_wav(1)
-        self.assertFalse(core._formato_homogeneo(blocos))
-        self.assertFalse(core._gerar_lote_sync(JH, 0, blocos))
-        self.assertFalse(os.path.exists(core._caminho_lote(JH, 0)))
-
-    def test_bloco_que_muda_invalida_o_lote(self):
+    def test_formato_misto_falha_nas_duas_ordens(self):
         blocos = self._blocos_mp3(50)
-        self.assertTrue(core._gerar_lote_sync(JH, 0, blocos))
-        self.assertTrue(core._lote_valido(JH, 0, blocos))
+        gravar(blocos[-1], wav_falso(400))
+        self.assertFalse(self._juntar(blocos, [0] * 50))
+        self.assertFalse(self._juntar(blocos[::-1], [0] * 50))
+
+    def test_bloco_alterado_e_lido_de_novo(self):
+        blocos = self._blocos_mp3(50)
+        self.assertTrue(self._juntar(blocos, [0] * 50))
         gravar(blocos[5], mp3_falso(900, semente=9))
-        self.assertFalse(core._lote_valido(JH, 0, blocos))
-        lista, _ = core._lista_para_juncao(50, list(range(50)), blocos, JH)
-        self.assertNotIn(core._caminho_lote(JH, 0), lista)
-        self.assertEqual(blocos, lista)
+        self.assertTrue(self._juntar(blocos, [0] * 50))
+        self.assertEqual(self._direta(blocos, [0] * 50), Path(self.pasta, "final.mp3").read_bytes())
 
-    def test_lote_sem_manifesto_nao_e_usado(self):
-        blocos = self._blocos_mp3(50)
-        core._gerar_lote_sync(JH, 0, blocos)
-        os.remove(core._caminho_manifesto_lote(JH, 0))
-        self.assertFalse(core._lote_valido(JH, 0, blocos))
+    def test_bloco_faltando_ou_truncado_aborta_a_juncao(self):
+        blocos = self._blocos_wav(120)
+        ultimo = Path(blocos[-1])
+        ultimo.write_bytes(ultimo.read_bytes()[:-1])
+        self.assertFalse(self._juntar(blocos, [600] * 120))
+        ultimo.unlink()
+        self.assertFalse(self._juntar(blocos, [600] * 120))
 
-    def test_grupo_com_bloco_faltando_vai_bloco_a_bloco(self):
-        blocos = self._blocos_mp3(50)
-        core._gerar_lote_sync(JH, 0, blocos)
-        validos = [i for i in range(50) if i != 3]
-        lista, _ = core._lista_para_juncao(50, validos, blocos, JH)
-        self.assertNotIn(core._caminho_lote(JH, 0), lista)
-        self.assertEqual([blocos[i] for i in validos], lista)
+    def test_taxa_de_amostragem_diferente_aborta_a_juncao(self):
+        blocos = self._blocos_wav(52)
+        with open(blocos[-1], "r+b") as f:
+            f.seek(24)
+            f.write((44100).to_bytes(4, "little"))
+        self.assertFalse(self._juntar(blocos, [600] * 52))
 
-    def test_limpar_lotes_apaga_so_os_lotes(self):
+    def test_cancelamento_durante_copia_preserva_originais(self):
+        blocos = self._blocos_mp3(120)
+        chamadas = iter([False] * 55 + [True])
+        with self.assertRaises(tts.JuncaoCancelada):
+            self._juntar(blocos, [600] * 120, cancelado=lambda: next(chamadas))
+        self.assertTrue(all(Path(b).is_file() for b in blocos))
+
+    def test_limpar_lotes_antigos_apaga_so_os_lotes(self):
         blocos = self._blocos_mp3(50)
-        core._gerar_lote_sync(JH, 0, blocos)
+        Path(self.job, "batch_0.mp3").write_bytes(mp3_falso(600))
+        Path(self.job, "batch_0.json").write_text("{}")
         core._limpar_lotes(JH)
-        self.assertFalse(os.path.exists(core._caminho_lote(JH, 0)))
-        self.assertFalse(os.path.exists(core._caminho_manifesto_lote(JH, 0)))
+        self.assertFalse(list(Path(self.job).glob("batch_*")))
         self.assertTrue(all(os.path.exists(b) for b in blocos))
 
     def test_cancelamento_entre_lotes_levanta_juncao_cancelada_sem_gravar_saida(self):
@@ -166,7 +159,7 @@ class JuncaoIncrementalTest(unittest.TestCase):
 
     def test_cancelamento_preserva_blocos_e_checkpoint_e_limpa_lotes(self):
         blocos = self._blocos_mp3(50)
-        core._gerar_lote_sync(JH, 0, blocos)
+        Path(self.job, "batch_0.mp3").write_bytes(mp3_falso(600))
         core._salvar_progresso(JH, set(range(50)), {i: 100 for i in range(50)})
         core.cancelar()
         retorno = core._retorno_cancelado(JH)
@@ -174,8 +167,7 @@ class JuncaoIncrementalTest(unittest.TestCase):
         self.assertEqual(JH, retorno["job"])
         self.assertTrue(all(os.path.exists(b) for b in blocos))
         self.assertTrue(os.path.exists(os.path.join(self.job, "progress.json")))
-        self.assertFalse(os.path.exists(core._caminho_lote(JH, 0)))
-        self.assertFalse(os.path.exists(core._caminho_manifesto_lote(JH, 0)))
+        self.assertFalse(list(Path(self.job).glob("batch_*")))
 
 
 if __name__ == "__main__":

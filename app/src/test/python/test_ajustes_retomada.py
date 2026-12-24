@@ -110,7 +110,6 @@ class RetomadaComAjustesTest(unittest.TestCase):
         mock.patch.object(core, "garantir_temp_dir", lambda: None).start()
         mock.patch.object(core, "obter_capa", lambda *_a, **_k: None).start()
         mock.patch.object(core._config, "adicionar_historico", lambda *_a, **_k: None).start()
-        mock.patch.object(core, "_juncao_incremental_ativa", lambda: False).start()
         mock.patch.object(core, "concatenar_grupo_com_pausa", self._concatenar).start()
         self.salvos = []
         original = core._salvar_progresso

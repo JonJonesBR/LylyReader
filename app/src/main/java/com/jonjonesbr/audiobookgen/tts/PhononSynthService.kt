@@ -97,9 +97,8 @@ class PhononSynthService : Service() {
             partes += pcm
             true
         }
-        val juntado = concatenar(partes)
-        if (juntado.isEmpty()) throw ErroDeSintesePhonon("o Phonon não gerou áudio válido")
-        escreverWav16BitMono(juntado, PhononVozes.SAMPLE_RATE, output)
+        if (partes.all { it.isEmpty() }) throw ErroDeSintesePhonon("o Phonon não gerou áudio válido")
+        escreverPartesWav(partes, PhononVozes.SAMPLE_RATE, output)
         conferirSaida(output)
     }
 
@@ -132,16 +131,6 @@ class PhononSynthService : Service() {
             output.delete()
             throw ErroDeSintesePhonon("WAV Phonon inválido (size=${output.length()})")
         }
-    }
-
-    private fun concatenar(partes: List<FloatArray>): FloatArray {
-        val saida = FloatArray(partes.sumOf { it.size })
-        var posicao = 0
-        for (parte in partes) {
-            parte.copyInto(saida, posicao)
-            posicao += parte.size
-        }
-        return saida
     }
 
     private fun descartarModelo() {

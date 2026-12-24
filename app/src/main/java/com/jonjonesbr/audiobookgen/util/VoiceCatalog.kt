@@ -504,8 +504,21 @@ object VoiceCatalog {
         )
     }
 
+    private class CatalogoLocal(val pacotes: List<PacoteVozes>) {
+        // A reidratação pode adicionar vários pacotes. Indexe só o retrato que chegar a ser consultado.
+        val porVoz by lazy {
+            buildMap<String, PacoteVozes> {
+                for (pacote in pacotes) {
+                    for (voz in pacote.vozes) putIfAbsent(voz.id, pacote)
+                }
+            }
+        }
+        val porMotor by lazy { pacotes.groupBy { it.engine } }
+        val vozes by lazy { porMotor.mapValues { (_, lista) -> lista.flatMap { it.vozes } } }
+    }
+
     @Volatile
-    private var pacotesLocais: List<PacoteVozes> = listOf(
+    private var locais = CatalogoLocal(listOf(
         PacoteVozes(
             id = "supertonic-m1",
             engine = "onnx",
@@ -680,7 +693,7 @@ object VoiceCatalog {
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
         )
-    ) + com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.pacotes()
+    ) + com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.pacotes())
 
     /** Latch da reidratação em segundo plano; null = nada a esperar. */
     @Volatile
@@ -716,7 +729,7 @@ object VoiceCatalog {
     /** Espera a reidratação terminar (no máximo 5 s). Não espera quem é a própria reidratadora. */
     private fun aguardarReidratacao() {
         val latch = reidratacao ?: return
-        if (Thread.currentThread() === threadReidratadora) return
+        if (latch.count == 0L || Thread.currentThread() === threadReidratadora) return
         try {
             latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
         } catch (e: InterruptedException) {
@@ -727,37 +740,37 @@ object VoiceCatalog {
     /** Registra um pacote de vozes local em runtime (Parte B — BYOM). Copy-on-write. */
     @Synchronized
     fun registrarPacoteLocal(pacote: PacoteVozes) {
-        if (pacotesLocais.none { it.id == pacote.id }) {
-            pacotesLocais = pacotesLocais + pacote
+        if (locais.pacotes.none { it.id == pacote.id }) {
+            locais = CatalogoLocal(locais.pacotes + pacote)
         }
     }
 
     /** Remove um pacote registrado em runtime (gestão de modelos — Parte B/BYOM). */
     @Synchronized
     fun removerPacoteLocal(id: String) {
-        pacotesLocais = pacotesLocais.filterNot { it.id == id }
+        locais = CatalogoLocal(locais.pacotes.filterNot { it.id == id })
     }
 
     /** Voz → pacote que a habilita (1 download → N vozes). Null = sem download (nuvem). */
     fun pacoteDaVoz(vozId: String): PacoteVozes? {
         aguardarReidratacao()
-        return pacotesLocais.firstOrNull { pacote -> pacote.vozes.any { it.id == vozId } }
+        return locais.porVoz[vozId]
     }
 
     fun pacotesDoEngine(engine: String): List<PacoteVozes> {
         aguardarReidratacao()
-        return pacotesLocais.filter { it.engine == engine }
+        return locais.porMotor[engine].orEmpty()
     }
 
     /** Todos os pacotes registrados (built-ins + BYOM em runtime) — gestão de Ajustes. */
     fun pacotesRegistrados(): List<PacoteVozes> {
         aguardarReidratacao()
-        return pacotesLocais
+        return locais.pacotes
     }
 
     private fun vozesDosPacotes(engine: String): List<VoiceOption> {
         aguardarReidratacao()
-        return pacotesLocais.filter { it.engine == engine }.flatMap { it.vozes }
+        return locais.vozes[engine].orEmpty()
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -826,11 +839,12 @@ object VoiceCatalog {
 
     /** Busca uma voz pelo ID em todos os engines (útil ao trocar de motor TTS). */
     fun findAny(id: String?): VoiceOption? {
+        if (id == null) return null
         aguardarReidratacao()
         return edgeVoices.firstOrNull { it.id == id }
             ?: geminiVoices.firstOrNull { it.id == id }
             ?: elevenLabsVoices.firstOrNull { it.id == id }
-            ?: pacotesLocais.firstNotNullOfOrNull { pacote -> pacote.vozes.firstOrNull { it.id == id } }
+            ?: locais.porVoz[id]?.vozes?.firstOrNull { it.id == id }
     }
 
     /**

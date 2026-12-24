@@ -48,56 +48,47 @@ def _rodar(tmp, texto, voz, motor, extra=None):
 
 
 @unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
-class JuncaoIncrementalSerialTest(unittest.TestCase):
-    def test_lotes_sao_gerados_um_por_vez(self):
-        ativos = {"n": 0, "pico": 0, "lotes": 0}
-        trava = threading.Lock()
-
-        def gerar_lote(jh, g, arquivos, pausas=None):
-            with trava:
-                ativos["lotes"] += 1
-                ativos["n"] += 1
-                ativos["pico"] = max(ativos["pico"], ativos["n"])
-            time.sleep(0.05)
-            with trava:
-                ativos["n"] -= 1
-            return None
+class JuncaoDiretaTest(unittest.TestCase):
+    def test_livro_longo_nao_cria_copias_intermediarias(self):
+        observados = []
 
         async def concatenar(arquivos, saida, *_a, **_k):
-            with open(saida, "wb") as f:
-                f.write(mp3_falso(3000))
+            observados.extend(Path(arquivos[0]).parent.iterdir())
+            Path(saida).write_bytes(mp3_falso(3000))
             return True
 
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(cpa, "_juncao_incremental_ativa", lambda: True), \
-                mock.patch.object(cpa, "_gerar_lote_sync", gerar_lote), \
-                mock.patch.object(cpa, "_lista_para_juncao",
-                                  lambda total, idxs, temp, jh, pausas=None: ([temp[i] for i in idxs], None)), \
                 mock.patch.object(cpa, "concatenar_grupo_com_pausa", concatenar), \
                 mock.patch.object(cpa, "converter_tts_auto", _converter_mp3):
-            _rodar(tmp, _TEXTO_LONGO, "supertonic-m1", "onnx")
-        self.assertGreaterEqual(ativos["lotes"], 2)
-        self.assertEqual(1, ativos["pico"])
+            resultado = _rodar(tmp, _TEXTO_LONGO, "supertonic-m1", "onnx")
+        self.assertTrue(resultado["ok"])
+        self.assertGreater(len(observados), 100)
+        self.assertFalse(any(p.name.startswith("batch_") for p in observados))
 
+    def test_cancelamento_da_corrotina_aguarda_o_fim_da_escrita(self):
+        import tts
+        entrou = threading.Event()
+        saiu = threading.Event()
 
-@unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
-class ProcessarEsperaLotesTest(unittest.TestCase):
-    def test_lote_em_voo_termina_antes_de_processar_sair_com_erro(self):
-        marca = {"terminou": False}
+        def juntar(*args):
+            entrou.set()
+            limite = time.monotonic() + 5
+            while not args[-1]() and time.monotonic() < limite:
+                time.sleep(0.005)
+            if args[-1]():
+                saiu.set()
+            raise tts.JuncaoCancelada()
 
-        async def lote_lento():
-            await asyncio.sleep(0.2)
-            marca["terminou"] = True
+        async def executar():
+            tarefa = asyncio.create_task(tts.concatenar_grupo_com_pausa(["a", "b"], "c", estrito=True))
+            self.assertTrue(await asyncio.to_thread(entrou.wait, 3))
+            tarefa.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await tarefa
+            self.assertTrue(saiu.is_set())
 
-        async def nucleo_falha(*_a, tarefas_lote=None, **_k):
-            tarefas_lote.append(asyncio.create_task(lote_lento()))
-            raise RuntimeError("falha simulada")
-
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(cpa, "_processar_nucleo", nucleo_falha):
-            with self.assertRaises(RuntimeError):
-                asyncio.run(cpa.processar("texto", "supertonic-m1", saida_mp3=os.path.join(tmp, "s.mp3")))
-        self.assertTrue(marca["terminou"])
+        with mock.patch.object(tts, "_juntar_direto", juntar), mock.patch("tts.shutil.which", return_value=None):
+            asyncio.run(executar())
 
 
 @unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")

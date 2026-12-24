@@ -10,7 +10,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.abs
 
 /**
  * Motor KittenTTS 2 (ONNX Runtime + espeak-ng 1.52) hospedado no processo `:kitten`,
@@ -111,10 +110,9 @@ class KittenSynthService : Service() {
         if (audios.isEmpty()) {
             output.writeBytes(SilentWav.bytes(SILENCIO_MS))
         } else {
-            val juntado = ParadeeTokens.juntarComPausa(
-                audios, List(audios.size) { KittenTokens.PAUSA_ENTRE_FRASES_MS }, KittenVozes.SAMPLE_RATE,
+            escreverComLimiteDePico(
+                audios, KittenVozes.SAMPLE_RATE, output, KittenTokens.PAUSA_ENTRE_FRASES_MS, PICO_MAXIMO
             )
-            escreverWav16BitMono(limitarPico(juntado), KittenVozes.SAMPLE_RATE, output)
         }
         conferirSaida(output)
     }
@@ -147,13 +145,6 @@ class KittenSynthService : Service() {
         val handle = sessoes[pacote.id] ?: criarSessao(pacote)
         return NativeKitten.sintetizar(handle, ids, style, velocidade, manterInicio)
             ?: throw ErroDeSinteseKitten("o KittenTTS 2 não gerou áudio válido")
-    }
-
-    private fun limitarPico(audio: FloatArray): FloatArray {
-        val pico = audio.maxOfOrNull { abs(it) } ?: 0f
-        if (pico <= PICO_MAXIMO) return audio
-        val ganho = PICO_MAXIMO / pico
-        return FloatArray(audio.size) { audio[it] * ganho }
     }
 
     private fun conferirSaida(output: File) {
