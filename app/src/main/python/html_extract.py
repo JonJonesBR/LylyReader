@@ -7,14 +7,13 @@ folhas de estilo e links não são baixados.
 import codecs
 import re
 
-from bs4 import BeautifulSoup, CData, NavigableString
+from bs4 import BeautifulSoup
 
-from utils import _TAGS_DE_BLOCO_EPUB, decodificar_texto_bruto
+from utils import decodificar_texto_bruto, pedacos_de_texto
 
 LIMITE_BYTES = 50 * 1024 * 1024  # o mesmo teto por entrada do EPUB/DOCX
 _MARCA_DE_TITULO = "\x01"  # acompanha a linha do título pela extração; não existe em texto de verdade
 _TAGS_FORA = ("script", "style", "nav", "title", "noscript", "template")  # o head só tem texto nestas
-_RE_ESPACOS = re.compile(r"[ \t\r\n\f\v]+")
 _RE_CHARSET = re.compile(rb"<meta[^>]+?charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 
 
@@ -44,29 +43,9 @@ def _decodificar(dados: bytes) -> str:
     return decodificar_texto_bruto(dados)
 
 
-def _pedacos(raiz, marcar_titulos: bool) -> list:
-    """Texto visível em pedaços, com "\n" nas fronteiras de bloco, numa passada só e sem recursão pela árvore.
-    Não usa o _texto_de_capitulo_xhtml do EPUB: num arquivo grande, inserir as quebras na árvore leva minutos."""
-    pedacos = []
-    pilha = [(filho, False) for filho in reversed(raiz.contents)]
-    while pilha:
-        no, em_pre = pilha.pop()
-        if no is None:  # fim de um bloco
-            pedacos.append("\n")
-        elif isinstance(no, NavigableString):
-            if type(no) in (NavigableString, CData):
-                # Em <pre> a quebra do fonte é quebra de linha de verdade.
-                pedacos.append(str(no) if em_pre else _RE_ESPACOS.sub(" ", no))
-        elif marcar_titulos and no.name in ("h1", "h2", "h3"):
-            texto = " ".join("".join(_pedacos(no, False)).split())
-            pedacos.append(f"\n{_MARCA_DE_TITULO}{texto}\n")
-        elif no.name not in _TAGS_FORA:
-            if no.name == "br" or no.name in _TAGS_DE_BLOCO_EPUB:
-                pedacos.append("\n")
-            if no.name in _TAGS_DE_BLOCO_EPUB:
-                pilha.append((None, False))
-            pilha.extend((filho, em_pre or no.name == "pre") for filho in reversed(no.contents))
-    return pedacos
+def _marcar_titulo(tag) -> str:
+    texto = " ".join("".join(pedacos_de_texto(tag, _TAGS_FORA)).split())
+    return f"\n{_MARCA_DE_TITULO}{texto}\n"
 
 
 def extrair_blocos(caminho: str) -> list:
@@ -77,7 +56,8 @@ def extrair_blocos(caminho: str) -> list:
         raise ValueError("invalido: HTML grande demais")
     soup = BeautifulSoup(_decodificar(dados).replace(_MARCA_DE_TITULO, ""), "html.parser")
     blocos = []
-    for linha in "".join(_pedacos(soup, True)).split("\n"):
+    titulos = dict.fromkeys(("h1", "h2", "h3"), _marcar_titulo)
+    for linha in "".join(pedacos_de_texto(soup, _TAGS_FORA, titulos)).split("\n"):
         texto = " ".join(linha.replace(_MARCA_DE_TITULO, "").split())
         if texto:
             blocos.append((texto, _MARCA_DE_TITULO in linha))

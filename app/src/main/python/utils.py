@@ -15,7 +15,7 @@ from typing import Optional
 import ebooklib
 from ebooklib import epub
 from pypdf import PdfReader
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup, CData, NavigableString
 
 import config_android as _config
 from config_android import CHUNK_LIMITE, IDIOMA_PATTERNS, logger, TEMP_DIR, TEXTO_PRONTO
@@ -578,24 +578,43 @@ _TAGS_DE_BLOCO_EPUB = (
     "td", "th", "caption", "figure", "figcaption", "hr", "body", "center", "main", "nav",
     "address", "dir", "menu", "details", "summary", "fieldset", "legend", "form",
 )
+_RE_ESPACOS_DO_FONTE = re.compile(r"[ \t\r\n\f\v]+")
+
+
+def pedacos_de_texto(raiz, tags_fora=(), troca_de_tag=None) -> list:
+    """Texto visível em pedaços, com "\n" nas fronteiras de bloco, numa passada só, sem recursão e sem mexer na
+    árvore: inserir as quebras nela custa o quadrado do número de parágrafos e um capítulo gigante levava minutos.
+    `troca_de_tag` (nome da tag -> função) escreve o texto da tag no lugar do conteúdo dela."""
+    troca_de_tag = troca_de_tag or {}
+    pedacos = []
+    pilha = [(filho, False) for filho in reversed(raiz.contents)]
+    while pilha:
+        no, em_pre = pilha.pop()
+        if no is None:  # fim de um bloco
+            pedacos.append("\n")
+        elif isinstance(no, NavigableString):
+            # Só texto comum e CDATA: comentários, scripts e estilos têm outra classe.
+            if type(no) in (NavigableString, CData):
+                # Em <pre> a quebra do fonte é quebra de linha de verdade (verso, código).
+                pedacos.append(str(no) if em_pre else _RE_ESPACOS_DO_FONTE.sub(" ", no))
+        elif no.name in troca_de_tag:
+            pedacos.append(troca_de_tag[no.name](no))
+        elif no.name == "br":
+            pedacos.append("\n")
+        elif no.name not in tags_fora:
+            if no.name in _TAGS_DE_BLOCO_EPUB:
+                pedacos.append("\n")
+                pilha.append((None, False))
+            pilha.extend((filho, em_pre or no.name == "pre") for filho in reversed(no.contents))
+    return pedacos
 
 
 def _texto_de_capitulo_xhtml(soup) -> str:
     """Texto de um capítulo, uma linha por bloco. Espaços e quebras do XHTML fonte viram um espaço
     (não quebram linha); <br> e fronteiras de bloco quebram. Dentro do bloco não se insere espaço
     nenhum: "<span>N</span>o" continua "No"."""
-    for s in soup.find_all(string=True):
-        # Só texto comum: comentários e CDATA ficam como estão (o get_text já os ignora).
-        # Em <pre> a quebra do fonte é quebra de linha de verdade (verso, código).
-        if type(s) is NavigableString and not s.find_parent("pre"):
-            s.replace_with(re.sub(r"[ \t\r\n\f\v]+", " ", str(s)))
-    for br in soup.find_all("br"):
-        br.replace_with("\n")
-    for tag in soup.find_all(_TAGS_DE_BLOCO_EPUB):
-        tag.insert_before("\n")
-        tag.insert_after("\n")
     linhas = []
-    for linha in soup.get_text(separator="").split("\n"):
+    for linha in "".join(pedacos_de_texto(soup)).split("\n"):
         linha = re.sub(r"[ \t]{2,}", " ", linha).strip()
         if linha:
             linhas.append(linha)
