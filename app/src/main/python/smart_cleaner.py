@@ -1,11 +1,10 @@
 """
 smart_cleaner.py - Limpeza inteligente de texto para narração TTS.
 Remove sumário, notas de rodapé, dedicatórias e cabeçalhos/rodapés.
-Retorna (texto_limpo, relatorio, spans_removidos).
 """
 import json
 import re
-from typing import List, Dict, Tuple, Any
+from typing import List, Tuple, Any
 
 # Versão desta limpeza. Os índices de parágrafo gravados (posição, marcadores, destaques, personagens) carregam a
 # versão em que foram criados; ao subir este número, a migração (migracao_limpeza.py) leva esses dados para a nova.
@@ -163,80 +162,6 @@ def _detectar_cabecalhos_rodape_pdf(linhas: List[str]) -> List[bool]:
         else:
             marcadas.append(False)
     return marcadas
-
-
-def smart_clean_for_tts(
-    texto: str,
-    formato: str,
-    idioma: str = "pt"
-) -> Tuple[str, List[Dict[str, Any]], List[Tuple[int, int]]]:
-    """
-    Limpa texto para narração TTS.
-
-    Args:
-        texto:   Texto bruto extraído do arquivo.
-        formato: Extensão do arquivo: "epub", "pdf", "txt", "docx", "md".
-
-    Returns:
-        Tupla (texto_limpo, relatorio, spans_removidos):
-          - texto_limpo:    Texto após remoção dos trechos não-narrativos.
-          - relatorio:      Lista de dicts {"tipo": str, "linhas": int}.
-          - spans_removidos: Lista de (inicio_char, fim_char) no texto original.
-    """
-    linhas = texto.splitlines()
-    n = len(linhas)
-
-    # Máscara: True = remover esta linha
-    remover = [False] * n
-
-    # 1. Detectar blocos de TOC
-    toc_mask = _detectar_bloco_toc(linhas)
-    for i in range(n):
-        if toc_mask[i]:
-            remover[i] = True
-
-    # 2. Detectar cabeçalhos/rodapés (apenas para PDF)
-    if formato.lower() == "pdf":
-        hf_mask = _detectar_cabecalhos_rodape_pdf(linhas)
-        for i in range(n):
-            if hf_mask[i]:
-                remover[i] = True
-
-    # 3. Classificar linhas individualmente
-    tipos_removidos: Dict[str, int] = {}
-    for i, linha in enumerate(linhas):
-        if not remover[i]:
-            tipo = _classificar_linha(linha)
-            if tipo:
-                remover[i] = True
-                tipos_removidos[tipo] = tipos_removidos.get(tipo, 0) + 1
-
-    # 4. Construir spans removidos (em chars do texto original)
-    #    e montar texto limpo
-    spans: List[Tuple[int, int]] = []
-    linhas_limpas: List[str] = []
-    char_offset = 0
-
-    for i, linha in enumerate(linhas):
-        comprimento = len(linha) + 1  # +1 pelo \n
-        if remover[i]:
-            spans.append((char_offset, char_offset + comprimento))
-            tipo = _classificar_linha(linha) or "sumário"
-            tipos_removidos[tipo] = tipos_removidos.get(tipo, 0) + 1
-        else:
-            linhas_limpas.append(linha)
-        char_offset += comprimento
-
-    from narration_normalizer import limpar_para_tela
-    texto_limpo = limpar_para_tela("\n".join(linhas_limpas))
-
-    relatorio = [
-        {"tipo": tipo, "linhas": qtd}
-        for tipo, qtd in tipos_removidos.items()
-        if qtd > 0
-    ]
-
-    return texto_limpo, relatorio, spans
 
 
 def normalize_blacklist(blacklist: Any) -> List[str]:
