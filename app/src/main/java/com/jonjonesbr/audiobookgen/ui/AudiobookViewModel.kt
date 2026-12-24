@@ -10,7 +10,7 @@ import com.jonjonesbr.audiobookgen.service.ConversionNotificationManager
 import com.jonjonesbr.audiobookgen.service.ParametrosConversao
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
-import com.jonjonesbr.audiobookgen.util.mensagemDeErro
+import com.jonjonesbr.audiobookgen.domain.mensagemDaFalhaDeExportacao
 import com.jonjonesbr.audiobookgen.domain.PlayAudioUseCase
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.service.AudioPlayerService
@@ -751,7 +751,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                 },
                 onFailure = {
                     Log.w("AudiobookViewModel", "Falha ao exportar audiolivro", it)
-                    ExportStatus.Erro(getApplication<Application>().getString(mensagemDeErro(it)))
+                    ExportStatus.Erro(mensagemDaFalhaDeExportacao(getApplication(), it))
                 }
             )
         }

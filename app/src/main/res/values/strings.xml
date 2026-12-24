@@ -1473,6 +1473,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_tts_gemini_invalida">The Gemini key is missing or invalid.</string>
     <string name="erro_tts_elevenlabs_recusada">The ElevenLabs key was refused. Check the key saved in Settings.</string>
     <string name="erro_tts_elevenlabs_invalida">The ElevenLabs key is missing or invalid.</string>
+    <string name="erro_tts_openrouter_recusada">The OpenRouter key is missing or was refused. Check the key saved in Settings.</string>
     <string name="erro_tts_voz_temporariamente_indisponivel">The selected voice is temporarily unavailable.</string>
     <string name="erro_tts_voz_nao_disponivel">The selected voice is not available in this engine.</string>
     <string name="erro_tts_sem_audio">The voice service returned no audio. Try again.</string>
@@ -1486,6 +1487,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_tts_blocos_falharam">Some parts could not be generated, so the audiobook was not assembled with missing parts. What was already generated is saved: check your connection and try again to continue where it stopped.</string>
     <string name="erro_tts_blocos_falharam_local">Some parts could not be generated, so the audiobook was not assembled with missing parts. What was already generated is saved: try again to continue where it stopped.</string>
     <string name="erro_tts_juncao_falhou">Could not join the audio. Check the free space and try again.</string>
+    <string name="erro_tts_formatos_misturados">The parts were created in different audio formats and could not be joined. Create the audiobook again using voices from a single service.</string>
     <string name="python_motor_offline">The reading engine could not start.</string>
     <string name="python_payload_incompleto">The reading engine returned an incomplete answer.</string>
     <string name="python_payload_vazio">The reading engine returned an empty answer.</string>

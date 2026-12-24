@@ -15,6 +15,8 @@ object TtsErrorMapper {
         return when {
             "cancelado pelo usuario" in r || "cancelado pelo usuário" in r || "cancelled" in r ->
                 R.string.erro_tts_cancelado
+            // Leitura do arquivo do livro: nada de rede nem de motor, então vem antes das palavras deles.
+            "erro ao ler arquivo" in r -> falhaDeLeitura(r)
             // Motivos do processo isolado :supertonic — ANTES do caso de rede: as mensagens
             // desse motor contêm "voz offline", que colidiria com a keyword "offline" abaixo.
             "processo isolado" in r && ("morreu" in r || "crash" in r) ->
@@ -61,14 +63,39 @@ object TtsErrorMapper {
                 R.string.erro_tts_sem_texto
             "nenhum chunk" in r ->
                 R.string.erro_tts_texto_nao_separavel
-            // Mensagens finais do core_processor_android.py. Ficam depois das causas específicas
-            // (rede, chave, timeout) e antes do genérico.
-            "blocos nao puderam" in r || "blocos não puderam" in r ->
-                if (motorLocal) R.string.erro_tts_blocos_falharam_local else R.string.erro_tts_blocos_falharam
-            "falha na concatenacao" in r || "falha na concatenação" in r ->
-                R.string.erro_tts_juncao_falhou
-            else ->
-                R.string.erro_tts_generico
+            else -> falhaFinal(r, motorLocal)
         }
     }
+
+    /** "Erro ao ler arquivo: <motivo>", da extração do texto (utils.extrair_texto_limpo). */
+    @StringRes
+    private fun falhaDeLeitura(r: String): Int = when {
+        "escaneado" in r -> R.string.extracao_pdf_escaneado
+        r.temAlgum("senha", "drm", "encrypted") -> R.string.erro_tts_protegido
+        "vazio" in r -> R.string.erro_tts_sem_texto
+        r.temAlgum("versao_antiga", "não suportado") -> R.string.erro_tts_formato_nao_suportado
+        "docx" in r -> R.string.erro_amigavel_arquivo_ilegivel // também diz "not a zip", como o EPUB
+        r.temAlgum("arquivo epub", "not a zip") -> R.string.erro_tts_epub_invalido
+        "pdf" in r -> R.string.erro_tts_pdf_ilegivel
+        else -> R.string.erro_amigavel_arquivo_ilegivel
+    }
+
+    /**
+     * Mensagens finais do core_processor_android.py. Ficam depois das causas específicas (rede, chave, timeout)
+     * e antes do genérico.
+     */
+    @StringRes
+    private fun falhaFinal(r: String, motorLocal: Boolean): Int = when {
+        "openrouter" in r && r.temAlgum("chave", "key") -> R.string.erro_tts_openrouter_recusada
+        r.temAlgum("blocos nao puderam", "blocos não puderam", "blocos estão ausentes") ->
+            if (motorLocal) R.string.erro_tts_blocos_falharam_local else R.string.erro_tts_blocos_falharam
+        "formatos incompatíveis" in r -> R.string.erro_tts_formatos_misturados
+        r.temAlgum("no space left", "enospc") -> R.string.erro_amigavel_sem_espaco
+        r.temAlgum("falha na concatenacao", "falha na concatenação", "falha ao finalizar", "falha ao publicar") ->
+            R.string.erro_tts_juncao_falhou
+        "memoryerror" in r -> R.string.erro_conversao_memoria
+        else -> R.string.erro_tts_generico
+    }
+
+    private fun String.temAlgum(vararg termos: String): Boolean = termos.any { it in this }
 }

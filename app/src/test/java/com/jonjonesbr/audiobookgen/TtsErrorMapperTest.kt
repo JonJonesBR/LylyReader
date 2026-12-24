@@ -3,7 +3,9 @@ package com.jonjonesbr.audiobookgen
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class TtsErrorMapperTest {
     @Test
@@ -204,5 +206,57 @@ class TtsErrorMapperTest {
         val message = TtsErrorMapper.toUserMessageRes("Falha na concatenacao do audio.")
 
         assertEquals(R.string.erro_tts_juncao_falhou, message)
+    }
+
+    // Erros da conversão que caíam na mensagem genérica, com o texto do Python em português ao lado
+
+    @Test
+    fun falhaAoLerOArquivoDizOMotivoNoIdiomaDoApp() {
+        val esperado = mapOf(
+            "vazio: O PDF parece ser escaneado (só imagens); sem texto não dá para ler/converter" to
+                R.string.extracao_pdf_escaneado,
+            "invalido: PDF corrompido ou ilegível (EOF marker not found)" to R.string.erro_tts_pdf_ilegivel,
+            "senha: PDF protegido por senha; remova a proteção antes de abrir" to R.string.erro_tts_protegido,
+            "invalido: arquivo EPUB corrompido ou não é um ZIP (File is not a zip file)" to
+                R.string.erro_tts_epub_invalido,
+            "invalido: arquivo DOCX corrompido ou não é um ZIP (File is not a zip file)" to
+                R.string.erro_amigavel_arquivo_ilegivel,
+            "versao_antiga: formato Word 6.0/95 nao suportado" to R.string.erro_tts_formato_nao_suportado,
+            "vazio: FB2 sem texto" to R.string.erro_tts_sem_texto,
+            "invalido: nao foi possivel desempacotar o .mobi (timed out)" to R.string.erro_amigavel_arquivo_ilegivel,
+        )
+        esperado.forEach { (motivo, recurso) ->
+            assertEquals(motivo, recurso, TtsErrorMapper.toUserMessageRes("Erro ao ler arquivo: $motivo"))
+        }
+    }
+
+    @Test
+    fun falhasFinaisDaConversaoTemMensagemPropria() {
+        val esperado = mapOf(
+            "OpenRouter: chave recusada (HTTP 401). Verifique a chave OpenRouter em Configurações." to
+                R.string.erro_tts_openrouter_recusada,
+            "Falha ao finalizar o arquivo de áudio." to R.string.erro_tts_juncao_falhou,
+            "Falha ao publicar o arquivo de áudio: [Errno 28] No space left on device" to
+                R.string.erro_amigavel_sem_espaco,
+            "MemoryError: " to R.string.erro_conversao_memoria,
+        )
+        esperado.forEach { (erro, recurso) -> assertEquals(erro, recurso, TtsErrorMapper.toUserMessageRes(erro)) }
+    }
+
+    @Test
+    fun todoErroEscritoNaConversaoTemMensagemTraduzida() {
+        // Texto novo em português no Python sem entrada aqui cairia na mensagem genérica.
+        val fonte = listOf("src/main/python", "app/src/main/python")
+            .map { File(it, "core_processor_android.py") }.first { it.isFile }.readText()
+        val erros = Regex("\"erro\":\\s*\\(?\\s*f?\"([^\"]+)\"").findAll(fonte)
+            .map { it.groupValues[1] }.filter { it != "mensagem de erro" }.toList()
+
+        assertTrue(erros.toString(), erros.size >= MINIMO_DE_ERROS_NO_PYTHON)
+        val semTraducao = erros.filter { TtsErrorMapper.toUserMessageRes(it) == R.string.erro_tts_generico }
+        assertEquals(emptyList<String>(), semTraducao)
+    }
+
+    private companion object {
+        const val MINIMO_DE_ERROS_NO_PYTHON = 12
     }
 }

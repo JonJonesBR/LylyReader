@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.domain
 import com.jonjonesbr.audiobookgen.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AmostraVozUseCaseTest {
@@ -54,6 +55,12 @@ class AmostraVozUseCaseTest {
     @Test
     fun `falha ao baixar a amostra do kokoro usa a mensagem de rede`() {
         assertEquals(R.string.preview_kokoro_falha, recursoFalhaAmostra("kokoro", porRede = true))
+    }
+
+    @Test
+    fun `falha com motivo conhecido cita a voz e o motivo`() {
+        assertEquals("⚠ Francisca: Sem conexão.", motivoDaFalhaDeAmostra("Francisca", "Sem conexão.", "Tente de novo."))
+        assertNull(motivoDaFalhaDeAmostra("Francisca", "Tente de novo.", "Tente de novo."))
     }
 
     @Test
