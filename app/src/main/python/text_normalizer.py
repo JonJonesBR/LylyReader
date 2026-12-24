@@ -11,6 +11,8 @@ Chamado antes de qualquer G2P, em todos os pipelines (local e remoto).
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import difflib
 import re
 import unicodedata
@@ -600,6 +602,50 @@ def esquecer_vocabularios() -> None:
     global _vocabulario_unido
     _vocabularios.clear()
     _vocabulario_unido = frozenset()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Idioma do livro (vozes multilíngues)
+# ═══════════════════════════════════════════════════════════════════════════════
+# A leitura guiada define o idioma do livro aberto (global). A conversão usa o seu num ContextVar:
+# a guiada e uma conversão podem rodar ao mesmo tempo no mesmo processo, com livros diferentes, e
+# asyncio/to_thread copiam o contexto para as tarefas filhas, então o valor chega ao normalizador.
+
+_IDIOMAS_DO_LIVRO = ("pt", "en", "es")
+_idioma_da_guiada: str | None = None
+# None = fora de contexto (vale o da guiada); "" = dentro de contexto, sem idioma reconhecido.
+_idioma_do_contexto: contextvars.ContextVar = contextvars.ContextVar("idioma_do_livro", default=None)
+
+
+def _codigo_do_idioma(idioma: str | None) -> str:
+    """"pt", "en" ou "es" a partir de "pt-BR", "EN" etc.; "" quando não é um desses."""
+    codigo = re.split(r"[-_]", (idioma or "").strip().lower())[0]
+    return codigo if codigo in _IDIOMAS_DO_LIVRO else ""
+
+
+def definir_idioma_do_livro(idioma: str | None) -> None:
+    """Idioma do livro da leitura guiada (chamado pelo Kotlin). Valor fora de pt/en/es vira None."""
+    global _idioma_da_guiada
+    _idioma_da_guiada = _codigo_do_idioma(idioma) or None
+
+
+@contextlib.contextmanager
+def com_idioma_do_livro(idioma: str | None):
+    """Idioma do livro só dentro do bloco. Idioma desconhecido vale como "sem idioma" e não cai no
+    da leitura guiada: a conversão de outro livro não pode herdar o idioma errado."""
+    token = _idioma_do_contexto.set(_codigo_do_idioma(idioma))
+    try:
+        yield
+    finally:
+        _idioma_do_contexto.reset(token)
+
+
+def idioma_do_livro() -> str | None:
+    """Idioma do contexto atual, se houver; senão o da leitura guiada."""
+    contexto = _idioma_do_contexto.get()
+    if contexto is None:
+        return _idioma_da_guiada
+    return contexto or None
 
 
 def _eh_sigla_conhecida(palavra: str) -> bool:

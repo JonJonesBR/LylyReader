@@ -39,8 +39,9 @@ from utils import (
     PCT_FIM_SINTESE, PCT_FIM_JUNCAO, PCT_FIM_TIMBRE, PCT_FIM_METADADOS, PCT_FIM_CAPITULOS,
     fracao_sintese, pct_sintese_global, pct_nao_regride,
     conexao_lenta, linha_de_progresso, PREFIXO_PROGRESSO,
-    LIMITE_BLOCO_LENTO_MS, bloco_veio_do_cache,
+    LIMITE_BLOCO_LENTO_MS, bloco_veio_do_cache, idioma_do_texto,
 )
+from text_normalizer import com_idioma_do_livro
 from tts import (
     converter_tts_auto, motor_da_voz, concatenar_grupo_com_pausa,
     adicionar_metadados_e_capitulos_mp3,
@@ -1586,11 +1587,13 @@ async def processar(
     except Exception as e:
         logger.warning(f"Vocabulário do livro não registrado: {e}")
     try:
-        resultado = await _processar_nucleo(
-            texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
-            capitulos_info, blacklist, speaker_map_path, metricas=metricas, tarefas_lote=lotes,
-            etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
-        )
+        # Idioma do livro desta conversão (não o da leitura guiada): vozes multilíngues leem números no idioma dele.
+        with com_idioma_do_livro(idioma_do_texto(texto)):
+            resultado = await _processar_nucleo(
+                texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
+                capitulos_info, blacklist, speaker_map_path, metricas=metricas, tarefas_lote=lotes,
+                etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
+            )
     finally:
         # Lotes da junção incremental ainda em voo não podem gravar depois que a conversão terminou
         # (erro ou retorno antecipado): espera o que sobrou antes de sair.
