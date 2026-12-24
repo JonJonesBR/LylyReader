@@ -19,6 +19,22 @@ class TextoCompartilhadoTest {
     }
 
     @Test
+    fun tituloCurtoComLinkNoFimViraLink() {
+        val link = "https://jornal.com/a-cheia"
+        listOf("A cheia do rio\n$link", "A cheia do rio - Jornal $link ", "\"Trecho marcado\"\n\n $link").forEach {
+            assertEquals(TextoCompartilhado.Link(link), interpretarCompartilhado("A cheia do rio", it))
+        }
+    }
+
+    @Test
+    fun textoLongoOuComVariosLinksContinuaLivro() {
+        val link = "https://jornal.com/a-cheia"
+        listOf("Era uma vez. ".repeat(30) + link, "$link e também $link").forEach {
+            assertTrue(interpretarCompartilhado(null, it) is TextoCompartilhado.Livro)
+        }
+    }
+
+    @Test
     fun vazioOuEspacosViraVazio() {
         assertEquals(TextoCompartilhado.Vazio, interpretarCompartilhado(null, null))
         assertEquals(TextoCompartilhado.Vazio, interpretarCompartilhado("assunto", ""))

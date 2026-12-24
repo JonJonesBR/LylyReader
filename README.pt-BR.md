@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/f04b1f61-9b0e-4409-a057-1c1c3fb67679
 
 ### Importação e livros
 - Importe EPUB, PDF, TXT, DOC, DOCX, MOBI e Markdown pelo compartilhamento ou pelo seletor de arquivos.
-- Importe um livro por link direto (por exemplo Google Drive, Dropbox ou link direto de arquivo).
+- Importe um artigo da web ou um livro por link (por exemplo uma notícia, Google Drive, Dropbox ou link direto de arquivo).
 - Baixe em segundo plano todos os resultados de uma busca.
 - Biblioteca com abas (Todos, Lendo, Com áudio, Baixados), busca, capas, atalhos "Continuar" e ordenação.
 - Backup e restauração de marcadores, destaques, progresso, estatísticas e configurações em um único ZIP, com uma mesclagem que nunca apaga dados locais.

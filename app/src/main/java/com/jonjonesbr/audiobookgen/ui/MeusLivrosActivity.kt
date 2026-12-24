@@ -43,7 +43,6 @@ import com.jonjonesbr.audiobookgen.domain.FormatoDeLivro
 import com.jonjonesbr.audiobookgen.domain.LivroDeExemploRegras
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrdemBiblioteca
-import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import com.jonjonesbr.audiobookgen.domain.continuar
 import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.domain.filtrar
@@ -679,7 +678,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         }
     }
 
-    /** Link direto de um arquivo, com a declaração de que a pessoa tem o direito de usá-lo (a responsabilidade é dela). */
+    /** Link de um artigo ou arquivo, com a declaração de que a pessoa tem o direito de usá-lo. */
     private fun mostrarDialogoLink(preenchido: String? = null, aoFechar: () -> Unit = {}) {
         val vista = layoutInflater.inflate(R.layout.dialog_importar_link, null)
         val campo = vista.findViewById<android.widget.EditText>(R.id.etLinkLivro)
@@ -719,12 +718,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         Toast.makeText(this, R.string.link_baixando, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             try {
-                val baixado = com.jonjonesbr.audiobookgen.data.LinkDownloader.baixar(applicationContext, url) { _, _ -> }
-                val livro = try {
-                    BibliotecaStore.importarArquivo(applicationContext, baixado.arquivo, baixado.nome, OrigemLivro.ARQUIVO, null)
-                } finally {
-                    baixado.arquivo.delete()
-                }
+                val livro = com.jonjonesbr.audiobookgen.data.ImportacaoDeLink.importar(applicationContext, url)
                 carregar()
                 abrirLivro(livro, continuarGuiada = false)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -743,6 +737,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
             com.jonjonesbr.audiobookgen.domain.MotivoLink.VAZIO, com.jonjonesbr.audiobookgen.domain.MotivoLink.INVALIDO -> getString(R.string.link_erro_invalido)
             com.jonjonesbr.audiobookgen.domain.MotivoLink.INSEGURO -> getString(R.string.link_erro_http)
             com.jonjonesbr.audiobookgen.domain.MotivoLink.PAGINA_WEB -> getString(R.string.link_erro_pagina)
+            com.jonjonesbr.audiobookgen.domain.MotivoLink.SEM_ARTIGO -> getString(R.string.link_erro_sem_artigo)
+            com.jonjonesbr.audiobookgen.domain.MotivoLink.RECUSADO -> getString(R.string.link_erro_recusado)
             com.jonjonesbr.audiobookgen.domain.MotivoLink.FORMATO -> getString(R.string.link_erro_formato)
             com.jonjonesbr.audiobookgen.domain.MotivoLink.GRANDE -> getString(R.string.link_erro_grande)
             else -> {
