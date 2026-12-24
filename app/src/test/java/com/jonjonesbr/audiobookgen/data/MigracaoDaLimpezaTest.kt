@@ -252,7 +252,8 @@ class MigracaoDaLimpezaTest {
     /** Mapa gravado para [falas], com uma voz escolhida para cada personagem. Devolve as vozes por id. */
     private fun livroComVozesEscolhidas(): Map<String, String> {
         val pasta = PersonagensDoLivro.pasta(ctx)
-        val vozes = analisarPersonagens(pasta, caminho, falas, emptyMap()).speakers.associate { it.id to "voz-${it.id}" }
+        val vozes = analisarPersonagens(pasta, caminho, falas, emptyMap()).speakers
+            .associate { it.id to "voz-${it.id}" }
         assertTrue("O texto de exemplo precisa ter personagem", vozes.isNotEmpty())
         val mapa = analisarPersonagens(pasta, caminho, falas, vozes)
         assertTrue(SpeakerAttributionStore(pasta).save(caminho, falas, mapa))

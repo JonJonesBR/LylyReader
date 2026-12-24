@@ -386,7 +386,7 @@ class ReaderPersonagensController(
         val vozes = speakerAttributionStore.previousVoices(identidade, textos)
         val capitulos = viewModel.textoEfetivo()
             ?.takeIf { it.paragrafos.map { paragrafo -> paragrafo.texto } == textos }?.capitulos.orEmpty()
-        val novo = OfflineSpeakerAttributor.analyze(textos, aiOverrides = estado.labels, edits = edicoes).comVozes(vozes)
+        val novo = OfflineSpeakerAttributor.analyze(textos, estado.labels, edicoes).comVozes(vozes)
         speakerAttributionStore.save(identidade, textos, novo, capitulos)
         val generos = novo.speakers.associate { it.id to SpeakerGenderInferrer.infer(it.name, textos) }
         activity.runOnUiThread {
