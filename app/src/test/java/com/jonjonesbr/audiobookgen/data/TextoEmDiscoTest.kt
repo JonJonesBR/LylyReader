@@ -51,7 +51,9 @@ class TextoEmDiscoTest {
             return SincroniaAudioStore.carregar(ctx, "livro.mp3")
         }
         val valido = """{"inicio_ms":10,"texto":"Olá mundo","extra":[1,2]}"""
-        val misto = """[null,$valido,{"inicio_ms":-1,"texto":"x"},{"texto":"sem início"},{"inicio_ms":{},"texto":"a"}]"""
+        val misto = """
+            [null,$valido,{"inicio_ms":-1,"texto":"x"},{"texto":"sem início"},{"inicio_ms":{},"texto":"a"}]
+        """.trimIndent()
         assertEquals(listOf(TrechoAudio(10, "Olá mundo")), carregar(misto))
         val muitos = List(1500) { valido }.joinToString(",", "[", "]")
         assertEquals(List(1500) { TrechoAudio(10, "Olá mundo") }, carregar(muitos))

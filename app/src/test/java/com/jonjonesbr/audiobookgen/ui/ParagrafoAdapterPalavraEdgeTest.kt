@@ -97,16 +97,19 @@ class ParagrafoAdapterPalavraEdgeTest {
         assertEquals(2, parciais.size)
         adapter.onBindViewHolder(vh, 0, parciais)
         assertSame(original, vh.tv.text)
-        val atual = vh.tv.text as Spannable
-        val faixa = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).single()
-        assertEquals(atual.length, atual.getSpanEnd(faixa))
-        val palavra = atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).single()
-        assertEquals(10, atual.getSpanStart(palavra))
+        conferirDestaquesNaUltimaPalavra(vh.tv.text as Spannable)
 
         adapter.atualizarPalavraSync(null, repintarAgora = false)
         adapter.onBindViewHolder(vh, 0)
         val spansSemPalavra = (vh.tv.text as? Spannable)?.getSpans(0, vh.tv.text.length, SpanDaPalavraAtual::class.java)
             ?: emptyArray()
         assertEquals(0, spansSemPalavra.size)
+    }
+
+    private fun conferirDestaquesNaUltimaPalavra(atual: Spannable) {
+        val faixa = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).single()
+        assertEquals(atual.length, atual.getSpanEnd(faixa))
+        val palavra = atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).single()
+        assertEquals(10, atual.getSpanStart(palavra))
     }
 }

@@ -23,13 +23,12 @@ object CacheDeTextoDoLivro {
     fun chaveBruto(context: Context, caminho: String): String? {
         val arquivo = File(caminho)
         if (!arquivo.isFile) return null
-        return "bruto|$caminho|${arquivo.length()}|${arquivo.lastModified()}|${versaoDoApp(context)}"
+        // A instalação pode trazer regras de extração e limpeza diferentes.
+        val versao = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+        return "bruto|$caminho|${arquivo.length()}|${arquivo.lastModified()}|$versao"
     }
-
-    /** Muda a cada instalação ou atualização do app: regras novas de extração e limpeza valem na hora. */
-    private fun versaoDoApp(context: Context): Long = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-    }.getOrDefault(0L)
 
     fun chaveLimpo(chaveBruto: String, formato: String, idioma: String, blacklist: List<String>): String =
         "limpo|$chaveBruto|$formato|$idioma|${blacklist.joinToString("\u0001")}"

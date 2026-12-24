@@ -60,7 +60,7 @@ object SincroniaAudioStore {
 }
 
 /** Lê as marcas do audiobook uma por vez. Campos desconhecidos não invalidam os demais trechos. */
-internal fun lerTrechos(entrada: java.io.Reader): List<TrechoAudio> = JsonReader(entrada).use { json ->
+private fun lerTrechos(entrada: java.io.Reader): List<TrechoAudio> = JsonReader(entrada).use { json ->
     val trechos = ArrayList<TrechoAudio>()
     json.beginArray()
     while (json.hasNext()) {
@@ -68,22 +68,26 @@ internal fun lerTrechos(entrada: java.io.Reader): List<TrechoAudio> = JsonReader
             json.skipValue()
             continue
         }
-        var inicio = -1L
-        var texto = ""
-        json.beginObject()
-        while (json.hasNext()) {
-            when (json.nextName()) {
-                "inicio_ms" -> inicio = json.valorSimples().toLongOrNull() ?: -1L
-                "texto" -> texto = json.valorSimples()
-                else -> json.skipValue()
-            }
-        }
-        json.endObject()
-        if (inicio >= 0 && texto.isNotBlank()) trechos.add(TrechoAudio(inicio, texto))
+        json.lerTrecho()?.let { trechos.add(it) }
     }
     json.endArray()
     require(json.peek() == JsonToken.END_DOCUMENT)
     trechos
+}
+
+private fun JsonReader.lerTrecho(): TrechoAudio? {
+    var inicio = -1L
+    var texto = ""
+    beginObject()
+    while (hasNext()) {
+        when (nextName()) {
+            "inicio_ms" -> inicio = valorSimples().toLongOrNull() ?: -1L
+            "texto" -> texto = valorSimples()
+            else -> skipValue()
+        }
+    }
+    endObject()
+    return if (inicio >= 0 && texto.isNotBlank()) TrechoAudio(inicio, texto) else null
 }
 
 private fun JsonReader.valorSimples(): String = when (peek()) {
