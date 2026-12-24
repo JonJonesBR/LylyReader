@@ -13,10 +13,21 @@ class TextoExtraidoJsonTest {
     )
 
     @Test
-    fun `cache ida e volta preserva tudo`() {
+    fun `ida e volta com removidas preserva tudo`() {
         val json = TextoExtraidoJson.paraCache(texto, removidas = 7)
-        assertEquals(texto, TextoExtraidoJson.doCache(json))
-        assertEquals(7, TextoExtraidoJson.removidasDoCache(json))
+        assertEquals(texto to 7, TextoExtraidoJson.doCacheComRemovidas(json))
+    }
+
+    @Test
+    fun `cache antigo sem o campo de removidas conta zero`() {
+        val json = """{"c": [["Um", 0, 1]], "p": [["Oi", 0, 0]], "t": 2}"""
+        assertEquals(TextoExtraido(listOf(Capitulo("Um", 0, 1)), listOf(Paragrafo("Oi", 0, 0)), 2) to 0,
+            TextoExtraidoJson.doCacheComRemovidas(json))
+    }
+
+    @Test(expected = org.json.JSONException::class)
+    fun `cache estragado lanca excecao para ser descartado`() {
+        TextoExtraidoJson.doCacheComRemovidas("{\"c\": [")
     }
 
     @Test

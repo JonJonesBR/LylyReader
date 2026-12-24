@@ -43,7 +43,7 @@ object CacheDeTextoDoLivro {
         if (!arquivo.isFile) return null
         return try {
             val json = arquivo.readText(Charsets.UTF_8)
-            val lido = TextoExtraidoJson.doCache(json) to TextoExtraidoJson.removidasDoCache(json)
+            val lido = TextoExtraidoJson.doCacheComRemovidas(json)
             arquivo.setLastModified(System.currentTimeMillis()) // usado agora: fica entre os mais recentes
             lido
         } catch (e: Exception) {

@@ -51,13 +51,15 @@ object TextoExtraidoJson {
         .put("r", removidas)
         .toString()
 
-    fun removidasDoCache(json: String): Int = JSONObject(json).optInt("r")
-
-    fun doCache(json: String): TextoExtraido {
+    /**
+     * Lê o cache uma única vez: o texto e o número de linhas removidas (campo "r"). Cache antigo, sem "r",
+     * conta zero, para continuar valendo sem regravar.
+     */
+    fun doCacheComRemovidas(json: String): Pair<TextoExtraido, Int> {
         val raiz = JSONObject(json)
         val c = raiz.getJSONArray("c")
         val p = raiz.getJSONArray("p")
-        return TextoExtraido(
+        val texto = TextoExtraido(
             capitulos = List(c.length()) { i ->
                 val a = c.getJSONArray(i)
                 Capitulo(a.getString(0), a.getInt(1), a.getInt(2))
@@ -68,5 +70,6 @@ object TextoExtraidoJson {
             },
             totalChars = raiz.getInt("t")
         )
+        return texto to raiz.optInt("r")
     }
 }
