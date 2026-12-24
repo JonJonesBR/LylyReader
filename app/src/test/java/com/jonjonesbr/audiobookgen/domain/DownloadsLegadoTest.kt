@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
+import com.jonjonesbr.audiobookgen.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -43,6 +44,16 @@ class DownloadsLegadoTest {
     fun tearDown() {
         arquivosCriados.forEach { it.delete() }
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun `falha de exportacao mostra o motivo traduzido e nunca o erro tecnico`() {
+        val traduzida = context.getString(R.string.export_falha_criar_saf)
+        assertEquals(traduzida, mensagemDaFalhaDeExportacao(context, FalhaDeExportacao(traduzida)))
+        assertEquals(
+            context.getString(R.string.erro_amigavel_generico),
+            mensagemDaFalhaDeExportacao(context, IOException("Falha ao abrir saída em Downloads."))
+        )
     }
 
     @Test

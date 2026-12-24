@@ -59,6 +59,9 @@ class PythonEngineUseCase(private val context: Context) {
         /** Tamanho do trecho de texto incluído no log de diagnóstico da síntese. */
         private const val LOG_TEXTO_PREVIEW_CHARS = 80
 
+        /** Do erro técnico do motor, quanto vai para o registro (pode vir com a pilha do Python). */
+        private const val LIMITE_DO_ERRO_NO_LOG = 2000
+
         /** Parágrafos enviados por vez ao Python no relatório de trocas (livro grande não vai inteiro). */
         private const val PARAGRAFOS_POR_LOTE_RELATORIO = 200
 
@@ -276,7 +279,7 @@ class PythonEngineUseCase(private val context: Context) {
             } else {
                 val erroRaw = resultado.callAttr("get", "erro")?.toString() ?: ""
                 val motorLocal = !com.jonjonesbr.audiobookgen.util.NetworkStatus.engineRequiresNetwork(motor)
-                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw, motorLocal), jobDo(resultado))
+                ProcessamentoResult.Error(mensagemDaFalha(erroRaw, motorLocal), jobDo(resultado))
             }
 
         } catch (e: CancellationException) {
@@ -290,11 +293,16 @@ class PythonEngineUseCase(private val context: Context) {
         }
     }
 
-    /** Mensagem amigável; quando o erro não é reconhecido, anexa o texto bruto do motor para o diagnóstico. */
-    private fun mensagemComDetalhe(erroRaw: String, motorLocal: Boolean = false): String {
+    /**
+     * Mensagem no idioma do app. O texto do motor é técnico e só existe em português ou inglês: quando o erro não é
+     * reconhecido, ele vai para o registro de erros, nunca para a tela.
+     */
+    private fun mensagemDaFalha(erroRaw: String, motorLocal: Boolean = false): String {
         val res = TtsErrorMapper.toUserMessageRes(erroRaw, motorLocal)
-        val base = context.getString(res)
-        return if (res == R.string.erro_tts_generico && erroRaw.isNotBlank()) "$base (${erroRaw.take(200)})" else base
+        if (res == R.string.erro_tts_generico && erroRaw.isNotBlank()) {
+            CrashLogWriter.log(null, "conversaoNaoReconhecida", erroRaw.take(LIMITE_DO_ERRO_NO_LOG))
+        }
+        return context.getString(res)
     }
 
     /** Converte texto já extraído, preservando parágrafos e mapa de vozes do leitor. */
@@ -350,7 +358,7 @@ class PythonEngineUseCase(private val context: Context) {
             } else {
                 val erroRaw = resultado.callAttr("get", "erro")?.toString() ?: ""
                 val motorLocal = !com.jonjonesbr.audiobookgen.util.NetworkStatus.engineRequiresNetwork(motor)
-                ProcessamentoResult.Error(mensagemComDetalhe(erroRaw, motorLocal), jobDo(resultado))
+                ProcessamentoResult.Error(mensagemDaFalha(erroRaw, motorLocal), jobDo(resultado))
             }
         } catch (e: CancellationException) {
             throw e

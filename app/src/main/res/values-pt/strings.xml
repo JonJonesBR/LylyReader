@@ -1478,6 +1478,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="erro_tts_gemini_invalida">A chave Gemini está ausente ou inválida.</string>
     <string name="erro_tts_elevenlabs_recusada">A chave ElevenLabs foi recusada. Revise a chave salva nas configurações.</string>
     <string name="erro_tts_elevenlabs_invalida">A chave ElevenLabs está ausente ou inválida.</string>
+    <string name="erro_tts_openrouter_recusada">A chave OpenRouter está ausente ou foi recusada. Revise a chave salva nas configurações.</string>
     <string name="erro_tts_voz_temporariamente_indisponivel">A voz selecionada está temporariamente indisponível.</string>
     <string name="erro_tts_voz_nao_disponivel">A voz selecionada não está disponível neste motor.</string>
     <string name="erro_tts_sem_audio">O serviço de voz não devolveu áudio. Tente novamente.</string>
@@ -1491,6 +1492,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="erro_tts_blocos_falharam">Alguns trechos não puderam ser gerados, então o audiobook não foi montado com partes faltando. O que já foi gerado está guardado: verifique a conexão e tente de novo para continuar de onde parou.</string>
     <string name="erro_tts_blocos_falharam_local">Alguns trechos não puderam ser gerados, então o audiobook não foi montado com partes faltando. O que já foi gerado está guardado: tente de novo para continuar de onde parou.</string>
     <string name="erro_tts_juncao_falhou">Não foi possível juntar o áudio. Verifique o espaço livre e tente novamente.</string>
+    <string name="erro_tts_formatos_misturados">Os trechos saíram em formatos de áudio diferentes e não puderam ser juntados. Gere o audiobook de novo com vozes de um só serviço.</string>
     <string name="python_motor_offline">O motor de leitura não iniciou.</string>
     <string name="python_payload_incompleto">O motor de leitura devolveu uma resposta incompleta.</string>
     <string name="python_payload_vazio">O motor de leitura devolveu uma resposta vazia.</string>

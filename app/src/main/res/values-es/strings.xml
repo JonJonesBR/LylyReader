@@ -1465,6 +1465,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="erro_tts_gemini_invalida">La clave de Gemini falta o no es válida.</string>
     <string name="erro_tts_elevenlabs_recusada">La clave de ElevenLabs fue rechazada. Revisa la clave guardada en Ajustes.</string>
     <string name="erro_tts_elevenlabs_invalida">La clave de ElevenLabs falta o no es válida.</string>
+    <string name="erro_tts_openrouter_recusada">La clave de OpenRouter falta o fue rechazada. Revisa la clave guardada en Ajustes.</string>
     <string name="erro_tts_voz_temporariamente_indisponivel">La voz seleccionada no está disponible temporalmente.</string>
     <string name="erro_tts_voz_nao_disponivel">La voz seleccionada no está disponible en este motor.</string>
     <string name="erro_tts_sem_audio">El servicio de voz no devolvió audio. Inténtalo de nuevo.</string>
@@ -1478,6 +1479,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="erro_tts_blocos_falharam">Algunos fragmentos no se pudieron generar, así que el audiolibro no se armó con partes faltantes. Lo que ya se generó está guardado: revisa la conexión e inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="erro_tts_blocos_falharam_local">Algunos fragmentos no se pudieron generar, así que el audiolibro no se armó con partes faltantes. Lo que ya se generó está guardado: inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="erro_tts_juncao_falhou">No se pudo unir el audio. Revisa el espacio libre e inténtalo de nuevo.</string>
+    <string name="erro_tts_formatos_misturados">Las partes se generaron en formatos de audio distintos y no se pudieron unir. Genera el audiolibro de nuevo con voces de un solo servicio.</string>
     <string name="python_motor_offline">El motor de lectura no se inició.</string>
     <string name="python_payload_incompleto">El motor de lectura devolvió una respuesta incompleta.</string>
     <string name="python_payload_vazio">El motor de lectura devolvió una respuesta vacía.</string>

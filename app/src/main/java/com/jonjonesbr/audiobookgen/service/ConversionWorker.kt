@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.service
 import com.jonjonesbr.audiobookgen.domain.MetadadosDaConversao
 import com.jonjonesbr.audiobookgen.domain.ProcessamentoResult
 import com.jonjonesbr.audiobookgen.domain.comprimirWavParaAac
+import com.jonjonesbr.audiobookgen.domain.mensagemDaFalhaDeExportacao
 import com.jonjonesbr.audiobookgen.domain.ehWavArquivo
 import com.jonjonesbr.audiobookgen.domain.temEspacoParaCompressao
 import com.jonjonesbr.audiobookgen.domain.ExportStatus
@@ -22,6 +23,7 @@ import com.jonjonesbr.audiobookgen.domain.TipoServicoConversao
 import com.jonjonesbr.audiobookgen.util.ConversionWakeLock
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
+import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import android.content.Context
 import com.jonjonesbr.audiobookgen.R
 import android.content.pm.ServiceInfo
@@ -235,7 +237,8 @@ class ConversionWorker(
             }
             throw e
         } catch (e: Exception) {
-            val mensagem = e.message ?: e.javaClass.simpleName
+            CrashLogWriter.log(e, "conversionWorker", "Falha na conversão")
+            val mensagem = applicationContext.getString(mensagemDeErro(e))
             encerrarComErro(filaItemId, runToken, mensagem)
         } catch (t: Throwable) {
             // Error (ex.: OutOfMemoryError com livro muito grande): antes o item ficava em PROCESSANDO.
@@ -319,7 +322,8 @@ class ConversionWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: java.util.concurrent.ExecutionException) {
-            falhaDeAgendamento(e.message ?: mensagem, runToken)
+            Log.w("ConversionWorker", "Falha ao gravar o fim da conversão", e)
+            falhaDeAgendamento(mensagem, runToken)
         }
     }
 
@@ -536,6 +540,7 @@ class ConversionWorker(
                     ?.let { android.net.Uri.parse(it) }
                 val exportacao = com.jonjonesbr.audiobookgen.domain.DocumentExportUseCase(applicationContext)
                     .exportar(File(result.caminho), pastaDestino)
+                    .onFailure { Log.w("ConversionWorker", "Falha ao exportar o audiobook", it) }
                 // A Biblioteca lista a cópia exportada; o registro liga o arquivo interno a ela (P2).
                 exportacao.getOrNull()?.destUri?.let {
                     // Falha aqui não pode derrubar uma conversão que já foi exportada (P2).
@@ -563,7 +568,8 @@ class ConversionWorker(
                         KEY_RESULT_FINALIZADO to true,
                         KEY_RESULT_EXPORT_URI to exportacao.getOrNull()?.destUri?.toString(),
                         KEY_RESULT_EXPORT_PASTA to exportacao.getOrNull()?.nomePasta,
-                        KEY_RESULT_EXPORT_ERRO to exportacao.exceptionOrNull()?.let { it.message ?: "Erro ao exportar" },
+                        KEY_RESULT_EXPORT_ERRO to exportacao.exceptionOrNull()
+                            ?.let { mensagemDaFalhaDeExportacao(applicationContext, it) },
                         KEY_RUN_TOKEN to runToken
                     )
                 )

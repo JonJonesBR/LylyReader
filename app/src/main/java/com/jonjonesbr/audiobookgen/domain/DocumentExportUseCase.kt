@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -56,6 +57,13 @@ internal fun mimeParaCompartilhar(context: Context, uri: Uri?, arquivo: File?): 
     val tipo = uri?.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }
     return if (tipo != null && tipo.startsWith("audio/")) tipo else MIME_MP3
 }
+
+/** Falha cuja mensagem já está no idioma do app e pode ir para a tela. */
+internal class FalhaDeExportacao(mensagem: String) : IOException(mensagem)
+
+/** Texto da falha de exportação para a tela: o motivo já traduzido ou, no erro técnico, a mensagem amigável. */
+internal fun mensagemDaFalhaDeExportacao(context: Context, erro: Throwable): String =
+    (erro as? FalhaDeExportacao)?.message ?: context.getString(mensagemDeErro(erro))
 
 sealed class ExportStatus {
     data class Sucesso(val result: ExportResult) : ExportStatus()
@@ -144,10 +152,10 @@ class DocumentExportUseCase(private val context: Context) {
                 val destUri =
                     if (pastaSafUri != null) {
                         copiarParaSafFolder(mp3, nomeDestino, pastaSafUri, mime, verificarCancelamento)
-                            ?: throw IOException(context.getString(R.string.export_falha_criar_saf))
+                            ?: throw FalhaDeExportacao(context.getString(R.string.export_falha_criar_saf))
                     } else {
                         copiarParaDownloads(mp3, nomeDestino, mime, verificarCancelamento)
-                            ?: throw IOException(context.getString(R.string.export_falha_copiar_downloads))
+                            ?: throw FalhaDeExportacao(context.getString(R.string.export_falha_copiar_downloads))
                     }
                 val nomePasta =
                     if (pastaSafUri != null) resolverNomePastaSaf(context, pastaSafUri) else "Downloads"

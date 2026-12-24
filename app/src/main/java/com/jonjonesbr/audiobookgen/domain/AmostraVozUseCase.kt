@@ -40,6 +40,10 @@ internal fun nomeArquivoCacheAmostra(prefixoMotor: String, voz: String, texto: S
 internal fun recursoFalhaAmostra(motor: String, porRede: Boolean = false): Int =
     if (porRede && motor == "kokoro") R.string.preview_kokoro_falha else R.string.amostra_falha_voz
 
+/** "⚠ <voz>: <motivo>". Nulo com o motivo [generico], que fala de arquivo e não diz nada sobre a voz. */
+internal fun motivoDaFalhaDeAmostra(voz: String, motivo: String, generico: String): String? =
+    if (motivo == generico) null else "⚠ $voz: $motivo"
+
 /**
  * Gera a amostra de voz (prévia) para o motor indicado. Não toca áudio nem mexe no estado da
  * tela: quem chama decide o que mostrar e quando iniciar a reprodução.
@@ -94,7 +98,8 @@ class AmostraVozUseCase(
                 ResultadoAmostra.Pronta(outFile.absolutePath)
             } else {
                 CrashLogWriter.log(result.exceptionOrNull(), "gerarAmostra", "voz=$voz")
-                ResultadoAmostra.Falha("⚠ " + mensagemFalha(voz, "android"))
+                val motivo = motivoDaVozLocal(result.exceptionOrNull()?.message)
+                ResultadoAmostra.Falha(falhaPeloMotivo(voz, "android", app.getString(motivo)))
             }
         }
 
@@ -122,7 +127,7 @@ class AmostraVozUseCase(
             }
             if (clipe != null) return ResultadoAmostra.Pronta(clipe)
 
-            val caminho = withContext(Dispatchers.IO) {
+            val sintese: Result<String> = withContext(Dispatchers.IO) {
                 val engine = com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
                 val textoAmostra = if (texto.isBlank()) {
                     TEXTO_AMOSTRA_PADRAO
@@ -135,14 +140,12 @@ class AmostraVozUseCase(
                 } else {
                     engine.synthesize(textoAmostra, voz, outFile, ritmo)
                 }
-                if (result.isSuccess) outFile.absolutePath else null
+                result.map { outFile.absolutePath }
             }
-            return if (caminho != null) {
-                ResultadoAmostra.Pronta(caminho)
-            } else {
-                registrarFalha("onnx", voz, "síntese ONNX sem áudio válido")
-                ResultadoAmostra.Falha("⚠ " + mensagemFalha(voz, "onnx"))
-            }
+            return sintese.fold(
+                onSuccess = { ResultadoAmostra.Pronta(it) },
+                onFailure = { falhaDaVozLocal(voz, "onnx", it.message) }
+            )
         }
 
         if (!comparar && motorEfetivo == "kokoro") {
@@ -174,8 +177,7 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                registrarFalha("kokoro", voz, synthesizer.ultimoErro())
-                ResultadoAmostra.Falha(mensagemFalha(voz, "kokoro"))
+                falhaDaVozLocal(voz, "kokoro", synthesizer.ultimoErro())
             }
         }
 
@@ -204,8 +206,7 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                registrarFalha("pocket", voz, synthesizer.ultimoErro())
-                ResultadoAmostra.Falha(mensagemFalha(voz, "pocket"))
+                falhaDaVozLocal(voz, "pocket", synthesizer.ultimoErro())
             }
         }
 
@@ -219,8 +220,7 @@ class AmostraVozUseCase(
             return if (caminho != null) {
                 ResultadoAmostra.Pronta(caminho)
             } else {
-                registrarFalha("phonon", voz, synthesizer.ultimoErro())
-                ResultadoAmostra.Falha(mensagemFalha(voz, "phonon"))
+                falhaDaVozLocal(voz, "phonon", synthesizer.ultimoErro())
             }
         }
 
@@ -232,29 +232,36 @@ class AmostraVozUseCase(
                 ResultadoAmostra.Pronta(caminho)
             } else {
                 val erro = TtsErrorMapper.toUserMessageRes(synthesizer.ultimoErro().orEmpty())
-                ResultadoAmostra.Falha("⚠ " + app.getString(erro))
+                ResultadoAmostra.Falha(falhaPeloMotivo(voz, motorEfetivo, app.getString(erro)))
             }
         }
 
         // Mesma fila da síntese Python da leitura (rb-25): o caminho Python não aguenta duas chamadas em paralelo.
         val resultadoPython = PythonTtsSynthesizer.chamadaUnica.withLock {
             if (recusarComConversao && PythonEngineUseCase.conversaoAtiva()) {
-                // O "⚠ " é reposto abaixo, como nos demais erros deste caminho.
-                PreviewResult.Error(app.getString(R.string.previa_inicio_conversao).removePrefix("⚠ "))
-            } else {
-                pythonEngine.gerarPreviewVoz(voz, velStr, motorEfetivo, chaveGemini, texto, estilo)
+                return ResultadoAmostra.Falha(app.getString(R.string.previa_inicio_conversao))
             }
+            pythonEngine.gerarPreviewVoz(voz, velStr, motorEfetivo, chaveGemini, texto, estilo)
         }
         return when (val result = resultadoPython) {
             is PreviewResult.Success -> ResultadoAmostra.Pronta(result.caminho)
-            is PreviewResult.Error -> ResultadoAmostra.Falha("⚠ ${result.mensagem}")
+            is PreviewResult.Error -> ResultadoAmostra.Falha(falhaPeloMotivo(voz, motorEfetivo, result.mensagem))
         }
     }
 
-    /** Mensagem de falha que cita a voz escolhida. Sem id técnico: só se a voz não estiver no catálogo. */
-    private fun mensagemFalha(voz: String, motor: String, porRede: Boolean = false): String {
-        val nome = VoiceCatalog.findAny(voz)?.nomeExibido(app) ?: voz
-        return app.getString(recursoFalhaAmostra(motor, porRede), nome)
+    /** "⚠ " e a mensagem de falha que cita a voz escolhida. Sem id técnico: só se a voz não estiver no catálogo. */
+    private fun mensagemFalha(voz: String, motor: String, porRede: Boolean = false): String =
+        "⚠ " + app.getString(recursoFalhaAmostra(motor, porRede), nomeDaVoz(voz))
+
+    private fun nomeDaVoz(voz: String): String = VoiceCatalog.findAny(voz)?.nomeExibido(app) ?: voz
+
+    private fun falhaPeloMotivo(voz: String, motor: String, motivo: String): String =
+        motivoDaFalhaDeAmostra(nomeDaVoz(voz), motivo, app.getString(R.string.erro_tts_generico))
+            ?: mensagemFalha(voz, motor)
+
+    private fun falhaDaVozLocal(voz: String, motor: String, erro: String?): ResultadoAmostra {
+        registrarFalha(motor, voz, erro)
+        return ResultadoAmostra.Falha(falhaPeloMotivo(voz, motor, app.getString(motivoDaVozLocal(erro))))
     }
 
     /** A causa técnica da falha vai para o log, nunca para a tela. */
