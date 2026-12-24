@@ -141,6 +141,14 @@ class ArtigoWebTest(unittest.TestCase):
                 texto = self._textos(f"<article>{_p('Um')}{caixa}{_p('Dois')}</article>")
                 self.assertNotIn("Aviso", texto)
 
+    def test_ancora_dentro_do_titulo_fica(self):
+        for ancora in ("Impacto_social", "References", "Menu_do_dia"):
+            with self.subTest(ancora):
+                editar = '<span class="mw-editsection">[editar]</span>'
+                titulo = f'<h2><span class="mw-headline" id="{ancora}">O impacto</span>{editar}</h2>'
+                blocos = self._blocos(f"<article>{_p('Um')}{titulo}{_p('Dois')}</article>")
+                self.assertIn(("O impacto", True), blocos)
+
     def test_titulo_so_para_leitor_de_tela_sai(self):
         oculto = '<h2 class="screen-reader-text">Navegação de posts</h2>'
         self.assertNotIn("Navegação", self._textos(f"<article>{_p('Um')}{oculto}{_p('Dois')}</article>"))

@@ -188,7 +188,9 @@ def _parece_ruido(tag) -> bool:
         return tag.name != "header" or _acima(tag, ("article",)) is None
     # O id de uma seção ou de um parágrafo costuma vir do título ("como-compartilhar"): só vale o nome inteiro.
     inteiro = tag.name in ("section", "p") or "section" in classes
-    pelo_id = (_RE_RUIDO.fullmatch if inteiro else _RE_RUIDO.search)(_id(tag)) is not None
+    # Dentro de um título ele é a âncora do próprio título (<h2><span id="Impacto_social">, na Wikipédia).
+    nome_da_caixa = "" if _acima(tag, _TITULOS) else _id(tag)
+    pelo_id = (_RE_RUIDO.fullmatch if inteiro else _RE_RUIDO.search)(nome_da_caixa) is not None
     return pelo_id or not _NOMES_DE_RUIDO.isdisjoint(classes) or any(_RE_RUIDO.search(nome) for nome in classes)
 
 
