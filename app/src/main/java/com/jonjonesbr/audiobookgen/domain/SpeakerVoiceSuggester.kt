@@ -32,7 +32,8 @@ object SpeakerGenderInferrer {
     )
 
     fun infer(speakerName: String, paragraphs: List<String>): SpeakerGender {
-        val tokens = speakerName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        // "D." é dom ou dona: quem diz o gênero é o nome que vem depois.
+        val tokens = speakerName.trim().split(Regex("\\s+")).filter { it.isNotBlank() && it != "D." }
         if (tokens.isEmpty()) return SpeakerGender.UNKNOWN
         val first = simplify(tokens.first().trimEnd('.'))
         if (first in femaleTitles) return SpeakerGender.FEMALE

@@ -37,6 +37,12 @@ class SpeakerVoiceSuggesterTest {
         assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Tio Vânia", emptyList()))
     }
 
+    @Test fun domOuDonaAbreviadoUsaONomeQueVemDepois() {
+        val textos = listOf("Vi o D. Pedro.", "Era o D. Pedro.", "E o D. Pedro saiu.")
+        assertEquals(SpeakerGender.FEMALE, SpeakerGenderInferrer.infer("D. Maria", textos))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("D. Pedro", textos))
+    }
+
     @Test fun terminacaoDefineOGeneroQuandoNaoHaEvidenciaMelhor() {
         assertEquals(SpeakerGender.FEMALE, SpeakerGenderInferrer.infer("Marina", emptyList()))
         assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Pedro", emptyList()))

@@ -50,14 +50,14 @@ class SpeakerAttributionStore(private val directory: File) {
     fun temCapitulos(bookIdentity: String): Boolean =
         (lerMapaValido(bookIdentity)?.optJSONArray(KEY_CHAPTERS)?.length() ?: 0) > 0
 
+    /** Aceita análise de versão anterior: o mapa traz o próprio texto e as vozes, e a conversão não pode perdê-las. */
     private fun lerMapaValido(bookIdentity: String): JSONObject? {
         if (bookIdentity.isBlank()) return null
         val file = cacheFile(bookIdentity)
         if (!file.isFile) return null
         return runCatching {
             JSONObject(file.readText(Charsets.UTF_8)).takeIf {
-                it.optInt(KEY_VERSION, -1) == FORMAT_VERSION &&
-                    it.optInt(KEY_ANALYSIS, 1) == OfflineSpeakerAttributor.ANALYSIS_VERSION
+                it.optInt(KEY_VERSION, -1) == FORMAT_VERSION
             }
         }.getOrNull()
     }

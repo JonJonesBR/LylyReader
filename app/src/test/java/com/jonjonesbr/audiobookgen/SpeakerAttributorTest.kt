@@ -56,6 +56,31 @@ class SpeakerAttributorTest {
     }
 
     @Test
+    fun `fim de palavra comum nao vira titulo`() {
+        val result = OfflineSpeakerAttributor.analyze(
+            listOf(
+                "Sentou-se na pedra. Maria disse: “Estou cansada.”",
+                "He had problems. John said: “Help me.”",
+            )
+        )
+
+        assertEquals(setOf("Maria", "John"), result.speakers.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `frase vizinha reconhece o personagem com e sem titulo`() {
+        val result = OfflineSpeakerAttributor.analyze(
+            listOf(
+                "“Bom dia”, disse o Sr. Darcy.",
+                "“Vamos.” Darcy olhou pela janela.",
+                "“Agora.” O Sr. Darcy olhou pela janela.",
+            )
+        )
+
+        assertEquals(List(3) { "character:darcy" }, result.paragraphs.map { it.segments.first().speakerId })
+    }
+
+    @Test
     fun `travessao no meio da palavra da frase nao vira fala`() {
         // "ela—e" é travessão colado numa palavra, não marcador de diálogo.
         assertTrue(OfflineSpeakerAttributor.partsOf("Ela disse ela—e saiu.").none { it.speech })
