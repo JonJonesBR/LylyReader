@@ -4,13 +4,16 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,16 +42,19 @@ class BibliotecaImportacaoTest {
     private val contexto: Context = ApplicationProvider.getApplicationContext()
 
     private val substituicaoPadrao = BibliotecaStore.substituirArquivo
+    private val leituraPadrao = MetadadosDeArquivo.lerPython
 
     @Before
     fun limpar() {
         BibliotecaStore.substituirArquivo = substituicaoPadrao
+        MetadadosDeArquivo.lerPython = leituraPadrao
         BibliotecaStore.dir(contexto).deleteRecursively()
     }
 
     @After
     fun apagar() {
         BibliotecaStore.substituirArquivo = substituicaoPadrao
+        MetadadosDeArquivo.lerPython = leituraPadrao
         BibliotecaStore.dir(contexto).deleteRecursively()
     }
 
@@ -164,6 +170,104 @@ class BibliotecaImportacaoTest {
         assertNotNull(final.abertoEm)
         val restosTmp = pastaLivro.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
         assertTrue("sobrou arquivo temporário: $restosTmp", restosTmp.isEmpty())
+    }
+
+    /** Faz de conta que o Python devolveu estes metadados para o arquivo (na JVM não há Python). */
+    private fun metadadosDoPython(titulo: String?, autor: String? = null) {
+        MetadadosDeArquivo.lerPython = { _, _, _ ->
+            JSONObject()
+                .put("titulo", titulo ?: JSONObject.NULL)
+                .put("autor", autor ?: JSONObject.NULL)
+                .put("capa", JSONObject.NULL)
+                .toString()
+        }
+    }
+
+    @Test
+    fun `pdf com titulo e autor no proprio arquivo usa esses dados`() = runBlocking {
+        metadadosDoPython("Relatório Anual", "Ana Lima")
+
+        val livro = BibliotecaStore.importarDeUri(
+            contexto, arquivo("baixado.pdf", "%PDF-1.4 falso".toByteArray()), "baixado.pdf"
+        )
+
+        assertEquals("Relatório Anual", livro.titulo)
+        assertEquals("Ana Lima", livro.autor)
+    }
+
+    @Test
+    fun `titulo padrao de ferramenta no arquivo cai no nome do arquivo`() = runBlocking {
+        metadadosDoPython("Untitled")
+
+        val livro = BibliotecaStore.importarDeUri(
+            contexto, arquivo("Meu Relatorio.docx", "conteudo".toByteArray()), "Meu Relatorio.docx"
+        )
+
+        assertEquals("Meu Relatorio", livro.titulo)
+    }
+
+    @Test
+    fun `pdf sem metadados entra com o nome do arquivo`() = runBlocking {
+        metadadosDoPython(null)
+
+        val livro = BibliotecaStore.importarDeUri(
+            contexto, arquivo("Sem Metadados.pdf", "%PDF-1.4 falso".toByteArray()), "Sem Metadados.pdf"
+        )
+
+        assertEquals("Sem Metadados", livro.titulo)
+        assertNull(livro.autor)
+    }
+
+    @Test
+    fun `pdf protegido ou ruim entra sem capa`() = runBlocking {
+        metadadosDoPython(null)
+
+        val livro = BibliotecaStore.importarDeUri(
+            contexto, arquivo("protegido.pdf", "%PDF-1.7 criptografado".toByteArray()), "protegido.pdf"
+        )
+
+        assertFalse(livro.temCapa)
+        assertNull(BibliotecaStore.capaDo(contexto, livro))
+        assertTrue(BibliotecaStore.arquivoDo(contexto, livro).isFile)
+    }
+
+    @Test
+    fun `falha no python nao impede a importacao do pdf`() = runBlocking {
+        MetadadosDeArquivo.lerPython = { _, _, _ -> throw IllegalStateException("python indisponível") }
+
+        val livro = BibliotecaStore.importarDeUri(
+            contexto, arquivo("quebrado.pdf", "%PDF-1.4 falso".toByteArray()), "quebrado.pdf"
+        )
+
+        assertEquals("quebrado", livro.titulo)
+        assertEquals(1, BibliotecaStore.listar(contexto).size)
+    }
+
+    @Test
+    fun `titulo escolhido no catalogo vence o titulo do pdf`() = runBlocking {
+        metadadosDoPython("Título do arquivo", "usuario-do-pc")
+        val pdf = pasta.newFile("catalogo.pdf").apply { writeBytes("%PDF-1.4 falso".toByteArray()) }
+
+        val livro = BibliotecaStore.importarArquivo(
+            contexto, pdf, "catalogo.pdf", OrigemLivro.ARQUIVO, null, "Título do catálogo", "Autora do catálogo"
+        )
+
+        assertEquals("Título do catálogo", livro.titulo)
+        assertEquals("Autora do catálogo", livro.autor)
+    }
+
+    @Test
+    fun `livro que ja esta na biblioteca nao e lido de novo`() = runBlocking {
+        metadadosDoPython("Relatório Anual")
+        val origem = arquivo("baixado.pdf", "%PDF-1.4 falso".toByteArray())
+        BibliotecaStore.importarDeUri(contexto, origem, "baixado.pdf")
+        var leituras = 0
+        MetadadosDeArquivo.lerPython = { _, _, _ -> leituras++; null }
+
+        val repetido = BibliotecaStore.importarDeUri(contexto, origem, "baixado.pdf")
+
+        assertEquals("Relatório Anual", repetido.titulo)
+        assertEquals(0, leituras)
     }
 
     /** EPUB mínimo: container.xml apontando para um OPF com título e autor. */

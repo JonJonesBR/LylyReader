@@ -6,8 +6,6 @@ import com.jonjonesbr.audiobookgen.domain.ImportedFileNamePolicy
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.OrigemLivro
 import com.jonjonesbr.audiobookgen.domain.idDoConteudo
-import com.jonjonesbr.audiobookgen.domain.lerMetadadosEpub
-import com.jonjonesbr.audiobookgen.domain.nomeExibicaoDoArquivo
 import com.jonjonesbr.audiobookgen.domain.nomeSeguroNaPasta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -150,6 +148,11 @@ object BibliotecaStore {
         return bytes
     }
 
+    private fun temArquivo(ctx: Context, id: String): Boolean {
+        val pasta = pastaDo(ctx, id)
+        return lerLivro(pasta)?.let { File(pasta, it.nomeArquivo).isFile } == true
+    }
+
     private suspend fun importar(
         ctx: Context,
         abrir: () -> InputStream?,
@@ -171,13 +174,17 @@ object BibliotecaStore {
             }
             if (bytes == 0L) throw IOException("O arquivo está vazio.")
             val id = idDoConteudo(digest.digest().joinToString("") { "%02x".format(it) })
+            val nome = nomeSeguroNaPasta(ImportedFileNamePolicy.safeCacheName(nomeOriginal, "livro", mime))
+            val formato = nome.substringAfterLast('.', "").lowercase()
+            // Antes da trava: até 10 s de leitura não deve segurar as outras operações da biblioteca. Livro que já
+            // está nela não muda, então nem lê (formato vazio).
+            val outros = MetadadosDeArquivo.ler(ctx, temporario, if (temArquivo(ctx, id)) "" else formato)
 
             trava.withLock {
                 exigirSemPendenciasDeRemocaoSobTrava(ctx, id)
                 val pasta = pastaDo(ctx, id)
-                val arquivoJson = File(pasta, ARQUIVO_JSON)
                 val existente = lerLivro(pasta)
-                if (existente == null && arquivoJson.isFile) {
+                if (existente == null && File(pasta, ARQUIVO_JSON).isFile) {
                     throw IOException("Metadados do livro estão ilegíveis.")
                 }
                 existente?.takeIf { File(pasta, it.nomeArquivo).isFile }?.let {
@@ -187,20 +194,18 @@ object BibliotecaStore {
 
                 pasta.deleteRecursively() // resto de importação interrompida sem livro.json
                 if (!pasta.mkdirs()) throw IOException("Não foi possível criar a pasta do livro.")
-                val nome = nomeSeguroNaPasta(ImportedFileNamePolicy.safeCacheName(nomeOriginal, "livro", mime))
                 val destino = File(pasta, nome)
                 if (!temporario.renameTo(destino)) {
                     temporario.copyTo(destino, overwrite = true)
                     temporario.delete()
                 }
-                val formato = nome.substringAfterLast('.', "").lowercase()
-                val meta = if (formato == "epub") lerMetadadosEpub(destino) else null
-                val temCapa = meta?.capa != null
-                if (temCapa) File(pasta, ARQUIVO_CAPA).writeBytes(meta!!.capa!!)
+                val meta = if (formato == "epub") MetadadosDeArquivo.doEpub(destino) else outros
+                meta.capa?.let { File(pasta, ARQUIVO_CAPA).writeBytes(it) }
+                val nomeDeOrigem = nomeOriginal.ifBlank { nome }
                 val livro = LivroBiblioteca(
                     id = id,
-                    titulo = meta?.titulo ?: tituloPreferido?.ifBlank { null } ?: nomeExibicaoDoArquivo(nomeOriginal.ifBlank { nome }),
-                    autor = meta?.autor ?: autorPreferido?.ifBlank { null },
+                    titulo = MetadadosDeArquivo.tituloDoLivro(formato, meta, tituloPreferido, nomeDeOrigem),
+                    autor = MetadadosDeArquivo.autorDoLivro(formato, meta, autorPreferido),
                     origem = origem,
                     chaveOrigem = chaveOrigem,
                     formato = formato,
@@ -208,7 +213,7 @@ object BibliotecaStore {
                     tamanhoBytes = destino.length(),
                     adicionadoEm = System.currentTimeMillis(),
                     abertoEm = null,
-                    temCapa = temCapa
+                    temCapa = meta.capa != null
                 )
                 val livroFinal = gravarComOrganizacaoPendenteSobTrava(ctx, pasta, livro)
                 BackupLeitura.vincular(ctx, livroFinal)
