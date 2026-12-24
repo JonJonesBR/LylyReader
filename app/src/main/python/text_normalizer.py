@@ -228,6 +228,8 @@ _INVISIVEIS = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-
 
 # Quatro dígitos dos dois lados, sem moeda antes
 _MEIA_RISCA_DE_ANOS = re.compile(r"(?<![\w.,$€£-])(?<![$€£] )([12]\d{3})\u2013(?=[12]\d{3}(?![\w-]|[.,]\d))")
+# "1914–18": só quando os dois últimos dígitos completam o intervalo (ver _fim_abreviado)
+_MEIA_RISCA_DE_ANO_ABREVIADO = re.compile(r"(?<![\w.,$€£-])(?<![$€£] )(\d{4})\u2013(\d{2})(?![\w-]|[.,]\d)")
 _MEIA_RISCA_DE_PAGINAS = re.compile(
     r"\b((?:p[áa]g(?:ina)?s?|pp?|cap(?:[íi]tulo)?s?)\.?\s+\d+)\u2013(?=\d)", re.IGNORECASE
 )
@@ -258,6 +260,9 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     # entende. Os outros ("3–5 anos", "R$ 10–20") seguem com a pausa.
     if lang == "pt":
         t = _MEIA_RISCA_DE_ANOS.sub(r"\1-", t)
+        t = _MEIA_RISCA_DE_ANO_ABREVIADO.sub(
+            lambda m: f"{m.group(1)}-{m.group(2)}" if _fim_abreviado(m) else m.group(0), t
+        )
         t = _MEIA_RISCA_DE_PAGINAS.sub(r"\1-", t)
     t = re.sub(r"[ \t]*[\u2013\u2014][ \t]*", " — ", t)
     t = re.sub(r"(?m)^\s*([*_=-])\1{2,}\s*$", "", t)
@@ -283,13 +288,34 @@ _SANTOS_SANTO = r"(?:Antônio|Agostinho|Inácio|André)"  # nome com vogal inici
 # Inicial de nome ("A. S. Paulo", "C. S. Lewis") não é abreviação: fica fora pelo lookbehind.
 _INICIAL_ANTES = r"(?<!\b[A-ZÀ-Ú]\. )"
 
+_NOME_DE_RUA = r"[A-ZÀ-Ú]\w+(?:\s+(?:d[aeo]s?\s+)?[A-ZÀ-Ú]\w+){0,4}"
+# O que apresenta uma pessoa logo antes da inicial: "O filósofo R.", "escrito por R.", "segundo R."
+_ANTES_DE_PESSOA = re.compile(
+    r"\b(?:por|segundo|conforme|apud|com|autora?|escritora?|poeta|poetisa|professora?|doutora?|pintora?|escultora?|inventora?"
+    r"|pensadora?|compositora?|pesquisadora?|historiadora?|filósof[oa]|matemátic[oa]|físic[oa]|químic[oa]|médic[oa]|crític[oa]"
+    r"|músic[oa]|arquitet[oa]|engenheir[oa]|dramaturg[oa]|teólog[oa]|cineasta|cientista|senhora?|padre|bispo|rei|rainha"
+    r"|\w+(?:ólog[oa]|ógraf[oa]|ancista|aísta|alista|omista))\s+$",
+    re.IGNORECASE,
+)
+
+
+def _rua_ou_nome(m) -> str:
+    """'R. Augusta, 1500' é endereço; em 'O filósofo R. Descartes, 1596' o número é o ano. Sem pista, é rua."""
+    pode_ser_ano = 1000 <= int(m.group(1)) <= 2099
+    pessoa = pode_ser_ano and _ANTES_DE_PESSOA.search(m.string, max(0, m.start() - 25), m.start())
+    return m.group(0) if pessoa else "rua "
+
+
 # Abreviações com caixa certa, sem IGNORECASE: "r." minúsculo no fim de frase não vira rua,
 # e "R." de inicial ("R. L. Stevenson") não vira rua. Ordem importa (ex.: "R. Av." antes de "R.").
 _ABREVIACOES_CASO_CERTO = (
     (re.compile(r"\bR\.\s*Av\.\s+"), "rua avenida "),
     # "R. Augusta, 100" e "R. Ouvidor 10": nome e número depois. Ano ("R. X 1800") não conta.
-    (re.compile(_INICIAL_ANTES + r"\bR\.\s+(?=[A-ZÀ-Ú]\w+(?:\s+(?:d[aeo]s?\s+)?[A-ZÀ-Ú]\w+){0,4}(?:,\s*(?:n[º°.]\s*)?\d|\s+\d{1,3}(?!\d)))"),
+    # Quatro algarismos depois da vírgula podem ser o ano: _rua_ou_nome decide. "R. Silva, 45 anos" é pessoa.
+    (re.compile(_INICIAL_ANTES + r"\bR\.\s+(?=" + _NOME_DE_RUA
+                + r"(?:,\s*(?:n[º°.]\s*\d|(?!\d{4}(?!\d))\d+(?!\d|\s+anos\b))|\s+\d{1,3}(?!\d|\s+anos\b)))"),
      "rua "),
+    (re.compile(_INICIAL_ANTES + r"\bR\.\s+(?=" + _NOME_DE_RUA + r",\s*(\d{4})(?!\d))"), _rua_ou_nome),
     # "na R. das Flores": depois de preposição de lugar, R. seguido de palavra é rua.
     (re.compile(r"\bR\.\s+(?=d[aeo]s?\s+[A-ZÀ-Ú])"), "rua "),  # "R. das Flores": nome de pessoa não segue assim
     (re.compile(r"((?i:\b(?:na|da|numa|pela|nesta|desta|dessa|nessa|à|para a) ))R\.\s+(?![A-ZÀ-Ú]\.\s)(?=\w)"),
@@ -432,6 +458,27 @@ _MOEDA_PREFIXO = re.compile(
     r"(?<![\w$])(R\$|US\$|\$|€|£)\s*" + _NUMERO_MOEDA + r"(?:\s+(" + _ESCALA_MOEDA + r")(?!\w)(\s+e\s+meio(?!\w))?)?"
     r"(?:\s+(?:de\s+)?(?:reais|dólares|euros|libras)(?!\w))?"  # "R$ 2 milhões de reais": o nome não se repete
 )
+_NOME_DA_MOEDA = re.compile(r"\s+(?:de\s+)?(?:reais|dólares|euros|libras)(?!\w)")
+# Resto do valor depois da escala: "R$ 2 mil e quinhentos", "R$ 2 milhões e 300 mil". Só com centena ou dezena, e sem
+# substantivo depois: em "R$ 2 mil e cem pessoas", cem são as pessoas.
+_CENTENAS = r"cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos"
+_DEZENAS = r"dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa"
+_UNIDADES = r"um|dois|três|quatro|cinco|seis|sete|oito|nove"
+_RESTO_FALADO = (
+    rf"((?:(?:{_CENTENAS})(?:\s+e\s+(?:{_DEZENAS}))?|{_DEZENAS})(?:\s+e\s+(?:{_UNIDADES}))?|[1-9]\d\d)(?!\w)"
+)
+_FIM_DO_VALOR = (
+    r"(?:(?=\s*(?:$|[.,;:!?)\]\"”»…—](?!\d)))|(?=\s+(?:de\s+)?(?:reais|dólares|euros|libras)(?!\w))"
+    rf"|(?=\s+e\s+(?!(?:{_CENTENAS}|{_DEZENAS}|{_UNIDADES}|\d)))|(?=\s+por\s+(?!cento))"
+    r"|(?=\s+(?:ou|a|ao|à|aos|às|para|pra|pelo|pela|pelos|pelas|em|no|na|nos|nas|de|do|da|dos|das|com|sem|que|mais|menos"
+    r"|cada|mensais|anuais|se|quando|foi|era|são|como|até|já|não)(?!\w)))"
+)
+# Escala do valor → (o resto, com a escala dele; a escala do resto na fala)
+_RESTO_POR_ESCALA = {
+    "mil": (re.compile(r"\s+e\s+" + _RESTO_FALADO + _FIM_DO_VALOR), ""),
+    "milh": (re.compile(r"\s+e\s+" + _RESTO_FALADO + r"\s+mil(?!\w)" + _FIM_DO_VALOR), " mil"),
+    "bilh": (re.compile(r"\s+e\s+" + _RESTO_FALADO + r"\s+milhões(?!\w)" + _FIM_DO_VALOR), " milhões de"),
+}
 _MOEDA_SUFIXO = re.compile(r"(?<![\d.,])" + _NUMERO_MOEDA + r"\s*([$€£])")
 # Singular, plural e se o nome é feminino (libra)
 _MOEDAS_PT = {
@@ -444,6 +491,9 @@ _MOEDAS_PT = {
 # Réis antigos: "1:700$000" (contos), "500$000" (mil réis), "2$500" (réis)
 _REIS = re.compile(r"(?<![\w.,:])(?:(\d{1,3}):)?(\d{1,3})?\$(\d{3})(?!\d)")
 _REIS_EM_OUTRO_VALOR = re.compile(r"\d\$\d{3}(?!\d)|\d:\d{3}\$")
+_FALA_DE_REIS = re.compile(r"\bréis\b", re.IGNORECASE)  # "sem um tostão" também aparece em livro com dólar
+_FALA_DE_DOLAR = re.compile(r"US\$|\bdólar(?:es)?\b", re.IGNORECASE)
+_livro_em_reis = False  # algum livro registrado usa réis e nenhum fala em dólar (ver registrar_vocabulario)
 
 
 def _separa_reais_centavos(numero: str) -> tuple:
@@ -492,9 +542,42 @@ def _moeda_prefixo_pt(m) -> str:
     return _moeda_sem_escala(numero, simbolo)
 
 
+def _resto_do_valor(m):
+    """(valor por extenso, escala falada, fim no texto) do que vem depois de "R$ 2 mil", ou None."""
+    numero, escala, meio = m.group(2), m.group(3), m.group(4)
+    # "R$ 2,5 mil" já está inteiro; com o nome da moeda ("R$ 2 mil reais e cem"), o valor acabou
+    if not escala or meio or not numero.isdigit() or _NOME_DA_MOEDA.search(m.group(0)):
+        return None
+    escala = "mil" if escala == "mil" else _ESCALA_ABREVIADA.get(escala, escala.split("ã")[0].split("õ")[0])
+    padrao, escala_falada = _RESTO_POR_ESCALA.get(escala, (None, ""))
+    resto = padrao.match(m.string, m.end()) if padrao else None
+    if not resto:
+        return None
+    valor = _numero_extenso(int(resto.group(1))) if resto.group(1).isdigit() else resto.group(1)
+    nome = _NOME_DA_MOEDA.match(m.string, resto.end())
+    return valor, escala_falada, nome.end() if nome else resto.end()
+
+
+def _moedas_com_resto_pt(texto: str) -> str:
+    """'R$ 2 mil e quinhentos' → 'dois mil e quinhentos reais'; 'R$ 2 milhões e 300 mil' → '... e trezentos mil reais'."""
+    partes = []
+    pos = 0
+    for m in _MOEDA_PREFIXO.finditer(texto):
+        resto = _resto_do_valor(m)
+        if not resto:
+            continue
+        valor, escala_falada, fim = resto
+        plural = _MOEDAS_PT[m.group(1)][1]
+        inicio = _moeda_com_escala(m.group(2), m.group(1), m.group(3), False)
+        inicio = inicio.removesuffix(plural).removesuffix("de ").rstrip()
+        partes.append(f"{texto[pos:m.start()]}{inicio} e {valor}{escala_falada} {plural}")
+        pos = fim
+    return "".join(partes) + texto[pos:]
+
+
 def _reais_antigos_pt(texto: str) -> str:
-    """Troca os réis antigos por extenso. '$500' sozinho segue como dólar, salvo se houver outro valor em réis."""
-    outro_valor = _REIS_EM_OUTRO_VALOR.search(texto) is not None
+    """Troca os réis antigos por extenso. '$500' sozinho é dólar, salvo se o trecho ou o livro usa réis."""
+    outro_valor = _REIS_EM_OUTRO_VALOR.search(texto) or _FALA_DE_REIS.search(texto) or _livro_em_reis
 
     def _reis(m):
         contos, mil, reais = m.group(1), m.group(2), m.group(3)
@@ -507,12 +590,13 @@ def _reais_antigos_pt(texto: str) -> str:
         conto = _numero_extenso(n_contos) + (" conto" if n_contos == 1 else " contos")
         return conto + " de réis" if not resto else f"{conto} e {_numero_extenso(resto)} réis"
 
-    return _REIS.sub(_reis, texto)
+    return re.sub(r"\bréis\s+(?:de\s+)?réis\b", "réis", _REIS.sub(_reis, texto))  # "$500 réis": sem repetir o nome
 
 
 def _expandir_moedas_pt(texto: str) -> str:
     """Moedas (R$, US$, $, €, £) e réis antigos viram extenso; o símbolo não pode sobrar para o TTS."""
     texto = _reais_antigos_pt(texto)
+    texto = _moedas_com_resto_pt(texto)
     texto = _MOEDA_PREFIXO.sub(_moeda_prefixo_pt, texto)
     return _MOEDA_SUFIXO.sub(lambda m: _moeda_sem_escala(m.group(1), m.group(2)), texto)
 
@@ -685,6 +769,15 @@ def _eh_fracao(m) -> bool:
     return not ambiguo or bool(m.group(3)) or _DEPOIS_DE_FRACAO.match(m.string, m.end()) is not None
 
 
+# "1/2 e 1/4 de xícara": a medida só vem na última fração, e a primeira concorda com ela
+_OUTRA_FRACAO = re.compile(r"(?:\s*,|\s+(?:e|ou|a))\s+(?:\d{1,2}\s+)?\d{1,2}/\d{1,2}(?:\s+de)?(?=\s)")
+
+
+def _medida_feminina(m) -> bool:
+    outra = _OUTRA_FRACAO.match(m.string, m.end())
+    return _concorda_feminino(_proxima_palavra(m.string, outra.end() if outra else m.end()))
+
+
 def _fracao(m) -> str:
     """'1/2 xícara' → 'meia xícara'; '3/4' → 'três quartos'; '1/2 kg' → 'meio quilo'; '3/4 l' → 'três quartos de litro'."""
     if not _eh_fracao(m):
@@ -692,7 +785,7 @@ def _fracao(m) -> str:
     n, d = int(m.group(1)), int(m.group(2))
     medida = _MEDIDAS_PT[m.group(3)][0] if m.group(3) else ""
     if d == 2:
-        meio = "meia" if not medida and _concorda_feminino(_proxima_palavra(m.string, m.end())) else "meio"
+        meio = "meia" if not medida and _medida_feminina(m) else "meio"
         return f"{meio} {medida}".strip()
     fracao = _numero_extenso(n) + " " + _FRACOES_PT[d] + ("" if n == 1 else "s")
     return f"{fracao} de {medida}" if medida else fracao
@@ -700,7 +793,7 @@ def _fracao(m) -> str:
 
 def _fracao_mista(m) -> str:
     """'1 1/2 xícara' → 'uma e meia xícara'; '2 1/2 litros' → 'dois e meio litros'."""
-    fem = _concorda_feminino(_proxima_palavra(m.string, m.end()))
+    fem = _medida_feminina(m)
     return _numero_extenso(int(m.group(1)), fem=fem) + (" e meia" if fem else " e meio")
 
 
@@ -710,6 +803,32 @@ _UNIDADE_DEPOIS = re.compile(
     r"\s?(?:%|(?:" + "|".join(re.escape(u) for u in sorted(_MEDIDAS_PT, key=len, reverse=True)) + r")(?![\w²³]))",
     re.IGNORECASE,
 )
+
+
+# "1914-18". Depois destas palavras é código ("conta 1534-56"), não intervalo
+_ANO_ABREVIADO = re.compile(r"(?<![\w.,/$€£-])(?<![$€£]\s)(\d{4})-(\d{2})(?![\w/-]|[.,]\d)")
+_ANTES_DE_CODIGO = re.compile(
+    r"(?:\b(?:conta|agência|código|protocolo|processo|matrícula|telefone|ramal|série|modelo|registro|placa|cep)\W{0,3}"
+    r"(?:corrente\W{1,3})?(?:n[.\s]{0,2}[º°o]?\W{0,3}|número\W{1,3})?|\b(?:n(?:\.\s?)?[º°]|n\.|número)\W{0,3})$",
+    re.IGNORECASE,
+)
+
+
+def _fim_abreviado(m) -> bool:
+    """Se "1914-18" é intervalo de anos. "2020-12" pode ser o mês: fim até 12 só vale antes de 1970."""
+    inicio, fim = int(m.group(1)), int(m.group(2))
+    if not 1400 <= inicio <= 2099 or fim <= inicio % 100 or (fim <= 12 and inicio >= 1970):
+        return False
+    if _ANTES_DE_CODIGO.search(m.string, max(0, m.start() - 30), m.start()):
+        return False
+    return not _UNIDADE_DEPOIS.match(m.string, m.end())
+
+
+def _ano_abreviado(m) -> str:
+    """'1914-18' → 'mil novecentos e quatorze a dezoito'."""
+    if not _fim_abreviado(m):
+        return m.group(0)
+    return f"{_numero_extenso(int(m.group(1)))} a {_numero_extenso(int(m.group(2)))}"
 
 
 def _intervalo_de_anos(m) -> str:
@@ -757,6 +876,7 @@ def _expandir_numeros_pt(texto: str) -> str:
     # Placar (3x1) e intervalo de anos (1990-2000), antes de unidades e números avulsos
     texto = _PLACAR.sub(_placar, texto)
     texto = _INTERVALO_DE_ANOS.sub(_intervalo_de_anos, texto)
+    texto = _ANO_ABREVIADO.sub(_ano_abreviado, texto)
 
     # Milhar separado por espaço (PDF): 12 000 → 12000
     texto = re.sub(
@@ -924,6 +1044,20 @@ _VOGAIS = frozenset("AEIOUYÁÉÍÓÚÂÊÔÃÕÀÜ")
 _MAX_VOCABULARIOS = 3
 _vocabularios: dict = {}
 _vocabulario_unido: frozenset = frozenset()
+_moeda_dos_livros: dict = {}  # chave do livro → "réis", "dólar" ou ""
+
+
+def _moeda_do_livro(texto: str) -> str:
+    if _FALA_DE_DOLAR.search(texto):
+        return "dólar"
+    return "réis" if _REIS_EM_OUTRO_VALOR.search(texto) or _FALA_DE_REIS.search(texto) else ""
+
+
+def _atualizar_livro_em_reis() -> None:
+    # A guiada e a conversão podem estar em livros diferentes: se um fala em dólar, "$500" segue como dólar
+    global _livro_em_reis
+    moedas = _moeda_dos_livros.values()
+    _livro_em_reis = "réis" in moedas and "dólar" not in moedas
 
 
 def registrar_vocabulario(chave: str, texto: str) -> int:
@@ -934,8 +1068,12 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
     )
     _vocabularios.pop(chave, None)
     _vocabularios[chave] = palavras
+    _moeda_dos_livros[chave] = _moeda_do_livro(texto or "")
     while len(_vocabularios) > _MAX_VOCABULARIOS:
-        _vocabularios.pop(next(iter(_vocabularios)))
+        antigo = next(iter(_vocabularios))
+        _vocabularios.pop(antigo)
+        _moeda_dos_livros.pop(antigo, None)
+    _atualizar_livro_em_reis()
     _vocabulario_unido = frozenset().union(*_vocabularios.values())
     return len(palavras)
 
@@ -943,6 +1081,8 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
 def esquecer_vocabularios() -> None:
     global _vocabulario_unido
     _vocabularios.clear()
+    _moeda_dos_livros.clear()
+    _atualizar_livro_em_reis()
     _vocabulario_unido = frozenset()
 
 
@@ -1156,6 +1296,9 @@ def _numero_de_nome(nome: str, n: int, lang: str) -> str:
     return ordinal
 
 
+_DEPOIS_DO_VERBO_VI = re.compile(r"\s+(?:o|a|os|as|um|uma|que|ele|ela|eles|elas|meu|minha|seu|sua|isso|tudo|nada)\b")
+
+
 def _expandir_romanos(texto: str, lang: str) -> str:
     """Romanos com contexto seguro: parágrafo só com o número, início de título ("XII. O retorno"),
     depois de seção (chapter, capítulo, libro...) e depois de nome ("Luís XIV", "Henry VIII")."""
@@ -1181,6 +1324,8 @@ def _expandir_romanos(texto: str, lang: str) -> str:
         n = _romano(romano)
         if not n or (lang == "en" and romano == "I"):  # "Then I went"
             return m.group(0)
+        if romano == "VI" and lang == "pt" and nome.endswith("a") and _DEPOIS_DO_VERBO_VI.match(m.string, m.end()):
+            return nome + " vi"  # "Eu e Maria VI o mar": o verbo, não a rainha
         return nome + " " + _numero_de_nome(nome, n, lang)
 
     return re.sub(r"\b([A-ZÀ-Ý][a-zà-ÿ]+)\s+([IVX]+)\b(?![\w'’])", _nome, texto)
