@@ -108,6 +108,11 @@ class AppPrefs(context: Context) {
     var bibliotecaMigradaV1: Boolean
         get() = p.getBoolean("biblioteca_migrada_v1", false)
         set(v) = p.edit().putBoolean("biblioteca_migrada_v1", v).apply()
+
+    /** Versão e idioma com que os atalhos do ícone foram publicados por último (ver `chaveDosAtalhos`). */
+    var atalhosPublicados: String
+        get() = p.getString("atalhos_publicados", "") ?: ""
+        set(v) = p.edit().putString("atalhos_publicados", v).apply()
     /** Quantos pacotes a Central de downloads baixa ao mesmo tempo (mais que 2 esquenta o aparelho). */
     var downloadsSimultaneos: Int
         get() = p.getInt("downloads_simultaneos", DOWNLOADS_SIMULTANEOS_PADRAO)

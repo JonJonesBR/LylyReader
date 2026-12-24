@@ -1888,4 +1888,10 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="audio_ausente_msg">The linked audiobook file could not be found. You can select the file again or use guided reading.</string>
     <string name="audio_selecionar_novamente">Select again</string>
     <string name="audio_usar_guiada">Use guided reading</string>
+    <string name="atalho_continuar_curto">Continue</string>
+    <string name="atalho_continuar_longo">Continue reading</string>
+    <string name="atalho_audiobooks_curto">Audiobooks</string>
+    <string name="atalho_audiobooks_longo">My audiobooks</string>
+    <string name="atalho_buscar_curto">Search</string>
+    <string name="atalho_buscar_longo">Search books</string>
 </resources>

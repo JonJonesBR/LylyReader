@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         com.jonjonesbr.audiobookgen.util.ThemePrefs.aplicarNaActivity(this)
         super.onCreate(savedInstanceState)
+        AtalhosDoIcone.publicarSePreciso(this)
         // Girar a tela recria a activity com a pergunta do player ainda sem resposta: mostra a mesma pergunta de novo
         // (o pedido já saiu do intent na primeira vez).
         val caminhoPendente = savedInstanceState?.getString(ESTADO_AUDIOBOOK_CAMINHO)
@@ -74,6 +75,7 @@ class MainActivity : AppCompatActivity() {
             val nome = intent.getStringExtra(EXTRA_ABRIR_AUDIOBOOK_NOME) ?: arquivo.nameWithoutExtension
             return abrirAudiobook(arquivo.absolutePath, nome)
         }
+        AtalhosDoIcone.atalhoDo(intent)?.let { return AberturaPorAtalho(this).abrir(it) }
         if (EntradaCompartilhada.veioNo(intent)) return EntradaCompartilhada(this).tratar(intent)
         if (intent.getBooleanExtra(EXTRA_INICIAR_FILA, false)) {
             intent.removeExtra(EXTRA_INICIAR_FILA)

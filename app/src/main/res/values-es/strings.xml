@@ -1882,4 +1882,10 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="audio_ausente_msg">No se encontró el archivo del audiolibro vinculado. Puedes seleccionar el archivo de nuevo o usar la lectura guiada.</string>
     <string name="audio_selecionar_novamente">Seleccionar de nuevo</string>
     <string name="audio_usar_guiada">Usar lectura guiada</string>
+    <string name="atalho_continuar_curto">Seguir</string>
+    <string name="atalho_continuar_longo">Seguir leyendo</string>
+    <string name="atalho_audiobooks_curto">Audiolibros</string>
+    <string name="atalho_audiobooks_longo">Mis audiolibros</string>
+    <string name="atalho_buscar_curto">Buscar</string>
+    <string name="atalho_buscar_longo">Buscar libros</string>
 </resources>
