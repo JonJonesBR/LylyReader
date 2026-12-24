@@ -827,8 +827,10 @@ object VoiceCatalog {
     /** Busca uma voz pelo ID em todos os engines (útil ao trocar de motor TTS). */
     fun findAny(id: String?): VoiceOption? {
         aguardarReidratacao()
-        return (edgeVoices + geminiVoices + elevenLabsVoices +
-            pacotesLocais.flatMap { it.vozes }).firstOrNull { it.id == id }
+        return edgeVoices.firstOrNull { it.id == id }
+            ?: geminiVoices.firstOrNull { it.id == id }
+            ?: elevenLabsVoices.firstOrNull { it.id == id }
+            ?: pacotesLocais.firstNotNullOfOrNull { pacote -> pacote.vozes.firstOrNull { it.id == id } }
     }
 
     /**

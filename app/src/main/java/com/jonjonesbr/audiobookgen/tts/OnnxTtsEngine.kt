@@ -4,7 +4,6 @@ import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos
 import com.jonjonesbr.audiobookgen.domain.idiomaNativoSupertonic
 import com.jonjonesbr.audiobookgen.domain.versaoEfetivaSupertonic
-import com.jonjonesbr.audiobookgen.domain.versaoSupertonic
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
@@ -275,15 +274,12 @@ class OnnxTtsEngine(
         if (DiagnosticoSintese.ativo(context)) AnaliseDeBorda.analisar(audio, SUPERTONIC_SR) else null
 
     /** Versão efetiva (v1 só se instalado; senão v2), com log quando o v1 foi pedido e não está pronto. */
-    private fun versaoSupertonicEfetiva(voiceId: String, texto: String): String {
-        if (ehVozSupertonicV3(voiceId)) return versaoSupertonic(voiceId, texto)
-        val v1Pronto = SupertonicAssetManager.isV1Ready(context)
-        val efetiva = versaoEfetivaSupertonic(voiceId, texto, v1Pronto)
-        if (efetiva == "v2" && versaoSupertonic(voiceId, texto) == "v1") {
-            Log.d(TAG, "Pacote Supertonic V1 não instalado: texto em inglês sintetizado com V2")
+    private fun versaoSupertonicEfetiva(voiceId: String, texto: String): String =
+        versaoEfetivaSupertonic(voiceId, texto) {
+            val pronto = SupertonicAssetManager.isV1Ready(context)
+            if (!pronto) Log.d(TAG, "Pacote Supertonic V1 não instalado: texto em inglês sintetizado com V2")
+            pronto
         }
-        return efetiva
-    }
 
     private fun synthesizeSupertonicNative(texto: String, voiceId: String, speed: Float, version: String): ByteArray? {
         lastChunkErrorReason = null

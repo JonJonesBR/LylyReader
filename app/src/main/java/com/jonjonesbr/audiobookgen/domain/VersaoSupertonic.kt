@@ -30,9 +30,13 @@ fun versaoSupertonic(voiceId: String, texto: String): String = when {
  * "v2" quando a desejada é "v1" mas o pacote V1 não está instalado ([v1Pronto] false). Ponto único
  * da regra: cache e motor chamam esta função com o mesmo (voiceId, texto).
  */
-fun versaoEfetivaSupertonic(voiceId: String, texto: String, v1Pronto: Boolean): String {
+fun versaoEfetivaSupertonic(voiceId: String, texto: String, v1Pronto: Boolean): String =
+    versaoEfetivaSupertonic(voiceId, texto) { v1Pronto }
+
+/** Consulta os arquivos do V1 apenas para uma voz e um texto que possam usá-lo. */
+internal fun versaoEfetivaSupertonic(voiceId: String, texto: String, verificarV1: () -> Boolean): String {
     val desejada = versaoSupertonic(voiceId, texto)
-    return if (desejada == "v1" && !v1Pronto) "v2" else desejada
+    return if (desejada == "v1" && !verificarV1()) "v2" else desejada
 }
 
 /**

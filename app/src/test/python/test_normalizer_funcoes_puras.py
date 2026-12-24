@@ -17,6 +17,22 @@ from text_normalizer import (
 
 
 class AbreviacoesPtTest(unittest.TestCase):
+    def test_abreviacoes_sem_ponto_interno(self):
+        casos = {
+            "Uma lista, etc.": "Uma lista, etcetera.",
+            "2ª ed.": "2ª edição.",
+            "Empresa S/A": "Empresa esse á",
+            "§ único": "parágrafo único",
+            "N° 41": "número quarenta e um",
+            "nº ٧": "número sete",
+        }
+        for texto, esperado in casos.items():
+            with self.subTest(texto=texto):
+                self.assertEqual(_expandir_abreviacoes_pt(texto), esperado)
+
+    def test_romanos_sem_algarismos_decimais(self):
+        self.assertEqual(_expandir_numeros_pt("capítulo iv e parte II"), "capítulo quatro e parte dois")
+
     def test_tratamento_masculino_e_feminino(self):
         self.assertEqual(
             _expandir_abreviacoes_pt("Sr. Silva e Dra. Ana foram ao Prof. Carlos."),

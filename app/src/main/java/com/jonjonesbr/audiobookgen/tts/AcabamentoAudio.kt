@@ -59,11 +59,10 @@ object AcabamentoAudio {
     /** Na leitura guiada o acabamento é sempre ligado (padrão fixo; o Ajustes deixou de oferecer a escolha). */
     fun modoNaLeitura(): Modo = Modo.COMPLETO
 
-    fun modoNaConversao(context: Context): Modo =
-        if (ligado(context)) Modo.VOLUME else Modo.NENHUM
-
-    private fun ligado(context: Context): Boolean =
-        runCatching { AppPrefs(context).acabamentoAudio }.getOrDefault(false)
+    fun modoNaConversao(context: Context): Modo {
+        val ligado = runCatching { AppPrefs(context).acabamentoAudio }.getOrDefault(false)
+        return if (ligado) Modo.VOLUME else Modo.NENHUM
+    }
 
     /**
      * Aplica [modo] ao [arquivo] no lugar. Falha ou formato não tratado: o arquivo fica como estava.
@@ -76,44 +75,51 @@ object AcabamentoAudio {
                 val pcm = buffer.asShortBuffer()
                 val amostras = ShortArray(pcm.remaining())
                 pcm.get(amostras)
-                val aparado = if (modo == Modo.COMPLETO) aparar(amostras, canais, taxa) else amostras
-                if (aparado.isNotEmpty()) {
-                    ajustarVolume(aparado) { rms ->
-                        voz?.let { ContrasteDeVolume.alvo(it, rms, aparado.size, canais, taxa) } ?: RMS_ALVO
+                // O corte mantém só os índices. A escrita em bloco já desloca o início para o cabeçalho.
+                val faixa = if (modo == Modo.COMPLETO) faixaComRampas(amostras, canais, taxa) else amostras.indices
+                if (!faixa.isEmpty()) {
+                    val quantidade = faixa.last - faixa.first + 1
+                    ajustarVolume(amostras, faixa) { rms ->
+                        voz?.let { ContrasteDeVolume.alvo(it, rms, quantidade, canais, taxa) } ?: RMS_ALVO
                     }
-                    gravarPcm(arquivo, aparado, canais, taxa, buffer)
+                    pcm.rewind()
+                    pcm.put(amostras, faixa.first, quantidade)
+                    gravarPcm(arquivo, quantidade, canais, taxa, buffer)
                 }
             }
         }
     }
 
-    /** Tira o silêncio das bordas e pode aplicar rampas no próprio array. */
-    internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int): ShortArray {
+    internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int): ShortArray =
+        amostras.copyOf().let { it.sliceArray(faixaComRampas(it, canais, taxa)) }
+
+    /** Tira o silêncio das bordas e aplica rampas nas extremidades da faixa mantida. */
+    private fun faixaComRampas(amostras: ShortArray, canais: Int, taxa: Int): IntRange {
         val pico = amostras.maxOfOrNull { abs(it.toInt()) } ?: 0
         val limiar = maxOf(LIMIAR_SILENCIO_MIN, pico / FRACAO_DO_PICO)
         val primeira = amostras.indexOfFirst { abs(it.toInt()) > limiar }
-        if (primeira < 0 || canais <= 0 || taxa <= 0) return amostras
+        if (primeira < 0 || canais <= 0 || taxa <= 0) return amostras.indices
         val ultima = amostras.indexOfLast { abs(it.toInt()) > limiar }
         val margemInicio = taxa * canais * MARGEM_INICIO_MS / MS_POR_SEGUNDO
         val margemFim = taxa * canais * MARGEM_FIM_MS / MS_POR_SEGUNDO
         // Corta em fronteira de quadro (todas as amostras de um instante juntas).
         val inicio = (primeira - margemInicio).coerceAtLeast(0).let { it - it % canais }
         val fim = (ultima + 1 + margemFim).coerceAtMost(amostras.size).let { it - it % canais }
-        if (fim <= inicio) return amostras
-        val aparado = if (inicio == 0 && fim == amostras.size) amostras else amostras.copyOfRange(inicio, fim)
-        aplicarRampas(aparado, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
-        return aparado
+        if (fim <= inicio) return amostras.indices
+        val faixa = inicio until fim
+        aplicarRampas(amostras, faixa, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
+        return faixa
     }
 
     /** Sobe de 0 nos primeiros [quadros] quadros e desce a 0 nos últimos. */
-    private fun aplicarRampas(amostras: ShortArray, canais: Int, quadros: Int) {
-        val total = amostras.size / canais
+    private fun aplicarRampas(amostras: ShortArray, faixa: IntRange, canais: Int, quadros: Int) {
+        val total = (faixa.last - faixa.first + 1) / canais
         val n = minOf(quadros, total / 2)
         for (q in 0 until n) {
             val ganho = q.toDouble() / n
             for (c in 0 until canais) {
-                val ini = q * canais + c
-                val fim = (total - 1 - q) * canais + c
+                val ini = faixa.first + q * canais + c
+                val fim = faixa.first + (total - 1 - q) * canais + c
                 amostras[ini] = (amostras[ini] * ganho).toInt().toShort()
                 amostras[fim] = (amostras[fim] * ganho).toInt().toShort()
             }
@@ -122,20 +128,20 @@ object AcabamentoAudio {
 
     /** Leva o volume médio a [rmsAlvo], sem passar do pico máximo e sem ganhos extremos. */
     internal fun igualarVolume(amostras: ShortArray, rmsAlvo: Double = RMS_ALVO): ShortArray =
-        amostras.copyOf().also { ajustarVolume(it) { rmsAlvo } }
+        amostras.copyOf().also { ajustarVolume(it, it.indices) { rmsAlvo } }
 
-    private inline fun ajustarVolume(amostras: ShortArray, alvo: (Double) -> Double) {
+    private inline fun ajustarVolume(amostras: ShortArray, faixa: IntRange, alvo: (Double) -> Double) {
         var soma = 0.0
         var pico = 0
-        for (a in amostras) {
-            val v = a.toInt()
+        for (i in faixa) {
+            val v = amostras[i].toInt()
             soma += v.toDouble() * v
             pico = maxOf(pico, abs(v))
         }
-        val rms = if (amostras.isEmpty()) 0.0 else sqrt(soma / amostras.size)
+        val rms = if (faixa.isEmpty()) 0.0 else sqrt(soma / (faixa.last - faixa.first + 1))
         if (rms < 1.0 || pico == 0) return
         val ganho = (alvo(rms) / rms).coerceIn(GANHO_MIN, GANHO_MAX).coerceAtMost(PICO_MAX / pico)
-        for (i in amostras.indices) {
+        for (i in faixa) {
             amostras[i] = (amostras[i] * ganho).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
@@ -153,8 +159,8 @@ object AcabamentoAudio {
             Triple(buffer, cab.canais, cab.taxa)
         }
 
-    private fun gravarPcm(arquivo: File, amostras: ShortArray, canais: Int, taxa: Int, buffer: ByteBuffer) {
-        val dados = amostras.size * BYTES_POR_AMOSTRA
+    private fun gravarPcm(arquivo: File, quantidade: Int, canais: Int, taxa: Int, buffer: ByteBuffer) {
+        val dados = quantidade * BYTES_POR_AMOSTRA
         buffer.rewind()
         buffer.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(RIFF_SEM_DADOS + dados)
         buffer.put("WAVE".toByteArray(Charsets.US_ASCII))
@@ -163,7 +169,6 @@ object AcabamentoAudio {
         buffer.putInt(taxa * canais * BYTES_POR_AMOSTRA).putShort((canais * BYTES_POR_AMOSTRA).toShort())
         buffer.putShort(BITS.toShort())
         buffer.put("data".toByteArray(Charsets.US_ASCII)).putInt(dados)
-        buffer.asShortBuffer().put(amostras)
         val temporario = File(arquivo.parentFile, arquivo.name + ".acab")
         temporario.outputStream().use { it.write(buffer.array(), 0, TAMANHO_CABECALHO + dados) }
         if (!temporario.renameTo(arquivo)) {

@@ -52,6 +52,16 @@ class AcabamentoAudioTest {
         assertEquals(0, aparado.size % 2)
     }
 
+    @Test fun `rampas estereo respeitam o deslocamento do corte nos dois canais`() {
+        val fundo = ShortArray(600) { if (it % 2 == 0) 100 else -50 }
+        val audio = fundo + fala(200, 5_000) + fundo
+        val aparado = AcabamentoAudio.aparar(audio, canais = 2, taxa = taxa)
+        assertEquals(480, aparado.size)
+        assertArrayEquals(shortArrayOf(0, 0, 20, -10), aparado.copyOfRange(0, 4))
+        assertArrayEquals(shortArrayOf(20, -10, 0, 0), aparado.copyOfRange(476, 480))
+        assertArrayEquals(fala(200, 5_000), aparado.copyOfRange(120, 320))
+    }
+
     @Test fun `volume baixo sobe ate perto do alvo`() {
         val baixo = fala(1_000, 1_000)
         val ajustado = AcabamentoAudio.igualarVolume(baixo)

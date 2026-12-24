@@ -48,6 +48,17 @@ class VersaoSupertonicTest {
         assertEquals("v2", versaoSupertonic("pocket-en-alba", ingles))
     }
 
+    @Test fun consultaArquivosSomenteQuandoOV1PodeSerUsado() {
+        var consultas = 0
+        val verificar = { consultas++; false }
+        assertEquals("v3", versaoEfetivaSupertonic("supertonic-v3-f1", ingles, verificar))
+        assertEquals("v2", versaoEfetivaSupertonic("supertonic-f4-pt", ingles, verificar))
+        assertEquals("v2", versaoEfetivaSupertonic("supertonic-f1", portugues, verificar))
+        assertEquals(0, consultas)
+        assertEquals("v2", versaoEfetivaSupertonic("supertonic-f1", ingles, verificar))
+        assertEquals(1, consultas)
+    }
+
     @Test fun efetivaComV1ProntoUsaV1SoParaInglesEmF1M1() {
         assertEquals("v1", versaoEfetivaSupertonic("supertonic-f1", ingles, v1Pronto = true))
         assertEquals("v1", versaoEfetivaSupertonic("supertonic-m1", ingles, v1Pronto = true))

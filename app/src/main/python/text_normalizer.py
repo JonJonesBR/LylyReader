@@ -258,7 +258,7 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     )
     # Em português, anos ("1990–2000") e páginas ou capítulos ("págs. 10–15") viram hífen, que a leitura de intervalo
     # entende. Os outros ("3–5 anos", "R$ 10–20") seguem com a pausa.
-    if lang == "pt":
+    if lang == "pt" and "–" in t:
         t = _MEIA_RISCA_DE_ANOS.sub(r"\1-", t)
         t = _MEIA_RISCA_DE_ANO_ABREVIADO.sub(
             lambda m: f"{m.group(1)}-{m.group(2)}" if _fim_abreviado(m) else m.group(0), t
@@ -266,10 +266,11 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
         t = _MEIA_RISCA_DE_PAGINAS.sub(r"\1-", t)
     t = re.sub(r"[ \t]*[\u2013\u2014][ \t]*", " — ", t)
     t = re.sub(r"(?m)^\s*([*_=-])\1{2,}\s*$", "", t)
-    t = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", t)
-    t = re.sub(r"(?<=\w)[ \t]*\n[ \t]*(?=\w)", " ", t)
-    t = re.sub(r"[ \t]+\n", "\n", t)
-    t = re.sub(r"\n{3,}", "\n\n", t)
+    if "\n" in t:
+        t = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", t)
+        t = re.sub(r"(?<=\w)[ \t]*\n[ \t]*(?=\w)", " ", t)
+        t = re.sub(r"[ \t]+\n", "\n", t)
+        t = re.sub(r"\n{3,}", "\n\n", t)
     t = re.sub(r"(?<!\.)\.{3}(?!\.)", ". ", t)
     t = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", t)
     t = re.sub(r"[ \t]{2,}", " ", t)
@@ -353,8 +354,16 @@ _ABREVIACOES_CASO_CERTO = (
 )
 
 
+# O ponto final sozinho só fecha abreviação em "etc." e "2ª ed.".
+# As demais têm ponto interno, ou usam um destes símbolos sem ponto.
+_INDICIO_ABREVIACAO_PT = re.compile(r"[º°§]|S/A|\.(?=[\s\S])|(?:[Ee]tc|[Ee]d)\.")
+_DIGITO = re.compile(r"\d")
+
+
 def _expandir_abreviacoes_pt(texto: str) -> str:
     """Expande abreviações comuns do português."""
+    if not _INDICIO_ABREVIACAO_PT.search(texto):
+        return texto
     subs: List[tuple] = [
         (r"\bDr\.\s+", "doutor "),
         (r"\bDra\.\s+", "doutora "),
@@ -395,6 +404,8 @@ def _expandir_abreviacoes_pt(texto: str) -> str:
 
 def _expandir_abreviacoes_en(texto: str) -> str:
     """Expande abreviações comuns do inglês."""
+    if "." not in texto:
+        return texto
     subs: List[tuple] = [
         (r"\bMr\.\s+", "mister "),
         (r"\bMrs\.\s+", "missus "),
@@ -701,6 +712,16 @@ def _medida_por_extenso(numero: str, abrev: str) -> str:
     return _decimal_extenso(numero) + " " + nome
 
 
+# Maiores primeiro ("km/h" antes de "km"). Só o "g" diferencia maiúscula.
+_PADROES_MEDIDAS = tuple(
+    (abrev, re.compile(
+        rf"(?<![\w./,])({_NUMERO_DE_MEDIDA})\s*{re.escape(abrev)}(?![\w²³])",
+        flags=0 if abrev == "g" else re.IGNORECASE,
+    ))
+    for abrev in sorted(_MEDIDAS_PT, key=len, reverse=True)
+)
+
+
 def _expandir_unidades_pt(texto: str) -> str:
     """10 km → dez quilômetros; 5 GB → cinco gigabytes. 'G' maiúsculo é rede (4G → quatro gê)."""
     # Antes do laço: sem 'g' minúsculo, "4G" casaria com grama. Só "G" solto, sem "B" colado.
@@ -709,14 +730,8 @@ def _expandir_unidades_pt(texto: str) -> str:
         lambda m: _decimal_extenso(m.group(1)) + " gê",
         texto,
     )
-    # Maiores primeiro: "km/h" antes de "km", "MB" antes de "m". Só o 'g' diferencia maiúscula.
-    for abrev in sorted(_MEDIDAS_PT, key=len, reverse=True):
-        texto = re.sub(
-            rf"(?<![\w./,])({_NUMERO_DE_MEDIDA})\s*{re.escape(abrev)}(?![\w²³])",
-            lambda m, k=abrev: _medida_por_extenso(m.group(1), k),
-            texto,
-            flags=0 if abrev == "g" else re.IGNORECASE,
-        )
+    for abrev, padrao in _PADROES_MEDIDAS:
+        texto = padrao.sub(lambda m, k=abrev: _medida_por_extenso(m.group(1), k), texto)
     return texto
 
 
@@ -844,6 +859,13 @@ def _intervalo_de_anos(m) -> str:
 def _expandir_numeros_pt(texto: str) -> str:
     """Expande números, ordinais, porcentagens, moedas, datas, unidades."""
 
+    # As seções podem ter romanos mesmo sem nenhum dígito decimal.
+    if _DIGITO.search(texto):
+        texto = _expandir_valores_pt(texto)
+    return _expandir_romanos_de_secao_pt(texto)
+
+
+def _expandir_valores_pt(texto: str) -> str:
     # Ordinais: 1º → primeiro, 2ª → segunda
     def _ordinal(m):
         n = int(m.group(1))
@@ -921,6 +943,10 @@ def _expandir_numeros_pt(texto: str) -> str:
         flags=re.IGNORECASE,
     )
 
+    return texto
+
+
+def _expandir_romanos_de_secao_pt(texto: str) -> str:
     # Só em "capítulo": romano minúsculo ("capítulo iv") e o XXXX aditivo de edições antigas ("LXXXXIX")
     texto = re.sub(
         r"\b((?i:cap[íi]tulo))\s+((?i:L?X{4}(?:IX|IV|V?I{0,4}))|[ivx]+)\b",
@@ -959,6 +985,8 @@ def _expandir_numeros_pt(texto: str) -> str:
 
 def _expandir_simbolos(texto: str) -> str:
     """Expande símbolos comuns."""
+    if not re.search(r"[&@+=#]", texto):
+        return texto
     # Espaço ao redor do símbolo é absorvido pela troca: "Tom & Jerry" → "Tom e Jerry" (sem espaço duplo).
     subs = [
         (r"[ \t]*&[ \t]*", " e "),
@@ -1181,6 +1209,8 @@ def _suavizar_caixa_alta(texto: str) -> str:
     if not palavras:
         return texto
     caixa_alta = [p.group(0).isupper() for p in palavras]
+    if not any(caixa_alta):
+        return texto
     # Sem nenhuma minúscula (título de uma palavra só, como "PRÓLOGO" ou "FIM"): tudo é caixa alta.
     so_caixa_alta = all(caixa_alta)
     # Sequências de palavras maiúsculas seguidas; conta as de 2+ letras em cada uma.
@@ -1302,6 +1332,8 @@ _DEPOIS_DO_VERBO_VI = re.compile(r"\s+(?:o|a|os|as|um|uma|que|ele|ela|eles|elas|
 def _expandir_romanos(texto: str, lang: str) -> str:
     """Romanos com contexto seguro: parágrafo só com o número, início de título ("XII. O retorno"),
     depois de seção (chapter, capítulo, libro...) e depois de nome ("Luís XIV", "Henry VIII")."""
+    if not re.search(r"\b[IVXLCDM]", texto):
+        return texto
     # Parágrafo que é só o romano ("XII", "IV."): título de capítulo.
     sozinho = re.fullmatch(r"(\s*)([IVXLCDM]+)(\s*[.:]?\s*)", texto)
     if sozinho and _romano(sozinho.group(2)):
@@ -1596,16 +1628,17 @@ def normalizar(
 
     if lang == "pt":
         # Antes das abreviações e das horas: "Mt 5:3" e "João 3:16" não podem virar horário
-        t = _expandir_referencias_biblicas(t)
+        if ":" in t:
+            t = _expandir_referencias_biblicas(t)
         t = _expandir_abreviacoes_pt(t)
         t = _expandir_numeros_pt(t)
-        if numeros_soltos:
+        if numeros_soltos and _DIGITO.search(t):
             t = _expandir_numeros_soltos_pt(t)
     elif lang == "en":
         t = _expandir_abreviacoes_en(t)
-        if numeros_soltos:
+        if numeros_soltos and _DIGITO.search(t):
             t = _expandir_numeros_soltos_en_es(t, "en")
-    elif lang == "es" and numeros_soltos:
+    elif lang == "es" and numeros_soltos and _DIGITO.search(t):
         t = _expandir_numeros_soltos_en_es(t, "es")
 
     # 4. Romanos com contexto (título, seção, nome) e siglas (após as abreviações, para evitar conflito)

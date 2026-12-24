@@ -1,10 +1,15 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.VariacaoVits
 import com.jonjonesbr.audiobookgen.domain.versaoEfetivaSupertonic
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -27,6 +32,7 @@ object TtsChunkCache {
     /** Expressividade (0,1) com que o cache Pocket sem sufixo foi gerado. */
     private const val POCKET_EXPRESSIVIDADE_DO_CACHE_SEM_SUFIXO = 1
     private val sintetizacoesEmAndamento = ConcurrentHashMap<String, CompletableDeferred<File?>>()
+    private val manutencao = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ultimaVerificacaoTeto = java.util.concurrent.atomic.AtomicLong(0L)
     private const val INTERVALO_VERIFICACAO_TETO_MS = 5 * 60 * 1000L
 
@@ -69,8 +75,11 @@ object TtsChunkCache {
      * [versaoEfetivaSupertonic]). Sem V1, inglês é cacheado como v2, igual ao áudio que o motor gera.
      */
     internal fun revisaoModelo(voice: String, texto: String, v1Pronto: Boolean): String =
+        revisaoModelo(voice, texto) { v1Pronto }
+
+    private fun revisaoModelo(voice: String, texto: String, verificarV1: () -> Boolean): String =
         if (voice.startsWith("supertonic-")) {
-            val versao = versaoEfetivaSupertonic(voice, texto, v1Pronto)
+            val versao = versaoEfetivaSupertonic(voice, texto, verificarV1)
             val sufixo = if (versao == "v3") SUFIXO_SUPERTONIC_V3 else SUFIXO_TRAVESSAO_SUPERTONIC
             "supertonic-$versao$sufixo"
         } else {
@@ -99,22 +108,31 @@ object TtsChunkCache {
         if (voice.startsWith("elevenlabs-")) "elevenlabs-" + ElevenLabsTtsEngine.modeloPara(speedPct) else base
 
     private fun revisaoComOpcoes(context: Context, voice: String, texto: String): String {
-        val prefs = runCatching { com.jonjonesbr.audiobookgen.data.AppPrefs(context) }.getOrNull()
+        val base = revisaoModelo(voice, texto) {
+            runCatching { SupertonicAssetManager.isV1Ready(context) }.getOrDefault(false)
+        }
+        val pocket = voice.startsWith("pocket-")
+        val supertonic = voice.startsWith("supertonic-")
+        if (!pocket && !supertonic && "::" !in voice) return base
+        val prefs = runCatching { AppPrefs(context) }.getOrNull()
         val passos = when {
             prefs == null -> 0
-            voice.startsWith("pocket-") -> prefs.pocketPassos
-            voice.startsWith("supertonic-") ->
-                com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos(voice, prefs.supertonicSteps)
+            pocket -> prefs.pocketPassos
+            supertonic -> com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos(voice, prefs.supertonicSteps)
             else -> 0
         }
-        val v1Pronto = voice.startsWith("supertonic-") &&
-            runCatching { SupertonicAssetManager.isV1Ready(context) }.getOrDefault(false)
-        val comPassos = revisaoComPassos(revisaoModelo(voice, texto, v1Pronto), voice, passos)
-        val expressividade = prefs?.pocketExpressividade
-            ?: com.jonjonesbr.audiobookgen.data.AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-        val variacaoVits = prefs?.vitsVariacao ?: VariacaoVits.PADRAO
-        val comExpressividade = revisaoComExpressividade(comPassos, voice, expressividade)
-        return revisaoComVariacaoVits(comExpressividade, voice, variacaoVits)
+        val comPassos = revisaoComPassos(base, voice, passos)
+        val comExpressividade = if (pocket) {
+            val decimos = prefs?.pocketExpressividade ?: AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
+            revisaoComExpressividade(comPassos, voice, decimos)
+        } else {
+            comPassos
+        }
+        return if ("::" in voice) {
+            revisaoComVariacaoVits(comExpressividade, voice, prefs?.vitsVariacao ?: VariacaoVits.PADRAO)
+        } else {
+            comExpressividade
+        }
     }
 
     /**
@@ -255,7 +273,7 @@ object TtsChunkCache {
             temporary = null
             if (arquivoValido(target)) {
                 published = target
-                aparaSeNecessario(context)
+                aparaSeNecessario(context, emSegundoPlano = true)
                 return target
             }
             target.delete()
@@ -286,7 +304,7 @@ object TtsChunkCache {
 
     /** Arquivos de áudio publicados (não conta os temporários em andamento). */
     private fun arquivosPublicados(context: Context): List<File> =
-        dir(context).listFiles { f -> f.isFile && f.name.startsWith(PREFIX) }?.toList().orEmpty()
+        dir(context).listFiles { f -> f.name.startsWith(PREFIX) && f.isFile }?.toList().orEmpty()
 
     /** Tamanho total dos áudios em cache, em bytes. */
     fun tamanhoBytes(context: Context): Long =
@@ -310,14 +328,25 @@ object TtsChunkCache {
     }
 
     private fun arquivosPython(context: Context): List<File> =
-        File(context.cacheDir, "audio_chunks").listFiles { f -> f.isFile && f.name.endsWith(".bin") }?.toList().orEmpty()
+        File(context.cacheDir, "audio_chunks")
+            .listFiles { f -> f.name.endsWith(".bin") && f.isFile }?.toList().orEmpty()
 
     /** Limpeza pelo teto salvo nas preferências; no máximo uma verificação a cada 5 minutos. */
-    fun aparaSeNecessario(context: Context) {
+    fun aparaSeNecessario(context: Context, emSegundoPlano: Boolean = false) {
         val agora = System.currentTimeMillis()
         val anterior = ultimaVerificacaoTeto.get()
         if (agora - anterior < INTERVALO_VERIFICACAO_TETO_MS || !ultimaVerificacaoTeto.compareAndSet(anterior, agora)) return
-        val tetoMb = runCatching { com.jonjonesbr.audiobookgen.data.AppPrefs(context).tetoCacheAudioMb }
+        // A publicação do áudio não precisa esperar a varredura de todo o cache.
+        if (emSegundoPlano) {
+            val app = context.applicationContext ?: context
+            manutencao.launch { aplicarTeto(app) }
+        } else {
+            aplicarTeto(context)
+        }
+    }
+
+    private fun aplicarTeto(context: Context) {
+        val tetoMb = runCatching { AppPrefs(context).tetoCacheAudioMb }
             .getOrDefault(CachePolicy.TETO_PADRAO_MB)
         runCatching { aparar(context, CachePolicy.tetoEmBytes(tetoMb)) }
     }
