@@ -9,7 +9,7 @@ from typing import List, Tuple, Any
 # Versão desta limpeza. Os índices de parágrafo gravados (posição, marcadores, destaques, personagens) carregam a
 # versão em que foram criados; ao subir este número, a migração (migracao_limpeza.py) leva esses dados para a nova.
 # Deve bater com VERSAO_DA_LIMPEZA em VersaoDaLimpeza.kt (teste VersaoDaLimpezaTest).
-VERSAO_LIMPEZA = 2
+VERSAO_LIMPEZA = 3
 
 # ── Padrões de Sumário ────────────────────────────────────────────────────────
 
@@ -43,11 +43,13 @@ _ITEM_ROTULADO = re.compile(
 
 # "[1] Texto da nota" no início de parágrafo
 _FOOTNOTE_LINE = re.compile(r'^\s*\[\d{1,3}\]\s+\S')
-# "1. Ver ..." e "2) Cf. ..." no início de parágrafo: só com a remissão típica de nota. "Ver", "See" e "Véase" também
-# começam frase comum, então exigem um sinal de referência no resto da linha ("1. Ver Platão, p. 42.").
+# "1. Ver ..." e "2) Cf. ..." no início de parágrafo: só com a remissão típica de nota. "Ver", "Vide", "See" e "Véase"
+# também começam frase comum ("1. Vide bula"), então exigem um sinal de referência no resto da linha ("1. Ver Platão,
+# p. 42."). "1. Ver o cap. 3" é tarefa de uma lista, não nota.
 _FOOTNOTE_REMISSIVA = re.compile(
-    r'^\s*\d{1,3}[.)]\s+(?:(?:Vide|Apud)\b|(?:Ibid(?:em)?|Idem|Id)(?:[.,]|\s*$)|Cf\.|In:|Op\.\s*cit'
-    r'|Dispon[ií]vel em|(?:Ver|See|Véase)\b.*(?:\b(?:pp?|págs?|caps?|vols?|n)\.\s*\d|\b(?:nota|note)\s+\d|\(\d{4}))',
+    r'^\s*\d{1,3}[.)]\s+(?:Apud\b|(?:Ibid(?:em)?|Idem|Id)(?:[.,]|\s*$)|Cf\.|In:|Op\.\s*cit'
+    r'|Dispon[ií]vel em|(?:Ver|Vide|See|Véase)\b(?!\s+(?:os?|the|el|los)\s+(?:cap|chap|vol)).*'
+    r'(?:\b(?:pp?|págs?|caps?|vols?|n)\.\s*\d|\b(?:nota|note)\s+\d|\(\d{4}|\b(?:supra|infra)\b|\bop\.\s*cit))',
     re.IGNORECASE,
 )
 

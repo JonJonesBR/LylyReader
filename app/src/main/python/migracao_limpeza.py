@@ -17,11 +17,13 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import limpeza_v1
+import limpeza_v2
 import smart_cleaner
 
 # Limpezas congeladas por versão. A atual não entra aqui: é a de smart_cleaner.py.
 _LIMPEZAS_ANTIGAS: Dict[int, Callable[..., Tuple[List[str], int]]] = {
     1: limpeza_v1.smart_clean_paragraphs_for_tts,
+    2: limpeza_v2.smart_clean_paragraphs_for_tts,
 }
 
 # Miolo diferente maior que isto não passa pelo difflib (custo quadrático): vira um bloco "replace".

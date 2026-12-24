@@ -8,6 +8,7 @@ PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
 sys.path.insert(0, str(PYTHON_SRC))
 
 import limpeza_v1
+import limpeza_v2
 import migracao_limpeza
 
 
@@ -71,6 +72,31 @@ class LimpezaV1CongeladaTest(unittest.TestCase):
             with self.subTest(idioma=idioma):
                 obtido = limpeza_v1.smart_clean_paragraphs_for_tts(paragrafos, "pdf", idioma, blacklist)
                 self.assertEqual((esperado, 1), obtido)
+
+
+class LimpezaV2CongeladaTest(unittest.TestCase):
+    # Saídas gravadas da versão 2: não podem mudar com a limpeza atual.
+    def test_v2_congelada(self):
+        casos = [
+            (["1. Vide bula", "Texto do livro."], ["", "Texto do livro."], 1),
+            (["Sumário", "Capítulo 1 .......... 3", "Capítulo 2 .......... 9", "Texto que segue."],
+             ["", "", "", "Texto que segue."], 3),
+            (["O Dr. Lima chegou¹ às 10h.", "42", "***", "Para minha surpresa, choveu."],
+             ["O Dr. Lima chegou às 10h.", "", "", "Para minha surpresa, choveu."], 2),
+        ]
+        for paragrafos, esperado, removidas in casos:
+            with self.subTest(paragrafos=paragrafos):
+                obtido = limpeza_v2.smart_clean_paragraphs_for_tts(paragrafos, "epub", "pt", [])
+                self.assertEqual((esperado, removidas), obtido)
+
+    def test_migracao_da_v2_acha_o_paragrafo_depois_do_que_voltou(self):
+        paragrafos = ["Modo de usar:", "1. Vide bula", "Guarde em lugar seco."]
+        itens = [{"id": "d1", "indice": 1, "inicio": 0, "fim": 6}]
+        resultado = migracao_limpeza.migrar(paragrafos, "epub", "pt", [], 2, itens)
+        self.assertEqual(["Modo de usar:", "Guarde em lugar seco."], resultado["antigos"])
+        self.assertEqual(paragrafos, resultado["novos"])
+        self.assertEqual([0, 2], resultado["mapa"])
+        self.assertEqual((2, "Guarde"), (resultado["itens"][0]["indice"], resultado["itens"][0]["trecho"]))
 
 
 class MigrarTest(unittest.TestCase):

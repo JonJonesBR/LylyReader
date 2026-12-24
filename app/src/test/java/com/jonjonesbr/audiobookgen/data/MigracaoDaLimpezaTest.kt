@@ -223,6 +223,36 @@ class MigracaoDaLimpezaTest {
     }
 
     @Test
+    fun itensDeDuasVersoesAntigasVaoDiretoParaAAtual() = runBlocking {
+        // Livro na versão 2, com um marcador da 1 (restaurado de backup) e outro da 2: cada versão tem o seu mapa.
+        prefs().restaurarLeitura(caminho, 1, 2, 2)
+        BookmarkStore.importarMerge(
+            ctx,
+            """[
+                {"id":"v1","caminhoLivro":"$caminho","nome":"A","indiceParagrafo":0,"ts":1,"limpeza":1},
+                {"id":"v2","caminhoLivro":"$caminho","nome":"B","indiceParagrafo":1,"ts":2,"limpeza":2}
+            ]""",
+        )
+        val novos = listOf("X.", "Y.", "B.", "C.")
+        val daVersao1 = pythonFalso(mapa = listOf(3), antigos = listOf("C."), novos = novos)
+        val daVersao2 = pythonFalso(mapa = listOf(0, 2), antigos = listOf("X.", "B."), novos = novos)
+        val python = MigradorDaLimpeza { contexto, versao, total, entradas ->
+            (if (versao == 1) daVersao1 else daVersao2).migrar(contexto, versao, total, entradas)
+        }
+        val dependencias = Dependencias(
+            versaoAtual = 3, pythonPronto = { true }, blacklist = { emptyList() }, migrador = python,
+        )
+
+        MigracaoDaLimpeza.migrarComDependencias(ctx, caminho, textos(novos, novos), dependencias)
+
+        val porId = BookmarkStore.listarPara(ctx, caminho).associateBy { it.id }
+        assertEquals(3 to 3, porId.getValue("v1").let { it.indiceParagrafo to it.versaoLimpeza })
+        assertEquals(2 to 3, porId.getValue("v2").let { it.indiceParagrafo to it.versaoLimpeza })
+        assertEquals(2, prefs().posicaoLeitura(caminho, -1))
+        assertEquals(3, prefs().versaoLimpeza(caminho))
+    }
+
+    @Test
     fun personagensTemVersaoPropriaEMigramComAsFalas() = runBlocking {
         val pasta = File(ctx.filesDir, "speaker_attribution")
         val antigos = listOf("Ana disse “oi”.", "Sem fala aqui.")

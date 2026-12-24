@@ -65,6 +65,15 @@ class LimpezaParaTtsTest(unittest.TestCase):
         self.assertEqual(0, removidas)
         self.assertEqual(len(frases), len([texto for texto in limpos if texto]))
 
+    def test_item_de_lista_com_vide_ou_ver_fica(self):
+        itens = ["1. Vide bula", "2. Vide a bula antes de usar.", "1. Ver o cap. 3", "3. See the chapter. 2 pages."]
+        self.assertEqual(itens, _nao_vazios(itens))
+
+    def test_nota_com_vide_e_referencia_sai(self):
+        notas = ["1. Vide Platão, A República, p. 42.", "2. Vide nota 3.", "3. Vide supra.", "4. Ver cap. 3.",
+                 "5. Vide SILVA (1999).", "6. Apud Silva."]
+        self.assertEqual([], _nao_vazios(notas))
+
     def test_ruido_continua_saindo(self):
         ruido = [
             "1. Ver Platão, A República, p. 42.",
