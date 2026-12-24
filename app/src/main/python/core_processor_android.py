@@ -10,6 +10,7 @@ Diferenças em relação ao core_processor.py original:
 """
 
 import asyncio
+import bisect
 import collections
 import contextlib
 import hashlib
@@ -715,6 +716,130 @@ def _montar_capitulos_info(texto: str, chunk_limite: int):
         })
         acumulado += n
     return capitulos_info_final, limites_chunks, max(acumulado, 1), total_caps
+
+
+# Capítulos de PDF, DOCX, DOC e MOBI são os que o Leitor mostra (extrair_texto_estruturado). Só viram marcas:
+# o texto narrado continua o de extrair_texto_limpo.
+_RE_CAPITULO_SO_PAGINA = re.compile(r"Página \d+")
+_TOKENS_DA_CHAVE_DO_CAPITULO = 8  # começo do capítulo, usado para achá-lo no texto
+_TOKENS_MINIMOS_DA_CHAVE = 3  # chave menor casaria com trecho que não é o começo do capítulo
+_PARAGRAFOS_PARA_ACHAR_O_CAPITULO = 4
+_LETRAS_ATE_O_TITULO = 120  # quanto o título pode estar antes do parágrafo achado
+
+
+def _texto_muda_na_narracao(blacklist, estilo) -> bool:
+    """Blacklist ou estilo fora do padrão reescrevem o texto antes do TTS: as posições dos capítulos deixam de
+    bater com os blocos narrados, então não se marca."""
+    return bool(normalize_blacklist(blacklist)) or bool(estilo and estilo != "padrao")
+
+
+def _capitulos_de_estrutura(estrutura: dict) -> list:
+    """[(título, textos dos parágrafos)] de cada capítulo de um resultado de extrair_texto_estruturado."""
+    capitulos = estrutura.get("capitulos", [])
+    textos = [[] for _ in capitulos]
+    for paragrafo in estrutura.get("paragrafos", []):
+        textos[paragrafo["capitulo_idx"]].append(paragrafo["texto"])
+    return [(cap["titulo"], trechos) for cap, trechos in zip(capitulos, textos)]
+
+
+def _capitulos_do_leitor(caminho: str) -> list:
+    """Capítulos do arquivo como os usa o Leitor; lista vazia se o arquivo não se lê."""
+    import audiobook_android
+
+    estrutura = audiobook_android.extrair_texto_estruturado(caminho)
+    return _capitulos_de_estrutura(estrutura) if estrutura.get("ok") else []
+
+
+def _sem_espacos(texto: str) -> str:
+    return "".join(texto.split())
+
+
+def _chave_do_capitulo(trechos: list) -> str:
+    """Primeiras palavras do capítulo, sem espaços; vazia se forem poucas para achá-lo com segurança."""
+    tokens = []
+    for trecho in trechos:
+        tokens.extend(trecho.split())
+        if len(tokens) >= _TOKENS_DA_CHAVE_DO_CAPITULO:
+            break
+    return "".join(tokens[:_TOKENS_DA_CHAVE_DO_CAPITULO]) if len(tokens) >= _TOKENS_MINIMOS_DA_CHAVE else ""
+
+
+def _posicao_do_capitulo(letras: str, titulo: str, trechos: list, inicio: int) -> int:
+    """Onde o capítulo começa em `letras` (o texto sem espaços) a partir de `inicio`; -1 se não se acha."""
+    chave = _chave_do_capitulo(trechos)
+    pos = letras.find(chave, inicio) if chave else -1
+    if pos >= 0:
+        return pos
+    # O Leitor pode ter descartado uma linha entre o título e o corpo (subtítulo curto em DOC e MOBI): vale o
+    # primeiro parágrafo que se achar, recuando até o título.
+    for trecho in trechos[:_PARAGRAFOS_PARA_ACHAR_O_CAPITULO]:
+        chave = _chave_do_capitulo([trecho])
+        pos = letras.find(chave, inicio) if chave else -1
+        if pos >= 0:
+            pos_titulo = letras.rfind(_sem_espacos(titulo), max(inicio, pos - _LETRAS_ATE_O_TITULO), pos)
+            return pos_titulo if titulo.strip() and pos_titulo >= 0 else pos
+    return -1
+
+
+def _marcas_pelos_capitulos(texto: str, capitulos: list, chunk_limite: int):
+    """Marca cada capítulo (na ordem do livro) no bloco narrado em que ele começa. Mesmo formato de
+    _montar_capitulos_info. Capítulo que não se acha no texto fica junto do anterior. None se sobrar
+    menos de 2 marcas. As posições contam só as letras: um bloco pode ser cortado no meio de uma palavra."""
+    letras = _sem_espacos(texto)
+    inicios = []  # (posição em letras, título)
+    cursor = 0
+    for titulo, trechos in capitulos:
+        pos = _posicao_do_capitulo(letras, titulo, trechos, cursor)
+        if pos >= 0:
+            inicios.append((pos, titulo))
+            cursor = pos + 1
+    if not inicios:
+        return None
+    # O começo do texto é do primeiro capítulo (o que vem antes dele também é lido).
+    inicios[0] = (0, inicios[0][1])
+
+    blocos = dividir_em_sentencas(texto, limite=chunk_limite)
+    primeira_letra = []  # letras antes de cada bloco
+    acumulado = 0
+    for bloco in blocos:
+        primeira_letra.append(acumulado)
+        acumulado += len(_sem_espacos(bloco))
+
+    marcas = []  # (bloco em que o capítulo começa, título)
+    for pos, titulo in inicios:
+        bloco = bisect.bisect_right(primeira_letra, pos) - 1
+        # A marca só cai no começo de um bloco: escolhe o bloco mais perto do começo do capítulo.
+        if bloco + 1 < len(blocos) and pos - primeira_letra[bloco] > primeira_letra[bloco + 1] - pos:
+            bloco += 1
+        if marcas and bloco <= marcas[-1][0]:
+            continue
+        marcas.append((bloco, titulo))
+    if len(marcas) < 2:
+        return None
+
+    capitulos_info = []
+    limites_chunks = []
+    for i, (inicio, titulo) in enumerate(marcas):
+        fim = marcas[i + 1][0] if i + 1 < len(marcas) else len(blocos)
+        capitulos_info.append({"titulo": _titulo_de_capitulo(titulo, i), "inicio_chunk": inicio, "fim_chunk": fim})
+        limites_chunks.append((inicio, fim))
+    return capitulos_info, limites_chunks, max(len(blocos), 1), len(marcas)
+
+
+def _marcas_do_arquivo(capitulos: list, texto: str, chunk_limite: int):
+    """Marcas de PDF/DOCX/DOC/MOBI a partir dos capítulos do Leitor. Capítulo só por página não marca."""
+    if len(capitulos) < 2 or all(_RE_CAPITULO_SO_PAGINA.fullmatch(titulo) for titulo, _ in capitulos):
+        return None
+    return _marcas_pelos_capitulos(texto, capitulos, chunk_limite)
+
+
+def _montar_capitulos_do_arquivo(caminho: str, texto: str):
+    """Marcas de capítulo do arquivo (mesmo retorno de _montar_capitulos_info). Falha só tira as marcas."""
+    try:
+        return _marcas_do_arquivo(_capitulos_do_leitor(caminho), texto, _config.get_chunk_limite())
+    except Exception as e:
+        logger.warning(f"Capítulos do arquivo indisponíveis; o áudio sai sem marcas ({e}).")
+        return None
 
 
 # Caracteres do começo de cada trecho guardados para a sincronia texto-áudio (o bastante para achar o parágrafo).
@@ -1628,7 +1753,7 @@ async def processar_arquivo(
 
     Para EPUB/TXT/MD, o progress_cb recebe mensagens com "Capítulo X de N" quando
     o arquivo contém múltiplos capítulos detectáveis (capítulos viram chapter marks
-    no MP3, navegáveis no player).
+    no MP3, navegáveis no player). PDF/DOCX/DOC/MOBI usam os capítulos do Leitor, sem mudar o texto narrado.
     """
     ext = Path(caminho_arquivo).suffix.lower()
     formatos_suportados = {".epub", ".pdf", ".txt", ".md", ".docx", ".doc", ".mobi"}
@@ -1660,53 +1785,48 @@ async def processar_arquivo(
     stats  = contar_estatisticas(texto)
     estimativa = estimar_duracao(texto, velocidade)
 
-    # ── Progresso por capítulo (EPUB/TXT/MD) ──────────────────────────────────
+    # ── Progresso por capítulo e marcas no MP3 ────────────────────────────────
     cb_final = progress_cb
 
     capitulos_info_final: Optional[list] = None
 
+    montado = None
     if ext in (".epub", ".txt", ".md"):
         montado = _montar_capitulos_info(texto, _config.get_chunk_limite())
+    elif ext in (".pdf", ".docx", ".doc", ".mobi") and not _texto_muda_na_narracao(blacklist, estilo):
+        montado = _montar_capitulos_do_arquivo(caminho_arquivo, texto)
 
-        if montado is not None:
-            capitulos_info_final, limites_chunks, total_chunks_estimado, total_caps = montado
+    if montado is not None:
+        capitulos_info_final, limites_chunks, total_chunks_estimado, total_caps = montado
 
-            if progress_cb:
-                def cb_com_capitulo(pct: int, msg: str) -> None:
-                    # O capítulo só é informado durante a síntese; depois dela, a mensagem é da etapa.
-                    if pct < PCT_FIM_SINTESE:
-                        chunk_estimado = int(fracao_sintese(pct) * total_chunks_estimado)
-                        cap_num = total_caps
-                        for i, (ini, fim) in enumerate(limites_chunks):
-                            if chunk_estimado < fim:
-                                cap_num = i + 1
-                                break
-                        msg = f"Capítulo {cap_num} de {total_caps}\n{msg}"
-                    try:
-                        progress_cb(pct, msg)
-                    except Exception:
-                        pass
-
-                cb_final = cb_com_capitulo
-
-                progress_cb(1, (
-                    f"{ext[1:].upper()}: {total_caps} capítulos | {stats['palavras']} palavras | "
-                    f"~{stats['paginas_estimadas']} págs | Estimativa: {estimativa}"
-                ))
-        else:
-            if progress_cb:
-                progress_cb(1, (
-                    f"Texto extraído: {stats['palavras']} palavras | "
-                    f"~{stats['paginas_estimadas']} págs | "
-                    f"Duração estimada: {estimativa}"
-                ))
-    else:
         if progress_cb:
+            def cb_com_capitulo(pct: int, msg: str) -> None:
+                # O capítulo só é informado durante a síntese; depois dela, a mensagem é da etapa.
+                if pct < PCT_FIM_SINTESE:
+                    chunk_estimado = int(fracao_sintese(pct) * total_chunks_estimado)
+                    cap_num = total_caps
+                    for i, (ini, fim) in enumerate(limites_chunks):
+                        if chunk_estimado < fim:
+                            cap_num = i + 1
+                            break
+                    msg = f"Capítulo {cap_num} de {total_caps}\n{msg}"
+                try:
+                    progress_cb(pct, msg)
+                except Exception:
+                    pass
+
+            cb_final = cb_com_capitulo
+
             progress_cb(1, (
-                f"Texto extraído: {stats['palavras']} palavras | "
-                f"~{stats['paginas_estimadas']} págs | "
-                f"Duração estimada: {estimativa}"
+                f"{ext[1:].upper()}: {total_caps} capítulos | {stats['palavras']} palavras | "
+                f"~{stats['paginas_estimadas']} págs | Estimativa: {estimativa}"
             ))
+    elif progress_cb:
+        progress_cb(1, (
+            f"Texto extraído: {stats['palavras']} palavras | "
+            f"~{stats['paginas_estimadas']} págs | "
+            f"Duração estimada: {estimativa}"
+        ))
 
     return await processar(
         texto=texto,
