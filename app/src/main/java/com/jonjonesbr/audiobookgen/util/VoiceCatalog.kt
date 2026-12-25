@@ -520,6 +520,23 @@ object VoiceCatalog {
     @Volatile
     private var locais = CatalogoLocal(listOf(
         PacoteVozes(
+            id = com.jonjonesbr.audiobookgen.tts.PhononVozes.PACOTE_ID,
+            engine = "phonon",
+            nomeExibicao = "Phonon 40M · Português, English e Español",
+            tamanhoDownloadMb = 84,
+            vozes = phononVoices,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.isReady(ctx) },
+            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.tamanhoOcupado(ctx) },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.PhononVozes.bytesDoPacote
+                com.jonjonesbr.audiobookgen.tts.PhononModelManager.download(ctx) { fracao ->
+                    progresso("Baixando Phonon 40M", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
+            idiomas = listOf("pt", "en", "es"),
+        ),
+        PacoteVozes(
             id = "supertonic-m1",
             engine = "onnx",
             nomeExibicao = "Supertonic 2 (ONNX local)",
@@ -675,24 +692,6 @@ object VoiceCatalog {
                 com.jonjonesbr.audiobookgen.tts.PocketTtsModelManager.delete(ctx, "pocket-es-int8")
             }
         )
-    ) + listOf(
-        PacoteVozes(
-            id = com.jonjonesbr.audiobookgen.tts.PhononVozes.PACOTE_ID,
-            engine = "phonon",
-            nomeExibicao = "Phonon 40M · Português, English e Español",
-            tamanhoDownloadMb = 84,
-            vozes = phononVoices,
-            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.isReady(ctx) },
-            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.tamanhoOcupado(ctx) },
-            download = { ctx, progresso ->
-                val total = com.jonjonesbr.audiobookgen.tts.PhononVozes.bytesDoPacote
-                com.jonjonesbr.audiobookgen.tts.PhononModelManager.download(ctx) { fracao ->
-                    progresso("Baixando Phonon 40M", fracao, (fracao * total).toLong(), total)
-                }
-            },
-            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
-            idiomas = listOf("pt", "en", "es"),
-        )
     ) + com.jonjonesbr.audiobookgen.tts.PiperVitsModelManager.pacotes())
 
     /** Latch da reidratação em segundo plano; null = nada a esperar. */
@@ -786,7 +785,7 @@ object VoiceCatalog {
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("edge", "onnx", "kokoro", "pocket", "phonon", "gemini", "elevenlabs")
+        listOf("phonon", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs")
             .flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()

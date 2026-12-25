@@ -448,6 +448,7 @@
     <string name="voice_no_recommended_for_language">Ainda não há vozes identificadas especificamente para %1$s. Estas são as opções disponíveis:</string>
     <string name="voice_other_languages_count">Outros idiomas e vozes multilíngues (%1$d)</string>
     <string name="voice_section_suas">Suas vozes</string>
+    <string name="voice_section_recomendadas">Recomendadas · leitura guiada e audiobooks</string>
     <string name="voice_section_aparelho">No aparelho</string>
     <string name="voice_section_online">Online</string>
     <string name="voice_motor_importada">Importada</string>
@@ -498,7 +499,7 @@
     <string name="help_queue_step3">Abra Conversões (menu ⋮ da aba Audiobooks, ou o cartão de geração). A fila fica abaixo do que está sendo gerado: arraste pela alça para mudar a ordem</string>
     <string name="help_queue_step4">Toque em \"Iniciar a fila\": o app gera um por um e avisa ao concluir. \"Ler tudo\" lê a fila na leitura guiada, e o ⋮ do topo limpa a fila</string>
     <string name="help_settings_title">Personalizando o app</string>
-    <string name="help_settings_step1">Vozes: na tela do livro, toque em Trocar para escolher uma voz. Categorias: Offline recomendada (Supertonic), Do aparelho (vozes do Android), Online (Edge, Gemini, ElevenLabs) ou Extras offline (Kokoro, Pocket, Piper)</string>
+    <string name="help_settings_step1">Vozes: na tela do livro, toque em Trocar para escolher uma voz. Categorias: Offline recomendada (Phonon — melhores atualmente para leitura guiada e audiobooks), Extras offline (Supertonic, Kokoro, Pocket, Piper), Do aparelho (vozes do Android) ou Online (Edge, Gemini, ElevenLabs)</string>
     <string name="help_settings_step2">Voz e velocidade: ajuste na tela do livro, em Gerar audiobook</string>
     <string name="help_settings_step3">Pasta de saída: em Gerar audiobook › Opções avançadas, escolha onde os MP3 são salvos</string>
     <string name="help_settings_step4">Em Ajustes: Som tem pausas e tom da voz; Dados faz backup e libera espaço</string>
@@ -638,7 +639,7 @@
 
     <!-- Vozes Offline Settings Section -->
     <string name="label_vozes_offline">Vozes Offline</string>
-    <string name="desc_vozes_offline">Pacotes de vozes baixados para uso offline (Supertonic, Kokoro, Pocket TTS e Piper). Remover um libera espaço, mas exige novo download.</string>
+    <string name="desc_vozes_offline">Pacotes de vozes baixados para uso offline (Phonon — recomendadas para leitura guiada e audiobooks, Supertonic, Kokoro, Pocket TTS e Piper). Remover um libera espaço, mas exige novo download.</string>
     <string name="pacote_offline_baixar">Baixar</string>
     <string name="pacote_offline_apagar">Apagar</string>
     <string name="pacote_offline_nao_baixado">Não baixado · ~%1$dMB</string>
@@ -1345,7 +1346,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
         <item quantity="many">%d capítulos</item>
     </plurals>
     <string name="gerar_tempo_aviso_lento">Esta voz local pode levar mais de 1 hora neste aparelho. As vozes Piper costumam ser mais rápidas.</string>
-    <string name="gerar_aviso_dados_moveis_edge">Em dados móveis: ~%1$d MB estimados. Para economizar dados, use uma voz offline (Paradee ou Supertonic) ou a Leitura Guiada.</string>
+    <string name="gerar_aviso_dados_moveis_edge">Em dados móveis: ~%1$d MB estimados. Para economizar dados, use uma voz offline (Phonon ou Supertonic) ou a Leitura Guiada.</string>
     <string name="gerar_aviso_dados_moveis">Em dados móveis: requer internet. Para economizar dados, use uma voz offline ou a Leitura Guiada.</string>
     <string name="tempo_juntar">%1$s e %2$s</string>
     <plurals name="tempo_horas">
@@ -1579,7 +1580,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     </plurals>
     <!-- Ajuda: vozes, pronúncia e recursos da leitura -->
     <string name="help_voices_title">Vozes</string>
-    <string name="help_voices_step1">Vozes online (Edge, Gemini, ElevenLabs) precisam de internet; as offline (Supertonic, Kokoro, Piper, Pocket) são baixadas uma vez na aba Downloads e funcionam sem internet</string>
+    <string name="help_voices_step1">Vozes online (Edge, Gemini, ElevenLabs) precisam de internet; as offline (Phonon — melhores atualmente para leitura guiada e audiobooks, além de Supertonic, Kokoro, Piper e Pocket) são baixadas uma vez na aba Downloads e funcionam sem internet</string>
     <string name="help_voices_step2">Cada livro pode ter a sua voz: na tela do livro, toque em Trocar. Na leitura guiada, o botão do microfone troca a voz sem parar</string>
     <string name="help_voices_step3">Crie uma voz a partir de uma gravação: no seletor de vozes, toque em \"Clonar minha voz\", ou vá em Downloads › Criar voz clonada</string>
     <string name="help_voices_step4">Para liberar espaço, toque na lixeira ao lado de uma voz baixada, no seletor de vozes ou em Downloads</string>
@@ -1636,7 +1637,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="dl_tipo_paradee">voz neural rápida</string>
     <string name="dl_tipo_tinyvoca">vozes leves e rápidas</string>
     <string name="dl_tipo_kitten">vozes neurais compactas</string>
-    <string name="dl_tipo_phonon">vozes naturais</string>
+    <string name="dl_tipo_phonon">melhores vozes para leitura guiada e audiobooks</string>
     <string name="dl_tipo_piper">leve e rápida</string>
     <string name="dl_tipo_pocket">expressiva, permite clonar</string>
     <string name="dl_tipo_mms">voz simples</string>
@@ -1698,13 +1699,13 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="aj_motor_desc_edge">Vozes da Microsoft, pela internet.</string>
     <string name="aj_motor_desc_gemini">Voz muito natural; tem uso grátis limitado.</string>
     <string name="aj_motor_desc_elevenlabs">Vozes da ElevenLabs.</string>
-    <string name="aj_motor_desc_onnx">As vozes mais naturais.</string>
+    <string name="aj_motor_desc_onnx">Vozes naturais offline em português, inglês e espanhol.</string>
     <string name="aj_motor_desc_kokoro">Vozes leves e rápidas (Paradee e Piper) em português, inglês e espanhol. Baixa um pacote a partir de %1$d MB na primeira vez.</string>
     <string name="aj_motor_desc_pocket">Voz expressiva em português, inglês e espanhol; permite clonar uma voz. Baixa %1$d MB por idioma na primeira vez.</string>
-    <string name="aj_motor_nome_phonon">Phonon (experimental)</string>
-    <string name="aj_motor_desc_phonon">Vozes naturais em português, inglês e espanhol, com 37 vozes prontas. Uso gratuito só não comercial. Baixa cerca de 84 MB na primeira vez.</string>
+    <string name="aj_motor_nome_phonon">Phonon</string>
+    <string name="aj_motor_desc_phonon">Melhores vozes atualmente para leitura guiada e audiobooks: 37 vozes naturais em português, inglês e espanhol. Uso gratuito só não comercial. Baixa cerca de 84 MB na primeira vez.</string>
     <string name="aj_motor_grupo_offline_rec">Offline recomendada</string>
-    <string name="aj_motor_grupo_offline_rec_desc">Grátis e sem internet. A melhor escolha para a maioria.</string>
+    <string name="aj_motor_grupo_offline_rec_desc">Grátis e sem internet. Atualmente as melhores vozes para leitura guiada e audiobooks.</string>
     <string name="aj_motor_grupo_aparelho">Do aparelho</string>
     <string name="aj_motor_grupo_aparelho_desc">Grátis e sem internet.</string>
     <string name="aj_motor_grupo_online">Online</string>

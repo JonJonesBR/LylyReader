@@ -68,4 +68,29 @@ class OrdemDasVozesTest {
             secoes.map { it.secao to ids(it.vozes) }
         )
     }
+
+    @Test fun phononFicaEmRecomendadasAntesDeNoAparelhoMesmoSemDownload() {
+        val vozes = listOf(
+            voz("online"),
+            voz("supertonic-pronta", motor = "onnx"),
+            voz("phonon-pendente", motor = "phonon"),
+            voz("phonon-fav", motor = "phonon"),
+            voz("minha", motor = "pocket")
+        )
+
+        val secoes = OrdemDasVozes.emSecoes(
+            vozes, setOf("phonon-fav"), { it.id == "minha" }
+        ) { it.id == "supertonic-pronta" }
+
+        assertEquals(
+            listOf(
+                SecaoDaVoz.FAVORITAS to listOf("phonon-fav"),
+                SecaoDaVoz.SUAS_VOZES to listOf("minha"),
+                SecaoDaVoz.RECOMENDADAS to listOf("phonon-pendente"),
+                SecaoDaVoz.NO_APARELHO to listOf("supertonic-pronta"),
+                SecaoDaVoz.ONLINE to listOf("online")
+            ),
+            secoes.map { it.secao to ids(it.vozes) }
+        )
+    }
 }

@@ -156,6 +156,11 @@ class VoiceCatalogTest {
         assertTrue(pt.outras.any { it.id == "pocket-es-lola" })
     }
 
+    @Test fun phononEhPrimeiroNaSelecaoENosPacotesRegistrados() {
+        assertEquals("phonon", VoiceCatalog.forVoiceSelection().first().engine)
+        assertEquals("phonon-40m", VoiceCatalog.pacotesRegistrados().first().id)
+    }
+
     @Test fun generoDesconhecidoMostraSomenteIdioma() {
         val voice = VoiceOption("piper", "Voz", "pt-BR", false, "kokoro", generoConhecido = false)
         assertEquals("pt-BR", voice.metaLabel("multilíngue", "masculina", "feminina"))
