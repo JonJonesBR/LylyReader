@@ -182,7 +182,9 @@ class ReaderPersonagensController(
             .setTitle(R.string.character_voices_title)
             .setItems(lista.itens) { _, position ->
                 if (lista.temItemModo && position == 0) {
-                    alternarModoPersonagensNoLivro(activity, appPrefs, caminhoArquivo, guidedPlayerManager, !vozesAtivas)
+                    alternarModoPersonagensNoLivro(
+                        activity, appPrefs, caminhoArquivo, guidedPlayerManager, !vozesAtivas
+                    )
                     mostrarListaVozesPersonagens(result)
                 } else {
                     val personagem = result.speakers.getOrNull(position - lista.deslocamento)
