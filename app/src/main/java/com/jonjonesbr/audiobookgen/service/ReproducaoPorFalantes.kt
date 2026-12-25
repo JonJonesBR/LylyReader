@@ -134,7 +134,7 @@ internal class ReproducaoPorFalantes(
         estado: EstadoDaReproducao
     ): Boolean {
         val segment = pedido.segments[position]
-        val synthesizer = sintetizadorPara(segment.voiceId, pedido, narrador)
+        val synthesizer = sintetizadorParaSegmento(segment.voiceId, pedido, narrador, callbacks.criarSintetizador)
         val pending = estado.nextSynthesis
         estado.nextSynthesis = null
         val preSintetizado = if (position == 0 && pedido.paragraphIndex >= 0) {
@@ -163,23 +163,13 @@ internal class ReproducaoPorFalantes(
         return reproduzirEPausar(position, segmento, pedido)
     }
 
-    private fun sintetizadorPara(
-        voiceId: String,
-        pedido: PedidoPorFalantes,
-        narrador: TtsSynthesizer
-    ): TtsSynthesizer {
-        if (voiceId == pedido.narratorVoice) return narrador
-        val engine = VoiceCatalog.effectiveEngine(voiceId, pedido.fallbackEngine)
-        return callbacks.criarSintetizador(engine)
-    }
-
     private fun agendarProximoSegmento(
         position: Int,
         pedido: PedidoPorFalantes,
         narrador: TtsSynthesizer
     ): Deferred<String?>? {
         val next = pedido.segments.getOrNull(position + 1) ?: return null
-        val nextSynthesizer = sintetizadorPara(next.voiceId, pedido, narrador)
+        val nextSynthesizer = sintetizadorParaSegmento(next.voiceId, pedido, narrador, callbacks.criarSintetizador)
         return coroutineScope.async(Dispatchers.IO) {
             nextSynthesizer.synthesize(next.text, next.voiceId, pedido.ritmo)
         }
@@ -240,4 +230,15 @@ internal class ReproducaoPorFalantes(
         if (pausaMs > 0) delay(pausaMs.toLong())
         return true
     }
+}
+
+private fun sintetizadorParaSegmento(
+    voiceId: String,
+    pedido: PedidoPorFalantes,
+    narrador: TtsSynthesizer,
+    criarSintetizador: (motor: String) -> TtsSynthesizer
+): TtsSynthesizer {
+    if (voiceId == pedido.narratorVoice) return narrador
+    val engine = VoiceCatalog.effectiveEngine(voiceId, pedido.fallbackEngine)
+    return criarSintetizador(engine)
 }

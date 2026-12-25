@@ -162,11 +162,7 @@ class ReaderPersonagensController(
             aguardarAnaliseDeFalantes()
             val result = speakerAttribution
             if (result == null || result.speakers.isEmpty()) {
-                androidx.appcompat.app.AlertDialog.Builder(activity)
-                    .setTitle(R.string.character_voices_title)
-                    .setMessage(R.string.character_voices_empty)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .exibir()
+                exibirDialogoPersonagensVazio(activity, dialogos)
             } else {
                 mostrarListaVozesPersonagens(result)
             }
@@ -175,25 +171,18 @@ class ReaderPersonagensController(
 
     private fun mostrarListaVozesPersonagens(result: SpeakerAttributionResult) {
         if (result.speakers.isEmpty()) {
-            androidx.appcompat.app.AlertDialog.Builder(activity)
-                .setTitle(R.string.character_voices_title)
-                .setMessage(R.string.character_voices_empty)
-                .setPositiveButton(android.R.string.ok, null)
-                .exibir()
+            exibirDialogoPersonagensVazio(activity, dialogos)
             return
         }
         val vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
         val lista = construirItensListaPersonagens(
-            activity, result, vozesAtivas, ::nomeVozPersonagem, ::rotuloGenero
+            activity, result, vozesAtivas, { nomeVozDoPersonagem(activity, it) }, ::rotuloGenero
         )
         androidx.appcompat.app.AlertDialog.Builder(activity)
             .setTitle(R.string.character_voices_title)
             .setItems(lista.itens) { _, position ->
                 if (lista.temItemModo && position == 0) {
-                    appPrefs.salvarVozesPersonagensAtivas(caminhoArquivo, !vozesAtivas)
-                    guidedPlayerManager?.takeIf { it.caminhoArquivo == caminhoArquivo }
-                        ?.definirVozesDePersonagensAtivas(!vozesAtivas)
-                    Toast.makeText(activity, toastModoPersonagens(!vozesAtivas), Toast.LENGTH_SHORT).show()
+                    alternarModoPersonagensNoLivro(activity, appPrefs, caminhoArquivo, guidedPlayerManager, !vozesAtivas)
                     mostrarListaVozesPersonagens(result)
                 } else {
                     val personagem = result.speakers.getOrNull(position - lista.deslocamento)
@@ -456,7 +445,7 @@ class ReaderPersonagensController(
         val engine = VoiceCatalog.effectiveEngine(narratorVoice, motorSalvo)
         activity.lifecycleScope.launch {
             val sugestoes = withContext(Dispatchers.IO) {
-                val candidatas = vozesParaPersonagens(narratorVoice, engine)
+                val candidatas = vozesDisponiveisParaPersonagens(activity, narratorVoice, engine)
                 val idiomaNarrador = (candidatas.firstOrNull { it.id == narratorVoice } ?: VoiceCatalog.findAny(narratorVoice))
                     ?.language
                 SpeakerVoiceSuggester.suggest(
@@ -466,7 +455,7 @@ class ReaderPersonagensController(
                     narratorVoiceId = narratorVoice,
                     narratorLanguage = idiomaNarrador,
                     narratorEngine = engine,
-                    isReady = ::vozUtilizavelAgora
+                    isReady = { vozProntaParaUso(activity, it) }
                 )
             }
             val comVoz = sugestoes.filter { it.voice != null }
@@ -518,7 +507,7 @@ class ReaderPersonagensController(
                     R.string.character_voice_assignment_item,
                     speaker.name,
                     speaker.utteranceCount,
-                    nomeVozPersonagem(speaker),
+                    nomeVozDoPersonagem(activity, speaker),
                     rotuloGenero(speaker)
                 )
             )
@@ -618,31 +607,6 @@ class ReaderPersonagensController(
         }
     }
 
-    private fun nomeVozPersonagem(speaker: DetectedSpeaker): String {
-        val voiceId = speaker.voiceId ?: return getString(R.string.character_voice_narrator)
-        return VoiceCatalog.findAny(voiceId)?.name
-            ?: AndroidVoiceId.decode(voiceId)?.second
-            ?: voiceId
-    }
-
-    /** Vozes oferecidas aos personagens: TODOS os motores (a síntese resolve o motor de cada voz). */
-    private suspend fun vozesParaPersonagens(narratorVoice: String, engine: String): List<VoiceOption> {
-        val doNarradorAndroid = if (engine == "android") {
-            val packageName = AndroidVoiceId.decode(narratorVoice)?.first
-            if (packageName == null) emptyList() else AndroidTtsEngineCache.listVoices(activity, packageName)
-        } else {
-            emptyList()
-        }
-        return VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), activity) + doNarradorAndroid
-    }
-
-    /** Voz utilizável agora: pacote local baixado ou, para nuvem com chave, chave configurada. */
-    private fun vozUtilizavelAgora(voz: VoiceOption): Boolean = when (voz.engine) {
-        "gemini" -> SecurePreferences.getGeminiKeys(activity).isNotBlank()
-        "elevenlabs" -> !SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()
-        else -> VoiceCatalog.modeloProntoParaVoz(voz.id, activity)
-    }
-
     /** Impede dois seletores de voz de personagem abertos quando o usuário toca de novo enquanto a lista carrega. */
     private var abrindoSeletorPersonagem = false
 
@@ -658,7 +622,7 @@ class ReaderPersonagensController(
         activity.lifecycleScope.launch {
             val voices = try {
                 activity.comAguardeCarregamento(R.string.toast_carregando_vozes_android) {
-                    withContext(Dispatchers.IO) { vozesParaPersonagens(narratorVoice, engine) }
+                    withContext(Dispatchers.IO) { vozesDisponiveisParaPersonagens(activity, narratorVoice, engine) }
                 }
             } finally {
                 abrindoSeletorPersonagem = false
@@ -729,8 +693,31 @@ private class ListaDialogoPersonagens(val itens: Array<String>, val temItemModo:
     val deslocamento: Int get() = if (temItemModo) 1 else 0
 }
 
-private fun toastModoPersonagens(ativo: Boolean): Int =
-    if (ativo) R.string.character_voices_mode_cast_toast else R.string.character_voices_mode_narrator_only_toast
+private fun exibirDialogoPersonagensVazio(activity: AppCompatActivity, dialogos: DialogosDaTela) {
+    dialogos.mostrar(
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.character_voices_title)
+            .setMessage(R.string.character_voices_empty)
+            .setPositiveButton(android.R.string.ok, null)
+    )
+}
+
+private fun alternarModoPersonagensNoLivro(
+    activity: AppCompatActivity,
+    appPrefs: AppPrefs,
+    caminhoArquivo: String,
+    guidedPlayerManager: GuidedPlayerManager?,
+    ativo: Boolean
+) {
+    appPrefs.salvarVozesPersonagensAtivas(caminhoArquivo, ativo)
+    guidedPlayerManager?.takeIf { it.caminhoArquivo == caminhoArquivo }?.definirVozesDePersonagensAtivas(ativo)
+    val mensagem = if (ativo) {
+        R.string.character_voices_mode_cast_toast
+    } else {
+        R.string.character_voices_mode_narrator_only_toast
+    }
+    Toast.makeText(activity, mensagem, Toast.LENGTH_SHORT).show()
+}
 
 private fun construirItensListaPersonagens(
     context: android.content.Context,
@@ -763,4 +750,33 @@ private fun construirItensListaPersonagens(
         add(context.getString(R.string.character_ai_action))
     }
     return ListaDialogoPersonagens(itens.toTypedArray(), temVoz)
+}
+
+private fun nomeVozDoPersonagem(context: android.content.Context, speaker: DetectedSpeaker): String {
+    val voiceId = speaker.voiceId ?: return context.getString(R.string.character_voice_narrator)
+    return VoiceCatalog.findAny(voiceId)?.name
+        ?: AndroidVoiceId.decode(voiceId)?.second
+        ?: voiceId
+}
+
+/** Vozes oferecidas aos personagens: TODOS os motores (a síntese resolve o motor de cada voz). */
+private suspend fun vozesDisponiveisParaPersonagens(
+    context: android.content.Context,
+    narratorVoice: String,
+    engine: String
+): List<VoiceOption> {
+    val doNarradorAndroid = if (engine == "android") {
+        val packageName = AndroidVoiceId.decode(narratorVoice)?.first
+        if (packageName == null) emptyList() else AndroidTtsEngineCache.listVoices(context, packageName)
+    } else {
+        emptyList()
+    }
+    return VoiceCatalog.vozesVisiveis(VoiceCatalog.forVoiceSelection(), context) + doNarradorAndroid
+}
+
+/** Voz utilizável agora: pacote local baixado ou, para nuvem com chave, chave configurada. */
+private fun vozProntaParaUso(context: android.content.Context, voz: VoiceOption): Boolean = when (voz.engine) {
+    "gemini" -> SecurePreferences.getGeminiKeys(context).isNotBlank()
+    "elevenlabs" -> !SecurePreferences.getElevenLabsKey(context).isNullOrBlank()
+    else -> VoiceCatalog.modeloProntoParaVoz(voz.id, context)
 }
