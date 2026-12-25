@@ -44,6 +44,9 @@ class OnnxTtsEngine(
     // synthesize() só sabia dizer "falhou, tente novamente" mesmo quando a causa real (sessão
     // nula, exceção do ONNX Runtime) já tinha sido determinada mais embaixo.
     @Volatile private var lastChunkErrorReason: String? = null
+    // Cache de validação de arquivos ONNX e estilos para evitar stat em disco a cada trecho.
+    @Volatile private var onnxDirValidado: String? = null
+    private val cacheEstilos = java.util.concurrent.ConcurrentHashMap<String, File>()
 
     private fun logSynthFailure(msg: String): ByteArray? { lastChunkErrorReason = msg; Log.e(TAG, msg); return null }
 
@@ -248,30 +251,28 @@ class OnnxTtsEngine(
                 ?.takeIf { TrechosSupertonic.velocidadeParaRefazer(texto, segundosAudio, velocidade, tipico) == null }
                 ?.let { RitmoDaVoz.registrar(voiceId, it) }
         }
-        // Diagnóstico (só no APK de teste): o trecho, o ritmo antes e depois do refazer e quanto custou.
-        val segundos = audio.segundosPcm16(SUPERTONIC_SR)
-        val ritmoFinal = TrechosSupertonic.ritmo(texto, segundos, if (corrigida) speed else velocidade)
-        val borda = bordaParaDiagnostico(audio)
-        DiagnosticoSintese.registrar(
-            context, "supertonic.trecho",
-            "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, AppPrefs(context).supertonicSteps),
-            "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
-            "vel" to speed, "audio_s" to segundos,
-            "ritmo1" to primeiroRitmo, "ritmoFim" to ritmoFinal,
-            "tipico" to tipico, "tipicoLiq" to tipicoLiquido,
-            "refeito" to resultado.tentativas, "velFim" to velocidade,
-            "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
-            "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
-            "texto" to texto,
-            "ini_ms" to borda?.inicioMs, "fim_ms" to borda?.fimMs, "vales_ini" to borda?.valesNoInicio,
-            "primeiro_vale_ms" to borda?.primeiroValeMs, "suspeita_dup" to borda?.suspeitaDeInicioDuplicado
-        )
+        // Diagnóstico (só no APK de teste): só calcula métricas e aloca pares quando ativo.
+        if (DiagnosticoSintese.ativo(context)) {
+            val segundos = audio.segundosPcm16(SUPERTONIC_SR)
+            val ritmoFinal = TrechosSupertonic.ritmo(texto, segundos, if (corrigida) speed else velocidade)
+            val borda = AnaliseDeBorda.analisar(audio, SUPERTONIC_SR)
+            DiagnosticoSintese.registrar(
+                context, "supertonic.trecho",
+                "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, AppPrefs(context).supertonicSteps),
+                "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
+                "vel" to speed, "audio_s" to segundos,
+                "ritmo1" to primeiroRitmo, "ritmoFim" to ritmoFinal,
+                "tipico" to tipico, "tipicoLiq" to tipicoLiquido,
+                "refeito" to resultado.tentativas, "velFim" to velocidade,
+                "ms1" to primeiraMs, "msTotal" to (System.nanoTime() - inicioNs) / NS_POR_MS,
+                "ainda_rapido" to resultado.rapido, "dividido" to resultado.dividido,
+                "texto" to texto,
+                "ini_ms" to borda.inicioMs, "fim_ms" to borda.fimMs, "vales_ini" to borda.valesNoInicio,
+                "primeiro_vale_ms" to borda.primeiroValeMs, "suspeita_dup" to borda.suspeitaDeInicioDuplicado
+            )
+        }
         return audio
     }
-
-    /** Diagnóstico (só no APK de teste): a borda do trecho final. Nos outros APKs não roda e devolve null. */
-    private fun bordaParaDiagnostico(audio: ByteArray): ResultadoDeBorda? =
-        if (DiagnosticoSintese.ativo(context)) AnaliseDeBorda.analisar(audio, SUPERTONIC_SR) else null
 
     /** Versão efetiva (v1 só se instalado; senão v2), com log quando o v1 foi pedido e não está pronto. */
     private fun versaoSupertonicEfetiva(voiceId: String, texto: String): String =
@@ -285,48 +286,52 @@ class OnnxTtsEngine(
         lastChunkErrorReason = null
 
         val onnxDir = File(context.filesDir, "$version/onnx")
-        // Um arquivo ausente ou vazio pode abortar o processo nativo na inicialização.
-        val requiredOnnxFiles = listOf(
-            "duration_predictor.onnx", "text_encoder.onnx",
-            "vector_estimator.onnx", "vocoder.onnx",
-            "tts.json", "unicode_indexer.json"
-        )
-        for (name in requiredOnnxFiles) {
-            val f = File(onnxDir, name)
-            if (f.length() == 0L) {
-                return logSynthFailure("Supertonic: arquivo do modelo ausente/vazio: ${f.absolutePath}")
-            }
-        }
         val modelPath = onnxDir.absolutePath
+        if (onnxDirValidado != modelPath) {
+            // Um arquivo ausente ou vazio pode abortar o processo nativo na inicialização.
+            val requiredOnnxFiles = listOf(
+                "duration_predictor.onnx", "text_encoder.onnx",
+                "vector_estimator.onnx", "vocoder.onnx",
+                "tts.json", "unicode_indexer.json"
+            )
+            for (name in requiredOnnxFiles) {
+                val f = File(onnxDir, name)
+                if (f.length() == 0L) {
+                    return logSynthFailure("Supertonic: arquivo do modelo ausente/vazio: ${f.absolutePath}")
+                }
+            }
+            onnxDirValidado = modelPath
+        }
 
-        // Resolve estilo (HF distribui como M1.json/F1.json — maiúsculo).
-        // Aceita também variantes minúsculas para compatibilidade.
-        val rawStyleName = voiceId
-            .removePrefix("supertonic-v3-")
-            .removePrefix("supertonic-")
-            .removeSuffix("-pt")
-            .removeSuffix("-PT")
-        val styleCandidates = listOf(
-            rawStyleName.uppercase(),
-            rawStyleName,
-            rawStyleName.lowercase()
-        ).distinct()
-        val voiceStylesDir = File(context.filesDir, "$version/voice_styles")
-        fun buscarEstilo() = styleCandidates.asSequence()
-            .map { File(voiceStylesDir, "$it.json") }
-            .firstOrNull { it.length() > 0 }
+        val chaveEstilo = "$version|$voiceId"
         val styleFile = if (SupertonicCustomStyles.isCustom(voiceId)) {
             SupertonicCustomStyles.file(context, voiceId)
         } else {
-            // Só consulta os assets quando falta o estilo principal no processo isolado.
-            val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
-            if (preferido.length() > 0) preferido else {
-                SupertonicAssetManager.copyBundledVoiceStyles(context, version)
-                buscarEstilo()
+            cacheEstilos[chaveEstilo] ?: run {
+                // Resolve estilo (HF distribui como M1.json/F1.json — maiúsculo).
+                val rawStyleName = voiceId
+                    .removePrefix("supertonic-v3-")
+                    .removePrefix("supertonic-")
+                    .removeSuffix("-pt")
+                    .removeSuffix("-PT")
+                val styleCandidates = listOf(
+                    rawStyleName.uppercase(), rawStyleName, rawStyleName.lowercase()
+                ).distinct()
+                val voiceStylesDir = File(context.filesDir, "$version/voice_styles")
+                val preferido = File(voiceStylesDir, "${styleCandidates.first()}.json")
+                val encontrado = if (preferido.length() > 0) {
+                    preferido
+                } else {
+                    SupertonicAssetManager.copyBundledVoiceStyles(context, version)
+                    styleCandidates.asSequence()
+                        .map { File(voiceStylesDir, "$it.json") }
+                        .firstOrNull { it.length() > 0 }
+                }
+                encontrado?.also { cacheEstilos[chaveEstilo] = it }
             }
         }
         return if (styleFile == null) {
-            logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' em $voiceStylesDir")
+            logSynthFailure("Supertonic: estilo não encontrado p/ '$voiceId' ($version)")
         } else {
             // Passos do flow-matching (vector_estimator roda 'steps' vezes — é o custo dominante).
             // Configurável pelo usuário (Configurações): menos passos = mais rápido, menos qualidade.

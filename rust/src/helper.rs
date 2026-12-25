@@ -99,11 +99,11 @@ impl UnicodeProcessor {
 
         let max_len = *text_ids_lengths.iter().max().unwrap_or(&0);
 
-        let mut text_ids = Vec::new();
+        let mut text_ids = Vec::with_capacity(text_list.len());
         for text in &processed_texts {
             let mut row = vec![0i64; max_len];
-            let unicode_vals = text_to_unicode_values(text);
-            for (j, &val) in unicode_vals.iter().enumerate() {
+            for (j, ch) in text.chars().enumerate() {
+                let val = ch as usize;
                 if val < self.indexer.len() {
                     let id = self.indexer[val];
                     row[j] = if id == -1 { 0 } else { id };
@@ -500,8 +500,9 @@ impl TextToSpeech {
         let (text_ids, text_mask) = self.text_processor.call(text_list, lang_list)?;
         
         let text_ids_array = {
-            let text_ids_shape = (bsz, text_ids[0].len());
-            let mut flat = Vec::new();
+            let seq_len = text_ids[0].len();
+            let text_ids_shape = (bsz, seq_len);
+            let mut flat = Vec::with_capacity(bsz * seq_len);
             for row in &text_ids {
                 flat.extend_from_slice(row);
             }
@@ -592,7 +593,25 @@ impl TextToSpeech {
         let max_len = normalizer.max_chunk_len();
         let chunks = chunk_text(text, lang, Some(max_len));
         let num_chunks = chunks.len();
-        
+
+        // Caminho rápido para trecho único (99% das chamadas vindas do Kotlin): evita copiar o áudio para wav_cat.
+        if num_chunks == 1 {
+            if !callback(0, 1, None) {
+                return Err(anyhow::anyhow!("Synthesis cancelled by user"));
+            }
+            let (mut wav, duration) = self._infer(&chunks, &[lang.to_string()], style, total_step, speed)?;
+            let dur = duration[0];
+            let sample_count = (dur * self.sample_rate as f32) as usize;
+            if sample_count < wav.len() {
+                wav.truncate(sample_count);
+            }
+            if !callback(0, 1, Some(&wav)) {
+                return Err(anyhow::anyhow!("Synthesis cancelled by user"));
+            }
+            callback(1, 1, None);
+            return Ok((wav, dur));
+        }
+
         let mut wav_cat: Vec<f32> = Vec::new();
         let mut dur_cat: f32 = 0.0;
 
@@ -676,11 +695,17 @@ pub fn load_voice_style(voice_style_paths: &[String], verbose: bool) -> Result<S
     let mut ttl_flat = vec![0.0f32; ttl_size];
     let mut dp_flat = vec![0.0f32; dp_size];
 
-    // Fill in the data
+    // Fill in the data (reaproveita first_data no índice 0 sem ler/parsear o mesmo JSON duas vezes)
     for (i, path) in voice_style_paths.iter().enumerate() {
-        let file = File::open(path).context("Failed to open voice style file")?;
-        let reader = BufReader::new(file);
-        let data: VoiceStyleData = serde_json::from_reader(reader)?;
+        let owned_data;
+        let data: &VoiceStyleData = if i == 0 {
+            &first_data
+        } else {
+            let file = File::open(path).context("Failed to open voice style file")?;
+            let reader = BufReader::new(file);
+            owned_data = serde_json::from_reader(reader)?;
+            &owned_data
+        };
 
         // Flatten TTL data
         let ttl_offset = i * ttl_dim1 * ttl_dim2;
@@ -745,6 +770,7 @@ fn create_session(model_path: &str, use_xnnpack: bool, ort_threads: usize, _xnn_
         // it doesn't consume any CPU cycles.
         .with_config_entry("session.intra_op.allow_spinning", "0")?
         .with_config_entry("session.inter_op.allow_spinning", "0")?
+        .with_config_entry("session.set_denormal_as_zero", "1")?
         .with_intra_threads(ort_threads)?;
 
     if use_xnnpack {
@@ -790,8 +816,12 @@ pub fn load_text_to_speech(onnx_dir: &str, use_gpu: bool, use_xnnpack: bool, ort
     let vector_est_path = format!("{}/vector_estimator.onnx", onnx_dir);
     let vocoder_path = format!("{}/vocoder.onnx", onnx_dir);
 
-    let dp_ort = create_session(&dp_path, use_xnnpack, ort_threads, xnn_threads)?;
-    let text_enc_ort = create_session(&text_enc_path, use_xnnpack, ort_threads, xnn_threads)?;
+    // Sessões leves (duration_predictor, text_encoder) usam no máximo 2 threads;
+    // as pesadas (vector_estimator, vocoder) recebem todo o orçamento de threads.
+    let light_ort_threads = ort_threads.min(2).max(1);
+    let light_xnn_threads = xnn_threads.min(2).max(1);
+    let dp_ort = create_session(&dp_path, use_xnnpack, light_ort_threads, light_xnn_threads)?;
+    let text_enc_ort = create_session(&text_enc_path, use_xnnpack, light_ort_threads, light_xnn_threads)?;
     let vector_est_ort = create_session(&vector_est_path, use_xnnpack, ort_threads, xnn_threads)?;
     let vocoder_ort = create_session(&vocoder_path, use_xnnpack, ort_threads, xnn_threads)?;
 

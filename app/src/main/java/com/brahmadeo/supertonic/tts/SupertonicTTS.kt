@@ -172,6 +172,9 @@ object SupertonicTTS {
         return isCancelled
     }
 
+    // Called from JNI: pula conversão PCM16 duplicada e callbacks de progresso sem ouvinte ativo.
+    fun hasListeners(): Boolean = currentSession.get()?.listener != null || listeners.isNotEmpty()
+
     @Volatile
     private var sessionIdCounter: Long = 0
 
