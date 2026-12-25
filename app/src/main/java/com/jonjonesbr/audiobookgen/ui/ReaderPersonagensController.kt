@@ -176,7 +176,7 @@ class ReaderPersonagensController(
             return
         }
         val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
-            ?: (appPrefs.vozSelecionada to appPrefs.motorTts)
+            ?: (appPrefs.vozSelecionada.orEmpty() to appPrefs.motorTts)
         val motorNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
         val vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
         elencoSheet.mostrar(
