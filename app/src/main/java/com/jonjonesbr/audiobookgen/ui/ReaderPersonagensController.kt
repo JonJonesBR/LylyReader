@@ -68,6 +68,7 @@ class ReaderPersonagensController(
     private val appPrefs by lazy { AppPrefs(activity) }
 
     private val dialogos = DialogosAbertos(activity)
+    private val elencoSheet = ElencoDoLivroSheet(activity)
     private fun androidx.appcompat.app.AlertDialog.Builder.exibir(): androidx.appcompat.app.AlertDialog = dialogos.mostrar(this)
     // Sem argumentos, chama getString(id) puro (getString com varargs vazio passa por String.format).
     private fun getString(id: Int, vararg args: Any): String =
@@ -174,27 +175,31 @@ class ReaderPersonagensController(
             exibirDialogoPersonagensVazio(activity, dialogos)
             return
         }
+        val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
+            ?: (appPrefs.vozSelecionada to appPrefs.motorTts)
+        val motorNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
         val vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
-        val lista = construirItensListaPersonagens(
-            activity, result, vozesAtivas, { nomeVozDoPersonagem(activity, it) }, ::rotuloGenero
-        )
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle(R.string.character_voices_title)
-            .setItems(lista.itens) { _, position ->
-                if (lista.temItemModo && position == 0) {
+        elencoSheet.mostrar(
+            config = ElencoSheetConfig(
+                result = result,
+                generos = speakerGenders,
+                vozesAtivas = vozesAtivas,
+                narratorVoiceId = vozNarrador,
+                narratorEngine = motorNarrador
+            ),
+            callbacks = ElencoSheetCallbacks(
+                onAlternarAtivo = { novoAtivo ->
                     alternarModoPersonagensNoLivro(
-                        activity, appPrefs, caminhoArquivo, guidedPlayerManager, !vozesAtivas
+                        activity, appPrefs, caminhoArquivo, guidedPlayerManager, novoAtivo
                     )
                     mostrarListaVozesPersonagens(result)
-                } else {
-                    val personagem = result.speakers.getOrNull(position - lista.deslocamento)
-                    if (personagem != null) mostrarOpcoesVozPersonagem(result, personagem) else confirmarAnaliseComIa()
-                }
-            }
-            .setPositiveButton(R.string.character_voices_suggest) { _, _ -> sugerirVozesPersonagens(result) }
-            .setNeutralButton(R.string.character_voices_pronunciation) { _, _ -> mostrarPronunciaDosNomes(result) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .exibir()
+                },
+                onAutoElenco = { sugerirVozesPersonagens(result) },
+                onClicarPersonagem = { personagem -> mostrarOpcoesVozPersonagem(result, personagem) },
+                onAnalisarIa = { confirmarAnaliseComIa() },
+                onBotaoSecundario = { mostrarPronunciaDosNomes(result) }
+            )
+        )
     }
 
     // ── Análise de personagens por IA (Gemini), só por ação explícita ────────────────────────────
@@ -695,10 +700,6 @@ class ReaderPersonagensController(
     }
 }
 
-private class ListaDialogoPersonagens(val itens: Array<String>, val temItemModo: Boolean) {
-    val deslocamento: Int get() = if (temItemModo) 1 else 0
-}
-
 private fun exibirDialogoPersonagensVazio(activity: AppCompatActivity, dialogos: DialogosAbertos) {
     dialogos.mostrar(
         androidx.appcompat.app.AlertDialog.Builder(activity)
@@ -723,39 +724,6 @@ private fun alternarModoPersonagensNoLivro(
         R.string.character_voices_mode_narrator_only_toast
     }
     Toast.makeText(activity, mensagem, Toast.LENGTH_SHORT).show()
-}
-
-private fun construirItensListaPersonagens(
-    context: android.content.Context,
-    result: SpeakerAttributionResult,
-    vozesAtivas: Boolean,
-    nomeVoz: (DetectedSpeaker) -> String,
-    rotuloGenero: (DetectedSpeaker) -> String
-): ListaDialogoPersonagens {
-    val temVoz = result.speakers.any { !it.voiceId.isNullOrBlank() }
-    val itens = buildList {
-        if (temVoz) {
-            val res = if (vozesAtivas) {
-                R.string.character_voices_mode_cast
-            } else {
-                R.string.character_voices_mode_narrator_only
-            }
-            add(context.getString(res))
-        }
-        result.speakers.forEach { speaker ->
-            add(
-                context.getString(
-                    R.string.character_voice_assignment_item,
-                    speaker.name,
-                    speaker.utteranceCount,
-                    nomeVoz(speaker),
-                    rotuloGenero(speaker)
-                )
-            )
-        }
-        add(context.getString(R.string.character_ai_action))
-    }
-    return ListaDialogoPersonagens(itens.toTypedArray(), temVoz)
 }
 
 private fun nomeVozDoPersonagem(context: android.content.Context, speaker: DetectedSpeaker): String {
