@@ -801,7 +801,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Guided reading is lighter with the screen off, to reduce crackling with offline voices.</string>
+    <string name="release_notes_corpo">• The app is lighter and faster: lower memory usage, less storage used, and smoother reading.\n• Offline and online voices generate speech and audiobooks faster with the same audio quality.\n• Phonon voices now appear first and are highlighted as the top pick for guided reading and audiobooks.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
