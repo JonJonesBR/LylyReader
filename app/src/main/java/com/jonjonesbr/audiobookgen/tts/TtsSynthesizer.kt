@@ -204,20 +204,26 @@ class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     }
 }
 
-/** Normaliza via text_normalizer.py (Chaquopy); se o Python falhar, devolve o texto original. */
+/**
+ * Normaliza para fala: prosa simples passa por [NormalizacaoRapida] (sem acordar o Python);
+ * casos com números, abreviações, siglas ou símbolos seguem para `text_normalizer.py` (Chaquopy).
+ */
 internal fun normalizarViaPython(
     context: Context,
     texto: String,
     idioma: String,
     numerosSoltos: Boolean,
     semTravessoes: Boolean
-): String = try {
-    com.jonjonesbr.audiobookgen.util.PythonInicio.garantir(context)
-    Python.getInstance().getModule("text_normalizer")
-        .callAttr("normalizar", texto, idioma, numerosSoltos, semTravessoes).toString()
-} catch (erro: Exception) {
-    Log.w("TtsSynthesizer", "Normalização Python falhou; usando o texto original", erro)
-    texto
+): String {
+    NormalizacaoRapida.tentarNormalizar(texto, semTravessoes)?.let { return it }
+    return try {
+        com.jonjonesbr.audiobookgen.util.PythonInicio.garantir(context)
+        Python.getInstance().getModule("text_normalizer")
+            .callAttr("normalizar", texto, idioma, numerosSoltos, semTravessoes).toString()
+    } catch (erro: Exception) {
+        Log.w("TtsSynthesizer", "Normalização Python falhou; usando o texto original", erro)
+        texto
+    }
 }
 
 /**
