@@ -804,7 +804,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• A leitura guiada ficou mais leve com a tela apagada, para reduzir estalos nas vozes offline.</string>
+    <string name="release_notes_corpo">• O app ficou mais leve e rápido: usa menos memória, gasta menos espaço em disco e deixa a leitura mais fluida.\n• Vozes offline e online geram áudio e audiobooks mais rápido, mantendo a mesma qualidade.\n• As vozes Phonon agora aparecem primeiro e são a principal recomendação para leitura guiada e audiobooks.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
