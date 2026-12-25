@@ -65,6 +65,15 @@ class AudioCache:
 
     def copy_to(self, text: str, voice: str, engine: str, dest_path) -> bool:
         """Copia o áudio em cache direto para dest_path sem carregar o arquivo inteiro em RAM."""
+        if "get" in self.__dict__:
+            data = self.get(text, voice, engine)
+            if not data:
+                return False
+            try:
+                Path(dest_path).write_bytes(data)
+                return True
+            except OSError:
+                return False
         self._ensure_dir()
         p = self._path(text, voice, engine)
         try:
@@ -104,6 +113,11 @@ class AudioCache:
     def put_from_file(self, text: str, voice: str, engine: str, src_path) -> bool:
         """Publica no cache a partir de um arquivo existente sem ler o conteúdo todo em RAM."""
         origem = Path(src_path)
+        if "put" in self.__dict__:
+            try:
+                return bool(self.put(text, voice, engine, origem.read_bytes()))
+            except OSError:
+                return False
         try:
             if not origem.is_file() or origem.stat().st_size < self.MIN_SIZE:
                 return False

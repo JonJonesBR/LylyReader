@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PYTHON_DIR = Path(__file__).resolve().parents[2] / "main" / "python"
 if str(PYTHON_DIR) not in sys.path:
@@ -61,6 +62,19 @@ class AudioCacheTest(unittest.TestCase):
         self.cache.DIR = Path(self.tmp.name) / "outra_pasta"
         self.assertTrue(self.cache.put("b", "v", "e", payload))
         self.assertEqual(payload, self.cache.get("b", "v", "e"))
+
+    def test_respeita_patch_em_get_e_put(self):
+        origem = Path(self.tmp.name) / "origem.mp3"
+        destino = Path(self.tmp.name) / "destino.mp3"
+        payload = b"ID3" + (b"\x22" * 512)
+        origem.write_bytes(payload)
+        salvos = {}
+        with mock.patch.object(self.cache, "put", side_effect=lambda t, v, e, b: salvos.__setitem__((t, v, e), b) or True), \
+                mock.patch.object(self.cache, "get", side_effect=lambda t, v, e: salvos.get((t, v, e))):
+            self.assertTrue(self.cache.put_from_file("oi", "v", "e", origem))
+            self.assertTrue(self.cache.copy_to("oi", "v", "e", destino))
+        self.assertEqual(payload, salvos[("oi", "v", "e")])
+        self.assertEqual(payload, destino.read_bytes())
 
 
 if __name__ == "__main__":
