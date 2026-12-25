@@ -687,24 +687,12 @@ private fun TextView.moverDestaque(progresso: Float, palavra: IntRange?, tema: T
     } else if (atual.getSpanEnd(marcador) != fim) {
         atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
-    atual.atualizarPalavraAtual(palavra, tema)
+    if (palavra != null) {
+        atual.aplicarPalavraAtual(palavra, tema)
+    } else {
+        atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()?.let(atual::removeSpan)
+    }
     return true
-}
-
-private fun SpannableString.atualizarPalavraAtual(palavra: IntRange?, tema: TemaLeitura) {
-    val anterior = getSpans(0, length, SpanDaPalavraAtual::class.java).firstOrNull()
-    if (palavra == null) {
-        if (anterior != null) removeSpan(anterior)
-        return
-    }
-    val start = palavra.first.coerceIn(0, length)
-    val end = (palavra.last + 1).coerceIn(start, length)
-    if (end > start) {
-        val span = anterior ?: SpanDaPalavraAtual(corDaPalavraAtual(tema))
-        setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    } else if (anterior != null) {
-        removeSpan(anterior)
-    }
 }
 
 internal fun fimDoTrechoLido(texto: CharSequence, progresso: Float): Int {
@@ -789,13 +777,12 @@ internal class SpanDaPalavraAtual(cor: Int) : BackgroundColorSpan(cor)
 internal fun SpannableString.aplicarPalavraAtual(intervalo: IntRange, tema: TemaLeitura) {
     val start = intervalo.first.coerceIn(0, length)
     val end = (intervalo.last + 1).coerceIn(start, length)
+    val anterior = getSpans(0, length, SpanDaPalavraAtual::class.java).firstOrNull()
     if (end > start) {
-        setSpan(
-            SpanDaPalavraAtual(corDaPalavraAtual(tema)),
-            start,
-            end,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        val span = anterior ?: SpanDaPalavraAtual(corDaPalavraAtual(tema))
+        setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    } else if (anterior != null) {
+        removeSpan(anterior)
     }
 }
 
