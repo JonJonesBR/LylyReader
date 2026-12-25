@@ -302,7 +302,10 @@ class ParagrafoAdapter(
                 // conseguir selecionar palavras depois de rolar.
                 // Com dedo na lista ou seleção aberta, a repintura espera (ver RecyclerViewParagrafos.textoEmUso).
                 val alvos = linkedSetOf(syncAntigo, syncAtual).filter { it in paragrafos.indices }
-                repinturas.pedir(alvos, segurar = recyclerView.textoEmUso).forEach { notifyItemChanged(it) }
+                val payload = if (syncAntigo == syncAtual) AtualizacaoDaFala else null
+                repinturas.pedir(alvos, segurar = recyclerView.textoEmUso).forEach {
+                    if (payload != null) notifyItemChanged(it, payload) else notifyItemChanged(it)
+                }
             }
             // Edição: sem mudança de lista nem de aparência não há o que repintar. Repintar refazia o
             // setText do campo em que o usuário digitava (cursor no início, palavra em composição cortada).
@@ -321,6 +324,8 @@ class ParagrafoAdapter(
     inner class VHLeitura(itemView: View, val tv: TextView) : RecyclerView.ViewHolder(itemView) {
         /** Texto para o qual a seleção já foi (re)armada; evita reiniciá-la a cada repintura do progresso. */
         var textoArmado: String? = null
+        /** Última aparência aplicada ao TextView; evita refazer layout quando nada mudou. */
+        internal var aparenciaAplicada: AparenciaLeitura? = null
 
         init {
             // Menu e clique são ligados uma vez por item, e não a cada bind: o narrado é repintado ~20x/s.
@@ -431,10 +436,14 @@ class ParagrafoAdapter(
             tv.setTextIsSelectable(true)
             holder.textoArmado = par.texto
         }
-        tv.textSize = tamanhoFonte
-        tv.setLineSpacing(0f, espacamento)
-        tv.setTextColor(corTexto)
-        tv.aplicarTipografiaLeitor(tipografia, typefaceSerifado, typefaceDislexia, alinhamento)
+        val aparencia = AparenciaLeitura(tamanhoFonte, espacamento, corTexto, tipografia, alinhamento)
+        if (holder.aparenciaAplicada != aparencia) {
+            tv.textSize = tamanhoFonte
+            tv.setLineSpacing(0f, espacamento)
+            tv.setTextColor(corTexto)
+            tv.aplicarTipografiaLeitor(tipografia, typefaceSerifado, typefaceDislexia, alinhamento)
+            holder.aparenciaAplicada = aparencia
+        }
 
         // Highlight
         val inicio = selecaoInicio
@@ -472,7 +481,8 @@ class ParagrafoAdapter(
             tv.text = spannable
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)
         } else {
-            tv.text = par.texto
+            // No parágrafo em narração já usa SpannableString para que o primeiro avanço mova spans no lugar.
+            tv.text = if (estaNoSync) SpannableString(par.texto) else par.texto
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)
         }
         // rb-58: o trecho guardado volta pintado depois do setText dos ramos acima, que tiram os spans antigos. Com a
@@ -597,11 +607,12 @@ private fun TextView.aplicarTipografiaLeitor(
     // Só quando muda: o setter descarta o layout mesmo com o mesmo valor, e esta função roda a cada repintura. Sem
     // layout, o Android encerra a seleção aberta (e um toque nesse instante derrubava o app).
     if (justificationMode != modo) justificationMode = modo
-    textAlignment = when (alinhamento) {
+    val novoAlinhamento = when (alinhamento) {
         AlinhamentoTexto.CENTRO -> View.TEXT_ALIGNMENT_CENTER
         AlinhamentoTexto.DIREITA -> View.TEXT_ALIGNMENT_VIEW_END
         AlinhamentoTexto.JUSTIFICADO, AlinhamentoTexto.ESQUERDA -> View.TEXT_ALIGNMENT_VIEW_START
     }
+    if (textAlignment != novoAlinhamento) textAlignment = novoAlinhamento
 }
 
 /**
@@ -653,22 +664,34 @@ private fun android.text.SpannableString.aplicarDestaques(
     }
 }
 
+internal data class AparenciaLeitura(
+    val tamanhoFonte: Float,
+    val espacamento: Float,
+    val corTexto: Int,
+    val tipografia: TipografiaLeitor,
+    val alinhamento: AlinhamentoTexto
+)
+
 private object AtualizacaoDaFala
 internal class SpanDoTrechoLido(cor: Int) : BackgroundColorSpan(cor)
 
 /** Os dois marcadores só mudam a pintura. O texto, a seleção, a busca e a quebra das linhas ficam intactos. */
 private fun TextView.moverDestaque(progresso: Float, palavra: IntRange?, tema: TemaLeitura): Boolean {
     val atual = text as? SpannableString
-    val marcador = atual?.getSpans(0, atual.length, SpanDoTrechoLido::class.java)?.singleOrNull()
     val semFala = progresso <= 0f && palavra == null
     val fim = if (atual == null || semFala || hasSelection()) 0 else fimDoTrechoLido(atual, progresso)
-    if (atual == null || marcador == null || fim == 0) return false
-    if (atual.getSpanEnd(marcador) != fim) {
+    if (atual == null || fim == 0) return false
+    val marcador = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).singleOrNull()
+    if (marcador == null) {
+        atual.setSpan(SpanDoTrechoLido(corDoTrechoLido(tema)), 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    } else if (atual.getSpanEnd(marcador) != fim) {
         atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
-    val anterior = atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()
-    if (anterior != null) atual.removeSpan(anterior)
-    if (palavra != null) atual.aplicarPalavraAtual(palavra, tema)
+    if (palavra != null) {
+        atual.aplicarPalavraAtual(palavra, tema)
+    } else {
+        atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()?.let(atual::removeSpan)
+    }
     return true
 }
 
@@ -754,13 +777,12 @@ internal class SpanDaPalavraAtual(cor: Int) : BackgroundColorSpan(cor)
 internal fun SpannableString.aplicarPalavraAtual(intervalo: IntRange, tema: TemaLeitura) {
     val start = intervalo.first.coerceIn(0, length)
     val end = (intervalo.last + 1).coerceIn(start, length)
+    val anterior = getSpans(0, length, SpanDaPalavraAtual::class.java).firstOrNull()
     if (end > start) {
-        setSpan(
-            SpanDaPalavraAtual(corDaPalavraAtual(tema)),
-            start,
-            end,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        val span = anterior ?: SpanDaPalavraAtual(corDaPalavraAtual(tema))
+        setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    } else if (anterior != null) {
+        removeSpan(anterior)
     }
 }
 

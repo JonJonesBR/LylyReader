@@ -106,6 +106,64 @@ class ParagrafoAdapterPalavraEdgeTest {
         assertEquals(0, spansSemPalavra.size)
     }
 
+    @Test
+    fun primeiroAvancoDeProgressoNoParagrafoEmSyncMoveSpanNoLugar() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        activity.setTheme(R.style.AppTheme)
+        val raiz = LayoutInflater.from(activity).inflate(R.layout.activity_reader, FrameLayout(activity), false)
+        val barraSelecao = raiz.findViewById<View>(R.id.barraSelecaoTexto)
+        val rv = RecyclerViewParagrafos(activity).apply {
+            layoutManager = LinearLayoutManager(activity)
+        }
+        val adapter = ParagrafoAdapter(
+            activity = activity,
+            recyclerView = rv,
+            barraSelecaoTexto = barraSelecao,
+            viewModel = mockk(relaxed = true),
+            onLongPress = {},
+            onToque = {},
+            onDestacarTrecho = { _, _, _ -> },
+        )
+        rv.adapter = adapter
+        val paragrafos = listOf(Paragrafo("Olá mundo tranquilo", 0, 0))
+        adapter.atualizarEstado(
+            paragrafos = paragrafos,
+            selecaoInicio = null,
+            selecaoFim = null,
+            syncAtual = 0,
+            progressPct = 0f,
+            tamanhoFonte = 16f,
+            espacamento = 1.5f,
+            tema = TemaLeitura.SEPIA,
+        )
+
+        val vh = adapter.onCreateViewHolder(rv, 0) as ParagrafoAdapter.VHLeitura
+        adapter.onBindViewHolder(vh, 0)
+        val original = vh.tv.text
+        val payloads = mutableListOf<Any>()
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                payload?.let { payloads.add(it) }
+            }
+        })
+
+        adapter.atualizarEstado(
+            paragrafos = paragrafos,
+            selecaoInicio = null,
+            selecaoFim = null,
+            syncAtual = 0,
+            progressPct = 0.5f,
+            tamanhoFonte = 16f,
+            espacamento = 1.5f,
+            tema = TemaLeitura.SEPIA,
+        )
+        assertEquals(1, payloads.size)
+        adapter.onBindViewHolder(vh, 0, payloads)
+        assertSame(original, vh.tv.text)
+        val faixas = (vh.tv.text as Spannable).getSpans(0, vh.tv.text.length, SpanDoTrechoLido::class.java)
+        assertEquals(1, faixas.size)
+    }
+
     private fun conferirDestaquesNaUltimaPalavra(atual: Spannable) {
         val faixa = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).single()
         assertEquals(atual.length, atual.getSpanEnd(faixa))
