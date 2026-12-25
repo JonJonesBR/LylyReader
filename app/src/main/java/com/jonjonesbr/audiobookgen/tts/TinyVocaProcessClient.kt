@@ -21,7 +21,7 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /** Cliente IPC serial do motor nativo TinyVoca, que roda no processo :tinyvoca. */
-object TinyVocaProcessClient {
+object TinyVocaProcessClient : ClienteDeProcessoIsolado {
     /** Mensagem devolvida quando o processo :tinyvoca morre no meio da síntese (o motor de voz tenta de novo). */
     const val MENSAGEM_PROCESSO_ENCERRADO = "o processo isolado do TinyVoca foi encerrado durante a síntese"
 
@@ -33,38 +33,60 @@ object TinyVocaProcessClient {
 
     @Volatile private var service: ITinyVocaSynthService? = null
     @Volatile private var connection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":tinyvoca", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     /** Devolve null em caso de sucesso, ou a mensagem de erro. */
     suspend fun synthesize(context: Context, text: String, voiceId: String, output: File, speed: Float): String? {
         val appContext = context.applicationContext
-        val inicio = System.currentTimeMillis()
-        val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo TinyVoca"
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
-            synthSemaphore.withPermit {
-                withContext(Dispatchers.IO) {
-                    // Lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
-                    val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, output.absolutePath, speed, paraReproducao)
-                        .ifBlank { null }
-                }
-            }.also {
-                // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
-                val duracao = System.currentTimeMillis() - inicio
-                if (duracao >= LIMITE_LENTO_MS) {
-                    Log.w(TAG, "Síntese TinyVoca lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
-                    com.jonjonesbr.audiobookgen.util.CrashLogWriter.log(
-                        null, "tinyvoca_lento", "duração=${duracao} ms, chars=${text.length}, voz=$voiceId"
-                    )
-                }
-            }
-        } catch (error: DeadObjectException) {
-            Log.e(TAG, "TinyVoca process died during synthesis; the app process remains alive", error)
-            soltarConexao(appContext, svc)
-            MENSAGEM_PROCESSO_ENCERRADO
-        } catch (error: RemoteException) {
-            Log.e(TAG, "TinyVoca IPC failed: ${error.message}", error)
-            "erro de IPC com o serviço TinyVoca: ${error.message}"
+            val inicio = System.currentTimeMillis()
+            val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo TinyVoca"
+            sintetizarConectado(appContext, svc, text, voiceId, output, speed, inicio)
+        } finally {
+            vinculoOcioso.terminar(appContext)
         }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun sintetizarConectado(
+        appContext: Context,
+        svc: ITinyVocaSynthService,
+        text: String,
+        voiceId: String,
+        output: File,
+        speed: Float,
+        inicio: Long
+    ): String? = try {
+        synthSemaphore.withPermit {
+            withContext(Dispatchers.IO) {
+                // Lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
+                val paraReproducao = GuidedReadingService.ativo
+                svc.synthesize(text, voiceId, output.absolutePath, speed, paraReproducao)
+                    .ifBlank { null }
+            }
+        }.also {
+            // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
+            val duracao = System.currentTimeMillis() - inicio
+            if (duracao >= LIMITE_LENTO_MS) {
+                Log.w(TAG, "Síntese TinyVoca lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
+                com.jonjonesbr.audiobookgen.util.CrashLogWriter.log(
+                    null, "tinyvoca_lento", "duração=${duracao} ms, chars=${text.length}, voz=$voiceId"
+                )
+            }
+        }
+    } catch (error: DeadObjectException) {
+        Log.e(TAG, "TinyVoca process died during synthesis; the app process remains alive", error)
+        soltarConexao(appContext, svc)
+        MENSAGEM_PROCESSO_ENCERRADO
+    } catch (error: RemoteException) {
+        Log.e(TAG, "TinyVoca IPC failed: ${error.message}", error)
+        "erro de IPC com o serviço TinyVoca: ${error.message}"
     }
 
     private suspend fun ensureBound(context: Context): ITinyVocaSynthService? {
@@ -131,5 +153,12 @@ object TinyVocaProcessClient {
             }
         }
         runCatching { appContext.unbindService(conn) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(this) {
+        val antiga = connection
+        service = null
+        connection = null
+        antiga
     }
 }

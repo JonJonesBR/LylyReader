@@ -21,7 +21,7 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /** Serial IPC client for the memory-heavy native engine in process :pocket. */
-object PocketProcessClient {
+object PocketProcessClient : ClienteDeProcessoIsolado {
     private const val TAG = "PocketProcessClient"
     private const val BIND_TIMEOUT_MS = 15_000L
     private const val LIMITE_LENTO_MS = 30_000L
@@ -31,41 +31,66 @@ object PocketProcessClient {
 
     @Volatile private var service: IPocketSynthService? = null
     @Volatile private var connection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":pocket", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     suspend fun synthesize(context: Context, text: String, voiceId: String, output: File): String? {
         val appContext = context.applicationContext
-        val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
-        val passos = prefs.pocketPassos
-        val temperatura = prefs.pocketExpressividade / DECIMOS
-        val threads = PocketThreads.para(Runtime.getRuntime().availableProcessors(), prefs.pocketMaisRapido)
-        val inicio = System.currentTimeMillis()
-        val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo Pocket"
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
-            synthSemaphore.withPermit {
-                withContext(Dispatchers.IO) {
-                    // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
-                    val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, output.absolutePath, passos, temperatura, threads, paraReproducao)
-                        .ifBlank { null }
-                }
-            }.also {
-                // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
-                val duracao = System.currentTimeMillis() - inicio
-                if (duracao >= LIMITE_LENTO_MS) {
-                    Log.w(TAG, "Síntese Pocket lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
-                    com.jonjonesbr.audiobookgen.util.CrashLogWriter.log(
-                        null, "pocket_lento", "duração=${duracao} ms, chars=${text.length}, voz=$voiceId, passos=$passos"
-                    )
-                }
-            }
-        } catch (error: DeadObjectException) {
-            Log.e(TAG, "Pocket process died during synthesis; the app process remains alive", error)
-            soltarConexao(appContext, svc)
-            "o processo isolado do Pocket TTS foi encerrado durante a síntese"
-        } catch (error: RemoteException) {
-            Log.e(TAG, "Pocket IPC failed: ${error.message}", error)
-            "erro de IPC com o serviço Pocket: ${error.message}"
+            val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
+            val passos = prefs.pocketPassos
+            val temperatura = prefs.pocketExpressividade / DECIMOS
+            val threads = PocketThreads.para(Runtime.getRuntime().availableProcessors(), prefs.pocketMaisRapido)
+            val inicio = System.currentTimeMillis()
+            val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo Pocket"
+            sintetizarConectado(appContext, svc, text, voiceId, output, passos, temperatura, threads, inicio)
+        } finally {
+            vinculoOcioso.terminar(appContext)
         }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun sintetizarConectado(
+        appContext: Context,
+        svc: IPocketSynthService,
+        text: String,
+        voiceId: String,
+        output: File,
+        passos: Int,
+        temperatura: Float,
+        threads: Int,
+        inicio: Long
+    ): String? = try {
+        synthSemaphore.withPermit {
+            withContext(Dispatchers.IO) {
+                // rb-37: lido após o semáforo, logo antes do IPC, para não usar valor velho.
+                val paraReproducao = GuidedReadingService.ativo
+                svc.synthesize(text, voiceId, output.absolutePath, passos, temperatura, threads, paraReproducao)
+                    .ifBlank { null }
+            }
+        }.also {
+            // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
+            val duracao = System.currentTimeMillis() - inicio
+            if (duracao >= LIMITE_LENTO_MS) {
+                Log.w(TAG, "Síntese Pocket lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
+                com.jonjonesbr.audiobookgen.util.CrashLogWriter.log(
+                    null, "pocket_lento",
+                    "duração=${duracao} ms, chars=${text.length}, voz=$voiceId, passos=$passos"
+                )
+            }
+        }
+    } catch (error: DeadObjectException) {
+        Log.e(TAG, "Pocket process died during synthesis; the app process remains alive", error)
+        soltarConexao(appContext, svc)
+        "o processo isolado do Pocket TTS foi encerrado durante a síntese"
+    } catch (error: RemoteException) {
+        Log.e(TAG, "Pocket IPC failed: ${error.message}", error)
+        "erro de IPC com o serviço Pocket: ${error.message}"
     }
 
     private suspend fun ensureBound(context: Context): IPocketSynthService? {
@@ -132,5 +157,12 @@ object PocketProcessClient {
             }
         }
         runCatching { appContext.unbindService(conn) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(this) {
+        val antiga = connection
+        service = null
+        connection = null
+        antiga
     }
 }

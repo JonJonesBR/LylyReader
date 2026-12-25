@@ -16,7 +16,7 @@ import java.io.File
 /**
  * Cliente IPC do processo `:kitten`.
  */
-internal object KittenProcessClient {
+internal object KittenProcessClient : ClienteDeProcessoIsolado {
     private const val TAG = "KittenProcessClient"
     private const val CONNECT_TIMEOUT_MS = 15_000L
     const val MENSAGEM_PROCESSO_ENCERRADO = "processo :kitten encerrado durante a síntese"
@@ -25,6 +25,11 @@ internal object KittenProcessClient {
     @Volatile private var service: IKittenSynthService? = null
     @Volatile private var pending: CompletableDeferred<IKittenSynthService>? = null
     @Volatile private var activeConnection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":kitten", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     @Suppress("LongParameterList", "ReturnCount", "TooGenericExceptionCaught")
     suspend fun synthesize(
@@ -34,26 +39,33 @@ internal object KittenProcessClient {
         outputFile: File,
         speed: Float,
     ): String? {
-        val remote = try {
-            ensureConnected(context.applicationContext)
-        } catch (error: Throwable) {
-            return error.message ?: "não foi possível conectar ao motor KittenTTS 2"
-        }
+        val appContext = context.applicationContext
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
+        return try {
+            val remote = try {
+                ensureConnected(appContext)
+            } catch (error: Throwable) {
+                return error.message ?: "não foi possível conectar ao motor KittenTTS 2"
+            }
 
-        val message = try {
-            // Primeiro plano de reprodução só com a leitura guiada ativa; a geração de audiobook usa dataSync
-            // (igual aos outros motores). Lido logo antes do IPC, para não usar um valor velho.
-            val paraReproducao = GuidedReadingService.ativo
-            remote.synthesize(text, voiceId, outputFile.absolutePath, speed, paraReproducao)
-        } catch (_: DeadObjectException) {
-            clearConnection(context.applicationContext, remote)
-            return MENSAGEM_PROCESSO_ENCERRADO
-        } catch (error: Throwable) {
-            clearConnection(context.applicationContext, remote)
-            return error.message ?: "falha na comunicação com o motor KittenTTS 2"
-        }
+            val message = try {
+                // Primeiro plano de reprodução só com a leitura guiada ativa; a geração de audiobook usa dataSync
+                // (igual aos outros motores). Lido logo antes do IPC, para não usar um valor velho.
+                val paraReproducao = GuidedReadingService.ativo
+                remote.synthesize(text, voiceId, outputFile.absolutePath, speed, paraReproducao)
+            } catch (_: DeadObjectException) {
+                clearConnection(appContext, remote)
+                return MENSAGEM_PROCESSO_ENCERRADO
+            } catch (error: Throwable) {
+                clearConnection(appContext, remote)
+                return error.message ?: "falha na comunicação com o motor KittenTTS 2"
+            }
 
-        return message.takeIf { it.isNotEmpty() }
+            message.takeIf { it.isNotEmpty() }
+        } finally {
+            vinculoOcioso.terminar(appContext)
+        }
     }
 
     @Suppress("ReturnCount")
@@ -160,5 +172,13 @@ internal object KittenProcessClient {
             }
         }
         toUnbind?.let { desfazerVinculo(appContext, it) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(connectionLock) {
+        val antiga = activeConnection
+        service = null
+        pending = null
+        activeConnection = null
+        antiga
     }
 }
