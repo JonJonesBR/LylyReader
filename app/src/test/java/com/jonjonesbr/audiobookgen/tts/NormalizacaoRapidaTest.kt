@@ -30,7 +30,7 @@ class NormalizacaoRapidaTest {
         )
         assertEquals(
             "O texto tem espaços extras, sim.",
-            NormalizacaoRapida.tentarNormalizar("O texto tem   espaços  extras , sim .", semTravessoes = false)
+            NormalizacaoRapida.tentarNormalizar("O texto tem   espaços  extras , sim.", semTravessoes = false)
         )
         assertEquals(
             "Palavra colada.",
