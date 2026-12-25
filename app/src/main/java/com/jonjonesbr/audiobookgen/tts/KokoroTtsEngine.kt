@@ -182,17 +182,22 @@ class KokoroTtsEngine(
     }
 
     @Volatile private var lastChunkErrorReason: String? = null
+    @Volatile private var modeloBaseValidado = false
 
     /** Bundle kokoro baixado e íntegro? Todas as vozes kokoro compartilham o MESMO bundle. */
-    fun isModelDownloaded(voiceId: String): Boolean {
-        if (!voiceId.startsWith("kokoro-")) return false
-        val dir = modelDir()
-        val arquivosOk = ARQUIVOS_BUNDLE.all { nome ->
-            val f = File(dir, nome)
-            f.exists() && f.length() > 0L
+    fun isModelDownloaded(voiceId: String): Boolean = when {
+        !voiceId.startsWith("kokoro-") -> false
+        modeloBaseValidado && tts != null -> true
+        else -> {
+            val dir = modelDir()
+            val arquivosOk = ARQUIVOS_BUNDLE.all { nome ->
+                val f = File(dir, nome)
+                f.exists() && f.length() > 0L
+            }
+            val espeak = File(dir, DIR_ESPEAK_DATA)
+            (arquivosOk && espeak.isDirectory && (espeak.list()?.size ?: 0) >= MIN_ARQUIVOS_ESPEAK)
+                .also { if (it) modeloBaseValidado = true }
         }
-        val espeak = File(dir, DIR_ESPEAK_DATA)
-        return arquivosOk && espeak.isDirectory && (espeak.list()?.size ?: 0) >= MIN_ARQUIVOS_ESPEAK
     }
 
     fun modelDir(): File = File(context.filesDir, KOKORO_MODEL_DIR)
@@ -254,21 +259,23 @@ class KokoroTtsEngine(
             try {
                 val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
                 val sampleRate = engine.sampleRate()
-                val partes = mutableListOf<FloatArray>()
+                val pausaAmostras = (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt()
                 val chunks = dividirEmChunks(texto)
-                for ((i, chunk) in chunks.withIndex()) {
-                    val audio = sintetizarChunk(engine, chunk, params, speed)
-                    if (audio == null || audio.samples.isEmpty()) {
-                        val motivo = lastChunkErrorReason ?: "áudio vazio"
-                        return@withContext Result.failure(
-                            RuntimeException("Falha na síntese do chunk $i: $motivo")
-                        )
+                GravadorWavMono(outputFile, sampleRate).use { gravador ->
+                    for ((i, chunk) in chunks.withIndex()) {
+                        val audio = sintetizarChunk(engine, chunk, params, speed)
+                        if (audio == null || audio.samples.isEmpty()) {
+                            val motivo = lastChunkErrorReason ?: "áudio vazio"
+                            return@withContext Result.failure(
+                                RuntimeException("Falha na síntese do chunk $i: $motivo")
+                            )
+                        }
+                        lastChunkErrorReason = null
+                        if (i > 0) gravador.escreverSilencio(pausaAmostras)
+                        gravador.escrever(audio.samples)
                     }
-                    lastChunkErrorReason = null
-                    partes.add(audio.samples)
+                    gravador.finalizar()
                 }
-
-                escreverPartesWav(partes, sampleRate, outputFile, (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt())
                 if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                     return@withContext Result.failure(
                         RuntimeException("Arquivo WAV inválido gerado (size=${outputFile.length()}).")
@@ -336,6 +343,7 @@ class KokoroTtsEngine(
             Log.w(TAG, "Erro ao liberar a sessão Kokoro: ${t.message}")
         }
         tts = null
+        modeloBaseValidado = false
         try {
             byomTts?.release()
         } catch (t: Throwable) {
@@ -373,19 +381,22 @@ class KokoroTtsEngine(
         return try {
             val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
             val sampleRate = engine.sampleRate()
-            val partes = mutableListOf<FloatArray>()
+            val pausaAmostras = (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt()
             val chunks = dividirParaByom(texto)
             val params = KokoroVoiceParams(sid = resolved.sid, lang = resolved.lang)
-            for ((i, chunk) in chunks.withIndex()) {
-                val audio = sintetizarChunk(engine, chunk, params, speed)
-                if (audio == null || audio.samples.isEmpty()) {
-                    val motivo = lastChunkErrorReason ?: "áudio vazio"
-                    return Result.failure(RuntimeException("Falha na síntese do chunk $i: $motivo"))
+            GravadorWavMono(outputFile, sampleRate).use { gravador ->
+                for ((i, chunk) in chunks.withIndex()) {
+                    val audio = sintetizarChunk(engine, chunk, params, speed)
+                    if (audio == null || audio.samples.isEmpty()) {
+                        val motivo = lastChunkErrorReason ?: "áudio vazio"
+                        return Result.failure(RuntimeException("Falha na síntese do chunk $i: $motivo"))
+                    }
+                    lastChunkErrorReason = null
+                    if (i > 0) gravador.escreverSilencio(pausaAmostras)
+                    gravador.escrever(audio.samples)
                 }
-                lastChunkErrorReason = null
-                partes.add(audio.samples)
+                gravador.finalizar()
             }
-            escreverPartesWav(partes, sampleRate, outputFile, (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt())
             if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                 return Result.failure(
                     RuntimeException("Arquivo WAV inválido gerado (size=${outputFile.length()}).")
@@ -440,6 +451,7 @@ class KokoroTtsEngine(
             Log.w(TAG, "Erro ao liberar sessão base ao trocar para BYOM: ${t.message}")
         }
         tts = null
+        modeloBaseValidado = false
         return try {
             val dir = resolved.dir
             val espeakDir = File(dir, DIR_ESPEAK_DATA).takeIf { it.isDirectory }?.absolutePath ?: ""

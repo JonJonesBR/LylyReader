@@ -76,7 +76,9 @@ class SuavizadorParadeeTest {
         try {
             escreverPartesWav(partes, taxa, arquivoLote)
             GravadorWavMono(arquivoFluxo, taxa).use { gravador ->
-                partes.forEach(gravador::escrever)
+                gravador.escrever(partes[0], partes[0].size)
+                gravador.escreverSilencio(partes[1].size)
+                gravador.escrever(partes[2])
                 gravador.finalizar()
             }
             assertArrayEquals(arquivoLote.readBytes(), arquivoFluxo.readBytes())

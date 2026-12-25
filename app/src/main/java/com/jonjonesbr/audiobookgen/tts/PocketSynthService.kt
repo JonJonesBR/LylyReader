@@ -46,7 +46,9 @@ class PocketSynthService : Service() {
                     comPrioridadeDeSintese {
                         val spec = PocketTtsModelManager.specForVoice(voiceId)
                             ?: return "voz Pocket não reconhecida: $voiceId"
-                        if (!PocketTtsModelManager.isReady(this@PocketSynthService, spec.id)) {
+                        val pronto = activePackId == spec.id ||
+                            PocketTtsModelManager.isReady(this@PocketSynthService, spec.id)
+                        if (!pronto) {
                             return "pacote Pocket ${spec.languageTag} não está instalado"
                         }
                         val pack = PocketTtsModelManager.packDir(this@PocketSynthService, spec.id)

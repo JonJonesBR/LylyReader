@@ -149,13 +149,8 @@ class OpenRouterTTSClient:
     async def synth_chunk(self, text: str, out: str) -> bool:
         """Sintetiza texto para WAV via OpenRouter. Usa cache."""
         cache_key = self._cache_voice_key()
-        cached = CACHE.get(text, cache_key, "openrouter")
-        if cached:
-            try:
-                Path(out).write_bytes(cached)
-                return True
-            except Exception:
-                pass
+        if CACHE.copy_to(text, cache_key, "openrouter", out):
+            return True
 
         url = f"{self.API_BASE}/audio/speech"
         body = {
