@@ -1117,11 +1117,11 @@
                             android:textSize="12sp"/>
 
                         <RadioButton
-                            android:id="@+id/radioOnnx"
+                            android:id="@+id/radioPhonon"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:text="@string/aj_motor_nome_onnx"
+                            android:text="@string/aj_motor_nome_phonon"
                             android:textColor="@color/color_on_surface"
                             android:textSize="15sp"
                             android:buttonTint="?attr/colorPrimary"/>
@@ -1130,7 +1130,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="32dp"
-                            android:text="@string/aj_motor_desc_onnx"
+                            android:text="@string/aj_motor_desc_phonon"
                             android:textColor="@color/color_on_surface_dim"
                             android:textSize="12sp"/>
 
@@ -1145,6 +1145,25 @@
                             android:paddingEnd="4dp"
                             android:paddingBottom="4dp"
                             android:text="@string/aj_motor_grupo_extras_desc"
+                            android:textColor="@color/color_on_surface_dim"
+                            android:textSize="12sp"/>
+
+                        <RadioButton
+                            android:id="@+id/radioOnnx"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:text="@string/aj_motor_nome_onnx"
+                            android:textColor="@color/color_on_surface"
+                            android:textSize="15sp"
+                            android:buttonTint="?attr/colorPrimary"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:text="@string/aj_motor_desc_onnx"
                             android:textColor="@color/color_on_surface_dim"
                             android:textSize="12sp"/>
 
@@ -1185,25 +1204,6 @@
                             android:layout_marginStart="32dp"
                             android:id="@+id/tvMotorDescPocket"
                             android:visibility="gone"
-                            android:textColor="@color/color_on_surface_dim"
-                            android:textSize="12sp"/>
-
-                        <RadioButton
-                            android:id="@+id/radioPhonon"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:minHeight="48dp"
-                            android:text="@string/aj_motor_nome_phonon"
-                            android:textColor="@color/color_on_surface"
-                            android:textSize="15sp"
-                            android:buttonTint="?attr/colorPrimary"/>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="32dp"
-                            android:text="@string/aj_motor_desc_phonon"
                             android:textColor="@color/color_on_surface_dim"
                             android:textSize="12sp"/>
 

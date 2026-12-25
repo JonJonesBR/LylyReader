@@ -8,8 +8,8 @@ package com.jonjonesbr.audiobookgen.domain
  */
 object PoliticaDownloadSilencioso {
 
-    /** Pacote do catálogo baixado sem pedir: Supertonic (`VoiceCatalog`, id "supertonic-m1"). */
-    const val PACOTE_RECOMENDADO = "supertonic-m1"
+    /** Pacote do catálogo baixado sem pedir: Phonon 40M (`VoiceCatalog`, id "phonon-40m"). */
+    const val PACOTE_RECOMENDADO = "phonon-40m"
 
     /**
      * [redeTarifada] deve ser true também quando não há internet (o download não teria como começar).

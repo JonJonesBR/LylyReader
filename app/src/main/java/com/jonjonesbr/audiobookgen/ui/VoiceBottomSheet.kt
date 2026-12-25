@@ -691,6 +691,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         private fun tituloDaSecao(secao: SecaoDaVoz): String = when (secao) {
             SecaoDaVoz.FAVORITAS -> getString(R.string.voice_section_favoritas)
             SecaoDaVoz.SUAS_VOZES -> getString(R.string.voice_section_suas)
+            SecaoDaVoz.RECOMENDADAS -> getString(R.string.voice_section_recomendadas)
             SecaoDaVoz.NO_APARELHO -> getString(R.string.voice_section_aparelho)
             SecaoDaVoz.ONLINE -> getString(R.string.voice_section_online)
             SecaoDaVoz.SEM_SECAO -> getString(

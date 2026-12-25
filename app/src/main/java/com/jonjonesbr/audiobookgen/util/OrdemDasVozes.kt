@@ -1,7 +1,7 @@
 package com.jonjonesbr.audiobookgen.util
 
 /** Seções do idioma no seletor, na ordem da tela. [SEM_SECAO] são as do Android, sob o título do idioma. */
-enum class SecaoDaVoz { FAVORITAS, SUAS_VOZES, NO_APARELHO, ONLINE, SEM_SECAO }
+enum class SecaoDaVoz { FAVORITAS, SUAS_VOZES, RECOMENDADAS, NO_APARELHO, ONLINE, SEM_SECAO }
 
 data class VozesDaSecao(val secao: SecaoDaVoz, val vozes: List<VoiceOption>)
 
@@ -38,6 +38,7 @@ object OrdemDasVozes {
                 it.id in favoritas -> SecaoDaVoz.FAVORITAS
                 it.engine == "android" -> SecaoDaVoz.SEM_SECAO
                 ehPropria(it) -> SecaoDaVoz.SUAS_VOZES
+                it.engine == "phonon" -> SecaoDaVoz.RECOMENDADAS
                 NetworkStatus.engineRequiresNetwork(it.engine) -> SecaoDaVoz.ONLINE
                 else -> SecaoDaVoz.NO_APARELHO
             }
