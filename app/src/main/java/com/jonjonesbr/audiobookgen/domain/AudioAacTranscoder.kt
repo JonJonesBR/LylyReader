@@ -198,6 +198,7 @@ private fun entregarNaFila(fila: ArrayBlockingQueue<BlocoPcm>, bloco: BlocoPcm, 
 private class EntregaEmCurso {
     var bloco: BlocoPcm? = null
     var deslocamento = 0
+    var pcmReutilizavel: ShortArray? = null
 }
 
 @Suppress("LongParameterList")
@@ -260,7 +261,7 @@ private fun entregarPedaco(encoder: MediaCodec, entrega: EntregaEmCurso, bloco: 
     encBuf.clear()
     encBuf.put(bloco.bytes, entrega.deslocamento, n)
     val pts = ptsDoPedaco(bloco.ptsUs, entrega.deslocamento, bloco.taxa, bloco.canais)
-    estado.aoDecodificarPcm?.let { entregarPcm(bloco, entrega.deslocamento, n, it) }
+    estado.aoDecodificarPcm?.let { entregarPcm(bloco, entrega, n, it) }
     encoder.queueInputBuffer(encIdx, 0, n, pts, 0)
     entrega.deslocamento += n
     return true
@@ -284,10 +285,20 @@ internal fun ptsDoPedaco(ptsBaseUs: Long, deslocamentoBytes: Int, taxa: Int, can
 }
 
 // Só entrega o PCM quando o formato é PCM 16 bits (a linha do tempo da análise de silêncios acompanha o áudio gravado).
-private fun entregarPcm(bloco: BlocoPcm, deslocamento: Int, tamanho: Int, aoDecodificarPcm: (ShortArray, Int, Int) -> Unit) {
+private fun entregarPcm(
+    bloco: BlocoPcm,
+    entrega: EntregaEmCurso,
+    tamanho: Int,
+    aoDecodificarPcm: (ShortArray, Int, Int) -> Unit
+) {
     if (!bloco.pcm16) return
-    val shorts = ShortArray(tamanho / BYTES_POR_AMOSTRA_PCM16)
-    ByteBuffer.wrap(bloco.bytes, deslocamento, tamanho).order(ByteOrder.nativeOrder()).asShortBuffer().get(shorts)
+    val amostras = tamanho / BYTES_POR_AMOSTRA_PCM16
+    val shorts = entrega.pcmReutilizavel?.takeIf { it.size == amostras }
+        ?: ShortArray(amostras).also { entrega.pcmReutilizavel = it }
+    ByteBuffer.wrap(bloco.bytes, entrega.deslocamento, tamanho)
+        .order(ByteOrder.nativeOrder())
+        .asShortBuffer()
+        .get(shorts)
     aoDecodificarPcm(shorts, bloco.canais, bloco.taxa)
 }
 
@@ -324,6 +335,7 @@ internal fun codificarPcm16ParaMp4(
     estado.cancelado = interrompido
     var muxer: MediaMuxer? = null
     var trilha = -1
+    val info = MediaCodec.BufferInfo()
     estado.aoReceberAmostra = { amostra ->
         if (muxer == null) {
             val formato = formatoComCsdGarantido(estado, "Encoder AAC nao reportou formato de saida")
@@ -332,7 +344,6 @@ internal fun codificarPcm16ParaMp4(
                 it.start()
             }
         }
-        val info = MediaCodec.BufferInfo()
         info.set(0, amostra.bytes.size, amostra.presentationTimeUs, amostra.flags)
         muxer?.writeSampleData(trilha, ByteBuffer.wrap(amostra.bytes), info)
     }
