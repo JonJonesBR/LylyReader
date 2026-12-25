@@ -139,11 +139,10 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeParadee_criarSessao(
         // Sem girar em falso antes de dormir: a síntese não gasta CPU que o áudio precisa.
         opcoes.AddConfigEntry("session.intra_op.allow_spinning", "0");
         opcoes.AddConfigEntry("session.inter_op.allow_spinning", "0");
+        opcoes.AddConfigEntry("session.set_denormal_as_zero", "1");
         opcoes.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-        // Sem o pool (arena) de memória: com entradas de tamanho variável ele só cresce (passou de 1,6 GB
-        // no Redmi). Sem ele o processo volta a ~100 MB entre frases; a síntese fica ~30% mais lenta
-        // (RTF ~0,10), ainda 10× mais rápida que o tempo real.
-        opcoes.DisableCpuMemArena();
+        // Arena ligada com encolhimento ao fim de cada Run(): recupera velocidade sem deixar RSS crescer.
+        opcoes.EnableCpuMemArena();
 
         auto handle = std::make_unique<Sessao>();
         handle->sessao = std::make_unique<Ort::Session>(ambienteOrt(), caminho.c_str(), opcoes);
@@ -175,9 +174,9 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeParadee_sintetizar(
     const jsize tamanho = env->GetArrayLength(ids);
     if (tamanho <= 0) return nullptr;
 
-    std::vector<jlong> idsJni(static_cast<std::size_t>(tamanho));
-    env->GetLongArrayRegion(ids, 0, tamanho, idsJni.data());
-    std::vector<int64_t> tokens(idsJni.begin(), idsJni.end());
+    static_assert(sizeof(jlong) == sizeof(int64_t), "jlong deve ter 64 bits");
+    std::vector<int64_t> tokens(static_cast<std::size_t>(tamanho));
+    env->GetLongArrayRegion(ids, 0, tamanho, reinterpret_cast<jlong*>(tokens.data()));
 
     try {
         Ort::MemoryInfo memoria = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
@@ -200,6 +199,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeParadee_sintetizar(
 
         const char* nomesSaida[] = {"waveform"};
         Ort::RunOptions opcoesRun;
+        opcoesRun.AddConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
         std::vector<Ort::Value> saidas = sessao->sessao->Run(
             opcoesRun, nomesEntrada.data(), entradas.data(), entradas.size(), nomesSaida, 1);
         if (saidas.empty() || !saidas[0].IsTensor()) return nullptr;

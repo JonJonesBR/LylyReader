@@ -70,20 +70,22 @@ bool writePcm16(
     FILE* file,
     const float* samples,
     int count,
+    std::vector<std::int16_t>* pcm,
     std::uint64_t* totalBytes) {
     if (count <= 0 || !samples || *totalBytes + static_cast<std::uint64_t>(count) * 2 > UINT32_MAX - 36U) {
         return false;
     }
-    std::vector<std::int16_t> pcm(static_cast<std::size_t>(count));
+    pcm->resize(static_cast<std::size_t>(count));
+    std::int16_t* dst = pcm->data();
     for (int i = 0; i < count; ++i) {
         const float sample = samples[i];
         const float finite = std::isfinite(sample) ? sample : 0.0f;
         const float clamped = std::clamp(finite, -1.0f, 1.0f);
         const float scaled = clamped < 0.0f ? clamped * 32768.0f : clamped * 32767.0f;
-        pcm[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(std::lrint(scaled));
+        dst[i] = static_cast<std::int16_t>(std::lrint(scaled));
     }
     const auto bytes = static_cast<std::size_t>(count) * sizeof(std::int16_t);
-    if (std::fwrite(pcm.data(), 1, bytes, file) != bytes) return false;
+    if (std::fwrite(dst, 1, bytes, file) != bytes) return false;
     *totalBytes += bytes;
     return true;
 }
@@ -138,9 +140,13 @@ Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeSynthesize(
     const std::string outputFile(utf8Output);
 
     FILE* output = std::fopen(utf8Output, "wb+");
+    if (output) {
+        std::setvbuf(output, nullptr, _IOFBF, 64 * 1024);
+    }
     void* stream = nullptr;
     bool success = output != nullptr;
     std::uint64_t dataBytes = 0;
+    std::vector<std::int16_t> pcmBuffer;
     if (success) {
         unsigned char emptyHeader[44] = {};
         success = std::fwrite(emptyHeader, 1, sizeof(emptyHeader), output) == sizeof(emptyHeader);
@@ -161,7 +167,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativePocketTts_nativeSynthesize(
             success = false;
             break;
         }
-        success = writePcm16(output, samples, count, &dataBytes);
+        success = writePcm16(output, samples, count, &pcmBuffer, &dataBytes);
         ptt_free_audio(samples);
     }
 

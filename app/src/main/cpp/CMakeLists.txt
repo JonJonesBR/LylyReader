@@ -64,6 +64,7 @@ add_library(pockettts_jni SHARED
     "pocket_jni.cpp"
 )
 target_compile_definitions(pockettts_jni PRIVATE PTT_SHARED_LIB)
+target_compile_options(pockettts_jni PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_include_directories(pockettts_jni PRIVATE
     "${ORT_ROOT}"
     "${ORT_ROOT}/onnxruntime/core/session"
@@ -155,7 +156,8 @@ target_compile_definitions(espeak_ng_paradee PRIVATE
     "LIBESPEAK_NG_EXPORT=1"
     "PATH_ESPEAK_DATA=\"/nonexistent\""
 )
-target_compile_options(espeak_ng_paradee PRIVATE -fvisibility=hidden -fwrapv -w)
+target_compile_options(espeak_ng_paradee PRIVATE
+    -fvisibility=hidden -fwrapv -w $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 set_target_properties(espeak_ng_paradee PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(espeak_ng_paradee PRIVATE m)
 
@@ -172,7 +174,8 @@ target_link_libraries(paradee_jni PRIVATE
     log
 )
 # Inline/templates dos headers do ORT e do libc++ ficam ocultos; o JNIEXPORT segue exportado.
-target_compile_options(paradee_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_options(paradee_jni PRIVATE
+    -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 # Nenhum símbolo do espeak/ucd sai exportado pela .so: só as funções JNI de NativeParadee.
 target_link_options(paradee_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
 
@@ -188,7 +191,8 @@ target_link_libraries(tinyvoca_jni PRIVATE
     espeak_ng_paradee
     log
 )
-target_compile_options(tinyvoca_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_options(tinyvoca_jni PRIVATE
+    -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_link_options(tinyvoca_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
 
 add_library(kitten_jni SHARED
@@ -203,5 +207,6 @@ target_link_libraries(kitten_jni PRIVATE
     espeak_ng_paradee
     log
 )
-target_compile_options(kitten_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_options(kitten_jni PRIVATE
+    -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_link_options(kitten_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")

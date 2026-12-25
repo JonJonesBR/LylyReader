@@ -52,4 +52,37 @@ class SuavizadorParadeeTest {
         val saida = SuavizadorParadee.aplicar(seno(4_500.0), taxa)
         assertTrue(saida.all { kotlin.math.abs(it) <= 0.5f * 10.0.pow(0.05).toFloat() })
     }
+
+    @Test fun `filtro em fluxo bloco a bloco gera amostra identica ao audio concatenado`() {
+        val bloco1 = seno(4_500.0, 0.05)
+        val bloco2 = seno(800.0, 0.05)
+        val pausaMs = 20
+        val esperado = ParadeeTokens.juntarComPausa(listOf(bloco1, bloco2), listOf(pausaMs, 0), taxa)
+        SuavizadorParadee.aplicarNoLugar(esperado, taxa)
+
+        val filtro = SuavizadorParadee.criarFiltro(taxa)
+        val b1 = bloco1.copyOf().also(filtro::aplicarNoLugar)
+        val pausa = FloatArray(pausaMs * taxa / 1000).also(filtro::aplicarNoLugar)
+        val b2 = bloco2.copyOf().also(filtro::aplicarNoLugar)
+        val obtido = b1 + pausa + b2
+
+        assertArrayEquals(esperado, obtido, 0f)
+    }
+
+    @Test fun `gravador wav em fluxo gera arquivo identico ao escreverPartesWav`() {
+        val partes = listOf(seno(440.0, 0.02), FloatArray(480), seno(880.0, 0.02))
+        val arquivoLote = kotlin.io.path.createTempFile("wav-lote-", ".wav").toFile()
+        val arquivoFluxo = kotlin.io.path.createTempFile("wav-fluxo-", ".wav").toFile()
+        try {
+            escreverPartesWav(partes, taxa, arquivoLote)
+            GravadorWavMono(arquivoFluxo, taxa).use { gravador ->
+                partes.forEach(gravador::escrever)
+                gravador.finalizar()
+            }
+            assertArrayEquals(arquivoLote.readBytes(), arquivoFluxo.readBytes())
+        } finally {
+            arquivoLote.delete()
+            arquivoFluxo.delete()
+        }
+    }
 }
