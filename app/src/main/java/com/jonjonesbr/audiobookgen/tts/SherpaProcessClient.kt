@@ -29,7 +29,7 @@ import kotlin.coroutines.resume
  * ONNX Runtime), a chamada IPC lança DeadObjectException — tratada como falha limpa, sem
  * derrubar o app principal. A próxima chamada reconecta a um processo novo.
  */
-object SherpaProcessClient {
+object SherpaProcessClient : ClienteDeProcessoIsolado {
     private const val TAG = "SherpaProcClient"
     private const val BIND_TIMEOUT_MS = 15_000L
 
@@ -48,6 +48,11 @@ object SherpaProcessClient {
 
     @Volatile private var service: ISherpaSynthService? = null
     @Volatile private var connection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":sherpa", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     /** Sintetiza no processo isolado. Retorna `null` em sucesso, ou o motivo da falha. */
     suspend fun synthesize(
@@ -58,30 +63,47 @@ object SherpaProcessClient {
         ritmo: Int? = null
     ): String? {
         val appContext = context.applicationContext
-        val svc = ensureBound(appContext) ?: run {
-            Log.e(TAG, "Could not bind to isolated Sherpa process")
-            return "não foi possível conectar ao processo isolado (:sherpa)"
-        }
-        val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
-        val reduzido = prefs.paralelismoKokoroReduzido
-        val ritmoEfetivo = ritmo ?: prefs.ritmo
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
-            comVagas(reduzido) {
-                withContext(Dispatchers.IO) {
-                    // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
-                    val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, outputFile.absolutePath, paraReproducao, ritmoEfetivo)
-                        .ifBlank { null }
-                }
+            val svc = ensureBound(appContext) ?: run {
+                Log.e(TAG, "Could not bind to isolated Sherpa process")
+                return "não foi possível conectar ao processo isolado (:sherpa)"
             }
-        } catch (e: DeadObjectException) {
-            Log.e(TAG, "Isolated Sherpa process died during synthesis (contained — app safe)", e)
-            soltarConexao(appContext, svc)
-            "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
-        } catch (e: RemoteException) {
-            Log.e(TAG, "Sherpa IPC error: ${e.message}", e)
-            "erro de IPC com o processo isolado: ${e.message}"
+            val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
+            val reduzido = prefs.paralelismoKokoroReduzido
+            val ritmoEfetivo = ritmo ?: prefs.ritmo
+            sintetizarConectado(appContext, svc, text, voiceId, outputFile, reduzido, ritmoEfetivo)
+        } finally {
+            vinculoOcioso.terminar(appContext)
         }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun sintetizarConectado(
+        appContext: Context,
+        svc: ISherpaSynthService,
+        text: String,
+        voiceId: String,
+        outputFile: File,
+        reduzido: Boolean,
+        ritmoEfetivo: Int
+    ): String? = try {
+        comVagas(reduzido) {
+            withContext(Dispatchers.IO) {
+                // rb-37: lido após o semáforo, logo antes do IPC, para não usar valor velho.
+                val paraReproducao = GuidedReadingService.ativo
+                svc.synthesize(text, voiceId, outputFile.absolutePath, paraReproducao, ritmoEfetivo)
+                    .ifBlank { null }
+            }
+        }
+    } catch (e: DeadObjectException) {
+        Log.e(TAG, "Isolated Sherpa process died during synthesis (contained — app safe)", e)
+        soltarConexao(appContext, svc)
+        "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
+    } catch (e: RemoteException) {
+        Log.e(TAG, "Sherpa IPC error: ${e.message}", e)
+        "erro de IPC com o processo isolado: ${e.message}"
     }
 
     private suspend fun comVagas(reduzido: Boolean, sintetizar: suspend () -> String?): String? {
@@ -184,5 +206,12 @@ object SherpaProcessClient {
             }
         }
         runCatching { appContext.unbindService(conn) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(this) {
+        val antiga = connection
+        service = null
+        connection = null
+        antiga
     }
 }

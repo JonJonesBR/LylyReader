@@ -191,6 +191,9 @@ class LylyApplication : Application() {
                     runCatching { com.chaquo.python.Python.getInstance().getModule("gc").callAttr("collect") }
                 }
             }
+        },
+        desconectarProcessosOciosos = {
+            com.jonjonesbr.audiobookgen.tts.ProcessosDeSintese.desconectarTodosOciosos(this)
         }
     )
 
@@ -222,7 +225,8 @@ internal data class PortasAlivioMemoria(
     val limparBitmaps: () -> Unit,
     val soltarAudioMemoria: () -> Unit,
     val apararAudioDisco: () -> Unit,
-    val coletarPythonSeIniciado: () -> Unit
+    val coletarPythonSeIniciado: () -> Unit,
+    val desconectarProcessosOciosos: () -> Unit = {}
 )
 
 /**
@@ -246,4 +250,5 @@ internal fun aliviarMemoriaSobPressao(nivel: Int, portas: PortasAlivioMemoria) {
     portas.soltarAudioMemoria()
     portas.apararAudioDisco()
     portas.coletarPythonSeIniciado()
+    portas.desconectarProcessosOciosos()
 }

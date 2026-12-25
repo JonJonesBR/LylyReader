@@ -31,7 +31,7 @@ import kotlin.coroutines.resume
  * Runtime), a chamada IPC lança DeadObjectException — tratada como falha limpa, sem
  * derrubar o app principal. A próxima chamada reconecta a um processo novo.
  */
-object SupertonicProcessClient {
+object SupertonicProcessClient : ClienteDeProcessoIsolado {
     private const val TAG = "SupertonicProcClient"
     private const val BIND_TIMEOUT_MS = 15_000L
 
@@ -43,6 +43,11 @@ object SupertonicProcessClient {
 
     @Volatile private var service: ISupertonicSynthService? = null
     @Volatile private var connection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":supertonic", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     /** Sintetiza no processo isolado. Retorna `null` em sucesso, ou o motivo da falha. */
     suspend fun synthesize(
@@ -53,34 +58,49 @@ object SupertonicProcessClient {
         ritmo: Int? = null
     ): String? {
         val appContext = context.applicationContext
-        val svc = ensureBound(appContext) ?: run {
-            Log.e(TAG, "Could not bind to isolated Supertonic process")
-            return "não foi possível conectar ao processo isolado (:supertonic)"
-        }
-        val ritmoEfetivo = ritmo ?: com.jonjonesbr.audiobookgen.data.AppPrefs(appContext).ritmo
-        val semaphore = synthSemaphoreUnico
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
-            semaphore.withPermit {
-                withContext(Dispatchers.IO) {
-                    // rb-37: lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
-                    val paraReproducao = GuidedReadingService.ativo
-                    publicarWavSupertonic(outputFile) { temp ->
-                        svc.synthesize(text, voiceId, temp.absolutePath, paraReproducao, ritmoEfetivo)
-                            .ifBlank { null }
-                    }
+            val svc = ensureBound(appContext) ?: run {
+                Log.e(TAG, "Could not bind to isolated Supertonic process")
+                return "não foi possível conectar ao processo isolado (:supertonic)"
+            }
+            val ritmoEfetivo = ritmo ?: com.jonjonesbr.audiobookgen.data.AppPrefs(appContext).ritmo
+            sintetizarConectado(appContext, svc, text, voiceId, outputFile, ritmoEfetivo)
+        } finally {
+            vinculoOcioso.terminar(appContext)
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun sintetizarConectado(
+        appContext: Context,
+        svc: ISupertonicSynthService,
+        text: String,
+        voiceId: String,
+        outputFile: File,
+        ritmoEfetivo: Int
+    ): String? = try {
+        synthSemaphoreUnico.withPermit {
+            withContext(Dispatchers.IO) {
+                // rb-37: lido após o semáforo, logo antes do IPC, para não usar valor velho.
+                val paraReproducao = GuidedReadingService.ativo
+                publicarWavSupertonic(outputFile) { temp ->
+                    svc.synthesize(text, voiceId, temp.absolutePath, paraReproducao, ritmoEfetivo)
+                        .ifBlank { null }
                 }
             }
-        } catch (e: IOException) {
-            Log.e(TAG, "Falha ao gravar WAV do Supertonic", e)
-            "falha ao gravar WAV do Supertonic: ${e.message}"
-        } catch (e: DeadObjectException) {
-            Log.e(TAG, "Isolated Supertonic process died during synthesis (contained — app safe)", e)
-            soltarConexao(appContext, svc)
-            "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
-        } catch (e: RemoteException) {
-            Log.e(TAG, "Supertonic IPC error: ${e.message}", e)
-            "erro de IPC com o processo isolado: ${e.message}"
         }
+    } catch (e: IOException) {
+        Log.e(TAG, "Falha ao gravar WAV do Supertonic", e)
+        "falha ao gravar WAV do Supertonic: ${e.message}"
+    } catch (e: DeadObjectException) {
+        Log.e(TAG, "Isolated Supertonic process died during synthesis (contained — app safe)", e)
+        soltarConexao(appContext, svc)
+        "o processo isolado morreu durante a síntese (crash nativo — provavelmente falta de memória)"
+    } catch (e: RemoteException) {
+        Log.e(TAG, "Supertonic IPC error: ${e.message}", e)
+        "erro de IPC com o processo isolado: ${e.message}"
     }
 
     // Serializado à parte da síntese em si (mesmo motivo do SherpaProcessClient): com até 2
@@ -155,5 +175,12 @@ object SupertonicProcessClient {
             }
         }
         runCatching { appContext.unbindService(conn) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(this) {
+        val antiga = connection
+        service = null
+        connection = null
+        antiga
     }
 }

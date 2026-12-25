@@ -65,6 +65,7 @@ class MemoriaSobPressaoTest {
         assertFalse(registro.soltouAudioMemoria)
         assertFalse(registro.aparouAudioDisco)
         assertFalse(registro.coletouPython)
+        assertFalse(registro.desconectouProcessos)
     }
 
     @Test
@@ -81,6 +82,7 @@ class MemoriaSobPressaoTest {
             assertTrue(registro.soltouAudioMemoria)
             assertTrue(registro.aparouAudioDisco)
             assertTrue(registro.coletouPython)
+            assertTrue(registro.desconectouProcessos)
         }
     }
 
@@ -98,6 +100,7 @@ class MemoriaSobPressaoTest {
             assertTrue(registro.soltouAudioMemoria)
             assertTrue(registro.aparouAudioDisco)
             assertTrue(registro.coletouPython)
+            assertTrue(registro.desconectouProcessos)
         }
     }
 
@@ -171,13 +174,15 @@ class MemoriaSobPressaoTest {
         var soltouAudioMemoria = false
         var aparouAudioDisco = false
         var coletouPython = false
+        var desconectouProcessos = false
 
         val portas = PortasAlivioMemoria(
             reduzirBitmaps = { reduziuBitmaps = true },
             limparBitmaps = { limpouBitmaps = true },
             soltarAudioMemoria = { soltouAudioMemoria = true },
             apararAudioDisco = { aparouAudioDisco = true },
-            coletarPythonSeIniciado = { coletouPython = true }
+            coletarPythonSeIniciado = { coletouPython = true },
+            desconectarProcessosOciosos = { desconectouProcessos = true }
         )
     }
 

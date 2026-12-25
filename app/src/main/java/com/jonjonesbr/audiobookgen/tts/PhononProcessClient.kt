@@ -22,7 +22,7 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /** Cliente IPC serial do motor nativo Phonon, que roda no processo :phonon. */
-object PhononProcessClient {
+object PhononProcessClient : ClienteDeProcessoIsolado {
     /** Mensagem devolvida quando o processo :phonon morre no meio da síntese (o motor de voz tenta de novo). */
     const val MENSAGEM_PROCESSO_ENCERRADO = "o processo isolado do Phonon foi encerrado durante a síntese"
 
@@ -34,38 +34,59 @@ object PhononProcessClient {
 
     @Volatile private var service: IPhononSynthService? = null
     @Volatile private var connection: ServiceConnection? = null
+    private val vinculoOcioso = VinculoOcioso(":phonon", ::extrairConexaoOciosa)
+
+    override fun desconectarSeOcioso(appContext: Context) {
+        vinculoOcioso.desconectarAgoraSeOcioso(appContext)
+    }
 
     /** Devolve null em caso de sucesso, ou a mensagem de erro. */
     suspend fun synthesize(context: Context, text: String, voiceId: String, output: File): String? {
         val appContext = context.applicationContext
-        val inicio = System.currentTimeMillis()
-        val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo Phonon"
+        vinculoOcioso.iniciar()
+        ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
-            synthSemaphore.withPermit {
-                withContext(Dispatchers.IO) {
-                    // Lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
-                    val paraReproducao = GuidedReadingService.ativo
-                    svc.synthesize(text, voiceId, output.absolutePath, paraReproducao)
-                        .ifBlank { null }
-                }
-            }.also {
-                // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
-                val duracao = System.currentTimeMillis() - inicio
-                if (duracao >= LIMITE_LENTO_MS) {
-                    Log.w(TAG, "Síntese Phonon lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
-                    CrashLogWriter.log(
-                        null, "phonon_lento", "duração=${duracao} ms, chars=${text.length}, voz=$voiceId"
-                    )
-                }
-            }
-        } catch (error: DeadObjectException) {
-            Log.e(TAG, "Phonon process died during synthesis; the app process remains alive", error)
-            soltarConexao(appContext, svc)
-            MENSAGEM_PROCESSO_ENCERRADO
-        } catch (error: RemoteException) {
-            Log.e(TAG, "Phonon IPC failed: ${error.message}", error)
-            "erro de IPC com o serviço Phonon: ${error.message}"
+            val inicio = System.currentTimeMillis()
+            val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo Phonon"
+            sintetizarConectado(appContext, svc, text, voiceId, output, inicio)
+        } finally {
+            vinculoOcioso.terminar(appContext)
         }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun sintetizarConectado(
+        appContext: Context,
+        svc: IPhononSynthService,
+        text: String,
+        voiceId: String,
+        output: File,
+        inicio: Long
+    ): String? = try {
+        synthSemaphore.withPermit {
+            withContext(Dispatchers.IO) {
+                // Lido depois do semáforo, logo antes do IPC, para não usar um valor velho da espera.
+                val paraReproducao = GuidedReadingService.ativo
+                svc.synthesize(text, voiceId, output.absolutePath, paraReproducao)
+                    .ifBlank { null }
+            }
+        }.also {
+            // Registro para diagnosticar travas intermitentes: síntese normal leva poucos segundos.
+            val duracao = System.currentTimeMillis() - inicio
+            if (duracao >= LIMITE_LENTO_MS) {
+                Log.w(TAG, "Síntese Phonon lenta: ${duracao} ms (${text.length} chars, voz=$voiceId)")
+                CrashLogWriter.log(
+                    null, "phonon_lento", "duração=${duracao} ms, chars=${text.length}, voz=$voiceId"
+                )
+            }
+        }
+    } catch (error: DeadObjectException) {
+        Log.e(TAG, "Phonon process died during synthesis; the app process remains alive", error)
+        soltarConexao(appContext, svc)
+        MENSAGEM_PROCESSO_ENCERRADO
+    } catch (error: RemoteException) {
+        Log.e(TAG, "Phonon IPC failed: ${error.message}", error)
+        "erro de IPC com o serviço Phonon: ${error.message}"
     }
 
     private suspend fun ensureBound(context: Context): IPhononSynthService? {
@@ -132,5 +153,12 @@ object PhononProcessClient {
             }
         }
         runCatching { appContext.unbindService(conn) }
+    }
+
+    private fun extrairConexaoOciosa(): ServiceConnection? = synchronized(this) {
+        val antiga = connection
+        service = null
+        connection = null
+        antiga
     }
 }
