@@ -242,6 +242,7 @@ pub struct UnifiedThermalManager {
     // Thermal tracking
     high_power_usage_time: Duration,
     last_mode_switch: Instant,
+    last_update: Instant,
     
     // Performance tracking
     baseline_rtf: Option<f32>,
@@ -264,12 +265,14 @@ impl UnifiedThermalManager {
             config.max_high_power_duration
         );
         
+        let now = Instant::now();
         Self {
             topology,
             config,
             current_mode: ThermalMode::ColdStart,
             high_power_usage_time: Duration::ZERO,
-            last_mode_switch: Instant::now(),
+            last_mode_switch: now,
+            last_update: now,
             baseline_rtf: None,
             recent_rtf: Vec::with_capacity(5),
         }
@@ -288,11 +291,14 @@ impl UnifiedThermalManager {
         }
         
         let rtf_degradation = self.detect_throttling();
-        let elapsed = self.last_mode_switch.elapsed();
+        let now = Instant::now();
+        let delta = now.duration_since(self.last_update);
+        self.last_update = now;
+        let elapsed = now.duration_since(self.last_mode_switch);
         
-        // Track high-power usage
+        // Track high-power usage (acumula apenas o delta desde a última chamada, não o tempo total).
         if matches!(self.current_mode, ThermalMode::ColdStart | ThermalMode::Sustained) {
-            self.high_power_usage_time += elapsed;
+            self.high_power_usage_time += delta;
         }
         
         let new_mode = self.decide_mode(buffer_seconds, rtf_degradation, elapsed);

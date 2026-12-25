@@ -3,20 +3,80 @@ use jni::objects::{JClass, JString, JObject, JValue};
 use jni::sys::{jlong, jint, jfloat, jbyteArray};
 use android_logger::Config;
 use log::LevelFilter;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 use std::path::{Path, PathBuf};
 
 mod helper;
 mod lang;
 mod thermal;
 
-use helper::{load_text_to_speech, load_voice_style, load_and_mix_voice_styles, TextToSpeech};
+use helper::{load_text_to_speech, load_voice_style, load_and_mix_voice_styles, Style, TextToSpeech};
 use thermal::{UnifiedThermalManager, SocClass};
+
+#[derive(PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+fn file_stamp(path: &str) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some(FileStamp {
+        len: meta.len(),
+        modified: meta.modified().ok(),
+    })
+}
+
+struct CachedStyle {
+    key: String,
+    stamps: Vec<Option<FileStamp>>,
+    style: Style,
+}
 
 struct SupertonicEngine {
     tts: TextToSpeech,
     thermal: UnifiedThermalManager,
     last_rtf: f32,
+    cached_style: Option<CachedStyle>,
+}
+
+impl SupertonicEngine {
+    fn ensure_style(&mut self, style_path: &str) -> anyhow::Result<()> {
+        let stamps: Vec<Option<FileStamp>> = if style_path.contains(';') {
+            let parts: Vec<&str> = style_path.split(';').collect();
+            if parts.len() == 3 {
+                vec![file_stamp(&sanitize_path(parts[0])), file_stamp(&sanitize_path(parts[1]))]
+            } else {
+                anyhow::bail!("Invalid mix format. Expected: path1;path2;alpha");
+            }
+        } else {
+            vec![file_stamp(&sanitize_path(style_path))]
+        };
+
+        let cache_hit = self
+            .cached_style
+            .as_ref()
+            .is_some_and(|c| c.key == style_path && c.stamps == stamps);
+
+        if !cache_hit {
+            let loaded = if style_path.contains(';') {
+                let parts: Vec<&str> = style_path.split(';').collect();
+                let p1 = sanitize_path(parts[0]);
+                let p2 = sanitize_path(parts[1]);
+                let alpha = parts[2].parse::<f32>().unwrap_or(0.5);
+                load_and_mix_voice_styles(&p1, &p2, alpha)?
+            } else {
+                let p = sanitize_path(style_path);
+                load_voice_style(&[p], false)?
+            };
+            self.cached_style = Some(CachedStyle {
+                key: style_path.to_string(),
+                stamps,
+                style: loaded,
+            });
+        }
+        Ok(())
+    }
 }
 
 // VULN-003 fix: Path sanitization helper
@@ -92,6 +152,7 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_init(
         tts,
         thermal,
         last_rtf: 1.0,
+        cached_style: None,
     };
 
     Box::into_raw(Box::new(engine)) as jlong
@@ -131,40 +192,28 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_synthesiz
         Err(_) => return std::ptr::null_mut()
     };
 
-    engine.thermal.update(buffer_seconds, engine.last_rtf);
+    if buffer_seconds > 0.0 {
+        engine.thermal.update(buffer_seconds, engine.last_rtf);
+    }
 
-    let style = if style_path.contains(';') {
-        let parts: Vec<&str> = style_path.split(';').collect();
-        if parts.len() == 3 {
-            let p1 = sanitize_path(parts[0]);
-            let p2 = sanitize_path(parts[1]);
-            let alpha = parts[2].parse::<f32>().unwrap_or(0.5);
-            match load_and_mix_voice_styles(&p1, &p2, alpha) {
-                Ok(s) => s,
-                Err(e) => {
-                    log::error!("Failed to mix voice styles: {:?}", e);
-                    return std::ptr::null_mut();
-                }
-            }
-        } else {
-            log::error!("Invalid mix format. Expected: path1;path2;alpha");
-            return std::ptr::null_mut();
-        }
-    } else {
-        let p = sanitize_path(&style_path);
-        match load_voice_style(&[p], false) {
-            Ok(s) => s,
-            Err(e) => {
-                log::error!("Failed to load voice style: {:?}", e);
-                return std::ptr::null_mut();
-            }
+    if let Err(e) = engine.ensure_style(&style_path) {
+        log::error!("Failed to load voice style: {:?}", e);
+        return std::ptr::null_mut();
+    }
+    let style = &engine.cached_style.as_ref().unwrap().style;
+
+    let has_listeners = match env.call_method(&instance, "hasListeners", "()Z", &[]) {
+        Ok(v) => v.z().unwrap_or(true),
+        Err(_) => {
+            let _ = env.exception_clear();
+            true
         }
     };
 
     let start = Instant::now();
     let mut last_progress_call = Instant::now();
     
-    let synthesis_result = engine.tts.call(&text, &lang, &style, steps as usize, speed, 0.1, |curr, total, audio_chunk| {
+    let synthesis_result = engine.tts.call(&text, &lang, style, steps as usize, speed, 0.1, |curr, total, audio_chunk| {
         // Check for cancellation
         let is_cancelled = match env.call_method(&instance, "isCancelled", "()Z", &[]) {
             Ok(v) => v.z().unwrap_or(false),
@@ -172,6 +221,10 @@ pub extern "system" fn Java_com_brahmadeo_supertonic_tts_SupertonicTTS_synthesiz
         };
         if is_cancelled {
             return false;
+        }
+
+        if !has_listeners {
+            return true;
         }
 
         // Send audio chunk if available
