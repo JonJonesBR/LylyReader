@@ -31,7 +31,9 @@ internal data class PedidoPorOracoes(
     val speedVal: Float,
     val synthesizer: TtsSynthesizer,
     // A reserva e o gatilho usam a mesma velocidade durante todo o parágrafo.
-    val velocidadeDaReserva: Float = speedVal
+    val velocidadeDaReserva: Float = speedVal,
+    // Falso quando o parágrafo inteiro usa a voz do próprio personagem (sem alterar tom sobre voz de personagem).
+    val aplicarTomDasFalas: Boolean = true
 )
 
 internal data class UnidadeParaReproduzir(
@@ -145,7 +147,11 @@ internal class ReproducaoPorOracoes(
         val minhaGeracao = callbacks.geracaoAtual()
         estado.intervalo = null
         callbacks.entrarModoOracoes(pedido.paragraphText.length.coerceAtLeast(1))
-        val partesDasFalas = callbacks.partesParaTomDasFalas(pedido.paragraphText)
+        val partesDasFalas = if (pedido.aplicarTomDasFalas) {
+            callbacks.partesParaTomDasFalas(pedido.paragraphText)
+        } else {
+            null
+        }
         // Posições das orações são reais no parágrafo (com os espaços): o total é onde a última termina.
         val totalDasOracoes = pedido.oracoes.lastOrNull()
             ?.let { it.charsAcumulados + it.texto.length }

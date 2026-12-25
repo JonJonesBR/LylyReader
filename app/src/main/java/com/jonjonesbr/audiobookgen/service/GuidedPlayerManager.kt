@@ -168,6 +168,9 @@ class GuidedPlayerManager(
             if (field != value) transicoesDaNarracao?.reiniciar()
             field = value
             perfil.carregarPara(value)
+            if (value.isNotBlank()) {
+                reproducaoPorFalantes.vozesAtivas = appPrefs.vozesPersonagensAtivas(value)
+            }
         }
 
     /** Ajustes de áudio em vigor para este livro: o perfil dele, ou os globais de Configurações › Áudio. */
@@ -364,7 +367,11 @@ class GuidedPlayerManager(
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
             },
-            aoConcluirParagrafo = { onPlaybackCompleted() }
+            aoConcluirParagrafo = { onPlaybackCompleted() },
+            consumirPrimeiroSegmento = { indice, vozSeg, ritmo, texto ->
+                antecipacao.consumirPrimeiraOracao(indice, vozSeg, ritmo, texto)
+            },
+            aoIniciarUltimoSegmento = { ritmo -> agendarProximoComNarrador(ritmo) }
         )
     )
 
@@ -388,8 +395,8 @@ class GuidedPlayerManager(
                 }
             },
             partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
-            agendarProximoParagrafo = { voz, ritmo, synthesizer ->
-                antecipacao.agendarProximo(voz, ritmo, synthesizer)
+            agendarProximoParagrafo = { _, ritmo, _ ->
+                agendarProximoComNarrador(ritmo)
             },
             reproduzirUnidade = { unidade, aoIniciar ->
                 oracaoCharsInicio = unidade.oracao.charsAcumulados
@@ -488,6 +495,9 @@ class GuidedPlayerManager(
             usaPipelineDeOracoes = { motor -> usaPipelineDeOracoes(motor) },
             criarSintetizador = { motor ->
                 TtsSynthesizer.para(motor, context, pythonUseCase, caminhoArquivo) { getOnnxEngine() }
+            },
+            planoDoParagrafo = { indice, vozNarrador ->
+                reproducaoPorFalantes.planoDoParagrafo(indice, vozNarrador)
             }
         )
     )
@@ -526,7 +536,9 @@ class GuidedPlayerManager(
             progressoAtual = { _state.value.progressPct },
             multiplicadorVelocidade = { speedMultiplier },
             oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz) },
-            temFalasDeOutraVoz = { indice, voz -> reproducaoPorFalantes.temFalasDeOutraVoz(indice, voz) },
+            planoDoParagrafo = { indice, vozNarrador ->
+                reproducaoPorFalantes.planoDoParagrafo(indice, vozNarrador)
+            },
             aguardarOracoesPendentes = { reproducaoPorOracoes.aguardarPendentes() },
             obterParagrafoPrefetch = { indice -> prefetchParagrafos.obter(indice) },
             registrarParagrafoPrefetch = { indice, audio -> prefetchParagrafos.registrar(indice, audio) },
@@ -798,6 +810,33 @@ class GuidedPlayerManager(
     fun setSpeakerAttribution(result: SpeakerAttributionResult?) {
         transicoesDaNarracao?.invalidar()
         reproducaoPorFalantes.definirAtribuicao(result)
+        if (caminhoArquivo.isNotBlank()) {
+            reproducaoPorFalantes.vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
+        }
+        antecipacao.limpar()
+        prefetchParagrafos.cancelarELimpar()
+    }
+
+    /** Alterna em tempo real entre vozes dos personagens e só narrador, preservando o elenco salvo. */
+    fun definirVozesDePersonagensAtivas(ativo: Boolean) {
+        transicoesDaNarracao?.invalidar()
+        reproducaoPorFalantes.vozesAtivas = ativo
+        antecipacao.limpar()
+        prefetchParagrafos.cancelarELimpar()
+        cancelarPreparo()
+    }
+
+    private fun agendarProximoComNarrador(ritmo: Int) {
+        val (vozNarrador, motorNarrador) = vozEMotorAtuais()
+        val motorEfetivoNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorNarrador)
+        if (usaPipelineDeOracoes(motorEfetivoNarrador)) {
+            val synthesizerNarrador = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
+                motorEfetivoNarrador, context, pythonUseCase, caminhoArquivo
+            ) { getOnnxEngine() }
+            antecipacao.agendarProximo(vozNarrador, motorEfetivoNarrador, ritmo, synthesizerNarrador)
+        } else {
+            prefetchParagrafos.agendar(currentIndex + 1)
+        }
     }
 
     fun play(index: Int, saltoDeCapitulo: Boolean = false) {
@@ -872,36 +911,46 @@ class GuidedPlayerManager(
             val ritmo = appPrefs.ritmo
             val speedVal = ritmo / RITMO_BASE
 
-            val (voz, motor) = vozEMotorAtuais()
+            val (vozNarrador, motorNarrador) = vozEMotorAtuais()
             conferirConfigDaTransicao()
-            registrarConfigDaLeituraUmaVez(voz, motor)
+            registrarConfigDaLeituraUmaVez(vozNarrador, motorNarrador)
 
-            val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
-            val synthesizer = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
-                motorEfetivo, context, pythonUseCase, caminhoArquivo
-            ) { getOnnxEngine() }
+            val motorEfetivoNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorNarrador)
 
             try {
                 val paragraphText = paragraphs[index].texto
-                val voicePlan = reproducaoPorFalantes.planoMultiVoz(index, voz)
+                val voicePlan = reproducaoPorFalantes.planoMultiVoz(index, vozNarrador)
                 if (voicePlan != null) {
+                    if (usaPipelineDeOracoes(motorEfetivoNarrador)) {
+                        antecipacao.prepararParaTocar(index, vozNarrador, ritmo)
+                    }
                     reproducaoPorFalantes.tocar(
                         PedidoPorFalantes(
                             segments = voicePlan,
                             paragraphText = paragraphText,
-                            narratorVoice = voz,
-                            fallbackEngine = motorEfetivo,
+                            narratorVoice = vozNarrador,
+                            fallbackEngine = motorEfetivoNarrador,
                             ritmo = ritmo,
-                            speedVal = speedVal
+                            speedVal = speedVal,
+                            paragraphIndex = index
                         )
                     )
                     return@launch
                 }
+
+                val vozPersonagem = reproducaoPorFalantes.vozUnicaDePersonagem(index, vozNarrador)
+                val ehVozDePersonagem = vozPersonagem != null
+                val voz = vozPersonagem ?: vozNarrador
+                val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motorNarrador)
+                val synthesizer = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
+                    motorEfetivo, context, pythonUseCase, caminhoArquivo
+                ) { getOnnxEngine() }
+
                 // O handoff pode ainda estar sintetizando quando o áudio anterior acaba.
                 // Consome esse lote antes de consultar os caches, sem duplicar a síntese
                 // nem cancelar a segunda oração ao disparar o handoff seguinte.
                 if (usaPipelineDeOracoes(motorEfetivo)) {
-                    antecipacao.prepararParaTocar(index, voz, ritmo)
+                    antecipacao.prepararParaTocar(index, vozNarrador, ritmo)
                 }
 
                 // Toca o parágrafo como sequência de orações sintetizadas em pipeline (a
@@ -939,7 +988,8 @@ class GuidedPlayerManager(
                             ritmo = ritmo,
                             speedVal = speedVal,
                             synthesizer = synthesizer,
-                            velocidadeDaReserva = speedVal * speedMultiplier
+                            velocidadeDaReserva = speedVal * speedMultiplier,
+                            aplicarTomDasFalas = !ehVozDePersonagem
                         )
                     )
                     return@launch
@@ -963,7 +1013,14 @@ class GuidedPlayerManager(
                 }
 
                 val audioPath = cachedPrefetch ?: withContext(Dispatchers.IO) {
-                    synthesizer.synthesize(paragraphText, voz, ritmo)
+                    synthesizer.synthesize(paragraphText, voz, ritmo) ?: if (ehVozDePersonagem) {
+                        Log.w(TAG, "Voz do personagem indisponível; usando narrador no parágrafo $index")
+                        com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
+                            motorEfetivoNarrador, context, pythonUseCase, caminhoArquivo
+                        ) { getOnnxEngine() }.synthesize(paragraphText, vozNarrador, ritmo)
+                    } else {
+                        null
+                    }
                 }
 
                 if (audioPath != null) {
@@ -974,7 +1031,7 @@ class GuidedPlayerManager(
                         currentBaseSpeed = speedVal
                         aguardarRetomada()
                         val fatorFala = perfil.aplicarTimbreDoTrecho(
-                            perfil.partesParaTomDasFalas(paragraphText),
+                            if (ehVozDePersonagem) null else perfil.partesParaTomDasFalas(paragraphText),
                             0,
                             paragraphText.length,
                             paragraphText.length
@@ -991,11 +1048,7 @@ class GuidedPlayerManager(
                         
                         // Unidade única local não passa pelo loop de orações: inicia aqui
                         // o mesmo handoff, aproveitando o áudio atual para preparar o próximo.
-                        if (usaPipelineDeOracoes(motorEfetivo)) {
-                            antecipacao.agendarProximo(voz, ritmo, synthesizer)
-                        } else {
-                            prefetchParagrafos.agendar(currentIndex + 1)
-                        }
+                        agendarProximoComNarrador(ritmo)
                     } else {
                         transicoesDaNarracao?.invalidar()
                         _state.update {
@@ -1029,7 +1082,7 @@ class GuidedPlayerManager(
             } catch (e: Exception) {
                 transicoesDaNarracao?.invalidar()
                 Log.e(TAG, "Error in play workflow", e)
-                CrashLogWriter.log(e, "play", "index=$index, voz=$voz, motor=$motorEfetivo")
+                CrashLogWriter.log(e, "play", "index=$index, voz=$vozNarrador, motor=$motorEfetivoNarrador")
                 _state.update {
                     GuidedState(
                         index, isPlaying = false, isLoading = false,
@@ -1372,12 +1425,14 @@ class GuidedPlayerManager(
         if (texto.none { it.isLetterOrDigit() }) return emptyList()
         val plano = reproducaoPorFalantes.planoMultiVoz(index, voz)
         if (plano != null) return plano.map { it.text to it.voiceId }
-        if (usaPipelineDeOracoes(motorEfetivo)) {
+        val vozEfetiva = reproducaoPorFalantes.vozUnicaDePersonagem(index, voz) ?: voz
+        val motorDaVoz = VoiceCatalog.effectiveEngine(vozEfetiva, motorEfetivo)
+        if (usaPipelineDeOracoes(motorDaVoz)) {
             // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
-            val oracoes = oracoesDoParagrafo(texto, voz)
-            if (oracoes.size > 1) return oracoes.map { it.textoParaSintese to voz }
+            val oracoes = oracoesDoParagrafo(texto, vozEfetiva)
+            if (oracoes.size > 1) return oracoes.map { it.textoParaSintese to vozEfetiva }
         }
-        return listOf(texto to voz)
+        return listOf(texto to vozEfetiva)
     }
 
     /** Quantas unidades o preparo de [desde]..[ate] sintetizaria (para estimar e confirmar com o usuário). */

@@ -614,6 +614,10 @@
     <string name="character_voice_use_narrator">Usar la voz del narrador</string>
     <string name="character_voice_choose">Elegir una voz</string>
     <string name="character_voice_saved">Se guardó la voz del personaje.</string>
+    <string name="character_voices_mode_cast">Modo: Voces de los personajes (toca para solo narrador)</string>
+    <string name="character_voices_mode_narrator_only">Modo: Solo narrador (toca para voces de los personajes)</string>
+    <string name="character_voices_mode_cast_toast">Voces de los personajes activadas para este libro.</string>
+    <string name="character_voices_mode_narrator_only_toast">Usando solo la voz del narrador (elenco guardado).</string>
     <string name="desc_config_livro">Define la voz y la velocidad de la lectura guiada de este libro antes de empezar a escuchar.</string>
     <string name="label_voz_config_livro">Voz</string>
     <string name="label_velocidade_config_livro">Velocidad</string>
