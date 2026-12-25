@@ -695,7 +695,7 @@ private class ListaDialogoPersonagens(val itens: Array<String>, val temItemModo:
     val deslocamento: Int get() = if (temItemModo) 1 else 0
 }
 
-private fun exibirDialogoPersonagensVazio(activity: AppCompatActivity, dialogos: DialogosDaTela) {
+private fun exibirDialogoPersonagensVazio(activity: AppCompatActivity, dialogos: DialogosAbertos) {
     dialogos.mostrar(
         androidx.appcompat.app.AlertDialog.Builder(activity)
             .setTitle(R.string.character_voices_title)

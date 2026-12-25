@@ -450,11 +450,7 @@ class GuidedPlayerManager(
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
             },
-            aoConcluirParagrafo = { onPlaybackCompleted() },
-            consumirPrimeiroSegmento = { indice, vozSeg, ritmo, texto ->
-                antecipacao.consumirPrimeiraOracao(indice, vozSeg, ritmo, texto)
-            },
-            aoIniciarUltimoSegmento = { ritmo -> agendarProximoComNarrador(ritmo) }
+            aoConcluirParagrafo = { onPlaybackCompleted() }
         )
     )
 
@@ -1086,7 +1082,7 @@ class GuidedPlayerManager(
             } catch (e: Exception) {
                 transicoesDaNarracao?.invalidar()
                 Log.e(TAG, "Error in play workflow", e)
-                CrashLogWriter.log(e, "play", "index=$index, voz=$voz, motor=$motorEfetivo")
+                CrashLogWriter.log(e, "play", "index=$index, voz=$vozNarrador, motor=$motorEfetivoNarrador")
                 _state.update {
                     GuidedState(
                         index, isPlaying = false, isLoading = false,
