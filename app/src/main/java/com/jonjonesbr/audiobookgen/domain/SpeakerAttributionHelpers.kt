@@ -1,8 +1,5 @@
 package com.jonjonesbr.audiobookgen.domain
 
-/** Confiança da atribuição offline de uma fala (orienta revisão e modo híbrido de IA). */
-enum class SpeechConfidence { HIGH, AMBIGUOUS }
-
 private const val MAX_LEN_CABECALHO_CENA = 60
 private const val MIN_LEN_SOBRENOME_FUSAO = 3
 private const val MIN_LEN_FALA_VOCATIVO = 3
@@ -14,7 +11,7 @@ private val CHAPTER_HEADING = Regex(
     RegexOption.IGNORE_CASE
 )
 private val ROMAN_HEADING = Regex("^[IVXLCDM]{1,7}\\.?$")
-private val VOCATIVE_PREFIX = "(?:(?:ei|oi|ol[áa]|escuta|escute|olha|olhe|diga|me\\s+diga|" +
+private const val VOCATIVE_PREFIX = "(?:(?:ei|oi|ol[áa]|escuta|escute|olha|olhe|diga|me\\s+diga|" +
     "venha|vem|escucha|oye|mira|hey|listen|look),?\\s+)?"
 private val MALE_TITLES = setOf(
     "sr", "senhor", "seu", "dom", "dr", "doutor", "prof", "professor",
@@ -146,17 +143,15 @@ internal fun detectarVocativo(
 ): String? {
     val limpo = fala.trim()
     if (limpo.length < MIN_LEN_FALA_VOCATIVO) return null
-    val encontrados = linkedSetOf<String>()
-    for (id in elencoPermitido) {
-        if (id == falanteAtual) continue
-        val nomeOriginal = nomesDeExibicao[id] ?: continue
-        val variantes = listOf(nomeOriginal, removerTitulo(nomeOriginal).trim())
-            .filter { it.length >= MIN_LEN_NOME_VOCATIVO }
-            .distinct()
-        if (variantes.any { casaVocativo(limpo, it) }) {
-            encontrados += id
+    val encontrados = elencoPermitido
+        .filter { it != falanteAtual }
+        .filter { id ->
+            val nomeOriginal = nomesDeExibicao[id] ?: return@filter false
+            val variantes = listOf(nomeOriginal, removerTitulo(nomeOriginal).trim())
+                .filter { it.length >= MIN_LEN_NOME_VOCATIVO }
+                .distinct()
+            variantes.any { casaVocativo(limpo, it) }
         }
-    }
     return encontrados.singleOrNull()
 }
 

@@ -19,6 +19,9 @@ data class ParagraphSpeakerSegments(
 
 data class VoiceAssignedSegment(val text: String, val voiceId: String)
 
+/** Confiança da atribuição offline de uma fala (orienta revisão e modo híbrido de IA). */
+enum class SpeechConfidence { HIGH, AMBIGUOUS }
+
 data class SpeakerAttributionResult(
     val speakers: List<DetectedSpeaker>,
     val paragraphs: List<ParagraphSpeakerSegments>
@@ -406,25 +409,26 @@ object OfflineSpeakerAttributor {
             SpeechSpan(match.range.first, match.range.first, match.range.last + 1, match.value, match.range.last + 1)
         }.toList()
         val dashed = dashSpans(text, quoted)
-        if (quoted.isEmpty() && dashed.isEmpty() && detectarFalaAspasSemFechamento(text)) {
-            return ParsedParagraph(listOf(Part(text.trim(), speech = true, attribution = null, unclosedQuote = true)))
-        }
-        val spans = (quoted + dashed).sortedBy { it.containerStart }
         val parts = mutableListOf<Part>()
-        var cursor = 0
-        spans.forEach { span ->
-            if (span.containerStart < cursor) return@forEach
-            addPart(parts, false, null, text.substring(cursor, span.containerStart))
-            val before = text.substring(maxOf(0, span.speechStart - 100), span.speechStart)
-            val after = text.substring(
-                span.speechEndExclusive,
-                minOf(text.length, span.speechEndExclusive + 101)
-            )
-            addPart(parts, true, attributionAfter(after) ?: attributionBefore(before), span.text)
-            cursor = span.resumeAt
+        if (quoted.isEmpty() && dashed.isEmpty() && detectarFalaAspasSemFechamento(text)) {
+            parts += Part(text.trim(), speech = true, attribution = null, unclosedQuote = true)
+        } else {
+            val spans = (quoted + dashed).sortedBy { it.containerStart }
+            var cursor = 0
+            spans.forEach { span ->
+                if (span.containerStart < cursor) return@forEach
+                addPart(parts, false, null, text.substring(cursor, span.containerStart))
+                val before = text.substring(maxOf(0, span.speechStart - 100), span.speechStart)
+                val after = text.substring(
+                    span.speechEndExclusive,
+                    minOf(text.length, span.speechEndExclusive + 101)
+                )
+                addPart(parts, true, attributionAfter(after) ?: attributionBefore(before), span.text)
+                cursor = span.resumeAt
+            }
+            addPart(parts, false, null, text.substring(cursor))
+            if (parts.isEmpty()) addPart(parts, false, null, text)
         }
-        addPart(parts, false, null, text.substring(cursor))
-        if (parts.isEmpty()) addPart(parts, false, null, text)
         return ParsedParagraph(parts)
     }
 

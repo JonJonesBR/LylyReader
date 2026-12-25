@@ -80,15 +80,11 @@ object SpeakerAiPlanner {
 
     private fun contextoParaLoteHibrido(classify: List<Int>): List<Int> {
         val classifySet = classify.toSet()
-        val contexto = linkedSetOf<Int>()
-        classify.forEach { idx ->
-            if (idx - 1 !in classifySet) {
-                for (c in (idx - CONTEXT_PARAGRAPHS).coerceAtLeast(0) until idx) {
-                    if (c !in classifySet) contexto += c
-                }
-            }
-        }
-        return contexto.sorted()
+        return classify
+            .filter { idx -> idx - 1 !in classifySet }
+            .flatMap { idx -> ((idx - CONTEXT_PARAGRAPHS).coerceAtLeast(0) until idx).filter { it !in classifySet } }
+            .distinct()
+            .sorted()
     }
 
     /** Texto do parágrafo com cada fala marcada como ⟦n⟧…⟦/n⟧ (n = número da fala no parágrafo). */
