@@ -30,28 +30,61 @@ object SpeakerAiPlanner {
     fun dialogueParagraphs(paragraphs: List<String>): List<Int> =
         paragraphs.indices.filter { index -> OfflineSpeakerAttributor.partsOf(paragraphs[index]).any { it.speech } }
 
-    /** Agrupa os parágrafos com fala, em ordem, em lotes de tamanho limitado. */
-    fun planBatches(paragraphs: List<String>, skip: Set<Int> = emptySet()): List<Batch> {
-        val pending = dialogueParagraphs(paragraphs).filter { it !in skip }
+    /**
+     * Agrupa os parágrafos com fala, em ordem, em lotes de tamanho limitado.
+     * Quando [onlyAmbiguous] é verdadeiro (modo híbrido), envia apenas os parágrafos com falas
+     * ambíguas na análise offline, acompanhados de contexto curto ao redor de cada trecho.
+     */
+    fun planBatches(
+        paragraphs: List<String>,
+        skip: Set<Int> = emptySet(),
+        onlyAmbiguous: Boolean = false,
+        aiOverrides: Map<Pair<Int, Int>, String> = emptyMap(),
+        edits: SpeakerEdits = SpeakerEdits.EMPTY
+    ): List<Batch> {
+        val candidates = if (onlyAmbiguous) {
+            OfflineSpeakerAttributor.ambiguousDialogueParagraphs(
+                paragraphs,
+                aiOverrides = aiOverrides,
+                edits = edits
+            ).sorted()
+        } else {
+            dialogueParagraphs(paragraphs)
+        }
+        val pending = candidates.filter { it !in skip }
         val batches = mutableListOf<Batch>()
         var current = mutableListOf<Int>()
         var chars = 0
         fun flush() {
             if (current.isEmpty()) return
-            val first = current.first()
-            val context = (first - CONTEXT_PARAGRAPHS until first).filter { it >= 0 && it !in current }
+            val context = if (onlyAmbiguous) {
+                contextoParaLoteHibrido(current)
+            } else {
+                val first = current.first()
+                (first - CONTEXT_PARAGRAPHS until first).filter { it >= 0 && it !in current }
+            }
             batches += Batch(current.toList(), context)
             current = mutableListOf()
             chars = 0
         }
         pending.forEach { index ->
             val size = paragraphs[index].length
-            if (current.isNotEmpty() && (chars + size > MAX_CHARS_PER_BATCH || current.size >= MAX_PARAGRAPHS_PER_BATCH)) flush()
+            val estourou = chars + size > MAX_CHARS_PER_BATCH || current.size >= MAX_PARAGRAPHS_PER_BATCH
+            if (current.isNotEmpty() && estourou) flush()
             current += index
             chars += size
         }
         flush()
         return batches
+    }
+
+    private fun contextoParaLoteHibrido(classify: List<Int>): List<Int> {
+        val classifySet = classify.toSet()
+        return classify
+            .filter { idx -> idx - 1 !in classifySet }
+            .flatMap { idx -> ((idx - CONTEXT_PARAGRAPHS).coerceAtLeast(0) until idx).filter { it !in classifySet } }
+            .distinct()
+            .sorted()
     }
 
     /** Texto do parágrafo com cada fala marcada como ⟦n⟧…⟦/n⟧ (n = número da fala no parágrafo). */
@@ -74,6 +107,7 @@ Para TODAS as falas dos parágrafos marcados "CLASSIFICAR", diga quem fala. Os p
 
 Regras:
 - Personagens já conhecidos: $conhecidos. Se for uma dessas pessoas, use o nome EXATAMENTE como está na lista.
+- Se um personagem aparecer com apelido, sobrenome ou título (ex.: "Sr. Darcy" e "Darcy"), use sempre o mesmo nome.
 - Se for uma pessoa nova, use o nome curto pelo qual o livro a chama (sem títulos como "Sr." ou "Dona").
 - Use "NARRADOR" se a fala é do próprio narrador (livro em primeira pessoa), se é uma voz coletiva/indefinida ou se o texto não permite saber. Não invente.
 - Deduza pelo contexto: verbos de fala, quem acabou de agir, alternância do diálogo, vocativos.
@@ -347,7 +381,11 @@ class SpeakerAiStore(private val directory: File) {
 }
 
 /** Percorre os lotes, chama a IA e junta as correções; o andamento é salvo a cada lote (dá para retomar). */
-class SpeakerAiRunner(private val client: AiTextClient) {
+class SpeakerAiRunner(
+    private val client: AiTextClient,
+    private val onlyAmbiguous: Boolean = false,
+    private val edits: SpeakerEdits = SpeakerEdits.EMPTY
+) {
     data class Progress(val batchesDone: Int, val batchesTotal: Int)
 
     suspend fun run(
@@ -359,7 +397,13 @@ class SpeakerAiRunner(private val client: AiTextClient) {
     ): SpeakerAiStore.State {
         val labels = initial.labels.toMutableMap()
         val done = initial.doneParagraphs.toMutableSet()
-        val batches = SpeakerAiPlanner.planBatches(paragraphs, done)
+        val batches = SpeakerAiPlanner.planBatches(
+            paragraphs,
+            skip = done,
+            onlyAmbiguous = onlyAmbiguous,
+            aiOverrides = labels,
+            edits = edits
+        )
         onProgress(Progress(0, batches.size))
         batches.forEachIndexed { position, batch ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()

@@ -207,7 +207,10 @@ class ReaderPersonagensController(
         }
         val textos = speakerAnalysisParagraphs ?: return
         val estado = speakerAiStore.load(caminhoArquivo, textos)
-        val lotes = SpeakerAiPlanner.planBatches(textos, estado.doneParagraphs)
+        val edicoes = speakerEditsStore.load(caminhoArquivo, textos)
+        val lotes = SpeakerAiPlanner.planBatches(
+            textos, estado.doneParagraphs, onlyAmbiguous = true, aiOverrides = estado.labels, edits = edicoes
+        )
         if (lotes.isEmpty()) {
             Toast.makeText(activity, R.string.character_ai_nothing, Toast.LENGTH_LONG).show()
             return
@@ -335,7 +338,8 @@ class ReaderPersonagensController(
             var mensagem: String? = null
             try {
                 val elenco = speakerAttribution?.speakers?.map { it.name }.orEmpty()
-                SpeakerAiRunner(cliente).run(
+                val edicoes = speakerEditsStore.load(identidade, textos)
+                SpeakerAiRunner(cliente, onlyAmbiguous = true, edits = edicoes).run(
                     paragraphs = textos,
                     initial = inicial,
                     localCast = elenco,

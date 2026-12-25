@@ -19,6 +19,9 @@ data class ParagraphSpeakerSegments(
 
 data class VoiceAssignedSegment(val text: String, val voiceId: String)
 
+/** Confiança da atribuição offline de uma fala (orienta revisão e modo híbrido de IA). */
+enum class SpeechConfidence { HIGH, AMBIGUOUS }
+
 data class SpeakerAttributionResult(
     val speakers: List<DetectedSpeaker>,
     val paragraphs: List<ParagraphSpeakerSegments>
@@ -50,12 +53,12 @@ object OfflineSpeakerAttributor {
     const val MAX_CHARACTER_SPEAKERS = 15
 
     /** Subir quando o algoritmo mudar: os mapas em cache de versões anteriores são reanalisados. */
-    const val ANALYSIS_VERSION = 4
+    const val ANALYSIS_VERSION = 5
 
-    /** Parágrafos sem fala depois dos quais a alternância e o pronome deixam de valer. */
-    private const val MAX_GAP_PARAGRAPHS = 3
+    /** Parágrafos sem fala depois dos quais a memória de cena (pronomes/personagens ativos) zera. */
+    private const val SCENE_MAX_GAP = 10
 
-    /** Para alternar falas, a última fala resolvida pode estar a até este nº de parágrafos (narração no meio vale). */
+    /** Para alternância e vocativo, a última fala resolvida pode estar a até este nº de parágrafos. */
     private const val ALTERNATION_MAX_GAP = 2
 
     private const val TITLE_ABBREVIATION = "(?:(?i:sra?|srta|dra?|profa?|mrs?|ms)|D)\\."
@@ -121,7 +124,12 @@ object OfflineSpeakerAttributor {
         val other: Boolean = false
     )
 
-    private data class Part(val text: String, val speech: Boolean, val attribution: Attribution?)
+    private data class Part(
+        val text: String,
+        val speech: Boolean,
+        val attribution: Attribution?,
+        val unclosedQuote: Boolean = false
+    )
     private data class SpeechSpan(
         val containerStart: Int,
         val speechStart: Int,
@@ -131,6 +139,11 @@ object OfflineSpeakerAttributor {
         val resumeAt: Int
     )
     private data class ParsedParagraph(val parts: List<Part>)
+    private data class ResolvedPart(val speakerId: String, val confidence: SpeechConfidence)
+    private data class AnalysisPass(
+        val result: SpeakerAttributionResult,
+        val ambiguousParagraphs: Set<Int>
+    )
 
     /** Marca no mapa de correções da IA: a fala é do narrador (ou não dá para saber). */
     const val AI_NARRATOR = ""
@@ -159,7 +172,28 @@ object OfflineSpeakerAttributor {
         maxCharacterSpeakers: Int = MAX_CHARACTER_SPEAKERS,
         aiOverrides: Map<Pair<Int, Int>, String> = emptyMap(),
         edits: SpeakerEdits = SpeakerEdits.EMPTY
-    ): SpeakerAttributionResult {
+    ): SpeakerAttributionResult =
+        analyzeInternal(paragraphs, maxCharacterSpeakers, aiOverrides, edits).result
+
+    /**
+     * Índices dos parágrafos com pelo menos uma fala de baixa confiança (ambígua) na análise offline.
+     * Usado pelo modo híbrido de IA para enviar só o que precisa de desambiguação.
+     */
+    fun ambiguousDialogueParagraphs(
+        paragraphs: List<String>,
+        maxCharacterSpeakers: Int = MAX_CHARACTER_SPEAKERS,
+        aiOverrides: Map<Pair<Int, Int>, String> = emptyMap(),
+        edits: SpeakerEdits = SpeakerEdits.EMPTY
+    ): Set<Int> =
+        analyzeInternal(paragraphs, maxCharacterSpeakers, aiOverrides, edits).ambiguousParagraphs
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
+    private fun analyzeInternal(
+        paragraphs: List<String>,
+        maxCharacterSpeakers: Int,
+        aiOverrides: Map<Pair<Int, Int>, String>,
+        edits: SpeakerEdits
+    ): AnalysisPass {
         // Correções manuais valem mais que as da IA; fusões trocam o nome antes da contagem de falantes.
         val overrides = aiOverrides + edits.lines
         val parsed = paragraphs.mapIndexed { index, text ->
@@ -183,16 +217,27 @@ object OfflineSpeakerAttributor {
             })
         }
 
-        // Elenco: só quem tem nome explícito, os mais falantes primeiro.
-        val counts = linkedMapOf<String, Int>()
-        val displayNames = linkedMapOf<String, String>()
+        // Coleta inicial para auto-fusão conservadora de variantes (ex.: "Fitzwilliam Darcy" ↔ "Sr. Darcy").
+        val rawCounts = linkedMapOf<String, Int>()
+        val namesById = linkedMapOf<String, MutableSet<String>>()
+        val rawDisplayNames = linkedMapOf<String, String>()
         parsed.forEach { paragraph ->
             paragraph.parts.forEach partLoop@{ part ->
                 val name = part.attribution?.name ?: return@partLoop
                 val id = speakerId(name)
-                counts[id] = (counts[id] ?: 0) + 1
-                displayNames.putIfAbsent(id, name)
+                rawCounts[id] = (rawCounts[id] ?: 0) + 1
+                namesById.getOrPut(id) { linkedSetOf() }.add(name)
+                rawDisplayNames.putIfAbsent(id, name)
             }
+        }
+        val autoAliases = resolverAliasesAutomaticos(namesById, rawCounts, ::simplify, titleTokens)
+            .filterKeys { it !in edits.aliases }
+        val counts = linkedMapOf<String, Int>()
+        val displayNames = linkedMapOf<String, String>()
+        rawCounts.forEach { (id, count) ->
+            val canonical = autoAliases[id] ?: id
+            counts[canonical] = (counts[canonical] ?: 0) + count
+            displayNames.putIfAbsent(canonical, rawDisplayNames.getValue(canonical))
         }
         val allowed = counts.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { displayNames[it.key] })
@@ -201,12 +246,22 @@ object OfflineSpeakerAttributor {
         val allowedSet = allowed.toSet()
         val genders = allowed.associateWith { SpeakerGenderInferrer.infer(displayNames.getValue(it), paragraphs) }
 
-        // Resolução em ordem de leitura, com memória dos últimos falantes.
+        // Resolução em ordem de leitura, com memória de cena, vocativos e continuação de aspas.
         val recent = ArrayDeque<String>()
-        var lastDialogueIndex = -MAX_GAP_PARAGRAPHS - 1
+        var lastDialogueIndex = -SCENE_MAX_GAP - 1
         var announced: Attribution? = null
+        var addressedSpeaker: String? = null
+        var addressedAtIndex = -ALTERNATION_MAX_GAP - 1
+        var unclosedSpeaker: String? = null
+        var unclosedConfidence = SpeechConfidence.AMBIGUOUS
+        val ambiguousParagraphs = linkedSetOf<Int>()
+
         val speakerIdsByParagraph = parsed.mapIndexed { index, paragraph ->
-            if (index - lastDialogueIndex > MAX_GAP_PARAGRAPHS) recent.clear()
+            if (ehQuebraDeCena(paragraphs[index]) || index - lastDialogueIndex > SCENE_MAX_GAP) {
+                recent.clear()
+                addressedSpeaker = null
+                unclosedSpeaker = null
+            }
             val startsWithSpeech = paragraph.parts.firstOrNull()?.speech == true
             // O anúncio vale só para o parágrafo imediatamente seguinte.
             val announcement = announced.takeIf { startsWithSpeech }
@@ -214,33 +269,80 @@ object OfflineSpeakerAttributor {
                 ?.let { announcedSpeaker(paragraphs[index]) }
             val paragraphHasAttribution = paragraph.parts.any { it.attribution != null }
             val previousWasDialogue = index - lastDialogueIndex <= ALTERNATION_MAX_GAP
+            val vocativoValido = addressedSpeaker?.takeIf {
+                startsWithSpeech && !paragraphHasAttribution && index - addressedAtIndex <= ALTERNATION_MAX_GAP
+            }
+            val continuaAspas = unclosedSpeaker
+                ?.takeIf { startsWithSpeech && !paragraphHasAttribution && comecaComAspasAbertas(paragraphs[index]) }
             var paragraphSpeaker: String? = null
-            val ids = paragraph.parts.mapIndexed partLoop@{ partIndex, part ->
-                if (!part.speech) return@partLoop NARRATOR_ID
-                val attribution = part.attribution
-                    ?: announcement?.takeIf { partIndex == 0 }
+            var paragraphConfidence = SpeechConfidence.AMBIGUOUS
+            var lastResolvedInParagraph: String? = null
+
+            val resolvedParts = paragraph.parts.mapIndexed partLoop@{ partIndex, part ->
+                if (!part.speech) return@partLoop ResolvedPart(NARRATOR_ID, SpeechConfidence.HIGH)
+                val attribution = part.attribution ?: announcement?.takeIf { partIndex == 0 }
                 val pronoun = attribution?.pronoun
                 val explicitName = attribution?.name
-                // Nome explícito fora do elenco ou pronome sem par de gênero: fica com o narrador.
-                val resolved: String? = when {
-                    attribution?.firstPerson == true || attribution?.other == true -> NARRATOR_ID
-                    explicitName != null -> speakerId(explicitName).takeIf { it in allowedSet }
-                    pronoun != null -> recent.lastOrNull { genders[it] == pronoun }
-                    else -> neighbourSubject(paragraph.parts, partIndex, allowedSet, displayNames)
-                        ?: paragraphSpeaker
-                        ?: alternation(recent, startsWithSpeech && !paragraphHasAttribution && previousWasDialogue)
+                val resolvedPair: Pair<String?, SpeechConfidence> = when {
+                    attribution?.firstPerson == true || attribution?.other == true ->
+                        NARRATOR_ID to SpeechConfidence.HIGH
+                    explicitName != null -> {
+                        val rawId = speakerId(explicitName)
+                        val canonical = autoAliases[rawId] ?: rawId
+                        canonical.takeIf { it in allowedSet } to SpeechConfidence.HIGH
+                    }
+                    partIndex == 0 && continuaAspas != null ->
+                        continuaAspas to unclosedConfidence
+                    pronoun != null -> {
+                        val candidatos = recent.filter { genders[it] == pronoun }
+                        val conf = if (candidatos.size == 1) SpeechConfidence.HIGH else SpeechConfidence.AMBIGUOUS
+                        candidatos.lastOrNull() to conf
+                    }
+                    else -> {
+                        val vizinho = neighbourSubject(paragraph.parts, partIndex, allowedSet, displayNames)
+                        when {
+                            vizinho != null -> vizinho to SpeechConfidence.AMBIGUOUS
+                            paragraphSpeaker != null -> paragraphSpeaker to paragraphConfidence
+                            vocativoValido != null -> vocativoValido to SpeechConfidence.AMBIGUOUS
+                            else -> alternation(
+                                recent,
+                                startsWithSpeech && !paragraphHasAttribution && previousWasDialogue
+                            ) to SpeechConfidence.AMBIGUOUS
+                        }
+                    }
                 }
+                val (resolved, confidence) = resolvedPair
+                if (confidence == SpeechConfidence.AMBIGUOUS) ambiguousParagraphs += index
                 if (resolved != null) {
                     paragraphSpeaker = resolved
+                    paragraphConfidence = confidence
+                    lastResolvedInParagraph = resolved
                     if (attribution?.other != true) {
                         recent.remove(resolved)
                         recent.add(resolved)
                         lastDialogueIndex = index
                     }
+                    if (resolved != NARRATOR_ID) {
+                        val vocativo = detectarVocativo(
+                            part.text, resolved, allowedSet, displayNames
+                        ) { leadingTitle.replaceFirst(it, "") }
+                        if (vocativo != null) {
+                            addressedSpeaker = vocativo
+                            addressedAtIndex = index
+                        } else if (addressedSpeaker == resolved) {
+                            addressedSpeaker = null
+                        }
+                    }
                 }
-                resolved ?: NARRATOR_ID
+                ResolvedPart(resolved ?: NARRATOR_ID, confidence)
             }
-            ids
+            if (paragraph.parts.lastOrNull()?.unclosedQuote == true && lastResolvedInParagraph != null) {
+                unclosedSpeaker = lastResolvedInParagraph
+                unclosedConfidence = paragraphConfidence
+            } else {
+                unclosedSpeaker = null
+            }
+            resolvedParts.map { it.speakerId }
         }
 
         val speakers = allowed.map { id -> DetectedSpeaker(id, displayNames.getValue(id), counts.getValue(id)) }
@@ -258,7 +360,7 @@ object OfflineSpeakerAttributor {
                 }
             ParagraphSpeakerSegments(index, segments, paragraphs[index])
         }
-        return SpeakerAttributionResult(speakers, mapped)
+        return AnalysisPass(SpeakerAttributionResult(speakers, mapped), ambiguousParagraphs)
     }
 
     /** Diálogo de dois: a fala sem atribuição é do interlocutor do último falante. */
@@ -307,22 +409,26 @@ object OfflineSpeakerAttributor {
             SpeechSpan(match.range.first, match.range.first, match.range.last + 1, match.value, match.range.last + 1)
         }.toList()
         val dashed = dashSpans(text, quoted)
-        val spans = (quoted + dashed).sortedBy { it.containerStart }
         val parts = mutableListOf<Part>()
-        var cursor = 0
-        spans.forEach { span ->
-            if (span.containerStart < cursor) return@forEach
-            addPart(parts, false, null, text.substring(cursor, span.containerStart))
-            val before = text.substring(maxOf(0, span.speechStart - 100), span.speechStart)
-            val after = text.substring(
-                span.speechEndExclusive,
-                minOf(text.length, span.speechEndExclusive + 101)
-            )
-            addPart(parts, true, attributionAfter(after) ?: attributionBefore(before), span.text)
-            cursor = span.resumeAt
+        if (quoted.isEmpty() && dashed.isEmpty() && detectarFalaAspasSemFechamento(text)) {
+            parts += Part(text.trim(), speech = true, attribution = null, unclosedQuote = true)
+        } else {
+            val spans = (quoted + dashed).sortedBy { it.containerStart }
+            var cursor = 0
+            spans.forEach { span ->
+                if (span.containerStart < cursor) return@forEach
+                addPart(parts, false, null, text.substring(cursor, span.containerStart))
+                val before = text.substring(maxOf(0, span.speechStart - 100), span.speechStart)
+                val after = text.substring(
+                    span.speechEndExclusive,
+                    minOf(text.length, span.speechEndExclusive + 101)
+                )
+                addPart(parts, true, attributionAfter(after) ?: attributionBefore(before), span.text)
+                cursor = span.resumeAt
+            }
+            addPart(parts, false, null, text.substring(cursor))
+            if (parts.isEmpty()) addPart(parts, false, null, text)
         }
-        addPart(parts, false, null, text.substring(cursor))
-        if (parts.isEmpty()) addPart(parts, false, null, text)
         return ParsedParagraph(parts)
     }
 
