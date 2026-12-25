@@ -57,7 +57,7 @@ class AndroidTtsEngine(private val context: Context) {
         // decida você mesmo" — ver comentário em synthesize(). Não-privada: AndroidTtsEngineCache
         // usa a mesma constante ao rotular essa voz na lista exibida ao usuário.
         const val VOZ_GENERICA_PADRAO = "NOT_SET"
-        private const val BUFFER_COPIA_BYTES = 8192
+        private const val BUFFER_COPIA_BYTES = 32 * 1024
         // Formato WAV/RIFF: id do chunk tem 4 bytes ("RIFF"/"WAVE"/"data") e o cabeçalho de
         // cada subchunk tem 8 (id 4 + tamanho 4).
         private const val WAV_ID_TAMANHO = 4
@@ -82,10 +82,14 @@ class AndroidTtsEngine(private val context: Context) {
     private var tts: TextToSpeech? = null
     private var inicializado = false
     private var enginePackage: String? = null
+    private var ultimaVozId: String? = null
+    private var ultimaVoz: android.speech.tts.Voice? = null
 
     /** Inicializa o motor (opcionalmente um pacote específico). Deve ser chamado antes de [synthesize]. */
     suspend fun init(targetPackage: String? = null): Boolean {
         enginePackage = targetPackage
+        ultimaVozId = null
+        ultimaVoz = null
         return try {
             withTimeout(INIT_TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
@@ -149,43 +153,24 @@ class AndroidTtsEngine(private val context: Context) {
             // motor decidir sozinho qual voz/idioma usar, em vez de forçar um valor que ele não
             // souber mapear.
             Log.d(TAG, "Voz genérica '$VOZ_GENERICA_PADRAO' — usando o padrão configurado no motor")
-        } else {
-            // A voz precisa existir NESTE motor exato. Se não existir (ex.: o motor pedido não
-            // iniciou e caímos para o motor padrão do sistema em AndroidTtsEngineCache), não dá
-            // pra "adivinhar" um idioma a partir do nome — nomes de voz de motores de terceiros
-            // (ex.: "filmora_xyz_1") não são locales válidos. Falhar aqui é melhor que sintetizar
-            // silenciosamente com uma voz/idioma errado.
+        } else if (ultimaVozId != vozId || ultimaVoz == null) {
+            // A voz precisa existir NESTE motor exato. Cacheia o lookup para evitar IPC `t.voices` a cada trecho.
             val voz = t.voices?.firstOrNull { it.name == vozId }
                 ?: return Result.failure(
                     IllegalStateException("Voz '$vozId' não encontrada no motor atual (${t.defaultEngine})")
                 )
             t.voice = voz
+            ultimaVozId = vozId
+            ultimaVoz = voz
         }
         t.setSpeechRate(speed)
 
-        // Divide texto em chunks
+        // Divide texto em chunks (caminho direto em chunk único evita cópia de arquivo temporário).
         val chunks = dividirEmChunks(texto)
         val tempFiles = mutableListOf<File>()
 
         return try {
-            for ((index, chunk) in chunks.withIndex()) {
-                val tempFile = File(context.cacheDir, "tts_chunk_${index}_${System.currentTimeMillis()}.wav")
-                val codigo = sintetizarChunk(t, chunk, tempFile)
-                if (codigo != TextToSpeech.SUCCESS) {
-                    return Result.failure(
-                        RuntimeException("Falha no chunk $index (voz=$vozId): ${descreverCodigoTts(codigo)}")
-                    )
-                }
-                if (!tempFile.exists() || tempFile.length() == 0L) {
-                    return Result.failure(
-                        RuntimeException("Motor retornou sucesso mas o chunk $index ficou vazio (voz=$vozId)")
-                    )
-                }
-                tempFiles.add(tempFile)
-            }
-
-            concatenarWav(tempFiles, arquivoSaida)
-            Result.success(arquivoSaida)
+            sintetizarChunks(t, chunks, arquivoSaida, vozId, tempFiles)
         } catch (e: CancellationException) {
             // Cancelamento (ex.: a amostra foi interrompida) não é falha da voz: relança sem log de erro e sem
             // deixar o AndroidTtsEngineCache recriar o TextToSpeech compartilhado (rb-24b).
@@ -198,11 +183,44 @@ class AndroidTtsEngine(private val context: Context) {
         }
     }
 
+    @Suppress("ReturnCount")
+    private suspend fun sintetizarChunks(
+        t: TextToSpeech,
+        chunks: List<String>,
+        arquivoSaida: File,
+        vozId: String,
+        tempFiles: MutableList<File>
+    ): Result<File> {
+        val unico = chunks.size == 1
+        for ((index, chunk) in chunks.withIndex()) {
+            val destino = if (unico) {
+                arquivoSaida
+            } else {
+                File(context.cacheDir, "tts_chunk_${index}_${System.currentTimeMillis()}.wav").also(tempFiles::add)
+            }
+            val codigo = sintetizarChunk(t, chunk, destino)
+            if (codigo != TextToSpeech.SUCCESS) {
+                return Result.failure(
+                    RuntimeException("Falha no chunk $index (voz=$vozId): ${descreverCodigoTts(codigo)}")
+                )
+            }
+            if (!destino.exists() || destino.length() == 0L) {
+                return Result.failure(
+                    RuntimeException("Motor retornou sucesso mas o chunk $index ficou vazio (voz=$vozId)")
+                )
+            }
+        }
+        if (!unico) concatenarWav(tempFiles, arquivoSaida)
+        return Result.success(arquivoSaida)
+    }
+
     /** Libera recursos do TTS. Chamar em onDestroy/release. */
     fun release() {
         tts?.shutdown()
         tts = null
         inicializado = false
+        ultimaVozId = null
+        ultimaVoz = null
     }
 
     // ── Privados ──────────────────────────────────────────────────────────────

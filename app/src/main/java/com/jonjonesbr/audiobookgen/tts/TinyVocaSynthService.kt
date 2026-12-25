@@ -93,7 +93,7 @@ class TinyVocaSynthService : Service() {
         val spec = TinyVocaVozes.spec(voiceId)
             ?: throw ErroDeSinteseTinyVoca("voz Tiny-Voca não reconhecida: $voiceId")
         val pacote = TinyVocaVozes.pacote(spec.pacoteId)
-            ?.takeIf { TinyVocaModelManager.isReady(this, it.id) }
+            ?.takeIf { it.id in sessoes || TinyVocaModelManager.isReady(this, it.id) }
             ?: throw ErroDeSinteseTinyVoca("pacote Tiny-Voca ausente ou não instalado")
         if (pacote.usaEspeak) iniciarEspeak()
 
@@ -165,7 +165,8 @@ class TinyVocaSynthService : Service() {
 
     private fun criarSessao(pacote: TinyVocaVozes.Pacote): Long {
         val modelo = TinyVocaModelManager.modelo(this, pacote)
-        val handle = NativeTinyVoca.criarSessao(modelo.absolutePath, THREADS)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(THREADS_MIN, THREADS_MAX)
+        val handle = NativeTinyVoca.criarSessao(modelo.absolutePath, threads)
         if (handle == 0L) throw ErroDeSinteseTinyVoca("não foi possível criar a sessão do modelo Tiny-Voca")
         sessoes[pacote.id] = handle
         while (sessoes.size > MAX_SESSOES) {
@@ -197,7 +198,8 @@ class TinyVocaSynthService : Service() {
         const val MAX_SESSOES = 2
         const val CAPACIDADE_INICIAL = 16
         const val FATOR_DE_CARGA = 0.75f
-        const val THREADS = 2
+        const val THREADS_MIN = 2
+        const val THREADS_MAX = 4
         const val SILENCIO_MS = 400
         const val PAUSA_ENTRE_FRASES_MS = 250
         const val PICO_MAXIMO = 0.99f

@@ -19,7 +19,7 @@ from typing import List, Optional
 
 import aiohttp
 
-from audio_cache import CACHE
+from audio_cache import CACHE, copy_cache_to
 from config_android import logger
 from erros_tts import ErroDeChave
 
@@ -219,13 +219,8 @@ class GeminiTTSClient:
         """
         text_input = self._text_to_ssml(text) if self.enable_ssml else text
         motor_cache = MOTOR_CACHE_GEMINI + ("-ssml" if self.enable_ssml else "")
-        cached = CACHE.get(text_input, voice, motor_cache)
-        if cached:
-            try:
-                Path(out).write_bytes(cached)
-                return True
-            except Exception:
-                pass
+        if copy_cache_to(CACHE, text_input, voice, motor_cache, out):
+            return True
 
         modelos = modelos_a_tentar(self._models)
         model_idx = 0

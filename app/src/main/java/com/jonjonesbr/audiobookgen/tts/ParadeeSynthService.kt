@@ -81,7 +81,7 @@ class ParadeeSynthService : Service() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = null
         val spec = ParadeeVozes.spec(voiceId) ?: throw ErroDeSintese("voz Paradee não reconhecida: $voiceId")
-        if (!ParadeeModelManager.isReady(this, spec.pacoteId)) {
+        if (spec.arquivo !in sessoes && !ParadeeModelManager.isReady(this, spec.pacoteId)) {
             throw ErroDeSintese("pacote Paradee não está instalado")
         }
         iniciarEspeak(spec)
@@ -150,7 +150,8 @@ class ParadeeSynthService : Service() {
 
     private fun criarSessao(spec: ParadeeVozes.Spec): Long {
         val modelo = ParadeeModelManager.arquivo(this, spec)
-        val handle = NativeParadee.criarSessao(modelo.absolutePath, THREADS)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(THREADS_MIN, THREADS_MAX)
+        val handle = NativeParadee.criarSessao(modelo.absolutePath, threads)
         if (handle == 0L) throw ErroDeSintese("não foi possível criar a sessão do modelo Paradee")
         sessoes[spec.arquivo] = handle
         while (sessoes.size > MAX_SESSOES) {
@@ -183,7 +184,8 @@ class ParadeeSynthService : Service() {
         const val MAX_SESSOES = 2
         const val CAPACIDADE_INICIAL = 16
         const val FATOR_DE_CARGA = 0.75f
-        const val THREADS = 2
+        const val THREADS_MIN = 2
+        const val THREADS_MAX = 4
         const val SILENCIO_MS = 400
         const val MS_POR_SEGUNDO = 1000
         const val VELOCIDADE_MIN = 0.5f

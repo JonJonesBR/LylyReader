@@ -28,6 +28,7 @@ class ElevenLabsTtsEngine {
         const val MODEL_ID = "eleven_v3"
         const val MODEL_ID_RESERVA = "eleven_multilingual_v2"
         const val MIN_AUDIO_BYTES = 500L
+        private const val BUFFER_COPIA_BYTES = 32 * 1024
 
         /** Depois de uma recusa do v3, as próximas falas vão direto ao modelo reserva (até o app fechar). */
         @Volatile private var v3Recusado = false
@@ -102,7 +103,9 @@ class ElevenLabsTtsEngine {
             // O v3 não tem velocidade (e só é usado com o ritmo normal); o v2 recebe o ritmo do app.
             if (modelo != MODEL_ID) put("voice_settings", JSONObject().put("speed", velocidade(ritmo)))
         }
-        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val payload = body.toString().toByteArray(Charsets.UTF_8)
+        conn.setFixedLengthStreamingMode(payload.size)
+        conn.outputStream.use { it.write(payload) }
     }
 
     private fun verificarResposta(conn: HttpURLConnection): IOException? {
@@ -114,7 +117,9 @@ class ElevenLabsTtsEngine {
 
     private fun salvarAudio(conn: HttpURLConnection, outFile: File) {
         outFile.parentFile?.mkdirs()
-        conn.inputStream.use { input -> FileOutputStream(outFile).use { output -> input.copyTo(output) } }
+        conn.inputStream.use { input ->
+            FileOutputStream(outFile).use { output -> input.copyTo(output, BUFFER_COPIA_BYTES) }
+        }
         if (!outFile.exists() || outFile.length() < MIN_AUDIO_BYTES) {
             throw IOException("elevenlabs retornou audio vazio")
         }

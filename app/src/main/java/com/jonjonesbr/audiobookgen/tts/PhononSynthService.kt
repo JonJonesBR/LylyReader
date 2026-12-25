@@ -82,7 +82,9 @@ class PhononSynthService : Service() {
         idleRelease?.let(mainHandler::removeCallbacks)
         idleRelease = null
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintesePhonon("voz Phonon não reconhecida: $voiceId")
-        if (!PhononModelManager.isReady(this)) throw ErroDeSintesePhonon("pacote Phonon não está instalado")
+        if (modelo == null && !PhononModelManager.isReady(this)) {
+            throw ErroDeSintesePhonon("pacote Phonon não está instalado")
+        }
         val output = File(outPath)
         output.parentFile?.mkdirs()
         if (textoSemFala(text)) {
@@ -93,8 +95,8 @@ class PhononSynthService : Service() {
         val motorAtivo = garantirModelo()
         configurar(motorAtivo, spec)
         val gerouAudio = GravadorWavMono(output, PhononVozes.SAMPLE_RATE).use { gravador ->
-            motorAtivo.speak(text) { pcm ->
-                gravador.escrever(pcm)
+            motorAtivo.speak(text) { pcm, quantidade ->
+                gravador.escrever(pcm, quantidade)
                 true
             }
             if (gravador.temAmostras) {

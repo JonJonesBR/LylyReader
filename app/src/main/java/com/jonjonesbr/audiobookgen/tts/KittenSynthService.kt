@@ -86,7 +86,7 @@ class KittenSynthService : Service() {
         val spec = KittenVozes.spec(voiceId)
             ?: throw ErroDeSinteseKitten("voz KittenTTS 2 não reconhecida: $voiceId")
         val pacote = KittenVozes.pacote(spec.pacoteId)
-            ?.takeIf { KittenModelManager.isReady(this, it.id) }
+            ?.takeIf { it.id in sessoes || KittenModelManager.isReady(this, it.id) }
             ?: throw ErroDeSinteseKitten("pacote KittenTTS 2 ausente ou não instalado")
 
         iniciarEspeak(spec.vozEspeak)
@@ -156,8 +156,9 @@ class KittenSynthService : Service() {
 
     private fun criarSessao(pacote: KittenVozes.Pacote): Long {
         val modelo = KittenModelManager.modelo(this, pacote)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(THREADS_MIN, pacote.threads)
         val handle = NativeKitten.criarSessaoOpcoes(
-            modelo.absolutePath, pacote.threads, usarXnnpack = false, usarArena = pacote.usarArena,
+            modelo.absolutePath, threads, usarXnnpack = false, usarArena = pacote.usarArena,
         )
         if (handle == 0L) throw ErroDeSinteseKitten("não foi possível criar a sessão do modelo KittenTTS 2")
         sessoes[pacote.id] = handle
@@ -190,6 +191,7 @@ class KittenSynthService : Service() {
         const val ARQUIVO_VOCAB = "vocab.json"
         const val MIN_AUDIO_BYTES = 500L
         const val MAX_SESSOES = 2
+        const val THREADS_MIN = 2
         const val CAPACIDADE_INICIAL = 16
         const val FATOR_DE_CARGA = 0.75f
         const val SILENCIO_MS = 400

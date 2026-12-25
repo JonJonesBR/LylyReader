@@ -19,7 +19,8 @@ import com.sun.jna.Structure
 internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
     private var handle: Pointer? = criarModelo(modelDir, lang)
 
-    private var onAudio: (FloatArray) -> Boolean = { true }
+    private var onAudio: (FloatArray, Int) -> Boolean = { _, _ -> true }
+    private var frameBuf = FloatArray(0)
 
     // O que onAudio lançou. O JNA registraria a exceção e devolveria `false` ao código nativo, que lê como
     // "parar"; então guardamos, paramos e relançamos em speak().
@@ -28,7 +29,14 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
     // Campo, e não variável local, para o callback viver enquanto o código nativo o usa.
     private val onFrame = Lib.FrameFn { pcm, n, _ ->
         try {
-            onAudio(pcm.getFloatArray(0, n.toInt()))
+            val count = n.toInt()
+            if (count <= 0) {
+                true
+            } else {
+                if (frameBuf.size < count) frameBuf = FloatArray(count)
+                pcm.read(0, frameBuf, 0, count)
+                onAudio(frameBuf, count)
+            }
         } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
             thrown = t
             false
@@ -74,7 +82,7 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
      * em [-1, 1]. Devolver false em [onAudio] para parar cedo. Retorna quando todo o áudio foi entregue,
      * com os tempos da fala. O que [onAudio] lançar, [speak] relança. [onAudio] não pode chamar este objeto.
      */
-    fun speak(text: String, onAudio: (FloatArray) -> Boolean): Result {
+    fun speak(text: String, onAudio: (FloatArray, Int) -> Boolean): Result {
         this.onAudio = onAudio
         thrown = null
         val out = Result()
@@ -100,8 +108,9 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
 
     /** Carrega o modelo. O runtime lê a variável de ambiente na primeira chamada, antes de ptts_new. */
     private fun criarModelo(modelDir: String, lang: String): Pointer {
-        // O padrão é uma thread por núcleo, demais em celular com núcleos rápidos e lentos misturados.
-        Os.setenv("RAYON_NUM_THREADS", PocketThreads.PADRAO.toString(), true)
+        // Calibrado entre 2 e 4 threads: aproveita núcleos rápidos sem saturar núcleos pequenos.
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(THREADS_MIN, THREADS_MAX)
+        Os.setenv("RAYON_NUM_THREADS", threads.toString(), true)
         return lib.ptts_new(modelDir, 0, lang) ?: throw IllegalStateException(lib.ptts_last_error(null))
     }
 
@@ -135,6 +144,8 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
     }
 
     private companion object {
+        const val THREADS_MIN = 2
+        const val THREADS_MAX = 4
         val lib: Lib = Native.load("ptts_ffi", Lib::class.java)
     }
 }

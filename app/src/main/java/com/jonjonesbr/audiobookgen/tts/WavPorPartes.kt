@@ -40,15 +40,15 @@ internal fun escreverPartesWav(
         saida.write(cabecalhoPcmMono(taxa, bytes.toInt()))
         partes.forEachIndexed { indice, parte ->
             if (indice > 0 && pausa.isNotEmpty()) saida.write(pausa)
-            saida.gravarPcm(parte, ganho, buffer)
+            saida.gravarPcm(parte, parte.size, ganho, buffer)
         }
     }
 }
 
-private fun OutputStream.gravarPcm(parte: FloatArray, ganho: Float, buffer: ByteArray) {
+private fun OutputStream.gravarPcm(parte: FloatArray, quantidade: Int, ganho: Float, buffer: ByteArray) {
     var n = 0
-    for (amostra in parte) {
-        val valor = ((amostra * ganho).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
+    for (i in 0 until quantidade) {
+        val valor = ((parte[i] * ganho).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
         buffer[n++] = valor.toByte()
         buffer[n++] = (valor shr BITS_POR_BYTE).toByte()
         if (n == buffer.size) {
@@ -76,11 +76,27 @@ internal class GravadorWavMono(arquivo: File, private val taxa: Int) : Closeable
     val temAmostras: Boolean
         get() = totalBytes > 0L
 
-    fun escrever(parte: FloatArray, ganho: Float = 1f) {
-        if (parte.isEmpty()) return
-        val incremento = parte.size.toLong() * Short.SIZE_BYTES
+    fun escrever(parte: FloatArray, ganho: Float = 1f) = escrever(parte, parte.size, ganho)
+
+    fun escrever(parte: FloatArray, quantidade: Int, ganho: Float = 1f) {
+        if (quantidade <= 0) return
+        val incremento = quantidade.toLong() * Short.SIZE_BYTES
         require(totalBytes + incremento <= (Int.MAX_VALUE - RIFF_FIXO).toLong())
-        saida.gravarPcm(parte, ganho, buffer)
+        saida.gravarPcm(parte, quantidade, ganho, buffer)
+        totalBytes += incremento
+    }
+
+    fun escreverSilencio(amostras: Int) {
+        if (amostras <= 0) return
+        val incremento = amostras.toLong() * Short.SIZE_BYTES
+        require(totalBytes + incremento <= (Int.MAX_VALUE - RIFF_FIXO).toLong())
+        buffer.fill(0)
+        var restante = incremento.toInt()
+        while (restante > 0) {
+            val bloco = minOf(restante, buffer.size)
+            saida.write(buffer, 0, bloco)
+            restante -= bloco
+        }
         totalBytes += incremento
     }
 
@@ -100,4 +116,27 @@ internal class GravadorWavMono(arquivo: File, private val taxa: Int) : Closeable
             saida.close()
         }
     }
+}
+
+/**
+ * Sintetiza e grava [quantidade] trechos em [arquivo] com pausa de [pausaAmostras] entre eles.
+ * Retorna o índice do primeiro trecho sem áudio, ou null quando todos foram gravados.
+ */
+internal inline fun gravarTrechosWav(
+    arquivo: File,
+    taxa: Int,
+    pausaAmostras: Int,
+    quantidade: Int,
+    gerar: (Int) -> FloatArray?
+): Int? {
+    GravadorWavMono(arquivo, taxa).use { gravador ->
+        for (i in 0 until quantidade) {
+            val amostras = gerar(i)
+            if (amostras == null || amostras.isEmpty()) return i
+            if (i > 0) gravador.escreverSilencio(pausaAmostras)
+            gravador.escrever(amostras)
+        }
+        gravador.finalizar()
+    }
+    return null
 }

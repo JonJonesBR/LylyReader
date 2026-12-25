@@ -222,7 +222,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_sintetizar(
             opcoesRun, nomesEntrada, entradas.data(), entradas.size(), nomesSaida, 2);
         if (saidas.size() < 2 || !saidas[0].IsTensor() || !saidas[1].IsTensor()) return nullptr;
 
-        const float* dados = saidas[0].GetTensorData<float>();
+        float* dados = saidas[0].GetTensorMutableData<float>();
         const std::size_t totalAmostras = saidas[0].GetTensorTypeAndShapeInfo().GetElementCount();
         const int64_t* duracoes = saidas[1].GetTensorData<int64_t>();
         const std::size_t totalDur = saidas[1].GetTensorTypeAndShapeInfo().GetElementCount();
@@ -252,9 +252,9 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_sintetizar(
         }
 
         const std::size_t tamanho = fim - inicio;
-        std::vector<float> audio(tamanho);
+        float* audio = dados + inicio;
         for (std::size_t i = 0; i < tamanho; ++i) {
-            audio[i] = std::clamp(dados[inicio + i], -1.0f, 1.0f);
+            audio[i] = std::clamp(audio[i], -1.0f, 1.0f);
         }
 
         const std::size_t fade = std::min(kFadeMaximo, tamanho / 8);
@@ -269,7 +269,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_sintetizar(
 
         jfloatArray resultado = env->NewFloatArray(static_cast<jsize>(tamanho));
         if (resultado && tamanho > 0) {
-            env->SetFloatArrayRegion(resultado, 0, static_cast<jsize>(tamanho), audio.data());
+            env->SetFloatArrayRegion(resultado, 0, static_cast<jsize>(tamanho), audio);
         }
         return resultado;
     } catch (const Ort::Exception& e) {
