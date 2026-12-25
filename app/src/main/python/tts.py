@@ -966,15 +966,10 @@ async def converter_tts_bloco(
 
     async with _config.get_semaforo("edge"):
         engine_key = f"edge:{velocidade}:{tom}"
-        cached = CACHE.get(texto, voz, engine_key)
-        if cached:
-            try:
-                Path(arquivo_saida).write_bytes(cached)
-                _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
-                _mark_voice_valid(voz, velocidade, tom)
-                return True
-            except Exception:
-                pass
+        if CACHE.copy_to(texto, voz, engine_key, arquivo_saida):
+            _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
+            _mark_voice_valid(voz, velocidade, tom)
+            return True
 
         chave_parcial = _chave_parcial_edge(texto, voz, velocidade, tom)
         offset_chars = _carregar_parcial_edge(part_mp3, part_meta, chave_parcial, len(texto))
@@ -986,7 +981,7 @@ async def converter_tts_bloco(
             nonlocal offset_chars, texto_restante
             if _finalizar_audio_edge(arquivo_saida, part_mp3, None):
                 try:
-                    CACHE.put(texto, voz, engine_key, Path(arquivo_saida).read_bytes())
+                    CACHE.put_from_file(texto, voz, engine_key, arquivo_saida)
                 except Exception:
                     pass
                 _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
@@ -1071,7 +1066,7 @@ async def converter_tts_bloco(
                     arquivo_saida, part_mp3 if offset_chars > 0 else None, try_mp3
                 ):
                     try:
-                        CACHE.put(texto, voz, engine_key, Path(arquivo_saida).read_bytes())
+                        CACHE.put_from_file(texto, voz, engine_key, arquivo_saida)
                     except Exception:
                         pass
                     if palavras_coletor is not None and palavras_tentativa and offset_chars == 0:

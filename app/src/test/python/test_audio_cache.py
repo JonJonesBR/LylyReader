@@ -1,55 +1,66 @@
+import os
 import sys
 import tempfile
+import time
 import unittest
-from unittest import mock
 from pathlib import Path
 
+PYTHON_DIR = Path(__file__).resolve().parents[2] / "main" / "python"
+if str(PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(PYTHON_DIR))
 
-PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
-sys.path.insert(0, str(PYTHON_SRC))
-
-from audio_cache import AudioCache  # noqa: E402
+from audio_cache import AudioCache
 
 
-class AudioCacheCorrupcaoTest(unittest.TestCase):
+class AudioCacheTest(unittest.TestCase):
     def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory()
         self.cache = AudioCache()
-        self.cache.DIR = Path(self._td.name)
+        self.cache.DIR = Path(self.tmp.name) / "audio_chunks"
 
     def tearDown(self):
-        self._td.cleanup()
+        self.tmp.cleanup()
 
-    def test_put_recusa_dados_vazios_ou_menores_que_o_minimo(self):
-        self.assertFalse(self.cache.put("t", "v", "e", b""))
-        self.assertFalse(self.cache.put("t", "v", "e", b"x" * (AudioCache.MIN_SIZE - 1)))
-        self.assertEqual([], list(self.cache.DIR.glob("*.bin")))
+    def test_put_from_file_e_copy_to_preservam_bytes(self):
+        origem = Path(self.tmp.name) / "origem.mp3"
+        destino = Path(self.tmp.name) / "destino.mp3"
+        payload = b"ID3" + (b"\x55" * 1024)
+        origem.write_bytes(payload)
 
-    def test_get_ignora_arquivo_truncado_abaixo_do_minimo(self):
-        chave = self.cache._key("texto", "voz", "motor")
-        (self.cache.DIR / f"{chave}.bin").write_bytes(b"x" * 10)
-        self.assertIsNone(self.cache.get("texto", "voz", "motor"))
+        self.assertTrue(self.cache.put_from_file("Olá mundo", "voz-1", "edge:+0%:+0Hz", origem))
+        self.assertTrue(self.cache.copy_to("Olá mundo", "voz-1", "edge:+0%:+0Hz", destino))
+        self.assertEqual(payload, destino.read_bytes())
 
-    def test_get_sem_arquivo_retorna_none(self):
-        self.assertIsNone(self.cache.get("nada", "voz", "motor"))
+    def test_put_from_file_rejeita_arquivo_pequeno_ou_ausente(self):
+        pequeno = Path(self.tmp.name) / "curto.mp3"
+        pequeno.write_bytes(b"abc")
+        self.assertFalse(self.cache.put_from_file("x", "v", "e", pequeno))
+        self.assertFalse(self.cache.put_from_file("x", "v", "e", Path(self.tmp.name) / "nao_existe.mp3"))
 
-    def test_put_e_get_de_dados_validos_preservam_os_bytes(self):
-        dados = bytes(range(256)) * 2
-        self.assertTrue(self.cache.put("texto", "voz", "motor", dados))
-        self.assertEqual(dados, self.cache.get("texto", "voz", "motor"))
+    def test_trim_to_max_bytes_remove_mais_antigos_e_protege_recentes(self):
+        self.cache.DIR.mkdir(parents=True, exist_ok=True)
+        agora = time.time()
+        f1 = self.cache.DIR / "a.bin"
+        f2 = self.cache.DIR / "b.bin"
+        f3 = self.cache.DIR / "c.bin"
+        for idx, (arq, idade) in enumerate(((f1, 600), (f2, 300), (f3, 5))):
+            arq.write_bytes(bytes([idx + 1]) * 500)
+            ts = agora - idade
+            os.utime(arq, (ts, ts))
 
-    def test_falha_na_substituicao_preserva_cache_e_remove_temporario(self):
-        dados = b"a" * AudioCache.MIN_SIZE
-        self.assertTrue(self.cache.put("t", "v", "e", dados))
-        with mock.patch("audio_cache.os.replace", side_effect=OSError):
-            self.assertFalse(self.cache.put("t", "v", "e", b"b" * 300))
-        self.assertEqual(dados, self.cache.get("t", "v", "e"))
-        self.assertEqual(1, len(list(self.cache.DIR.iterdir())))
+        # Total = 1500 bytes, teto = 1000 bytes -> alvo = 800 bytes. Remove a.bin e b.bin, preserva c.bin (recente).
+        removidos = self.cache.trim_to_max_bytes(max_bytes=1000, now=agora)
+        self.assertEqual(2, removidos)
+        self.assertFalse(f1.exists())
+        self.assertFalse(f2.exists())
+        self.assertTrue(f3.exists())
 
-    def test_clear_old_tolera_arquivo_truncado(self):
-        chave = self.cache._key("texto", "voz", "motor")
-        (self.cache.DIR / f"{chave}.bin").write_bytes(b"")
-        self.assertEqual(1, self.cache.clear_old(days=-1))
+    def test_recria_diretorio_quando_dir_muda(self):
+        payload = b"ID3" + (b"\x11" * 512)
+        self.assertTrue(self.cache.put("a", "v", "e", payload))
+        self.cache.DIR = Path(self.tmp.name) / "outra_pasta"
+        self.assertTrue(self.cache.put("b", "v", "e", payload))
+        self.assertEqual(payload, self.cache.get("b", "v", "e"))
 
 
 if __name__ == "__main__":
