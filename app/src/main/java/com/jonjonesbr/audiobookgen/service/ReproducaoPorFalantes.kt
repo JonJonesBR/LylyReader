@@ -24,7 +24,8 @@ internal data class PedidoPorFalantes(
     val narratorVoice: String,
     val fallbackEngine: String,
     val ritmo: Int,
-    val speedVal: Float
+    val speedVal: Float,
+    val paragraphIndex: Int = -1
 )
 
 internal data class SegmentoParaReproduzir(
@@ -68,25 +69,50 @@ internal class ReproducaoPorFalantes(
         ) -> Int,
         val aoPlanejarPausaFinal: (Int) -> Unit,
         val publicarErro: (mensagem: String) -> Unit,
-        val aoConcluirParagrafo: () -> Unit
+        val aoConcluirParagrafo: () -> Unit,
+        val consumirPrimeiroSegmento: (indice: Int, voz: String, ritmo: Int, texto: String) -> PrefetchedAudio? =
+            { _, _, _, _ -> null },
+        val aoIniciarUltimoSegmento: (ritmo: Int) -> Unit = {}
     )
 
     @Volatile
     private var speakerAttribution: SpeakerAttributionResult? = null
 
+    @Volatile
+    private var vozesAtivas: Boolean = true
+
     fun definirAtribuicao(result: SpeakerAttributionResult?) {
         speakerAttribution = result
     }
 
-    fun planoMultiVoz(indice: Int, vozNarrador: String): List<VoiceAssignedSegment>? {
+    fun definirVozesAtivas(ativo: Boolean) {
+        vozesAtivas = ativo
+    }
+
+    fun vozesEstaoAtivas(): Boolean = vozesAtivas
+
+    /**
+     * Plano do parágrafo quando há ao menos um segmento com voz diferente do narrador
+     * (seja fala única inteira de um personagem ou parágrafo misto com vários segmentos).
+     */
+    fun planoDoParagrafo(indice: Int, vozNarrador: String): List<VoiceAssignedSegment>? {
+        if (!vozesAtivas) return null
         val plano = speakerAttribution?.voicePlan(indice, vozNarrador)
         return plano?.takeIf {
-            it.isNotEmpty() && it.size > 1 && it.any { segmento -> segmento.voiceId != vozNarrador }
+            it.isNotEmpty() && it.any { segmento -> segmento.voiceId != vozNarrador }
         }
     }
 
+    /** Voz do personagem quando o parágrafo inteiro pertence a um único personagem. */
+    fun vozUnicaDePersonagem(indice: Int, vozNarrador: String): String? =
+        planoDoParagrafo(indice, vozNarrador)?.singleOrNull()?.voiceId?.takeIf { it != vozNarrador }
+
+    /** Plano para parágrafo com múltiplos segmentos onde ao menos um usa voz diferente do narrador. */
+    fun planoMultiVoz(indice: Int, vozNarrador: String): List<VoiceAssignedSegment>? =
+        planoDoParagrafo(indice, vozNarrador)?.takeIf { it.size > 1 }
+
     fun temFalasDeOutraVoz(indice: Int, vozNarrador: String): Boolean =
-        planoMultiVoz(indice, vozNarrador) != null
+        planoDoParagrafo(indice, vozNarrador) != null
 
     suspend fun tocar(pedido: PedidoPorFalantes) {
         currentCoroutineContext().ensureActive()
@@ -120,7 +146,13 @@ internal class ReproducaoPorFalantes(
         val synthesizer = sintetizadorPara(segment.voiceId, pedido, narrador)
         val pending = estado.nextSynthesis
         estado.nextSynthesis = null
-        val synthesizedPath = pending?.await() ?: withContext(Dispatchers.IO) {
+        val preSintetizado = if (position == 0 && pedido.paragraphIndex >= 0) {
+            callbacks.consumirPrimeiroSegmento(pedido.paragraphIndex, segment.voiceId, pedido.ritmo, segment.text)
+                ?.path
+        } else {
+            null
+        }
+        val synthesizedPath = pending?.await() ?: preSintetizado ?: withContext(Dispatchers.IO) {
             synthesizer.synthesize(segment.text, segment.voiceId, pedido.ritmo)
         }
         estado.nextSynthesis = agendarProximoSegmento(position, pedido, narrador)
@@ -203,6 +235,7 @@ internal class ReproducaoPorFalantes(
     ): Boolean {
         val tocou = callbacks.reproduzirSegmento(segmento) {
             if (position == 0) callbacks.aoIniciarPrimeiroSegmento(pedido.speedVal)
+            if (position == pedido.segments.lastIndex) callbacks.aoIniciarUltimoSegmento(pedido.ritmo)
         }
         if (!tocou) return false
         val segment = pedido.segments[position]

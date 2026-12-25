@@ -73,6 +73,7 @@ class GuidedPlayerManagerPalavraEdgeTest {
         every { anyConstructed<AppPrefs>().ritmo } returns 100
         every { anyConstructed<AppPrefs>().posicaoLeitura(any(), any()) } returns -1
         every { anyConstructed<AppPrefs>().salvarPosicaoLeitura(any(), any(), any()) } just Runs
+        every { anyConstructed<AppPrefs>().vozesPersonagensAtivas(any()) } returns true
 
         val completionSlot = slot<() -> Unit>()
         mockkConstructor(MediaPlayerEngineImpl::class)

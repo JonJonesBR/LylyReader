@@ -136,9 +136,10 @@ class ReaderPersonagensController(
         }
     }
 
-    /** Caminho do mapa de vozes dos personagens para o download (null se nenhum personagem tem voz). */
+    /** Caminho do mapa de vozes dos personagens para o download (null se desativado ou sem vozes atribuídas). */
     fun caminhoMapaDePersonagens(textosDoLivro: List<String>): String? =
         speakerAttribution
+            ?.takeIf { appPrefs.vozesPersonagensAtivas(caminhoArquivo) }
             ?.takeIf { result -> result.speakers.any { !it.voiceId.isNullOrBlank() } }
             ?.takeIf { speakerAnalysisParagraphs == textosDoLivro }
             ?.let { speakerAttributionStore.fileForBook(caminhoArquivo) }
@@ -181,6 +182,15 @@ class ReaderPersonagensController(
                 .exibir()
             return
         }
+        val temVozAtribuida = result.speakers.any { !it.voiceId.isNullOrBlank() }
+        val vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
+        val itemModo = if (temVozAtribuida) {
+            getString(
+                if (vozesAtivas) R.string.character_voices_mode_cast else R.string.character_voices_mode_narrator_only
+            )
+        } else {
+            null
+        }
         val labels = result.speakers.map { speaker ->
             getString(
                 R.string.character_voice_assignment_item,
@@ -190,16 +200,39 @@ class ReaderPersonagensController(
                 rotuloGenero(speaker)
             )
         }
+        val itens = buildList {
+            if (itemModo != null) add(itemModo)
+            addAll(labels)
+            add(getString(R.string.character_ai_action))
+        }
+        val deslocamento = if (itemModo != null) 1 else 0
         androidx.appcompat.app.AlertDialog.Builder(activity)
             .setTitle(R.string.character_voices_title)
-            .setItems((labels + getString(R.string.character_ai_action)).toTypedArray()) { _, position ->
-                val personagem = result.speakers.getOrNull(position)
+            .setItems(itens.toTypedArray()) { _, position ->
+                if (itemModo != null && position == 0) {
+                    alternarModoVozesPersonagens(result, !vozesAtivas)
+                    return@setItems
+                }
+                val personagem = result.speakers.getOrNull(position - deslocamento)
                 if (personagem != null) mostrarOpcoesVozPersonagem(result, personagem) else confirmarAnaliseComIa()
             }
             .setPositiveButton(R.string.character_voices_suggest) { _, _ -> sugerirVozesPersonagens(result) }
             .setNeutralButton(R.string.character_voices_pronunciation) { _, _ -> mostrarPronunciaDosNomes(result) }
             .setNegativeButton(android.R.string.cancel, null)
             .exibir()
+    }
+
+    /** Alterna entre vozes dos personagens e só narrador sem apagar o elenco configurado. */
+    private fun alternarModoVozesPersonagens(result: SpeakerAttributionResult, ativo: Boolean) {
+        appPrefs.salvarVozesPersonagensAtivas(caminhoArquivo, ativo)
+        guidedPlayerManager?.takeIf { it.caminhoArquivo == caminhoArquivo }?.definirVozesDePersonagensAtivas(ativo)
+        val mensagem = if (ativo) {
+            R.string.character_voices_mode_cast_toast
+        } else {
+            R.string.character_voices_mode_narrator_only_toast
+        }
+        Toast.makeText(activity, mensagem, Toast.LENGTH_SHORT).show()
+        mostrarListaVozesPersonagens(result)
     }
 
     // ── Análise de personagens por IA (Gemini), só por ação explícita ────────────────────────────
@@ -710,6 +743,9 @@ class ReaderPersonagensController(
             )
         ) {
             Log.w("ReaderActivity", "Não foi possível persistir o mapeamento de voz dos personagens")
+        }
+        if (vozesPorPersonagem.values.any { !it.isNullOrBlank() }) {
+            appPrefs.salvarVozesPersonagensAtivas(caminhoArquivo, true)
         }
         speakerAttribution = updated
         guidedPlayerManager?.takeIf { it.caminhoArquivo == caminhoArquivo }?.setSpeakerAttribution(updated)

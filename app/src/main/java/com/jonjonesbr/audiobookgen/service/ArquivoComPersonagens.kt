@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.ConversaoComPersonagensRegras
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import java.io.File
@@ -23,6 +24,7 @@ object ArquivoComPersonagens {
      * Faz I/O: chamar fora da thread principal.
      */
     fun preparar(context: Context, caminhoDoLivro: String): Pair<String, String>? {
+        if (!AppPrefs(context).vozesPersonagensAtivas(caminhoDoLivro)) return null
         val store = SpeakerAttributionStore(pastaDoMapa(context))
         if (!store.temVozesAtribuidas(caminhoDoLivro)) return null
         val texto = store.textoDoMapa(caminhoDoLivro) ?: return null

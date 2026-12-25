@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.service
 
 import android.util.Log
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
@@ -56,7 +57,8 @@ internal class PrefetchDeParagrafos(
         val vozEMotorAtuais: () -> Pair<String, String>,
         val ritmoAtual: () -> Int,
         val usaPipelineDeOracoes: (motorEfetivo: String) -> Boolean,
-        val criarSintetizador: (motorEfetivo: String) -> TtsSynthesizer
+        val criarSintetizador: (motorEfetivo: String) -> TtsSynthesizer,
+        val planoDoParagrafo: (indice: Int, vozNarrador: String) -> List<VoiceAssignedSegment>? = { _, _ -> null }
     )
 
     private data class ContextoPrefetch(
@@ -182,17 +184,27 @@ internal class PrefetchDeParagrafos(
         paragraphText: String,
         ctx: ContextoPrefetch
     ) {
+        val plano = callbacks.planoDoParagrafo(prefetchIndex, ctx.voz)
+        val vozAlvo = when {
+            plano == null -> ctx.voz
+            plano.size > 1 -> return
+            else -> {
+                val vozPersonagem = plano[0].voiceId
+                if (VoiceCatalog.effectiveEngine(vozPersonagem, ctx.motorEfetivo) != ctx.motorEfetivo) return
+                vozPersonagem
+            }
+        }
         val textHash = paragraphText.hashCode()
-        if (buscar(prefetchIndex, ctx.voz, ctx.ritmo, textHash) != null) return
+        if (buscar(prefetchIndex, vozAlvo, ctx.ritmo, textHash) != null) return
 
         Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
-        val path = ctx.synthesizer.synthesize(paragraphText, ctx.voz, ctx.ritmo)
+        val path = ctx.synthesizer.synthesize(paragraphText, vozAlvo, ctx.ritmo)
         if (path != null) {
-            registrar(prefetchIndex, PrefetchedAudio(path, ctx.voz, ctx.ritmo, textHash))
+            registrar(prefetchIndex, PrefetchedAudio(path, vozAlvo, ctx.ritmo, textHash))
             Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
         } else {
             val motivo = ctx.synthesizer.ultimoErro() ?: "motivo desconhecido"
-            val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=${ctx.voz}, " +
+            val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=$vozAlvo, " +
                 "motor=${ctx.motorEfetivo}, motivo=$motivo"
             CrashLogWriter.log(null, "prefetch", msg)
         }

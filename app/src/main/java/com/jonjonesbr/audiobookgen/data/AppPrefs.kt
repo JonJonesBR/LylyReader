@@ -758,6 +758,19 @@ class AppPrefs(context: Context) {
         p.edit().putInt("reader_personagens_versao_$caminho", versao).apply()
     }
 
+    /**
+     * Se as vozes atribuídas aos personagens deste livro devem ser usadas (leitura guiada e audiobook).
+     * Ausente = true (mantém livros já configurados; livros sem vozes atribuídas continuam só no narrador).
+     */
+    fun vozesPersonagensAtivas(caminho: String): Boolean =
+        if (caminho.isBlank()) true else p.getBoolean("reader_personagens_ativos_$caminho", true)
+
+    /** Alterna entre vozes dos personagens e só narrador para este livro, preservando o elenco salvo. */
+    fun salvarVozesPersonagensAtivas(caminho: String, ativo: Boolean) {
+        if (caminho.isBlank()) return
+        p.edit().putBoolean("reader_personagens_ativos_$caminho", ativo).apply()
+    }
+
     /** Restaura a posição de um backup, mantendo a versão da limpeza que o backup trazia (sem carimbar a atual). */
     internal fun restaurarLeitura(
         caminho: String,

@@ -22,6 +22,7 @@ object DadosDoLivro {
     private const val PREFIXO_TOTAL = "reader_total_"
     private const val PREFIXO_VERSAO_LIMPEZA = "reader_limpeza_versao_"
     private const val PREFIXO_VERSAO_PERSONAGENS = "reader_personagens_versao_"
+    private const val PREFIXO_PERSONAGENS_ATIVOS = "reader_personagens_ativos_"
 
     private fun pastaPersonagens(ctx: Context) = File(ctx.filesDir, "speaker_attribution")
 
@@ -71,6 +72,12 @@ object DadosDoLivro {
             }
             prefs.edit().putInt(PREFIXO_VERSAO_PERSONAGENS + novo, versao).apply()
         }
+        if (prefs.contains(PREFIXO_PERSONAGENS_ATIVOS + antigo) && !prefs.contains(PREFIXO_PERSONAGENS_ATIVOS + novo)) {
+            prefs.edit().putBoolean(
+                PREFIXO_PERSONAGENS_ATIVOS + novo,
+                prefs.getBoolean(PREFIXO_PERSONAGENS_ATIVOS + antigo, true)
+            ).apply()
+        }
         PronunciationBookStore(pastaPronuncias(ctx)).migrarIdentidade(antigo, novo)
         // O texto reconstruído do mapa é recriado a cada conversão; o do caminho antigo não tem mais dono.
         ArquivoComPersonagens.apagar(ctx, antigo)
@@ -111,7 +118,8 @@ object DadosDoLivro {
         ctx.getSharedPreferences(AppPrefs.NAME, Context.MODE_PRIVATE).edit()
             .remove(PREFIXO_SCROLL + caminho).remove(PREFIXO_TOTAL + caminho)
             .remove(PREFIXO_VERSAO_LIMPEZA + caminho)
-            .remove(PREFIXO_VERSAO_PERSONAGENS + caminho).apply()
+            .remove(PREFIXO_VERSAO_PERSONAGENS + caminho)
+            .remove(PREFIXO_PERSONAGENS_ATIVOS + caminho).apply()
         val pasta = pastaPersonagens(ctx)
         SpeakerAttributionStore(pasta).apagarIdentidade(caminho)
         SpeakerAiStore(pasta).clear(caminho)
