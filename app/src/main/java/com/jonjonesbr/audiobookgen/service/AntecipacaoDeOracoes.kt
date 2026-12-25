@@ -114,18 +114,20 @@ internal class AntecipacaoDeOracoes(
         synthesizer: TtsSynthesizer
     ) {
         val ctx = ContextoAntecipacao(vozNarrador, motorNarrador, ritmo, synthesizer)
-        if (vozNarrador.startsWith("supertonic-") || vozNarrador.startsWith("pocket-") ||
-            vozNarrador.startsWith("phonon-")
-        ) {
+        val usaAntecipacaoContinua = vozNarrador.startsWith("supertonic-") ||
+            vozNarrador.startsWith("pocket-") || vozNarrador.startsWith("phonon-")
+        if (usaAntecipacaoContinua) {
             garantirAntecipacao(ctx)
-            return
+        } else {
+            val proximo = callbacks.indiceAtual() + 1
+            if (proximo < callbacks.paragrafos().size) {
+                preparoPorParagrafo.values.forEach { it.job.cancel() }
+                preparoPorParagrafo.clear()
+                alvoDoParagrafo(proximo, ctx)?.let { alvo ->
+                    lancarPreparoDeParagrafo(alvo, synthesizer, SituacaoAFrente(0, 0f))
+                }
+            }
         }
-        val proximo = callbacks.indiceAtual() + 1
-        if (proximo >= callbacks.paragrafos().size) return
-        preparoPorParagrafo.values.forEach { it.job.cancel() }
-        preparoPorParagrafo.clear()
-        val alvo = alvoDoParagrafo(proximo, ctx) ?: return
-        lancarPreparoDeParagrafo(alvo, synthesizer, SituacaoAFrente(0, 0f))
     }
 
     /**
@@ -223,14 +225,15 @@ internal class AntecipacaoDeOracoes(
         ctx: ContextoAntecipacao,
         situacao: SituacaoAFrente,
         velocidade: Float
-    ): SituacaoAFrente? {
-        if (callbacks.paragrafos()[indice].texto.none { it.isLetterOrDigit() }) return situacao
-        val alvo = alvoDoParagrafo(indice, ctx) ?: return null
-        return prepararSePreciso(alvo, ctx.synthesizer, situacao)?.let { pronta ->
-            SituacaoAFrente(
-                paragrafosProntos = situacao.paragrafosProntos + 1,
-                segundosProntos = situacao.segundosProntos + duracaoDaAberturaS(alvo, pronta, velocidade)
-            )
+    ): SituacaoAFrente? = when {
+        callbacks.paragrafos()[indice].texto.none { it.isLetterOrDigit() } -> situacao
+        else -> alvoDoParagrafo(indice, ctx)?.let { alvo ->
+            prepararSePreciso(alvo, ctx.synthesizer, situacao)?.let { pronta ->
+                SituacaoAFrente(
+                    paragrafosProntos = situacao.paragrafosProntos + 1,
+                    segundosProntos = situacao.segundosProntos + duracaoDaAberturaS(alvo, pronta, velocidade)
+                )
+            }
         }
     }
 
@@ -241,11 +244,17 @@ internal class AntecipacaoDeOracoes(
      */
     private fun alvoDoParagrafo(indice: Int, ctx: ContextoAntecipacao): AlvoDePreparo? {
         val plano = callbacks.planoDoParagrafo(indice, ctx.vozNarrador)
-        if (plano == null) return AlvoDePreparo(indice, ctx.vozNarrador, ctx.ritmo)
-        val primeiro = plano.firstOrNull() ?: return AlvoDePreparo(indice, ctx.vozNarrador, ctx.ritmo)
-        if (VoiceCatalog.effectiveEngine(primeiro.voiceId, ctx.motorNarrador) != ctx.motorNarrador) return null
-        val textoSegmento = if (plano.size > 1) primeiro.text else null
-        return AlvoDePreparo(indice, primeiro.voiceId, ctx.ritmo, textoSegmento)
+        val primeiro = plano?.firstOrNull()
+        return when {
+            primeiro == null -> AlvoDePreparo(indice, ctx.vozNarrador, ctx.ritmo)
+            VoiceCatalog.effectiveEngine(primeiro.voiceId, ctx.motorNarrador) != ctx.motorNarrador -> null
+            else -> AlvoDePreparo(
+                indice = indice,
+                voz = primeiro.voiceId,
+                ritmo = ctx.ritmo,
+                textoSegmento = if (plano.size > 1) primeiro.text else null
+            )
+        }
     }
 
     private fun vozEsperadaDoParagrafo(indice: Int, vozNarrador: String): String =

@@ -169,7 +169,7 @@ class GuidedPlayerManager(
             field = value
             perfil.carregarPara(value)
             if (value.isNotBlank()) {
-                reproducaoPorFalantes.definirVozesAtivas(appPrefs.vozesPersonagensAtivas(value))
+                reproducaoPorFalantes.vozesAtivas = appPrefs.vozesPersonagensAtivas(value)
             }
         }
 
@@ -815,7 +815,7 @@ class GuidedPlayerManager(
         transicoesDaNarracao?.invalidar()
         reproducaoPorFalantes.definirAtribuicao(result)
         if (caminhoArquivo.isNotBlank()) {
-            reproducaoPorFalantes.definirVozesAtivas(appPrefs.vozesPersonagensAtivas(caminhoArquivo))
+            reproducaoPorFalantes.vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
         }
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
@@ -824,7 +824,7 @@ class GuidedPlayerManager(
     /** Alterna em tempo real entre vozes dos personagens e só narrador, preservando o elenco salvo. */
     fun definirVozesDePersonagensAtivas(ativo: Boolean) {
         transicoesDaNarracao?.invalidar()
-        reproducaoPorFalantes.definirVozesAtivas(ativo)
+        reproducaoPorFalantes.vozesAtivas = ativo
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
         cancelarPreparo()

@@ -179,21 +179,23 @@ internal class PrefetchDeParagrafos(
         }
     }
 
+    private fun resolverVozAlvo(prefetchIndex: Int, ctx: ContextoPrefetch): String? {
+        val plano = callbacks.planoDoParagrafo(prefetchIndex, ctx.voz)
+        return when {
+            plano == null -> ctx.voz
+            plano.size > 1 -> null
+            else -> plano[0].voiceId.takeIf {
+                VoiceCatalog.effectiveEngine(it, ctx.motorEfetivo) == ctx.motorEfetivo
+            }
+        }
+    }
+
     private suspend fun sintetizarItem(
         prefetchIndex: Int,
         paragraphText: String,
         ctx: ContextoPrefetch
     ) {
-        val plano = callbacks.planoDoParagrafo(prefetchIndex, ctx.voz)
-        val vozAlvo = when {
-            plano == null -> ctx.voz
-            plano.size > 1 -> return
-            else -> {
-                val vozPersonagem = plano[0].voiceId
-                if (VoiceCatalog.effectiveEngine(vozPersonagem, ctx.motorEfetivo) != ctx.motorEfetivo) return
-                vozPersonagem
-            }
-        }
+        val vozAlvo = resolverVozAlvo(prefetchIndex, ctx) ?: return
         val textHash = paragraphText.hashCode()
         if (buscar(prefetchIndex, vozAlvo, ctx.ritmo, textHash) != null) return
 

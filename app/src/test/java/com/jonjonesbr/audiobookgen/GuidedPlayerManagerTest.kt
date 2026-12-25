@@ -208,25 +208,34 @@ class GuidedPlayerManagerTest {
         }
     }
 
+    private fun prepararSintetizadorTeste(
+        motor: String,
+        voz: String,
+        arquivo: java.io.File
+    ): com.jonjonesbr.audiobookgen.tts.TtsSynthesizer {
+        val synthesizer = mockk<com.jonjonesbr.audiobookgen.tts.TtsSynthesizer>()
+        io.mockk.coEvery { synthesizer.synthesize(any(), any(), 100) } returns arquivo.absolutePath
+        mockkObject(com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.Companion)
+        every {
+            com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(motor, any(), any(), any(), any())
+        } returns synthesizer
+        mockkObject(com.jonjonesbr.audiobookgen.service.GuidedReadingService.Companion)
+        every { com.jonjonesbr.audiobookgen.service.GuidedReadingService.ativo } returns true
+        every { anyConstructed<AppPrefs>().motorTts } returns motor
+        every { anyConstructed<AppPrefs>().vozSelecionada } returns voz
+        every { anyConstructed<AppPrefs>().ritmo } returns 100
+        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } just Runs
+        mockkObject(com.jonjonesbr.audiobookgen.tts.KokoroModelManager)
+        every { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(any()) } returns false
+        return synthesizer
+    }
+
     @Test
     fun guiadaUsaVozDoPersonagemEmFalaUnicaDeTravessao() {
         val p0 = "— Olá! — disse Marina."
         val p1 = "— Não vou embora!"
         val arquivo = java.io.File.createTempFile("guiada-fala-unica-", ".wav")
-        val synthesizer = mockk<com.jonjonesbr.audiobookgen.tts.TtsSynthesizer>()
-        io.mockk.coEvery { synthesizer.synthesize(any(), any(), 100) } returns arquivo.absolutePath
-        mockkObject(com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.Companion)
-        every {
-            com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para("edge", any(), any(), any(), any())
-        } returns synthesizer
-        mockkObject(com.jonjonesbr.audiobookgen.service.GuidedReadingService.Companion)
-        every { com.jonjonesbr.audiobookgen.service.GuidedReadingService.ativo } returns true
-        every { anyConstructed<AppPrefs>().motorTts } returns "edge"
-        every { anyConstructed<AppPrefs>().vozSelecionada } returns "pt-BR-ThalitaMultilingualNeural"
-        every { anyConstructed<AppPrefs>().ritmo } returns 100
-        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } just Runs
-        mockkObject(com.jonjonesbr.audiobookgen.tts.KokoroModelManager)
-        every { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(any()) } returns false
+        val synthesizer = prepararSintetizadorTeste("edge", "pt-BR-ThalitaMultilingualNeural", arquivo)
 
         val manager = createManager()
         try {
@@ -251,12 +260,8 @@ class GuidedPlayerManagerTest {
             manager.play(1)
 
             aguardar { manager.state.value.isPlaying }
-            io.mockk.coVerify(exactly = 1) {
-                synthesizer.synthesize(p1, "pt-BR-FranciscaNeural", 100)
-            }
-            io.mockk.coVerify(exactly = 0) {
-                synthesizer.synthesize(p1, "pt-BR-ThalitaMultilingualNeural", 100)
-            }
+            io.mockk.coVerify(exactly = 1) { synthesizer.synthesize(p1, "pt-BR-FranciscaNeural", 100) }
+            io.mockk.coVerify(exactly = 0) { synthesizer.synthesize(p1, "pt-BR-ThalitaMultilingualNeural", 100) }
         } finally {
             manager.stop()
             testDispatcher.scheduler.runCurrent()
@@ -271,20 +276,7 @@ class GuidedPlayerManagerTest {
         val p0 = "A porta se abriu devagar."
         val p1 = "— Não vou embora!"
         val arquivo = java.io.File.createTempFile("guiada-prefetch-personagem-", ".wav")
-        val synthesizer = mockk<com.jonjonesbr.audiobookgen.tts.TtsSynthesizer>()
-        io.mockk.coEvery { synthesizer.synthesize(any(), any(), 100) } returns arquivo.absolutePath
-        mockkObject(com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.Companion)
-        every {
-            com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para("onnx", any(), any(), any(), any())
-        } returns synthesizer
-        mockkObject(com.jonjonesbr.audiobookgen.service.GuidedReadingService.Companion)
-        every { com.jonjonesbr.audiobookgen.service.GuidedReadingService.ativo } returns true
-        every { anyConstructed<AppPrefs>().motorTts } returns "onnx"
-        every { anyConstructed<AppPrefs>().vozSelecionada } returns narrador
-        every { anyConstructed<AppPrefs>().ritmo } returns 100
-        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } just Runs
-        mockkObject(com.jonjonesbr.audiobookgen.tts.KokoroModelManager)
-        every { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(any()) } returns false
+        val synthesizer = prepararSintetizadorTeste("onnx", narrador, arquivo)
 
         val manager = createManager()
         try {
@@ -296,12 +288,7 @@ class GuidedPlayerManagerTest {
             )
             val attribution = com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult(
                 speakers = listOf(
-                    com.jonjonesbr.audiobookgen.domain.DetectedSpeaker(
-                        id = "joao",
-                        name = "João",
-                        utteranceCount = 1,
-                        voiceId = personagem
-                    )
+                    com.jonjonesbr.audiobookgen.domain.DetectedSpeaker("joao", "João", 1, personagem)
                 ),
                 paragraphs = listOf(
                     com.jonjonesbr.audiobookgen.domain.ParagraphSpeakerSegments(
@@ -321,12 +308,8 @@ class GuidedPlayerManagerTest {
             lastCompletionListener()
             testDispatcher.scheduler.advanceTimeBy(2_000)
             aguardar { manager.state.value.index == 1 && manager.state.value.isPlaying }
-            io.mockk.coVerify(exactly = 1) {
-                synthesizer.synthesize(p1, personagem, 100)
-            }
-            io.mockk.coVerify(exactly = 0) {
-                synthesizer.synthesize(p1, narrador, 100)
-            }
+            io.mockk.coVerify(exactly = 1) { synthesizer.synthesize(p1, personagem, 100) }
+            io.mockk.coVerify(exactly = 0) { synthesizer.synthesize(p1, narrador, 100) }
         } finally {
             manager.stop()
             testDispatcher.scheduler.runCurrent()
@@ -338,32 +321,14 @@ class GuidedPlayerManagerTest {
     fun guiadaAlternarParaSoNarradorIgnoraVozesSemApagarElenco() {
         val fala = "— Volto amanhã!"
         val arquivo = java.io.File.createTempFile("guiada-modo-narrador-", ".wav")
-        val synthesizer = mockk<com.jonjonesbr.audiobookgen.tts.TtsSynthesizer>()
-        io.mockk.coEvery { synthesizer.synthesize(any(), any(), 100) } returns arquivo.absolutePath
-        mockkObject(com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.Companion)
-        every {
-            com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para("edge", any(), any(), any(), any())
-        } returns synthesizer
-        mockkObject(com.jonjonesbr.audiobookgen.service.GuidedReadingService.Companion)
-        every { com.jonjonesbr.audiobookgen.service.GuidedReadingService.ativo } returns true
-        every { anyConstructed<AppPrefs>().motorTts } returns "edge"
-        every { anyConstructed<AppPrefs>().vozSelecionada } returns "pt-BR-ThalitaMultilingualNeural"
-        every { anyConstructed<AppPrefs>().ritmo } returns 100
-        every { anyConstructed<MediaPlayerEngineImpl>().play(any(), any()) } just Runs
-        mockkObject(com.jonjonesbr.audiobookgen.tts.KokoroModelManager)
-        every { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(any()) } returns false
+        val synthesizer = prepararSintetizadorTeste("edge", "pt-BR-ThalitaMultilingualNeural", arquivo)
 
         val manager = createManager()
         try {
             manager.setParagraphs(listOf(Paragrafo(texto = fala, charOffset = 0, indiceCapitulo = 0)))
             val attribution = com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult(
                 speakers = listOf(
-                    com.jonjonesbr.audiobookgen.domain.DetectedSpeaker(
-                        id = "ana",
-                        name = "Ana",
-                        utteranceCount = 1,
-                        voiceId = "pt-BR-FranciscaNeural"
-                    )
+                    com.jonjonesbr.audiobookgen.domain.DetectedSpeaker("ana", "Ana", 1, "pt-BR-FranciscaNeural")
                 ),
                 paragraphs = listOf(
                     com.jonjonesbr.audiobookgen.domain.ParagraphSpeakerSegments(
@@ -378,12 +343,8 @@ class GuidedPlayerManagerTest {
             manager.definirVozesDePersonagensAtivas(false)
             manager.play(0)
             aguardar { manager.state.value.isPlaying }
-            io.mockk.coVerify(exactly = 1) {
-                synthesizer.synthesize(fala, "pt-BR-ThalitaMultilingualNeural", 100)
-            }
-            io.mockk.coVerify(exactly = 0) {
-                synthesizer.synthesize(fala, "pt-BR-FranciscaNeural", 100)
-            }
+            io.mockk.coVerify(exactly = 1) { synthesizer.synthesize(fala, "pt-BR-ThalitaMultilingualNeural", 100) }
+            io.mockk.coVerify(exactly = 0) { synthesizer.synthesize(fala, "pt-BR-FranciscaNeural", 100) }
 
             // Reativa vozes dos personagens sem reconfigurar o elenco: volta a usar a voz de Ana.
             manager.definirVozesDePersonagensAtivas(true)

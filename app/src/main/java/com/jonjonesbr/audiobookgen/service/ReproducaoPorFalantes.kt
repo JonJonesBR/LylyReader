@@ -79,17 +79,11 @@ internal class ReproducaoPorFalantes(
     private var speakerAttribution: SpeakerAttributionResult? = null
 
     @Volatile
-    private var vozesAtivas: Boolean = true
+    var vozesAtivas: Boolean = true
 
     fun definirAtribuicao(result: SpeakerAttributionResult?) {
         speakerAttribution = result
     }
-
-    fun definirVozesAtivas(ativo: Boolean) {
-        vozesAtivas = ativo
-    }
-
-    fun vozesEstaoAtivas(): Boolean = vozesAtivas
 
     /**
      * Plano do parágrafo quando há ao menos um segmento com voz diferente do narrador
@@ -110,9 +104,6 @@ internal class ReproducaoPorFalantes(
     /** Plano para parágrafo com múltiplos segmentos onde ao menos um usa voz diferente do narrador. */
     fun planoMultiVoz(indice: Int, vozNarrador: String): List<VoiceAssignedSegment>? =
         planoDoParagrafo(indice, vozNarrador)?.takeIf { it.size > 1 }
-
-    fun temFalasDeOutraVoz(indice: Int, vozNarrador: String): Boolean =
-        planoDoParagrafo(indice, vozNarrador) != null
 
     suspend fun tocar(pedido: PedidoPorFalantes) {
         currentCoroutineContext().ensureActive()

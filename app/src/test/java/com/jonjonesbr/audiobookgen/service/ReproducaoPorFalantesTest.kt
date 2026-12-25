@@ -67,11 +67,11 @@ class ReproducaoPorFalantesTest {
 
         assertEquals(vozPersonagem, reproducao.vozUnicaDePersonagem(0, vozNarrador))
         assertNull(reproducao.planoMultiVoz(0, vozNarrador))
-        assertTrue(reproducao.temFalasDeOutraVoz(0, vozNarrador))
+        assertNotNull(reproducao.planoDoParagrafo(0, vozNarrador))
 
         assertNull(reproducao.vozUnicaDePersonagem(1, vozNarrador))
         assertEquals(2, reproducao.planoMultiVoz(1, vozNarrador)?.size)
-        assertTrue(reproducao.temFalasDeOutraVoz(1, vozNarrador))
+        assertNotNull(reproducao.planoDoParagrafo(1, vozNarrador))
     }
 
     @Test
@@ -79,15 +79,14 @@ class ReproducaoPorFalantesTest {
         val reproducao = criarReproducao(backgroundScope)
         reproducao.definirAtribuicao(criarAtribuicao())
 
-        reproducao.definirVozesAtivas(false)
-        assertFalse(reproducao.vozesEstaoAtivas())
+        reproducao.vozesAtivas = false
+        assertFalse(reproducao.vozesAtivas)
         assertNull(reproducao.planoDoParagrafo(0, vozNarrador))
         assertNull(reproducao.vozUnicaDePersonagem(0, vozNarrador))
         assertNull(reproducao.planoMultiVoz(1, vozNarrador))
-        assertFalse(reproducao.temFalasDeOutraVoz(0, vozNarrador))
 
-        reproducao.definirVozesAtivas(true)
-        assertTrue(reproducao.vozesEstaoAtivas())
+        reproducao.vozesAtivas = true
+        assertTrue(reproducao.vozesAtivas)
         assertEquals(vozPersonagem, reproducao.vozUnicaDePersonagem(0, vozNarrador))
         assertNotNull(reproducao.planoMultiVoz(1, vozNarrador))
     }
@@ -105,7 +104,8 @@ class ReproducaoPorFalantesTest {
             scope = backgroundScope,
             criarSintetizador = { synth },
             consumirPrimeiro = { indice, voz, ritmo, texto ->
-                if (indice == 1 && voz == vozPersonagem && ritmo == 100 && texto == "“Eu volto”") {
+                val corresponde = indice == 1 && voz == vozPersonagem
+                if (corresponde && texto == "“Eu volto”") {
                     PrefetchedAudio(arquivoPrimeiro.absolutePath, voz, ritmo, texto.hashCode())
                 } else {
                     null
