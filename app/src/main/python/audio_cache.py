@@ -208,4 +208,15 @@ class AudioCache:
         return self.clear_old(days=0)
 
 
+def copy_cache_to(cache, text: str, voice: str, engine: str, dest_path) -> bool:
+    """Copia do cache direto para dest_path quando cache é AudioCache; com mocks, cai no get()."""
+    if isinstance(cache, AudioCache):
+        return cache.copy_to(text, voice, engine, dest_path)
+    data = cache.get(text, voice, engine)
+    if not data:
+        return False
+    Path(dest_path).write_bytes(data)
+    return True
+
+
 CACHE = AudioCache()

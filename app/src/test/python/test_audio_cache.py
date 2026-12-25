@@ -10,7 +10,7 @@ PYTHON_DIR = Path(__file__).resolve().parents[2] / "main" / "python"
 if str(PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(PYTHON_DIR))
 
-from audio_cache import AudioCache
+from audio_cache import AudioCache, copy_cache_to
 
 
 class AudioCacheTest(unittest.TestCase):
@@ -74,6 +74,18 @@ class AudioCacheTest(unittest.TestCase):
             self.assertTrue(self.cache.put_from_file("oi", "v", "e", origem))
             self.assertTrue(self.cache.copy_to("oi", "v", "e", destino))
         self.assertEqual(payload, salvos[("oi", "v", "e")])
+        self.assertEqual(payload, destino.read_bytes())
+
+    def test_copy_cache_to_usa_get_em_mock(self):
+        destino = Path(self.tmp.name) / "mock.wav"
+        falso = mock.MagicMock()
+        falso.get.return_value = None
+        self.assertFalse(copy_cache_to(falso, "oi", "v", "e", destino))
+        self.assertFalse(destino.exists())
+
+        payload = b"RIFF" + (b"\x00" * 256)
+        falso.get.return_value = payload
+        self.assertTrue(copy_cache_to(falso, "oi", "v", "e", destino))
         self.assertEqual(payload, destino.read_bytes())
 
 

@@ -16,7 +16,7 @@ from typing import List, Optional
 
 import aiohttp
 
-from audio_cache import CACHE
+from audio_cache import CACHE, copy_cache_to
 from config_android import logger
 from erros_tts import ErroDeChave
 
@@ -149,7 +149,7 @@ class OpenRouterTTSClient:
     async def synth_chunk(self, text: str, out: str) -> bool:
         """Sintetiza texto para WAV via OpenRouter. Usa cache."""
         cache_key = self._cache_voice_key()
-        if CACHE.copy_to(text, cache_key, "openrouter", out):
+        if copy_cache_to(CACHE, text, cache_key, "openrouter", out):
             return True
 
         url = f"{self.API_BASE}/audio/speech"
