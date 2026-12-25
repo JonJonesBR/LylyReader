@@ -20,6 +20,7 @@ class ParadeeSynthService : Service() {
 
     // Uma sessão ONNX por voz, em ordem de uso (LRU): passando de MAX_SESSOES, a menos usada é fechada.
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
+    private var vozEspeakAtual: String? = null
     private var idleRelease: Runnable? = null
 
     // Primeiro plano do processo (rb-36): entra na primeira síntese e sai 60 s depois da última.
@@ -100,9 +101,11 @@ class ParadeeSynthService : Service() {
     }
 
     private fun iniciarEspeak(spec: ParadeeVozes.Spec) {
+        if (vozEspeakAtual == spec.vozEspeak) return
         val dadosEspeak = EspeakDados.garantir(this)
         val erro = NativeParadee.espeakIniciar(dadosEspeak.absolutePath, spec.vozEspeak)
         if (erro.isNotEmpty()) throw ErroDeSintese(erro)
+        vozEspeakAtual = spec.vozEspeak
     }
 
     private fun conferirSaida(output: File) {
@@ -119,18 +122,22 @@ class ParadeeSynthService : Service() {
         output: File
     ) {
         val handle = sessoes[spec.arquivo] ?: criarSessao(spec)
-        val audios = blocos.map { bloco ->
-            NativeParadee.sintetizar(handle, bloco.ids, velocidade, spec.indiceVoz)
-                ?: throw ErroDeSintese("o Paradee não gerou áudio válido")
+        val filtro = SuavizadorParadee.criarFiltro(ParadeeVozes.SAMPLE_RATE)
+        GravadorWavMono(output, ParadeeVozes.SAMPLE_RATE).use { gravador ->
+            blocos.forEachIndexed { indice, bloco ->
+                val audio = NativeParadee.sintetizar(handle, bloco.ids, velocidade, spec.indiceVoz)
+                    ?: throw ErroDeSintese("o Paradee não gerou áudio válido")
+                // Corte suave bloco a bloco com estado contínuo (saída idêntica, sem juntar tudo em RAM).
+                filtro.aplicarNoLugar(audio)
+                gravador.escrever(audio)
+                if (indice < blocos.lastIndex && bloco.pausaDepoisMs > 0) {
+                    val silencio = FloatArray(bloco.pausaDepoisMs * ParadeeVozes.SAMPLE_RATE / MS_POR_SEGUNDO)
+                    filtro.aplicarNoLugar(silencio)
+                    gravador.escrever(silencio)
+                }
+            }
+            gravador.finalizar()
         }
-        val juntado = ParadeeTokens.juntarComPausa(
-            audios,
-            blocos.map { it.pausaDepoisMs },
-            ParadeeVozes.SAMPLE_RATE
-        )
-        // Corte suave na faixa do zumbido metálico que o modelo destilado deixa na voz (ver SuavizadorParadee).
-        SuavizadorParadee.aplicarNoLugar(juntado, ParadeeVozes.SAMPLE_RATE)
-        escreverWav16BitMono(juntado, ParadeeVozes.SAMPLE_RATE, output)
     }
 
     /** Fonemiza um trecho com o espeak nativo (já inicializado) e devolve o IPA. Em debug, registra no log. */
@@ -178,6 +185,7 @@ class ParadeeSynthService : Service() {
         const val FATOR_DE_CARGA = 0.75f
         const val THREADS = 2
         const val SILENCIO_MS = 400
+        const val MS_POR_SEGUNDO = 1000
         const val VELOCIDADE_MIN = 0.5f
         const val VELOCIDADE_MAX = 2f
         const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L

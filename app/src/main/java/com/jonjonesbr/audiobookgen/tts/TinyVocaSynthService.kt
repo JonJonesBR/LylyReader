@@ -23,6 +23,7 @@ class TinyVocaSynthService : Service() {
 
     // Uma sessão ONNX por pacote, em ordem de uso (LRU): passando de MAX_SESSOES, a menos usada é fechada.
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
+    private var espeakIniciado = false
     private var idleRelease: Runnable? = null
 
     // Léxico e tabela do dizione-ptbr: lidos uma vez (lazy), só quando uma voz SemFence é usada.
@@ -112,9 +113,11 @@ class TinyVocaSynthService : Service() {
     }
 
     private fun iniciarEspeak() {
+        if (espeakIniciado) return
         val dadosEspeak = EspeakDados.garantir(this)
         val erro = NativeTinyVoca.espeakIniciar(dadosEspeak.absolutePath, VOZ_ESPEAK)
         if (erro.isNotEmpty()) throw ErroDeSinteseTinyVoca(erro)
+        espeakIniciado = true
     }
 
     /** Sintetiza uma frase; devolve null se ela não tem o que pronunciar. */

@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
 import java.io.OutputStream
 import kotlin.math.abs
 
@@ -8,6 +10,7 @@ private const val BYTES_POR_BLOCO = 32 * 1024
 private const val BITS_POR_BYTE = 8
 private const val MS_POR_SEGUNDO = 1000
 private const val RIFF_FIXO = 36
+private const val CABECALHO_WAV_BYTES = 44
 
 internal fun escreverWav16BitMono(samples: FloatArray, sampleRate: Int, output: File) =
     escreverPartesWav(listOf(samples), sampleRate, output)
@@ -54,4 +57,47 @@ private fun OutputStream.gravarPcm(parte: FloatArray, ganho: Float, buffer: Byte
         }
     }
     if (n > 0) write(buffer, 0, n)
+}
+
+/**
+ * Grava PCM16 mono em fluxo direto para disco sem acumular todos os blocos na memória;
+ * o cabeçalho WAV de 44 bytes é preenchido ao concluir [finalizar].
+ */
+internal class GravadorWavMono(arquivo: File, private val taxa: Int) : Closeable {
+    private val saida = FileOutputStream(arquivo)
+    private val buffer = ByteArray(BYTES_POR_BLOCO)
+    private var totalBytes = 0L
+    private var fechado = false
+
+    init {
+        saida.channel.position(CABECALHO_WAV_BYTES.toLong())
+    }
+
+    val temAmostras: Boolean
+        get() = totalBytes > 0L
+
+    fun escrever(parte: FloatArray, ganho: Float = 1f) {
+        if (parte.isEmpty()) return
+        val incremento = parte.size.toLong() * Short.SIZE_BYTES
+        require(totalBytes + incremento <= (Int.MAX_VALUE - RIFF_FIXO).toLong())
+        saida.gravarPcm(parte, ganho, buffer)
+        totalBytes += incremento
+    }
+
+    fun finalizar(): Long {
+        if (!fechado) {
+            fechado = true
+            saida.channel.position(0)
+            saida.write(cabecalhoPcmMono(taxa, totalBytes.toInt()))
+            saida.close()
+        }
+        return totalBytes
+    }
+
+    override fun close() {
+        if (!fechado) {
+            fechado = true
+            saida.close()
+        }
+    }
 }

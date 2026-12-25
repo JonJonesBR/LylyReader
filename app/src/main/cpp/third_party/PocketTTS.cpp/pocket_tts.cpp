@@ -1422,6 +1422,9 @@ public:
             Ort::SessionOptions opts;
             opts.SetIntraOpNumThreads(threads);
             opts.SetInterOpNumThreads(1);
+            opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+            opts.AddConfigEntry("session.inter_op.allow_spinning", "0");
+            opts.AddConfigEntry("session.set_denormal_as_zero", "1");
             opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             return opts;
         };
@@ -1435,6 +1438,9 @@ public:
             Ort::SessionOptions opts;
             opts.SetIntraOpNumThreads(threads);
             opts.SetInterOpNumThreads(1);
+            opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+            opts.AddConfigEntry("session.inter_op.allow_spinning", "0");
+            opts.AddConfigEntry("session.set_denormal_as_zero", "1");
             opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             opts.DisableMemPattern();
             opts.DisableCpuMemArena();

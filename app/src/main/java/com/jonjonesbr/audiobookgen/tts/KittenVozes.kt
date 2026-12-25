@@ -59,7 +59,7 @@ internal object KittenVozes {
             bytesEstimados = 10_044_800L,
             tamanhoDownloadMb = 10,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-pico-pt-1",
         ),
         Pacote(
@@ -75,7 +75,7 @@ internal object KittenVozes {
             bytesEstimados = 10_044_800L,
             tamanhoDownloadMb = 10,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-pico-en-1",
         ),
         Pacote(
@@ -91,7 +91,7 @@ internal object KittenVozes {
             bytesEstimados = 10_044_800L,
             tamanhoDownloadMb = 10,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-pico-es-1",
         ),
         Pacote(
@@ -107,7 +107,7 @@ internal object KittenVozes {
             bytesEstimados = 19_456_100L,
             tamanhoDownloadMb = 19,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-nano-pt-1",
         ),
         Pacote(
@@ -123,7 +123,7 @@ internal object KittenVozes {
             bytesEstimados = 22_591_000L,
             tamanhoDownloadMb = 23,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-nano-en-1",
         ),
         Pacote(
@@ -139,7 +139,7 @@ internal object KittenVozes {
             bytesEstimados = 19_456_100L,
             tamanhoDownloadMb = 19,
             threads = 4,
-            usarArena = false,
+            usarArena = true,
             revisaoCache = "kitten-nano-es-1",
         ),
     )

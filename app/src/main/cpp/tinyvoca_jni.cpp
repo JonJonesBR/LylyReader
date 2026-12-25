@@ -135,8 +135,10 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeTinyVoca_criarSessao(
         // Sem girar em falso antes de dormir: a síntese não gasta CPU que o áudio precisa.
         opcoes.AddConfigEntry("session.intra_op.allow_spinning", "0");
         opcoes.AddConfigEntry("session.inter_op.allow_spinning", "0");
+        opcoes.AddConfigEntry("session.set_denormal_as_zero", "1");
         opcoes.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-        opcoes.DisableCpuMemArena();
+        // Arena ligada com encolhimento ao fim de cada Run(): mais velocidade sem reter memória ociosa.
+        opcoes.EnableCpuMemArena();
 
         auto handle = std::make_unique<Sessao>();
         handle->sessao = std::make_unique<Ort::Session>(ambienteOrt(), caminho.c_str(), opcoes);
@@ -170,13 +172,11 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeTinyVoca_sintetizar(
     const jsize nStress = env->GetArrayLength(stress);
     if (nTokens <= 0 || nTokens != nStress) return nullptr;
 
-    std::vector<jlong> tokensJni(static_cast<std::size_t>(nTokens));
-    std::vector<jlong> stressJni(static_cast<std::size_t>(nStress));
-    env->GetLongArrayRegion(tokens, 0, nTokens, tokensJni.data());
-    env->GetLongArrayRegion(stress, 0, nStress, stressJni.data());
-
-    std::vector<int64_t> tokensVec(tokensJni.begin(), tokensJni.end());
-    std::vector<int64_t> stressVec(stressJni.begin(), stressJni.end());
+    static_assert(sizeof(jlong) == sizeof(int64_t), "jlong deve ter 64 bits");
+    std::vector<int64_t> tokensVec(static_cast<std::size_t>(nTokens));
+    std::vector<int64_t> stressVec(static_cast<std::size_t>(nStress));
+    env->GetLongArrayRegion(tokens, 0, nTokens, reinterpret_cast<jlong*>(tokensVec.data()));
+    env->GetLongArrayRegion(stress, 0, nStress, reinterpret_cast<jlong*>(stressVec.data()));
 
     try {
         Ort::MemoryInfo memoria = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
@@ -207,6 +207,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeTinyVoca_sintetizar(
 
         const char* nomesSaida[] = {"audio"};
         Ort::RunOptions opcoesRun;
+        opcoesRun.AddConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
         std::vector<Ort::Value> saidas = sessao->sessao->Run(
             opcoesRun, nomesEntrada, entradas.data(), entradas.size(), nomesSaida, 1);
         if (saidas.empty() || !saidas[0].IsTensor()) return nullptr;

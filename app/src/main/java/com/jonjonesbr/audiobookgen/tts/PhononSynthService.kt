@@ -92,13 +92,22 @@ class PhononSynthService : Service() {
         }
         val motorAtivo = garantirModelo()
         configurar(motorAtivo, spec)
-        val partes = ArrayList<FloatArray>()
-        motorAtivo.speak(text) { pcm ->
-            partes += pcm
-            true
+        val gerouAudio = GravadorWavMono(output, PhononVozes.SAMPLE_RATE).use { gravador ->
+            motorAtivo.speak(text) { pcm ->
+                gravador.escrever(pcm)
+                true
+            }
+            if (gravador.temAmostras) {
+                gravador.finalizar()
+                true
+            } else {
+                false
+            }
         }
-        if (partes.all { it.isEmpty() }) throw ErroDeSintesePhonon("o Phonon não gerou áudio válido")
-        escreverPartesWav(partes, PhononVozes.SAMPLE_RATE, output)
+        if (!gerouAudio) {
+            output.delete()
+            throw ErroDeSintesePhonon("o Phonon não gerou áudio válido")
+        }
         conferirSaida(output)
     }
 

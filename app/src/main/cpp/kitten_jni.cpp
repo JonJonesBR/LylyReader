@@ -137,6 +137,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_criarSessaoOpcoes(
         // Sem girar em falso antes de dormir: a síntese não gasta CPU que o áudio precisa.
         opcoes.AddConfigEntry("session.intra_op.allow_spinning", "0");
         opcoes.AddConfigEntry("session.inter_op.allow_spinning", "0");
+        opcoes.AddConfigEntry("session.set_denormal_as_zero", "1");
         opcoes.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         if (usarArena) {
             opcoes.EnableCpuMemArena();
@@ -190,9 +191,9 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_sintetizar(
     const jsize nStyle = env->GetArrayLength(style);
     if (nTokens <= 0 || nStyle != kDimEstilo) return nullptr;
 
-    std::vector<jlong> idsJni(static_cast<std::size_t>(nTokens));
-    env->GetLongArrayRegion(ids, 0, nTokens, idsJni.data());
-    std::vector<int64_t> tokensVec(idsJni.begin(), idsJni.end());
+    static_assert(sizeof(jlong) == sizeof(int64_t), "jlong deve ter 64 bits");
+    std::vector<int64_t> tokensVec(static_cast<std::size_t>(nTokens));
+    env->GetLongArrayRegion(ids, 0, nTokens, reinterpret_cast<jlong*>(tokensVec.data()));
 
     std::vector<float> styleVec(kDimEstilo);
     env->GetFloatArrayRegion(style, 0, kDimEstilo, styleVec.data());
@@ -216,6 +217,7 @@ Java_com_jonjonesbr_audiobookgen_tts_NativeKitten_sintetizar(
 
         const char* nomesSaida[] = {"waveform", "durations"};
         Ort::RunOptions opcoesRun;
+        opcoesRun.AddConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
         std::vector<Ort::Value> saidas = sessao->sessao->Run(
             opcoesRun, nomesEntrada, entradas.data(), entradas.size(), nomesSaida, 2);
         if (saidas.size() < 2 || !saidas[0].IsTensor() || !saidas[1].IsTensor()) return nullptr;

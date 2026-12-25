@@ -28,19 +28,29 @@ internal object SuavizadorParadee {
     /** A síntese pode reaproveitar o vetor que acabou de juntar, sem alterar as frases de origem. */
     fun aplicarNoLugar(amostras: FloatArray, taxa: Int) {
         if (amostras.isEmpty() || taxa <= 2 * CENTRO_HZ) return
-        val c = coeficientes(taxa)
-        var x1 = 0.0
-        var x2 = 0.0
-        var y1 = 0.0
-        var y2 = 0.0
-        for (i in amostras.indices) {
-            val x = amostras[i].toDouble()
-            val y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
-            x2 = x1
-            x1 = x
-            y2 = y1
-            y1 = y
-            amostras[i] = y.toFloat()
+        criarFiltro(taxa).aplicarNoLugar(amostras)
+    }
+
+    /** Filtro com estado persistente entre blocos (saída idêntica à filtragem do áudio concatenado). */
+    fun criarFiltro(taxa: Int): Filtro = Filtro(if (taxa <= 2 * CENTRO_HZ) null else coeficientes(taxa))
+
+    internal class Filtro(private val c: Coeficientes?) {
+        private var x1 = 0.0
+        private var x2 = 0.0
+        private var y1 = 0.0
+        private var y2 = 0.0
+
+        fun aplicarNoLugar(amostras: FloatArray) {
+            val coef = c ?: return
+            for (i in amostras.indices) {
+                val x = amostras[i].toDouble()
+                val y = coef.b0 * x + coef.b1 * x1 + coef.b2 * x2 - coef.a1 * y1 - coef.a2 * y2
+                x2 = x1
+                x1 = x
+                y2 = y1
+                y1 = y
+                amostras[i] = y.toFloat()
+            }
         }
     }
 
