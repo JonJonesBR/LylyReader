@@ -261,20 +261,14 @@ class KokoroTtsEngine(
                 val sampleRate = engine.sampleRate()
                 val pausaAmostras = (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt()
                 val chunks = dividirEmChunks(texto)
-                GravadorWavMono(outputFile, sampleRate).use { gravador ->
-                    for ((i, chunk) in chunks.withIndex()) {
-                        val audio = sintetizarChunk(engine, chunk, params, speed)
-                        if (audio == null || audio.samples.isEmpty()) {
-                            val motivo = lastChunkErrorReason ?: "áudio vazio"
-                            return@withContext Result.failure(
-                                RuntimeException("Falha na síntese do chunk $i: $motivo")
-                            )
-                        }
-                        lastChunkErrorReason = null
-                        if (i > 0) gravador.escreverSilencio(pausaAmostras)
-                        gravador.escrever(audio.samples)
-                    }
-                    gravador.finalizar()
+                val falha = gravarTrechosWav(outputFile, sampleRate, pausaAmostras, chunks.size) { i ->
+                    sintetizarChunk(engine, chunks[i], params, speed)?.samples
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.also { lastChunkErrorReason = null }
+                }
+                if (falha != null) {
+                    val motivo = lastChunkErrorReason ?: "áudio vazio"
+                    return@withContext Result.failure(RuntimeException("Falha na síntese do chunk $falha: $motivo"))
                 }
                 if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                     return@withContext Result.failure(
@@ -384,18 +378,14 @@ class KokoroTtsEngine(
             val pausaAmostras = (sampleRate * GAP_SEGUNDOS_ENTRE_CHUNKS).toInt()
             val chunks = dividirParaByom(texto)
             val params = KokoroVoiceParams(sid = resolved.sid, lang = resolved.lang)
-            GravadorWavMono(outputFile, sampleRate).use { gravador ->
-                for ((i, chunk) in chunks.withIndex()) {
-                    val audio = sintetizarChunk(engine, chunk, params, speed)
-                    if (audio == null || audio.samples.isEmpty()) {
-                        val motivo = lastChunkErrorReason ?: "áudio vazio"
-                        return Result.failure(RuntimeException("Falha na síntese do chunk $i: $motivo"))
-                    }
-                    lastChunkErrorReason = null
-                    if (i > 0) gravador.escreverSilencio(pausaAmostras)
-                    gravador.escrever(audio.samples)
-                }
-                gravador.finalizar()
+            val falha = gravarTrechosWav(outputFile, sampleRate, pausaAmostras, chunks.size) { i ->
+                sintetizarChunk(engine, chunks[i], params, speed)?.samples
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.also { lastChunkErrorReason = null }
+            }
+            if (falha != null) {
+                val motivo = lastChunkErrorReason ?: "áudio vazio"
+                return Result.failure(RuntimeException("Falha na síntese do chunk $falha: $motivo"))
             }
             if (!outputFile.exists() || outputFile.length() < TAMANHO_MIN_ARQUIVO_VALIDO) {
                 return Result.failure(

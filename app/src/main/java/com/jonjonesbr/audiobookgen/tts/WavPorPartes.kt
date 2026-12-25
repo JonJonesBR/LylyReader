@@ -117,3 +117,26 @@ internal class GravadorWavMono(arquivo: File, private val taxa: Int) : Closeable
         }
     }
 }
+
+/**
+ * Sintetiza e grava [quantidade] trechos em [arquivo] com pausa de [pausaAmostras] entre eles.
+ * Retorna o índice do primeiro trecho sem áudio, ou null quando todos foram gravados.
+ */
+internal inline fun gravarTrechosWav(
+    arquivo: File,
+    taxa: Int,
+    pausaAmostras: Int,
+    quantidade: Int,
+    gerar: (Int) -> FloatArray?
+): Int? {
+    GravadorWavMono(arquivo, taxa).use { gravador ->
+        for (i in 0 until quantidade) {
+            val amostras = gerar(i)
+            if (amostras == null || amostras.isEmpty()) return i
+            if (i > 0) gravador.escreverSilencio(pausaAmostras)
+            gravador.escrever(amostras)
+        }
+        gravador.finalizar()
+    }
+    return null
+}

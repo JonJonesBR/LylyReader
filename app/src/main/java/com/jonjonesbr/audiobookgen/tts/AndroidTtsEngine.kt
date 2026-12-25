@@ -170,18 +170,7 @@ class AndroidTtsEngine(private val context: Context) {
         val tempFiles = mutableListOf<File>()
 
         return try {
-            if (chunks.size == 1) {
-                sintetizarUnicoOuErro(t, chunks[0], arquivoSaida, vozId, 0) ?: Result.success(arquivoSaida)
-            } else {
-                for ((index, chunk) in chunks.withIndex()) {
-                    val tempFile = File(context.cacheDir, "tts_chunk_${index}_${System.currentTimeMillis()}.wav")
-                    val erro = sintetizarUnicoOuErro(t, chunk, tempFile, vozId, index)
-                    if (erro != null) return erro
-                    tempFiles.add(tempFile)
-                }
-                concatenarWav(tempFiles, arquivoSaida)
-                Result.success(arquivoSaida)
-            }
+            sintetizarChunks(t, chunks, arquivoSaida, vozId, tempFiles)
         } catch (e: CancellationException) {
             // Cancelamento (ex.: a amostra foi interrompida) não é falha da voz: relança sem log de erro e sem
             // deixar o AndroidTtsEngineCache recriar o TextToSpeech compartilhado (rb-24b).
@@ -194,21 +183,35 @@ class AndroidTtsEngine(private val context: Context) {
         }
     }
 
-    private suspend fun sintetizarUnicoOuErro(
+    @Suppress("ReturnCount")
+    private suspend fun sintetizarChunks(
         t: TextToSpeech,
-        chunk: String,
-        destino: File,
+        chunks: List<String>,
+        arquivoSaida: File,
         vozId: String,
-        index: Int
-    ): Result<File>? {
-        val codigo = sintetizarChunk(t, chunk, destino)
-        return when {
-            codigo != TextToSpeech.SUCCESS ->
-                Result.failure(RuntimeException("Falha no chunk $index (voz=$vozId): ${descreverCodigoTts(codigo)}"))
-            !destino.exists() || destino.length() == 0L ->
-                Result.failure(RuntimeException("Motor retornou sucesso mas o chunk $index ficou vazio (voz=$vozId)"))
-            else -> null
+        tempFiles: MutableList<File>
+    ): Result<File> {
+        val unico = chunks.size == 1
+        for ((index, chunk) in chunks.withIndex()) {
+            val destino = if (unico) {
+                arquivoSaida
+            } else {
+                File(context.cacheDir, "tts_chunk_${index}_${System.currentTimeMillis()}.wav").also(tempFiles::add)
+            }
+            val codigo = sintetizarChunk(t, chunk, destino)
+            if (codigo != TextToSpeech.SUCCESS) {
+                return Result.failure(
+                    RuntimeException("Falha no chunk $index (voz=$vozId): ${descreverCodigoTts(codigo)}")
+                )
+            }
+            if (!destino.exists() || destino.length() == 0L) {
+                return Result.failure(
+                    RuntimeException("Motor retornou sucesso mas o chunk $index ficou vazio (voz=$vozId)")
+                )
+            }
         }
+        if (!unico) concatenarWav(tempFiles, arquivoSaida)
+        return Result.success(arquivoSaida)
     }
 
     /** Libera recursos do TTS. Chamar em onDestroy/release. */
