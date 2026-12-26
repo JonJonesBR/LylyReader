@@ -290,6 +290,12 @@ class ReaderActivitySmokeTest {
                     estaVisivel(a, INDICES_ESTRANGEIRO[0])
             }
 
+            escolherSegundoResultado(scenario)
+            scenario.onActivity { it.findViewById<View>(R.id.btnBuscaAnterior).performClick() }
+            esperarAte(scenario, "anterior a partir da escolha na lista") { a ->
+                contadorEm(a) == a.getString(R.string.busca_contador, 1, 2)
+            }
+
             // (c) Próximo: 2 de 2, com o segundo achado na tela.
             scenario.onActivity { it.findViewById<View>(R.id.btnBuscaProximo).performClick() }
             esperarAte(scenario, "contador 2 de 2 e segundo achado na tela") { a ->
@@ -5236,6 +5242,27 @@ class ReaderActivitySmokeTest {
 
     private fun primeiroVisivel(a: ReaderActivity): Int =
         (lista(a).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+
+    private fun escolherSegundoResultado(scenario: ActivityScenario<ReaderActivity>) {
+        scenario.onActivity { a ->
+            a.findViewById<View>(R.id.tvBuscaContador).performClick()
+            val dialogo = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            val lista = dialogo.listView
+            assertEquals(2, lista.count)
+            val linha = lista.adapter.getView(1, null, lista)
+            assertTrue(linha.findViewById<TextView>(R.id.tvResultadoCapitulo).text.contains("Capítulo 2"))
+            val previa = linha.findViewById<TextView>(R.id.tvResultadoPrevia).text as android.text.Spanned
+            val marca = previa.getSpans(0, previa.length, android.text.style.BackgroundColorSpan::class.java).single()
+            val destacado = previa.toString().substring(previa.getSpanStart(marca), previa.getSpanEnd(marca))
+            assertEquals("estrangeiro", destacado)
+            lista.performItemClick(linha, 1, lista.adapter.getItemId(1))
+            assertFalse(dialogo.isShowing)
+        }
+        esperarAte(scenario, "salto ao segundo resultado da lista") { a ->
+            contadorEm(a) == a.getString(R.string.busca_contador, 2, 2) &&
+                estaVisivel(a, INDICES_ESTRANGEIRO[1])
+        }
+    }
 
     /** Texto do contador da busca (vazio enquanto a barra não mostra nada). */
     private fun contadorEm(a: ReaderActivity): String =

@@ -787,6 +787,9 @@
     <string name="cd_busca_proximo">Next result</string>
     <string name="cd_busca_fechar">Close search</string>
     <string name="busca_contador">%1$d of %2$d</string>
+    <string name="busca_lista">Search results</string>
+    <string name="busca_atual">Current</string>
+    <string name="cd_busca_lista">Show search results, %1$s</string>
     <string name="busca_sem_resultados">No results</string>
 
     <!-- Reader Share Excerpt -->

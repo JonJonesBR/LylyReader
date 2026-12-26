@@ -9,6 +9,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -66,6 +67,7 @@ class ReaderBuscaController(
     /** Liga os botões e o campo. Chamado uma vez, no onCreate: o campo restaura o texto e dispara o TextWatcher. */
     fun configurar() {
         views.abrir.setOnClickListener { alternar() }
+        views.contador.setOnClickListener { mostrarResultados() }
 
         views.campo.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -132,7 +134,9 @@ class ReaderBuscaController(
             if (totalResultados > 0) recyclerView.post { rolarParaResultadoAtual() }
         }
         views.layout.visibility = if (state.buscaVisivel) View.VISIBLE else View.GONE
-        when (val contador = contadorDaBusca(totalResultados, state.buscaIndiceAtual, state.buscaQuery)) {
+        val contador = contadorDaBusca(totalResultados, state.buscaIndiceAtual, state.buscaQuery)
+        atualizarAcessoLista(contador is ContadorBusca.Posicao)
+        when (contador) {
             ContadorBusca.Oculto -> views.contador.visibility = View.GONE
             ContadorBusca.SemResultados -> {
                 views.contador.visibility = View.VISIBLE
@@ -141,8 +145,45 @@ class ReaderBuscaController(
             is ContadorBusca.Posicao -> {
                 views.contador.visibility = View.VISIBLE
                 views.contador.text = activity.getString(R.string.busca_contador, contador.atual, contador.total)
+                views.contador.contentDescription = activity.getString(R.string.cd_busca_lista, views.contador.text)
             }
         }
+    }
+
+    private fun atualizarAcessoLista(disponivel: Boolean) {
+        views.contador.apply {
+            if (isClickable == disponivel && isFocusable == disponivel) return
+            isClickable = disponivel
+            isFocusable = disponivel
+            val seta = if (disponivel) R.drawable.ic_lista_capitulos else 0
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, seta, 0)
+            if (!disponivel) contentDescription = null
+        }
+    }
+
+    private fun mostrarResultados() {
+        val estado = viewModel.uiState.value
+        val texto = viewModel.textoEfetivo() ?: return
+        if (estado.buscaResultados.isEmpty()) return
+        val lista = ResultadosBuscaAdapter(
+            texto, estado.buscaResultados, obterAdapter().buscaTrechos, estado.buscaIndiceAtual
+        )
+        val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(views.campo.windowToken, 0)
+        val dialogo = activity.mostrarDialogo(
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.busca_lista)
+                .setAdapter(lista) { _, indice ->
+                    if (viewModel.uiState.value.buscaResultados === estado.buscaResultados &&
+                        viewModel.textoEfetivo() === texto
+                    ) {
+                        viewModel.selecionarResultadoBusca(indice)
+                        rolarParaResultadoAtual()
+                    }
+                }
+                .setNegativeButton(R.string.btn_cancelar, null)
+        )
+        dialogo.listView.setSelection(estado.buscaIndiceAtual)
     }
 
     private fun rolarParaResultadoAtual() {

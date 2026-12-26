@@ -777,6 +777,9 @@
     <string name="cd_busca_proximo">Próximo resultado</string>
     <string name="cd_busca_fechar">Fechar busca</string>
     <string name="busca_contador">%1$d de %2$d</string>
+    <string name="busca_lista">Resultados da busca</string>
+    <string name="busca_atual">Atual</string>
+    <string name="cd_busca_lista">Mostrar resultados da busca, %1$s</string>
     <string name="busca_sem_resultados">Sem resultados</string>
 
     <!-- Reader Share Excerpt -->

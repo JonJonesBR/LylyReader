@@ -652,7 +652,7 @@ private fun AppCompatActivity.definirPalavra(texto: String) {
  * Aplica um BackgroundColorSpan por trecho destacado salvo. Função de topo (não membro da
  * classe) pelo mesmo motivo de [aplicarTipografiaLeitor] — não estourar TooManyFunctions.
  */
-private fun android.text.SpannableString.aplicarDestaques(
+internal fun android.text.SpannableString.aplicarDestaques(
     destaques: List<IntRange>,
     maxLen: Int,
     cor: Int = COR_DESTAQUE_PERSISTENTE
