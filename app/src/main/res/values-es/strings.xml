@@ -27,7 +27,11 @@
     <string name="sleep_timer_title_active">Temporizador — quedan %1$s</string>
     <string name="sleep_timer_off_option">Desactivar</string>
     <string name="toast_sleep_timer_off">Temporizador desactivado</string>
-    <string name="toast_sleep_timer_set">Temporizador configurado para %1$d minutos</string>
+    <string name="toast_sleep_timer_set">Temporizador de %1$d min · Pausa a las %2$s</string>
+    <string name="sleep_timer_pause_at">Pausa prevista a las %1$s</string>
+    <string name="sleep_timer_add">+%1$d min</string>
+    <string name="sleep_timer_cd_add">Añadir %1$d minutos</string>
+    <string name="sleep_timer_repeat">Volver a usar: %1$d min</string>
     <string name="sleep_timer_custom_label">Personalizado: %1$d min</string>
     <string name="sleep_timer_custom_off_label">Personalizado: arrastra para elegir</string>
     <string name="sleep_timer_chip_minutos">%1$d min</string>

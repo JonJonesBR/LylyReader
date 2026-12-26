@@ -27,7 +27,11 @@
     <string name="sleep_timer_title_active">Sleep timer — %1$s left</string>
     <string name="sleep_timer_off_option">Turn off</string>
     <string name="toast_sleep_timer_off">Sleep timer turned off</string>
-    <string name="toast_sleep_timer_set">Sleep timer set for %1$d minutes</string>
+    <string name="toast_sleep_timer_set">%1$d min timer · Pauses at %2$s</string>
+    <string name="sleep_timer_pause_at">Expected pause at %1$s</string>
+    <string name="sleep_timer_add">+%1$d min</string>
+    <string name="sleep_timer_cd_add">Add %1$d minutes</string>
+    <string name="sleep_timer_repeat">Use again: %1$d min</string>
     <string name="sleep_timer_custom_label">Custom: %1$d min</string>
     <string name="sleep_timer_custom_off_label">Custom: drag to choose</string>
     <string name="sleep_timer_chip_minutos">%1$d min</string>
