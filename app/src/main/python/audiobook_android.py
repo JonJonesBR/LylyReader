@@ -120,6 +120,12 @@ def cancelar_e_descartar():
     _cancelar_e_descartar()
 
 
+def definir_pausa_termica(ms: int):
+    """Define pausa de resfriamento/economia (ms) entre blocos locais da conversão."""
+    from core_processor_android import definir_pausa_termica_ms
+    definir_pausa_termica_ms(ms)
+
+
 def atualizar_tamanho_historico(antigo: str, novo: str) -> bool:
     """Depois de comprimir o WAV para AAC, corrige o tamanho da entrada do histórico desta conversão."""
     import config_android

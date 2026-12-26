@@ -387,6 +387,19 @@ class PythonEngineUseCase(private val context: Context) {
         }
     }
 
+    /** Informa ao pipeline de conversão a pausa térmica/bateria entre blocos locais (0 = velocidade máxima). */
+    @Suppress("TooGenericExceptionCaught")
+    fun definirPausaTermica(pausaMs: Int) {
+        try {
+            if (Python.isStarted()) {
+                val mod = Python.getInstance().getModule("audiobook_android")
+                mod.callAttr("definir_pausa_termica", pausaMs.coerceAtLeast(0))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Não foi possível ajustar pausa térmica: ${e.message}")
+        }
+    }
+
     /**
      * Corrige o tamanho (MB) da entrada mais recente do histórico, depois da compressão WAV -> AAC. Só troca se a
      * entrada ainda tiver o tamanho [antigo]. Devolve false se não trocou ou a conversa com o Python falhou; nunca lança.

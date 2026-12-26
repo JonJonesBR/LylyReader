@@ -16,10 +16,12 @@ import com.jonjonesbr.audiobookgen.domain.DiagnosticoConversaoLenta
 import com.jonjonesbr.audiobookgen.domain.LimiteDeProgresso
 import com.jonjonesbr.audiobookgen.domain.MotivoParada
 import com.jonjonesbr.audiobookgen.domain.PoliticaPrimeiroPlano
+import com.jonjonesbr.audiobookgen.domain.PoliticaTermicaConversao
 import com.jonjonesbr.audiobookgen.domain.RegraDaParada
 import com.jonjonesbr.audiobookgen.domain.RenovacaoDeTrava
 import com.jonjonesbr.audiobookgen.domain.TextosDeNotificacao
 import com.jonjonesbr.audiobookgen.domain.TipoServicoConversao
+import com.jonjonesbr.audiobookgen.tts.ProcessosDeSintese
 import com.jonjonesbr.audiobookgen.util.ConversionWakeLock
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
@@ -247,12 +249,14 @@ class ConversionWorker(
             encerrarComErro(filaItemId, runToken, mensagem)
         } finally {
             ConversionWakeLock.release()
+            ProcessosDeSintese.desconectarTodosOciosos(applicationContext)
             // O pedido não pode sobreviver ao worker: a próxima execução começa sem pausa/cancelamento pendente.
             ControleDaConversao.limpar()
             // Fim da conversão (sucesso, erro, pausa ou cancelamento): o Python volta a ter só o dicionário global.
             if (PythonEngineUseCase.conversaoAtiva()) {
                 PythonEngineUseCase.marcarConversaoAtiva(false)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    PythonEngineUseCase(applicationContext).definirPausaTermica(0)
                     PythonEngineUseCase(applicationContext).sincronizarDicionario(null)
                 }
             }
@@ -378,6 +382,21 @@ class ConversionWorker(
     /** Tamanho no mesmo formato que o Python devolve (MB com uma casa decimal, ponto como separador). */
     private fun formatarTamanhoMb(bytes: Long): String = String.format(Locale.US, "%.1f", bytes / BYTES_POR_MB)
 
+    private fun calcularPausaTermicaAtual(): Int {
+        val pm = runCatching {
+            applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        }.getOrNull() ?: return 0
+        val economia = runCatching { pm.isPowerSaveMode }.getOrDefault(false)
+        val statusTermico = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { pm.currentThermalStatus }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+        } else {
+            PowerManager.THERMAL_STATUS_NONE
+        }
+        return PoliticaTermicaConversao.calcularDescanso(
+            Build.VERSION.SDK_INT, statusTermico, economia
+        ).pausaEntreBlocosMs
+    }
+
     /**
      * Título e autor do livro da Biblioteca, pelo caminho que a entrada já traz: [KEY_LIVRO_DICIONARIO] (o livro
      * dono do texto), senão [KEY_LIVRO_ORIGEM], senão o próprio arquivo (conversa de arquivo solto, fora da
@@ -435,6 +454,14 @@ class ConversionWorker(
         engine.sincronizarConfiguracoes(motor, chaveGemini, pausaMs, tomDoLivro, agudosDoLivro, livroDoDicionario)
         // A partir daqui o dicionário do Python é deste livro: leitura e diálogos não o reescrevem até o fim da conversão.
         PythonEngineUseCase.marcarConversaoAtiva(true)
+        val ultimaPausaTermica = AtomicInteger(0)
+        fun atualizarEstadoTermico() {
+            val pausa = calcularPausaTermicaAtual()
+            if (ultimaPausaTermica.getAndSet(pausa) != pausa) {
+                engine.definirPausaTermica(pausa)
+            }
+        }
+        atualizarEstadoTermico()
 
         var ultimaAtualizacaoMs: Long? = null
         // Último percentual visto (fora do limitador), para a pausa salvar onde a conversão estava.
@@ -442,6 +469,7 @@ class ConversionWorker(
         val diagnosticoLentaGravado = AtomicBoolean(false)
         val onProgress: (Int, String) -> Unit = { pct, msg ->
                 ultimoPct.set(pct)
+                atualizarEstadoTermico()
                 if (DiagnosticoConversaoLenta.mensagemIndicaConexaoLenta(msg) &&
                     diagnosticoLentaGravado.compareAndSet(false, true)
                 ) {
