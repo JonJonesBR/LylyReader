@@ -136,6 +136,8 @@ class GuidedPlayerManager(
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String) {
         transicoesDaNarracao?.invalidar()
+        antecipacao.limpar()
+        prefetchParagrafos.cancelarELimpar()
         perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
     }
 
@@ -144,6 +146,8 @@ class GuidedPlayerManager(
      * aplica já a velocidade e, com voz nova, a próxima unidade sai nela.
      */
     fun recarregarPerfilDoLivro() {
+        antecipacao.limpar()
+        prefetchParagrafos.cancelarELimpar()
         perfil.recarregarPerfilDoLivro(caminhoArquivo)
         conferirConfigDaTransicao()
     }
@@ -498,7 +502,8 @@ class GuidedPlayerManager(
             },
             planoDoParagrafo = { indice, vozNarrador ->
                 reproducaoPorFalantes.planoDoParagrafo(indice, vozNarrador)
-            }
+            },
+            modoEconomiaBateria = { emEconomiaDeBateria() }
         )
     )
 
@@ -542,9 +547,14 @@ class GuidedPlayerManager(
             aguardarOracoesPendentes = { reproducaoPorOracoes.aguardarPendentes() },
             obterParagrafoPrefetch = { indice -> prefetchParagrafos.obter(indice) },
             registrarParagrafoPrefetch = { indice, audio -> prefetchParagrafos.registrar(indice, audio) },
-            removerParagrafosPrefetchOnde = { descartar -> prefetchParagrafos.removerOnde(descartar) }
+            removerParagrafosPrefetchOnde = { descartar -> prefetchParagrafos.removerOnde(descartar) },
+            modoEconomiaBateria = { emEconomiaDeBateria() }
         )
     )
+
+    private fun emEconomiaDeBateria(): Boolean = runCatching {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
 
     init {
         initializeEngine()
@@ -905,6 +915,10 @@ class GuidedPlayerManager(
         // Cancela o prefetch anterior para não competir por CPU/lock ONNX durante a síntese atual.
         prefetchParagrafos.cancelar()
         reproducaoPorOracoes.cancelarPendentes()
+        // Prioridade absoluta ao salto manual do usuário: encerra imediatamente antecipações de outros índices.
+        if (!automatico) {
+            antecipacao.cancelarExceto(index)
+        }
 
         playJob = coroutineScope.launch {
             inicioDoPlayNs = System.nanoTime()
