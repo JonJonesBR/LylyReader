@@ -130,6 +130,8 @@ class SettingsActivity : BasePlayerActivity() {
     override fun onResume() {
         super.onResume()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.AJUSTES) // volta de outra tela: realça de novo a aba certa
+        findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
+            SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
         armazenamento.aoRetomar()
         carregarInfoLogsErro()
         carregarInfoPermissaoNotificacao()
@@ -174,6 +176,8 @@ class SettingsActivity : BasePlayerActivity() {
     private fun carregarConfigAtual() {
         // Tema (claro/escuro/sistema)
         findViewById<android.widget.TextView>(R.id.tvTemaAtual).setText(SeletorTemaSheet.nomeDoModo(ThemePrefs.load(this)))
+        findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
+            SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
 
         motor.carregar()
 
@@ -198,6 +202,12 @@ class SettingsActivity : BasePlayerActivity() {
         // Tema — salva e aplica (recria as Activities com o novo modo)
         findViewById<android.view.View>(R.id.rowTema).marcarComoBotao()
         findViewById<android.view.View>(R.id.rowTema).setOnClickListener { SeletorTemaSheet.mostrar(this) }
+        linha(R.id.rowCorDestaque) {
+            SeletorCorDestaqueUi.mostrarEmAjustes(this, appPrefs) {
+                findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
+                    SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
+            }
+        }
 
         motor.configurar()
 

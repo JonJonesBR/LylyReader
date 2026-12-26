@@ -82,6 +82,7 @@ class ReaderAparenciaController(
             state.espacamento
         )
         configurarBotoesAparencia(view, state)
+        configurarPaletaCorDestaque(view)
         configurarAlinhamento(
             view.findViewById(R.id.grupoAlinhamento), view.findViewById(R.id.tvAlinhamentoDica), state.alinhamento
         )
@@ -207,7 +208,12 @@ class ReaderAparenciaController(
         )
         temas.entries.firstOrNull { it.value == estado.tema }?.let { grupoTema.check(it.key) }
         grupoTema.addOnButtonCheckedListener { _, id, marcado ->
-            if (marcado) temas[id]?.let { viewModel.setTema(it) }
+            if (marcado) {
+                temas[id]?.let {
+                    viewModel.setTema(it)
+                    configurarPaletaCorDestaque(view)
+                }
+            }
         }
 
         val grupoFonte = view.findViewById<MaterialButtonToggleGroup>(R.id.grupoFonte)
@@ -252,6 +258,20 @@ class ReaderAparenciaController(
             onOrientacaoRolagem(horizontal)
             viewModel.setRolagemHorizontal(horizontal)
         }
+    }
+
+    private fun configurarPaletaCorDestaque(view: View) {
+        val container = view.findViewById<android.widget.LinearLayout>(R.id.containerCorDestaque)
+        SeletorCorDestaqueUi.popularPaleta(
+            activity = activity,
+            container = container,
+            corAtual = viewModel.uiState.value.corDestaque,
+            temaPreview = { viewModel.uiState.value.tema },
+            onEscolher = { novaCor ->
+                appPrefs.readerCorDestaque = novaCor
+                viewModel.setCorDestaque(novaCor)
+            }
+        )
     }
 
     /**

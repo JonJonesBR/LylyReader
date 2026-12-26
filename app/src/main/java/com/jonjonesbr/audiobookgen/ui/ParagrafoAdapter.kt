@@ -387,7 +387,9 @@ class ParagrafoAdapter(
         if (par != null && holder is VHLeitura) {
             val tv = holder.tv
             if (segurarTextoDoBind(holder, par, position, tv.hasSelection() && tv.isFocused)) return
-            if (holder.textoArmado == par.texto && tv.moverDestaque(progressPct, palavraSyncAtual, tema)) return
+            if (holder.textoArmado == par.texto &&
+                tv.moverDestaque(progressPct, palavraSyncAtual, tema, tipografia.corDestaque)
+            ) return
         }
         onBindViewHolder(holder, position)
     }
@@ -456,7 +458,8 @@ class ParagrafoAdapter(
         val estaBuscaAtual = position == posicaoResultadoBusca(buscaResultados, buscaIndiceAtual)
         val estaBuscaMatch = buscaResultados.binarySearch(position) >= 0
 
-        val paleta = paletaDoLeitor(tema)
+        val corDestaque = tipografia.corDestaque
+        val paleta = paletaDoLeitor(tema, corDestaque)
         val corFundo = when {
             estaSelecao    -> paleta.selecao
             estaBuscaAtual -> paleta.buscaAtual
@@ -471,23 +474,22 @@ class ParagrafoAdapter(
         val palavraAtualNeste = if (estaNoSync) palavraSyncAtual else null
 
         if (selecaoAtiva) {
-            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)   // preserva a seleção do usuário
+            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema, corDestaque)   // preserva a seleção do usuário
         } else if (estaNoSync && (progressPct > 0f || palavraAtualNeste != null)) {
             tv.aplicarTextoComSyncEDestaques(
-                par.texto, corFundo, tema, progressPct, destaquesDoParagrafo, estilosInline, corTexto
+                par.texto, corFundo, tema, progressPct, destaquesDoParagrafo, estilosInline, corTexto, corDestaque
             )
-            if (palavraAtualNeste != null) (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema)
+            palavraAtualNeste?.let { (tv.text as? SpannableString)?.aplicarPalavraAtual(it, tema, corDestaque) }
         } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty() || estilosInline.isNotEmpty()) {
             tv.text = SpannableString(par.texto).apply {
                 if (estilosInline.isNotEmpty()) aplicarEstilosInline(estilosInline, corTexto)
                 aplicarDestaques(destaquesDoParagrafo, par.texto.length)
                 aplicarDestaques(trechosBusca, par.texto.length, corTrechoBusca)
             }
-            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)
+            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema, corDestaque)
         } else {
-            // No parágrafo em narração já usa SpannableString para que o primeiro avanço mova spans no lugar.
             tv.text = if (estaNoSync) SpannableString(par.texto) else par.texto
-            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)
+            tv.pintarFundoParagrafo(corFundo, estaNoSync, tema, corDestaque)
         }
         // rb-58: o trecho guardado volta pintado depois do setText dos ramos acima, que tiram os spans antigos. Com a
         // seleção do usuário o texto não foi trocado, e os spans ficam como estão.
@@ -682,19 +684,26 @@ private object AtualizacaoDaFala
 internal class SpanDoTrechoLido(cor: Int) : BackgroundColorSpan(cor)
 
 /** Os dois marcadores só mudam a pintura. O texto, a seleção, a busca e a quebra das linhas ficam intactos. */
-private fun TextView.moverDestaque(progresso: Float, palavra: IntRange?, tema: TemaLeitura): Boolean {
+private fun TextView.moverDestaque(
+    progresso: Float,
+    palavra: IntRange?,
+    tema: TemaLeitura,
+    corDestaque: Int = com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
+): Boolean {
     val atual = text as? SpannableString
     val semFala = progresso <= 0f && palavra == null
     val fim = if (atual == null || semFala || hasSelection()) 0 else fimDoTrechoLido(atual, progresso)
     if (atual == null || fim == 0) return false
+    val corTrecho = corDoTrechoLido(tema, corDestaque)
     val marcador = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).singleOrNull()
-    if (marcador == null) {
-        atual.setSpan(SpanDoTrechoLido(corDoTrechoLido(tema)), 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    if (marcador == null || marcador.backgroundColor != corTrecho) {
+        if (marcador != null) atual.removeSpan(marcador)
+        atual.setSpan(SpanDoTrechoLido(corTrecho), 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     } else if (atual.getSpanEnd(marcador) != fim) {
         atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     if (palavra != null) {
-        atual.aplicarPalavraAtual(palavra, tema)
+        atual.aplicarPalavraAtual(palavra, tema, corDestaque)
     } else {
         atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()?.let(atual::removeSpan)
     }
@@ -720,7 +729,8 @@ private fun TextView.aplicarTextoComSyncEDestaques(
     progressPct: Float,
     destaquesDoParagrafo: List<IntRange>,
     estilosInline: List<com.jonjonesbr.audiobookgen.domain.EstiloInline> = emptyList(),
-    corTexto: Int = currentTextColor
+    corTexto: Int = currentTextColor,
+    corDestaque: Int = com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
 ) {
     val spannable = android.text.SpannableString(texto)
     if (estilosInline.isNotEmpty()) spannable.aplicarEstilosInline(estilosInline, corTexto)
@@ -729,7 +739,7 @@ private fun TextView.aplicarTextoComSyncEDestaques(
     if (prog > 0) {
         // Trecho já lido em cor translúcida (rb-56): a seleção nativa aparece por baixo do span.
         spannable.setSpan(
-            SpanDoTrechoLido(corDoTrechoLido(tema)),
+            SpanDoTrechoLido(corDoTrechoLido(tema, corDestaque)),
             0, prog,
             android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
         )
@@ -738,7 +748,7 @@ private fun TextView.aplicarTextoComSyncEDestaques(
     text = spannable
     // A cor do parágrafo narrado vai para o fundo da view (e não para um span no texto todo): o fundo fica embaixo
     // do desenho da seleção, que assim aparece em todo o parágrafo. A barra do narrado vem junto.
-    pintarFundoParagrafo(corFundo, narrado = true, tema = tema)
+    pintarFundoParagrafo(corFundo, narrado = true, tema = tema, corDestaque = corDestaque)
 }
 
 /**
@@ -747,12 +757,17 @@ private fun TextView.aplicarTextoComSyncEDestaques(
  * Sem [narrado], o fundo volta a ser só a cor, o que tira a barra de um item reaproveitado. Função de topo pelo
  * mesmo motivo das outras — não empurrar ParagrafoAdapter acima do limite de funções do detekt.
  */
-private fun TextView.pintarFundoParagrafo(corFundo: Int, narrado: Boolean, tema: TemaLeitura) {
+private fun TextView.pintarFundoParagrafo(
+    corFundo: Int,
+    narrado: Boolean,
+    tema: TemaLeitura,
+    corDestaque: Int = com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
+) {
     if (!narrado) {
         setBackgroundColor(corFundo)
         return
     }
-    val corBarra = paletaDoLeitor(tema).barraSync
+    val corBarra = paletaDoLeitor(tema, corDestaque).barraSync
     // A leitura guiada repinta o narrado cerca de 20 vezes por segundo: reaproveita a camada já criada por esta
     // função em vez de montar um LayerDrawable novo a cada bind.
     val camadasAtuais = background as? LayerDrawable
@@ -784,12 +799,22 @@ internal fun View.estaDentroDe(pai: View?): Boolean =
 internal class SpanDaPalavraAtual(cor: Int) : BackgroundColorSpan(cor)
 
 /** Aplica destaque discreto da palavra ativa no parágrafo em narração (função de topo pelo limite do detekt). */
-internal fun SpannableString.aplicarPalavraAtual(intervalo: IntRange, tema: TemaLeitura) {
+internal fun SpannableString.aplicarPalavraAtual(
+    intervalo: IntRange,
+    tema: TemaLeitura,
+    corDestaque: Int = com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
+) {
     val start = intervalo.first.coerceIn(0, length)
     val end = (intervalo.last + 1).coerceIn(start, length)
     val anterior = getSpans(0, length, SpanDaPalavraAtual::class.java).firstOrNull()
+    val corPalavra = corDaPalavraAtual(tema, corDestaque)
     if (end > start) {
-        val span = anterior ?: SpanDaPalavraAtual(corDaPalavraAtual(tema))
+        val span = if (anterior != null && anterior.backgroundColor == corPalavra) {
+            anterior
+        } else {
+            if (anterior != null) removeSpan(anterior)
+            SpanDaPalavraAtual(corPalavra)
+        }
         setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     } else if (anterior != null) {
         removeSpan(anterior)

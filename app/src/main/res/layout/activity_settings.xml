@@ -366,6 +366,37 @@
                         android:layout_marginStart="16dp"
                         android:background="?attr/lylyDivisorFraco"/>
                     <LinearLayout
+                        android:id="@+id/rowCorDestaque"
+                        style="@style/AjusteLinha">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/AjusteTitulo"
+                                android:text="@string/cor_destaque_titulo"/>
+
+                            <TextView
+                                style="@style/AjusteSub"
+                                android:text="@string/cor_destaque_sub"/>
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvCorDestaqueAtual"
+                            style="@style/AjusteValor"/>
+
+                        <TextView style="@style/AjusteSeta"/>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="16dp"
+                        android:background="?attr/lylyDivisorFraco"/>
+                    <LinearLayout
                         android:id="@+id/rowEstatisticas"
                         style="@style/AjusteLinha">
 

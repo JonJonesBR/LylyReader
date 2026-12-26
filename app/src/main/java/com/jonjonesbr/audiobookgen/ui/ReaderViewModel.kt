@@ -166,6 +166,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     fun setTamanhoFonte(sp: Float) = _uiState.update { it.copy(tamanhoFonte = sp) }
     fun setEspacamento(mult: Float) = _uiState.update { it.copy(espacamento = mult) }
     fun setTema(tema: TemaLeitura) = _uiState.update { it.copy(tema = tema) }
+    fun setCorDestaque(corArgb: Int) = _uiState.update {
+        it.copy(corDestaque = com.jonjonesbr.audiobookgen.domain.normalizarCorDestaque(corArgb))
+    }
 
     // ── Scroll sync ───────────────────────────────────────────────────────────
 
@@ -271,7 +274,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 espacoParagrafos = prefs.readerEspacoParagrafos.coerceIn(ESPACO_NIVEL_PADRAO, ESPACO_NIVEL_MAX),
                 margemNivel = prefs.readerMargemNivel,
                 alinhamento = com.jonjonesbr.audiobookgen.domain.AlinhamentoTexto.porNome(prefs.readerAlinhamento),
-                rolagemHorizontal = prefs.readerRolagemHorizontal
+                rolagemHorizontal = prefs.readerRolagemHorizontal,
+                corDestaque = prefs.readerCorDestaque
             )
         }
     }
@@ -289,6 +293,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             espacoParagrafos = state.espacoParagrafos
         )
         prefs.readerAlinhamento = state.alinhamento.name
+        prefs.readerCorDestaque = state.corDestaque
     }
 
     internal fun aplicarAparencia(json: String) = _uiState.update { it.comAparencia(json) }

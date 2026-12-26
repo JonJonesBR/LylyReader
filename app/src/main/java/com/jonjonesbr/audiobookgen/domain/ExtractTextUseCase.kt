@@ -71,11 +71,18 @@ data class ReaderUiState(
     val margemNivel: Int = MARGEM_NIVEL_PADRAO,
     val alinhamento: AlinhamentoTexto = AlinhamentoTexto.JUSTIFICADO,
     // Rolagem horizontal (paginada) como alternativa ao scroll vertical contínuo.
-    val rolagemHorizontal: Boolean = false
+    val rolagemHorizontal: Boolean = false,
+    // Cor do destaque da leitura guiada (0 = padrão do tema; 0xFFRRGGBB = escolhida pelo usuário).
+    val corDestaque: Int = COR_DESTAQUE_PADRAO
 ) {
     /** A tipografia que o adapter do texto recebe; o que mudar aqui repinta os parágrafos. */
     val tipografia: TipografiaLeitor
-        get() = TipografiaLeitor(fonte = fonte, espacoLetras = espacoLetras, espacoParagrafos = espacoParagrafos)
+        get() = TipografiaLeitor(
+            fonte = fonte,
+            espacoLetras = espacoLetras,
+            espacoParagrafos = espacoParagrafos,
+            corDestaque = corDestaque
+        )
 }
 
 /** Índice do nível de margem horizontal padrão (0=estreita, 1=média, 2=larga). */

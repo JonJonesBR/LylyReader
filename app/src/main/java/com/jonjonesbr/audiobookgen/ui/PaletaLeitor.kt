@@ -11,7 +11,9 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.derivarCoresDestaque
 import com.jonjonesbr.audiobookgen.util.dpToPx
 
 /**
@@ -48,59 +50,63 @@ internal val COR_PARAGRAFO_REMOVIDO = 0xFFB71C1C.toInt()
 
 // Claro e Sépia têm sync escurecido e barra lateral com contraste >= 3:1 (a11y-4 / WCAG 1.4.11).
 @Suppress("MagicNumber")
-internal fun paletaDoLeitor(tema: TemaLeitura): PaletaLeitor = when (tema) {
-    TemaLeitura.CLARO -> PaletaLeitor(
-        fundo = 0xFFF8F8F8.toInt(),
-        superficie = 0xFFECECEC.toInt(),
-        texto = 0xFF222222.toInt(),
-        suave = 0xFF5F5F5F.toInt(),
-        clara = true,
-        textoParagrafo = 0xFF333333.toInt(),
-        selecao = 0xFFD0C0FF.toInt(),
-        buscaAtual = 0xFFFFE082.toInt(),
-        buscaMatch = 0xFFFFF8E1.toInt(),
-        sync = 0xFFDAD2F5.toInt(),
-        barraSync = 0xFF6A4CA0.toInt()
-    )
-    TemaLeitura.ESCURO -> PaletaLeitor(
-        fundo = 0xFF1A1A1A.toInt(),
-        superficie = 0xFF262626.toInt(),
-        texto = 0xFFE6E6E6.toInt(),
-        suave = 0xFFA0A0A0.toInt(),
-        clara = false,
-        textoParagrafo = 0xFFE0E0E0.toInt(),
-        selecao = 0xFF4A3070.toInt(),
-        buscaAtual = 0xFF5C4A20.toInt(),
-        buscaMatch = 0xFF3A3020.toInt(),
-        sync = 0xFF2A2040.toInt(),
-        barraSync = 0xFFB39DDB.toInt()
-    )
-    TemaLeitura.SEPIA -> PaletaLeitor(
-        fundo = 0xFFF5ECD7.toInt(),
-        superficie = 0xFFEADFC4.toInt(),
-        texto = 0xFF3B2F1E.toInt(),
-        suave = 0xFF7A6A50.toInt(),
-        clara = true,
-        textoParagrafo = 0xFF3B2A1A.toInt(),
-        selecao = 0xFFC8A870.toInt(),
-        buscaAtual = 0xFFD4A040.toInt(),
-        buscaMatch = 0xFFE8D0A0.toInt(),
-        sync = 0xFFDFC99C.toInt(),
-        barraSync = 0xFF6B4423.toInt()
-    )
-    TemaLeitura.OLED -> PaletaLeitor(
-        fundo = 0xFF000000.toInt(),
-        superficie = 0xFF141414.toInt(),
-        texto = 0xFFE0E0E0.toInt(),
-        suave = 0xFF9A9A9A.toInt(),
-        clara = false,
-        textoParagrafo = 0xFFCCCCCC.toInt(),
-        selecao = 0xFF4A3070.toInt(),
-        buscaAtual = 0xFF5C4A20.toInt(),
-        buscaMatch = 0xFF3A3020.toInt(),
-        sync = 0xFF2A2040.toInt(),
-        barraSync = 0xFFB39DDB.toInt()
-    )
+internal fun paletaDoLeitor(tema: TemaLeitura, corDestaque: Int = COR_DESTAQUE_PADRAO): PaletaLeitor {
+    val base = when (tema) {
+        TemaLeitura.CLARO -> PaletaLeitor(
+            fundo = 0xFFF8F8F8.toInt(),
+            superficie = 0xFFECECEC.toInt(),
+            texto = 0xFF222222.toInt(),
+            suave = 0xFF5F5F5F.toInt(),
+            clara = true,
+            textoParagrafo = 0xFF333333.toInt(),
+            selecao = 0xFFD0C0FF.toInt(),
+            buscaAtual = 0xFFFFE082.toInt(),
+            buscaMatch = 0xFFFFF8E1.toInt(),
+            sync = 0xFFDAD2F5.toInt(),
+            barraSync = 0xFF6A4CA0.toInt()
+        )
+        TemaLeitura.ESCURO -> PaletaLeitor(
+            fundo = 0xFF1A1A1A.toInt(),
+            superficie = 0xFF262626.toInt(),
+            texto = 0xFFE6E6E6.toInt(),
+            suave = 0xFFA0A0A0.toInt(),
+            clara = false,
+            textoParagrafo = 0xFFE0E0E0.toInt(),
+            selecao = 0xFF4A3070.toInt(),
+            buscaAtual = 0xFF5C4A20.toInt(),
+            buscaMatch = 0xFF3A3020.toInt(),
+            sync = 0xFF2A2040.toInt(),
+            barraSync = 0xFFB39DDB.toInt()
+        )
+        TemaLeitura.SEPIA -> PaletaLeitor(
+            fundo = 0xFFF5ECD7.toInt(),
+            superficie = 0xFFEADFC4.toInt(),
+            texto = 0xFF3B2F1E.toInt(),
+            suave = 0xFF7A6A50.toInt(),
+            clara = true,
+            textoParagrafo = 0xFF3B2A1A.toInt(),
+            selecao = 0xFFC8A870.toInt(),
+            buscaAtual = 0xFFD4A040.toInt(),
+            buscaMatch = 0xFFE8D0A0.toInt(),
+            sync = 0xFFDFC99C.toInt(),
+            barraSync = 0xFF6B4423.toInt()
+        )
+        TemaLeitura.OLED -> PaletaLeitor(
+            fundo = 0xFF000000.toInt(),
+            superficie = 0xFF141414.toInt(),
+            texto = 0xFFE0E0E0.toInt(),
+            suave = 0xFF9A9A9A.toInt(),
+            clara = false,
+            textoParagrafo = 0xFFCCCCCC.toInt(),
+            selecao = 0xFF4A3070.toInt(),
+            buscaAtual = 0xFF5C4A20.toInt(),
+            buscaMatch = 0xFF3A3020.toInt(),
+            sync = 0xFF2A2040.toInt(),
+            barraSync = 0xFFB39DDB.toInt()
+        )
+    }
+    val custom = derivarCoresDestaque(corDestaque, tema) ?: return base
+    return base.copy(sync = custom.fundoParagrafo, barraSync = custom.barraLateral)
 }
 
 /** Alfa da bolinha da setinha da barra de cima (rb-66): 0,85 de 255. */
