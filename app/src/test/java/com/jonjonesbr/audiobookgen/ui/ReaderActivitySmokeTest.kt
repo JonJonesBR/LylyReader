@@ -404,6 +404,60 @@ class ReaderActivitySmokeTest {
     }
 
     @Test
+    fun intervaloUsaSumarioCompletoEMantemMarcadosForaDaBusca() {
+        val textos = PARAGRAFOS + PARAGRAFOS
+        val livro = livroDeTeste(textos)
+        val completo = livro.copy(
+            capitulos = textos.indices.map { Capitulo("Capítulo ${it + 1}", it, it) },
+            paragrafos = livro.paragrafos.mapIndexed { i, p -> p.copy(indiceCapitulo = i) }
+        )
+        arquivo = gravarLivroNoCache(completo, textos)
+        val intent = Intent(app, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, arquivo.absolutePath)
+        ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
+            esperarAte(scenario, "parágrafos na tela") { a ->
+                lista(a).adapter?.itemCount == textos.size && textoEm(lista(a), 0) != null
+            }
+            scenario.onActivity { a ->
+                modeloDe(a).capitulosSelecionados.add(0)
+                a.findViewById<View>(R.id.areaCapituloAtual).performClick()
+            }
+            val painel = requireNotNull(ShadowDialog.getLatestDialog() as? BottomSheetDialog)
+            val busca = requireNotNull(painel.findViewById<EditText>(R.id.etBuscaCapitulos))
+            val resumo = requireNotNull(painel.findViewById<TextView>(R.id.tvCapitulosDicaConverter))
+            scenario.onActivity {
+                busca.setText("20")
+                requireNotNull(painel.findViewById<View>(R.id.btnCapitulosIntervalo)).performClick()
+            }
+            val intervalo = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            scenario.onActivity {
+                val confirmar = intervalo.getButton(AlertDialog.BUTTON_POSITIVE)
+                val ate = requireNotNull(intervalo.findViewById<EditText>(R.id.etIntervaloAte))
+                requireNotNull(intervalo.findViewById<EditText>(R.id.etIntervaloDe)).setText("5")
+                ate.setText("4")
+                assertFalse(confirmar.isEnabled)
+                ate.setText("20")
+                assertTrue(confirmar.isEnabled)
+                confirmar.performClick()
+            }
+            esperarAte(scenario, "intervalo aplicado") { !intervalo.isShowing }
+            scenario.onActivity { a ->
+                assertEquals(setOf(0) + (4..19), modeloDe(a).capitulosSelecionados)
+                assertEquals(a.getString(R.string.capitulos_contagem_ocultos, 17, 20, 16), resumo.text.toString())
+                val acao = requireNotNull(painel.findViewById<View>(R.id.tvCapitulosMarcarTodos))
+                acao.performClick()
+                assertEquals(setOf(0) + (4..18), modeloDe(a).capitulosSelecionados)
+                busca.setText("inexistente")
+                assertFalse(acao.isEnabled)
+                busca.setText("")
+                assertEquals(a.getString(R.string.capitulos_contagem, 16, 20), resumo.text.toString())
+                painel.dismiss()
+            }
+        }
+        assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
+    }
+
+    @Test
     fun painelDeCapitulosReabreAoGirarComOsMarcados() {
         // rb-18: girar a tela com o painel aberto reabre o painel, com os capítulos marcados ainda marcados.
         val intent = Intent(app, ReaderActivity::class.java)

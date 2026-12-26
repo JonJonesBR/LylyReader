@@ -589,9 +589,19 @@
 
     <string name="busca_capitulos_hint">Buscar capítulo</string>
 
-    <string name="capitulos_dica_converter">Marque capítulos para convertê-los em audiobook.</string>
+    <string name="capitulos_dica_converter">Marque capítulos para o audiobook (%1$d de %2$d)</string>
     <string name="capitulos_marcar_todos">Marcar todos</string>
     <string name="capitulos_desmarcar_todos">Desmarcar todos</string>
+    <string name="capitulos_marcar_resultados">Marcar resultados</string>
+    <string name="capitulos_desmarcar_resultados">Desmarcar resultados</string>
+    <string name="capitulos_contagem">Para converter: %1$d de %2$d</string>
+    <string name="capitulos_contagem_ocultos">Para converter: %1$d de %2$d · Fora da busca: %3$d</string>
+    <string name="capitulos_intervalo">Marcar intervalo</string>
+    <string name="capitulos_intervalo_dica">Use as posições de 1 a %1$d no sumário completo, mesmo com a busca ativa. Os capítulos já marcados serão mantidos.</string>
+    <string name="capitulos_de">De</string>
+    <string name="capitulos_ate">Até</string>
+    <string name="capitulos_intervalo_invalido">Digite posições de 1 a %1$d, em ordem crescente.</string>
+    <string name="capitulos_marcar">Marcar</string>
     <plurals name="gerar_audiobook_marcados">
         <item quantity="one">Capítulo marcado (%d)</item>
         <item quantity="many">Capítulos marcados (%d)</item>
