@@ -1870,7 +1870,9 @@ async def concatenar_grupo_com_pausa(
             return interromper or (cancelado and cancelado())
 
         tarefa = asyncio.create_task(
-            asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar, ganhos)
+            asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar, ganhos=ganhos)
+            if ganhos is not None
+            else asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar)
         )
         try:
             ok = await asyncio.shield(tarefa)
