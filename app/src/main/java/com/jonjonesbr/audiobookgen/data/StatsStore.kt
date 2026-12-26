@@ -44,9 +44,6 @@ object StatsStore {
         val streakDias: Int
     )
 
-    /** Pausa só o que é novo: renomear, ler e restaurar o histórico continuam valendo. */
-    private fun registroLigado(ctx: Context) = AppPrefs(ctx).registroDeEstatisticas.ligado
-
     /** A escuta continua com a tela de estatísticas aberta. A função devolvida encerra a observação. */
     internal fun observarMinutos(ctx: Context, atualizar: () -> Unit): () -> Unit {
         val prefs = prefsDe(ctx)
@@ -124,6 +121,9 @@ object StatsStore {
 }
 
 private fun prefsDe(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+/** Pausa só o que é novo: renomear, ler e restaurar o histórico continuam valendo. */
+private fun registroLigado(ctx: Context) = AppPrefs(ctx).registroDeEstatisticas.ligado
 
 /** Dias consecutivos com pelo menos 1 minuto ouvido ou lido (ver [sequenciaDeDias]). */
 private fun calcularStreak(dias: List<StatsStore.DiaStats>): Int {
