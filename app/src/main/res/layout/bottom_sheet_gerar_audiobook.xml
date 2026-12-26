@@ -173,6 +173,34 @@
         android:textColor="@color/color_on_surface_dim"
         android:textSize="12sp"/>
 
+    <LinearLayout
+        android:id="@+id/layoutGerarPersonagens"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="10dp"
+        android:background="@drawable/bg_card"
+        android:visibility="gone">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swGerarVozesPersonagens"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/elenco_switch_ativo"
+            android:textSize="13sp"/>
+
+        <Button
+            android:id="@+id/btnGerarElenco"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/elenco_titulo_curto"
+            android:textAllCaps="false"/>
+    </LinearLayout>
+
     <TextView
         android:id="@+id/tvGerarAvisoPersonagens"
         android:layout_width="match_parent"

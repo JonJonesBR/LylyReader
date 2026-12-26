@@ -92,6 +92,7 @@ class LivroActivity : BasePlayerActivity() {
     ).paraLivro { caminho() }
 
     private val previaDoInicio: PreviaDoInicioController by lazy { PreviaDoInicioController(this, audiobookViewModel) }
+    private val elencoController: LivroElencoController by lazy { LivroElencoController(this, appPrefs, ::vozDoLivro) }
     private val avisoDeEspaco = AvisoDeEspaco(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -193,7 +194,7 @@ class LivroActivity : BasePlayerActivity() {
             AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, acaoInicial = ReaderActivity.ACAO_INICIAL_CAPITULOS)
         }
         findViewById<View>(R.id.linhaPersonagensLivro).setOnClickListener {
-            AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, acaoInicial = ReaderActivity.ACAO_INICIAL_PERSONAGENS)
+            elencoController.abrir(l, caminho())
         }
         findViewById<View>(R.id.linhaPronunciaLivro).setOnClickListener {
             AcoesDoLivro.abrirNoLeitor(this, l, continuar = false, acaoInicial = ReaderActivity.ACAO_INICIAL_PRONUNCIA)
@@ -323,10 +324,7 @@ class LivroActivity : BasePlayerActivity() {
         folha.abrirExpandida()
         folha.manterAcimaDaBarraDeNavegacao(vista)
         vista.findViewById<TextView>(R.id.tvGerarLivro).text = l.titulo
-        // Se há vozes de personagens, a geração do livro inteiro (ArquivoComPersonagens) já as usa; o aviso só informa isso.
-        val temVozesDePersonagens = com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore(java.io.File(filesDir, "speaker_attribution"))
-            .temVozesAtribuidas(caminho())
-        vista.findViewById<View>(R.id.tvGerarAvisoPersonagens).visibility = if (temVozesDePersonagens) View.VISIBLE else View.GONE
+        elencoController.ligarNoPainelGerar(vista, l, caminho())
         painelVozNome = vista.findViewById(R.id.tvGerarVozNome)
         painelVozDetalhe = vista.findViewById(R.id.tvGerarVozDetalhe)
         painelTempo = vista.findViewById(R.id.tvGerarTempo)

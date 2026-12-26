@@ -362,14 +362,16 @@ class ReaderActivitySmokeTest {
             .putExtra(ReaderActivity.EXTRA_ACAO_INICIAL, ReaderActivity.ACAO_INICIAL_PERSONAGENS)
 
         ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
-            var dialogo: AlertDialog? = null
+            var folha: com.google.android.material.bottomsheet.BottomSheetDialog? = null
             esperarAte(scenario, "painel de personagens aberto") { _ ->
-                dialogo = ShadowDialog.getShownDialogs().filterIsInstance<AlertDialog>().firstOrNull { it.isShowing }
-                dialogo != null
+                folha = ShadowDialog.getShownDialogs()
+                    .filterIsInstance<com.google.android.material.bottomsheet.BottomSheetDialog>()
+                    .firstOrNull { it.isShowing && it.findViewById<View>(R.id.rvElencoPersonagens) != null }
+                folha != null
             }
-            // Pelo menos a personagem e a opção de análise por IA; o aviso de "nenhum personagem" não tem lista.
-            assertTrue((dialogo?.listView?.adapter?.count ?: 0) >= 2)
-            dialogo?.dismiss()
+            val rv = folha?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rvElencoPersonagens)
+            assertTrue((rv?.adapter?.itemCount ?: 0) >= 1)
+            folha?.dismiss()
         }
         assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
     }
