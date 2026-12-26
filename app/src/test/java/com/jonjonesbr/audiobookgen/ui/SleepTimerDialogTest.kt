@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.ui
 
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.View
@@ -87,14 +88,20 @@ class SleepTimerDialogTest {
             val folha = abrir(tela)
             val linha = requireNotNull(folha.findViewById<View>(R.id.linhaSonecaProlongar))
             assertEquals(View.GONE, linha.visibility)
+            val inicio = SystemClock.elapsedRealtime()
             timer.start(600_000L)
             fila.idleFor(Duration.ofSeconds(23))
             assertEquals(View.VISIBLE, linha.visibility)
             linha.findViewById<View>(R.id.btnSonecaMais5).performClick()
+            // O relógio do emulador também avança durante os cliques. O prazo deve cair
+            // exatamente 30 minutos após o início, seja qual for o instante do segundo toque.
+            val antes = SystemClock.elapsedRealtime()
             linha.findViewById<View>(R.id.btnSonecaMais15).performClick()
+            val depois = SystemClock.elapsedRealtime()
+            val restante = requireNotNull(timer.remainingMs.value)
+            assertTrue(inicio + 1_800_000L in (antes + restante)..(depois + restante))
             fila.idle()
-            assertEquals(1_777_000L, timer.remainingMs.value)
-            val hora = DateFormat.getTimeFormat(tela).format(Date(System.currentTimeMillis() + 1_777_000L))
+            val hora = DateFormat.getTimeFormat(tela).format(Date(System.currentTimeMillis() + restante))
             val pausa = linha.findViewById<TextView>(R.id.tvSonecaPausa)
             assertEquals(tela.getString(R.string.sleep_timer_pause_at, hora), pausa.text.toString())
             timer.armarFimDoCapitulo(7L)
