@@ -295,13 +295,13 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         val seekBar         = root.findViewById<SeekBar>(R.id.miniPlayerSeek)
         val btnLerLivro      = root.findViewById<Button>(R.id.miniPlayerLerLivro)
 
-        val playIcon  = R.drawable.ic_player_play
-        val pauseIcon = R.drawable.ic_player_pause
+        val iconePlayPause = if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play
 
         nomeView.text = state.trackName
-        playPauseMini.setImageResource(if (state.isPlaying) pauseIcon else playIcon)
-        playPauseGrande.setImageResource(if (state.isPlaying) pauseIcon else playIcon)
+        playPauseMini.setImageResource(iconePlayPause)
+        playPauseGrande.setImageResource(iconePlayPause)
         marcarVelocidade(root, state.speed)
+        if (playerExpanded) root.atualizarPrevisaoMiniPlayer(state)
 
         seekBar.max      = state.duration
         seekBar.progress = state.currentPosition
@@ -519,6 +519,8 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         val expanded = root.findViewById<View>(R.id.miniPlayerExpanded)
         playerExpanded = forcarExpandido ?: !playerExpanded
         expanded.visibility = if (playerExpanded) View.VISIBLE else View.GONE
+        // Em pausa pode não chegar outra emissão ao abrir o painel.
+        if (playerExpanded) playerService?.state?.value?.let { root.atualizarPrevisaoMiniPlayer(it) }
         atualizarBotoesDaBarra(root)
     }
 

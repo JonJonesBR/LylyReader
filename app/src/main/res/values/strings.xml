@@ -717,6 +717,10 @@
     <string name="mini_player_avancar">+15s</string>
     <string name="mini_player_soneca">Sleep</string>
     <string name="mini_player_vel_atual">current speed</string>
+    <string name="mini_player_restante_capitulo">%1$s left in this chapter</string>
+    <string name="mini_player_restante_audio">%1$s left in the audiobook</string>
+    <string name="mini_player_previsao">%1$s · %2$s</string>
+    <string name="mini_player_data_hora">%1$s at %2$s</string>
 
     <!-- Sleep timer -->
     <string name="sleep_timer_label">Sleep timer</string>

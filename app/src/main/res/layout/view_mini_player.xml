@@ -149,6 +149,16 @@
             android:layout_height="wrap_content"
             android:progressTint="@color/color_primary"/>
 
+        <TextView
+            android:id="@+id/miniPlayerRestante"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:textColor="@color/color_on_surface"
+            android:textSize="13sp"
+            android:visibility="gone"/>
+
         <!-- Linhas de largura fixa (pesos iguais): nada sai da tela em celular estreito nem
              com a contagem da soneca no botão. -->
         <LinearLayout
