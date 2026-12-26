@@ -6,6 +6,7 @@
 -->
 <androidx.core.widget.NestedScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
@@ -62,9 +63,54 @@
 
     </LinearLayout>
 
-    <!-- Sem nenhuma marcação -->
+    <EditText
+        android:id="@+id/buscaMarcacoes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:minHeight="48dp"
+        android:hint="@string/marcacoes_busca"
+        android:inputType="text"
+        android:imeOptions="actionSearch"
+        android:importantForAutofill="no"
+        android:maxLines="1"
+        android:textSize="15sp"/>
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/filtroMarcacoes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        app:singleSelection="true"
+        app:selectionRequired="true"
+        app:checkedChip="@+id/filtroTodasMarcacoes">
+
+        <com.google.android.material.chip.Chip
+            android:id="@id/filtroTodasMarcacoes"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/marcacoes_todas"/>
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/filtroMarcadores"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/marcacoes_secao_marcadores"/>
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/filtroDestaques"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/marcacoes_secao_destaques"/>
+    </com.google.android.material.chip.ChipGroup>
+
+    <!-- Livro vazio ou busca sem resultados -->
     <TextView
         android:id="@+id/vazioMarcacoes"
+        android:accessibilityLiveRegion="polite"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingStart="20dp"

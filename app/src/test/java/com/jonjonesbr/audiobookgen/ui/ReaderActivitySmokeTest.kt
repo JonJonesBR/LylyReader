@@ -46,7 +46,9 @@ import com.google.android.material.button.MaterialButton
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BlacklistStore
+import com.jonjonesbr.audiobookgen.data.BookmarkStore
 import com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
+import com.jonjonesbr.audiobookgen.data.HighlightStore
 import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
@@ -372,6 +374,60 @@ class ReaderActivitySmokeTest {
             val rv = folha?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rvElencoPersonagens)
             assertTrue((rv?.adapter?.itemCount ?: 0) >= 1)
             folha?.dismiss()
+        }
+        assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
+    }
+
+    @Test
+    fun marcacoesCombinamBuscaETipoEAcompanhamEdicaoDaNota() {
+        val caminho = arquivo.absolutePath
+        BookmarkStore.adicionar(app, caminho, "Barcos", 1)
+        val inicio = PARAGRAFOS.first().indexOf("chuva")
+        HighlightStore.adicionar(app, caminho, HighlightStore.NovoDestaque(0, inicio until inicio + 5, "Revisão"))
+        val intent = Intent(app, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, caminho)
+            .putExtra(ReaderActivity.EXTRA_SOMENTE_LEITURA, true)
+        ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
+            esperarParagrafosNaTela(scenario)
+            scenario.onActivity { it.findViewById<View>(R.id.btnReaderOpcoes).performClick() }
+            scenario.onActivity {
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.itemAcaoMarcacoes).performClick()
+            }
+            val painel = requireNotNull(ShadowDialog.getLatestDialog() as? BottomSheetDialog)
+            val busca = requireNotNull(painel.findViewById<EditText>(R.id.buscaMarcacoes))
+            val exportar = requireNotNull(painel.findViewById<TextView>(R.id.acaoExportarMarcacoes))
+            scenario.onActivity { a ->
+                assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 2), exportar.text.toString())
+                busca.setText("REVISAO chuva capitulo 1")
+                assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 1), exportar.text.toString())
+                requireNotNull(painel.findViewById<View>(R.id.filtroMarcadores)).performClick()
+                assertEquals(View.GONE, exportar.visibility)
+                requireNotNull(painel.findViewById<View>(R.id.filtroDestaques)).performClick()
+                assertEquals(View.VISIBLE, exportar.visibility)
+                val destaques = requireNotNull(painel.findViewById<View>(R.id.listaDestaques))
+                destaques.findViewById<View>(R.id.editarNotaMarcacao).performClick()
+            }
+            val editor = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            scenario.onActivity {
+                val campo = requireNotNull(editor.findViewById<EditText>(R.id.campoNotaDestaque))
+                assertEquals("Revisão", campo.text.toString())
+                campo.setText("Reler")
+                editor.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            }
+            esperarAte(scenario, "nota salva") { !editor.isShowing }
+            scenario.onActivity { a ->
+                assertEquals(View.GONE, exportar.visibility)
+                assertEquals("Reler", HighlightStore.listarPara(a, caminho).single().nota)
+                busca.setText("")
+                assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 1), exportar.text.toString())
+                exportar.performClick()
+                val chooser = requireNotNull(shadowOf(a).nextStartedActivity)
+                val envio = requireNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+                val texto = requireNotNull(envio.getStringExtra(Intent.EXTRA_TEXT))
+                assertTrue("Reler" in texto && "chuva" in texto)
+                assertFalse("Barcos" in texto)
+                painel.dismiss()
+            }
         }
         assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
     }

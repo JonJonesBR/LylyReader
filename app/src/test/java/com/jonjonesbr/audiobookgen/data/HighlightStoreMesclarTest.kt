@@ -94,6 +94,24 @@ class HighlightStoreMesclarTest {
     }
 
     @Test
+    fun editarELimparNotaPreservaDestaqueEIntervalosSobrepostos() {
+        val livro = "/livros/a.epub"
+        HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 0..4, "", "livro"))
+        HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 1..3, "outra", "ivr"))
+        val (alvo, outro) = HighlightStore.listarPara(ctx, livro)
+        HighlightStore.editarNota(ctx, alvo.id, "reler")
+        val depois = HighlightStore.listarPara(ctx, livro)
+        assertEquals(alvo.copy(nota = "reler", ts = depois.first().ts), depois.first())
+        assertEquals(outro, depois.last())
+        HighlightStore.editarNota(ctx, alvo.id, "")
+        val limpos = HighlightStore.listarPara(ctx, livro)
+        assertEquals(listOf(alvo.copy(ts = limpos.first().ts), outro), limpos)
+        HighlightStore.remover(ctx, alvo.id)
+        HighlightStore.editarNota(ctx, alvo.id, "tarde")
+        assertEquals(listOf(outro), HighlightStore.listarPara(ctx, livro))
+    }
+
+    @Test
     fun adicionarDuasVezesNoMesmoTrechoGuardaUmSoDestaque() {
         val livro = "/livros/a.epub"
         HighlightStore.adicionar(ctx, livro, HighlightStore.NovoDestaque(3, 0..4))
