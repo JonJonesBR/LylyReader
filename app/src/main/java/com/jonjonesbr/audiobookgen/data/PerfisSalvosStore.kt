@@ -3,11 +3,13 @@ package com.jonjonesbr.audiobookgen.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.jonjonesbr.audiobookgen.domain.AlinhamentoTexto
+import com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
 import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.PerfilNarracao
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.normalizarCorDestaque
 import com.jonjonesbr.audiobookgen.domain.salvarAparencia
 import org.json.JSONArray
 import org.json.JSONException
@@ -28,7 +30,7 @@ private const val VELOCIDADE_MAX = 2.5
 
 private val camposEntrada = setOf(CAMPO_NOME, CAMPO_DADOS)
 private val camposLeitura = setOf(
-    "tema", "fonte", "tamanho", "linhas", "letras", "paragrafos", "margem", "alinhamento"
+    "tema", "fonte", "tamanho", "linhas", "letras", "paragrafos", "margem", "alinhamento", "corDestaque"
 )
 private val camposAudio = setOf("tom", "agudos", "tomFalas", "pausa", "buffer", "velocidade")
 private val temasValidos = TemaLeitura.entries.map { it.name }.toSet()
@@ -170,6 +172,13 @@ private fun reconstruirLeitura(dados: JSONObject): String {
     val letras = exigirInt(dados, "letras", 0, NIVEL_MAX)
     val paragrafos = exigirInt(dados, "paragrafos", 0, NIVEL_MAX)
     val margem = exigirInt(dados, "margem", 0, NIVEL_MAX)
+    val corDestaque = if (dados.has("corDestaque")) {
+        val bruto = dados.opt("corDestaque")
+        require(bruto is Int) { "corDestaque inválido" }
+        normalizarCorDestaque(bruto)
+    } else {
+        COR_DESTAQUE_PADRAO
+    }
     return ReaderUiState(
         tema = TemaLeitura.valueOf(tema),
         fonte = FonteLeitura.valueOf(fonte),
@@ -178,7 +187,8 @@ private fun reconstruirLeitura(dados: JSONObject): String {
         espacoLetras = letras,
         espacoParagrafos = paragrafos,
         margemNivel = margem,
-        alinhamento = AlinhamentoTexto.valueOf(alinhamento)
+        alinhamento = AlinhamentoTexto.valueOf(alinhamento),
+        corDestaque = corDestaque
     ).salvarAparencia()
 }
 
