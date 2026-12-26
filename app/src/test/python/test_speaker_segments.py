@@ -146,6 +146,48 @@ class SpeakerSegmentPlanTest(unittest.TestCase):
         self.assertEqual(["voice-a", "voice-narrator", "voice-narrator"], plan["voices"])
         self.assertEqual([], plan["chapters"])
 
+    def test_tolera_diferencas_de_espacamento_quebra_e_hifenizacao(self):
+        mapping = {
+            "speakers": [{"id": "character:marina", "voice_id": "voice-marina"}],
+            "paragraphs": [
+                {
+                    "index": 0,
+                    "source_text": "“Eu volto amanhã”, disse Marina.",
+                    "segments": [
+                        {"speaker_id": "character:marina", "text": "“Eu volto amanhã”"},
+                        {"speaker_id": "narrator", "text": ", disse Marina."},
+                    ],
+                },
+                {
+                    "index": 1,
+                    "source_text": "Ela fechou a porta.",
+                    "segments": [{"speaker_id": "narrator", "text": "Ela fechou a porta."}],
+                },
+            ],
+            "chapters": [{"title": "Capítulo 1", "start_paragraph": 0, "end_paragraph": 1}],
+        }
+        # Espaços extras, CRLF, NBSP e hífen de fim de linha não devem derrubar o plano multi-voz.
+        texto_com_ruido = "“Eu volto ama-\r\nnhã”,  disse\u00a0Marina.\r\n\r\n\r\nEla   fechou a porta.  "
+        plan = MODULE.build_speaker_chunk_plan(texto_com_ruido, mapping, "voice-narrator", 160)
+        self.assertIsNotNone(plan)
+        self.assertEqual(["voice-marina", "voice-narrator", "voice-narrator"], plan["voices"])
+        self.assertEqual(1, len(plan["chapters"]))
+
+    def test_tolera_trecho_de_capitulo_com_espacos_diferentes(self):
+        mapping = {
+            "speakers": [{"id": "character:a", "voice_id": "voice-a"}],
+            "paragraphs": [
+                {"index": 0, "source_text": "Um.", "segments": [{"speaker_id": "narrator", "text": "Um."}]},
+                {"index": 1, "source_text": "“Dois”, disse.", "segments": [
+                    {"speaker_id": "character:a", "text": "“Dois”"}, {"speaker_id": "narrator", "text": ", disse."}]},
+                {"index": 2, "source_text": "Três.", "segments": [{"speaker_id": "narrator", "text": "Três."}]},
+            ],
+            "chapters": [],
+        }
+        plan = MODULE.build_speaker_chunk_plan("“Dois”,   disse.\r\n\r\nTrês. ", mapping, "voice-narrator", 160)
+        self.assertIsNotNone(plan)
+        self.assertEqual(["voice-a", "voice-narrator", "voice-narrator"], plan["voices"])
+
 
 if __name__ == "__main__":
     unittest.main()

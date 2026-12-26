@@ -306,18 +306,27 @@ def _cabecalho_pcm(sr, ch, bps, total):
     return hdr
 
 
-def _copiar_pcm(out, itens, buffer, estrito):
+def _copiar_pcm(out, itens, buffer, estrito, ganho: float = 1.0):
+    aplicar_ganho = abs(ganho - 1.0) >= 1e-3
+    if aplicar_ganho:
+        from volume_balance import aplicar_ganho_pcm16
     for arq, offset, n in itens:
         with open(arq, 'rb') as f:
             f.seek(offset)
             restante = n
             while restante > 0:
-                lidos = f.readinto(buffer[:restante])
+                limite = min(len(buffer), restante)
+                if aplicar_ganho and limite > 1 and (limite % 2) == 1:
+                    limite -= 1
+                lidos = f.readinto(buffer[:limite])
                 if not lidos:
                     if estrito:
                         raise OSError(f"Leitura curta ao copiar WAV {arq}: faltaram {restante} bytes")
                     break
-                out.write(buffer[:lidos])
+                if aplicar_ganho:
+                    out.write(aplicar_ganho_pcm16(buffer[:lidos], ganho))
+                else:
+                    out.write(buffer[:lidos])
                 restante -= lidos
 
 
@@ -1773,7 +1782,7 @@ def _copiar_mp3_estrito(out, arquivo, primeiro, buffer):
             raise OSError(f"Leitura curta em {arquivo}")
 
 
-def _juntar_direto(arquivos, saida, pausas, progresso, cancelado):
+def _juntar_direto(arquivos, saida, pausas, progresso, cancelado, ganhos=None):
     """Escreve no temporário do job. Só os part_* e o checkpoint são necessários para retomar."""
     wav = _is_wav(arquivos[0])
     formato = None
@@ -1787,6 +1796,8 @@ def _juntar_direto(arquivos, saida, pausas, progresso, cancelado):
             if formato is None:
                 return False
         tamanho = min(_COPIA_BUFFER_BYTES, max(65536, os.path.getsize(arquivos[0])))
+        if tamanho % 2 == 1:
+            tamanho += 1
         buffer = memoryview(bytearray(tamanho))
         with open(saida, "wb") as out:
             if wav:
@@ -1799,7 +1810,12 @@ def _juntar_direto(arquivos, saida, pausas, progresso, cancelado):
                     if not itens or not atual or (formato is not None and atual != formato):
                         raise ValueError(f"WAV ausente, incompleto ou incompatível em {arquivo}")
                     formato = atual
-                    _copiar_pcm(out, itens, buffer, True)
+                    ganho = (
+                        float(ganhos[i])
+                        if ganhos is not None and i < len(ganhos) and atual[2] == 16
+                        else 1.0
+                    )
+                    _copiar_pcm(out, itens, buffer, True, ganho=ganho)
                 else:
                     _copiar_mp3_estrito(out, arquivo, i == 0, buffer)
                 ms = int(pausas[i] or 0)
@@ -1824,6 +1840,7 @@ async def concatenar_grupo_com_pausa(
     on_progress: Optional[Callable[[float], None]] = None,
     cancelado: Optional[Callable[[], bool]] = None,
     estrito: bool = False,
+    ganhos: Optional[list] = None,
 ) -> bool:
     """Junta os arquivos com silêncio entre eles. `pausas_ms[i]` (opcional) é a pausa depois do
     arquivo i; None ou ausente = `pausa_ms`. Usado pelo modo multi-personagem (trocas de voz curtas).
@@ -1852,7 +1869,11 @@ async def concatenar_grupo_com_pausa(
         def parar():
             return interromper or (cancelado and cancelado())
 
-        tarefa = asyncio.create_task(asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar))
+        tarefa = asyncio.create_task(
+            asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar, ganhos=ganhos)
+            if ganhos is not None
+            else asyncio.to_thread(_juntar_direto, arquivos, saida, pausas, progresso, parar)
+        )
         try:
             ok = await asyncio.shield(tarefa)
         except asyncio.CancelledError:

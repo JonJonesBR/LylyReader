@@ -29,7 +29,7 @@ object ArquivoComPersonagens {
         if (!store.temVozesAtribuidas(caminhoDoLivro)) return null
         val texto = store.textoDoMapa(caminhoDoLivro) ?: return null
         val extensao = File(caminhoDoLivro).extension
-        // Capítulos do mapa só são lidos quando o formato depende deles (epub/txt/md).
+        // Capítulos do mapa são lidos quando o formato tem extração de capítulos.
         val mapaTemCapitulos = ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao(extensao) &&
             store.temCapitulos(caminhoDoLivro)
         if (!ConversaoComPersonagensRegras.usarMapa(true, true, mapaTemCapitulos, extensao)) return null

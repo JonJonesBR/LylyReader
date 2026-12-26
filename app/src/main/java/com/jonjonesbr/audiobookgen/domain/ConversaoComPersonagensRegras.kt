@@ -8,7 +8,9 @@ package com.jonjonesbr.audiobookgen.domain
  */
 object ConversaoComPersonagensRegras {
 
-    private val FORMATOS_COM_CAPITULOS_NA_EXTRACAO = setOf("epub", "txt", "md")
+    private val FORMATOS_COM_CAPITULOS_NA_EXTRACAO = setOf(
+        "epub", "txt", "md", "pdf", "docx", "doc", "mobi", "fb2", "html", "htm", "azw3"
+    )
 
     /** Diz se a extração do arquivo (pela conversão direta) gera capítulos para este formato. */
     fun formatoTemCapitulosNaExtracao(extensaoDoLivro: String): Boolean =
