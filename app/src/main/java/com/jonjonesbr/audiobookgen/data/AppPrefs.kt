@@ -12,6 +12,7 @@ import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.FrequenciaAtualizacao
 import com.jonjonesbr.audiobookgen.domain.LeituraSalva
 import com.jonjonesbr.audiobookgen.domain.MARGEM_NIVEL_PADRAO
+import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import com.jonjonesbr.audiobookgen.domain.PosicaoFlutuante
 import com.jonjonesbr.audiobookgen.domain.RegistroDeEstatisticas
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
@@ -157,6 +158,11 @@ class AppPrefs(context: Context) {
     var geminiModeloAnalise: String
         get() = p.getString("gemini_modelo_analise", "") ?: ""
         set(v) = p.edit().putString("gemini_modelo_analise", v.trim()).apply()
+
+    /** Sem meta por padrão. Mudar a meta não liga o registro de estatísticas. */
+    var metaDiaria: MetaDiaria?
+        get() = MetaDiaria.deMinutos(p.getInt("meta_diaria_min", 0))
+        set(v) = p.edit().putInt("meta_diaria_min", v?.minutos ?: 0).apply()
 
     /**
      * "Registrar estatísticas de leitura e audição" (ligado por padrão). Vale só neste aparelho: fica fora do

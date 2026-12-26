@@ -240,6 +240,23 @@
     <string name="stats_compartilhar_cabecalho">Mis lecturas en LylyReader:</string>
     <string name="stats_compartilhar_ultimos_7_dias">Últimos 7 días (min): %1$s</string>
     <string name="stats_dia_acessibilidade">%1$s: %2$s, %3$s</string>
+    <string name="stats_meta_definir">Establecer meta diaria</string>
+    <string name="stats_meta_editar">Editar meta diaria</string>
+    <string name="stats_meta_titulo">Meta diaria</string>
+    <string name="stats_meta_explicacao">¿Cuántos minutos al día quieres leer o escuchar? La aplicación suma ambas actividades.</string>
+    <string name="stats_meta_minutos">Minutos al día</string>
+    <string name="stats_meta_erro">Introduce un valor de 1 a %1$d minutos.</string>
+    <string name="stats_meta_salvar">Guardar</string>
+    <string name="stats_meta_desativar">Desactivar</string>
+    <string name="stats_meta_hoje">Hoy · %1$d de %2$d min</string>
+    <plurals name="stats_meta_restante">
+        <item quantity="one">Falta %1$d minuto para alcanzar la meta.</item>
+        <item quantity="other">Faltan %1$d minutos para alcanzar la meta.</item>
+    </plurals>
+    <string name="stats_meta_atingida">¡Meta diaria alcanzada!</string>
+    <string name="stats_meta_semana">Meta actual alcanzada en %1$d de %2$d días</string>
+    <string name="stats_meta_dia_cd">%1$s. Meta alcanzada.</string>
+    <string name="stats_meta_pausada">El registro de estadísticas está en pausa. Para contar nuevos minutos, reactívalo en Ajustes.</string>
     <plurals name="stats_compartilhar_minutos_ouvidos">
         <item quantity="one">%1$d minuto escuchado</item>
         <item quantity="other">%1$d minutos escuchados</item>

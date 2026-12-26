@@ -1,10 +1,12 @@
 package com.jonjonesbr.audiobookgen.data
 
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val CAMPO_VOZES_FAVORITAS = "vozes_favoritas"
+private const val CAMPO_META = "meta_diaria_min"
 
 /** Tetos folgados (há poucas centenas de vozes): só barram um backup adulterado. */
 internal const val MAX_VOZES_FAVORITAS = 2000
@@ -19,6 +21,7 @@ object AppPrefsBackup {
     fun paraJson(appPrefs: AppPrefs): JSONObject {
         return JSONObject().apply {
             put("ritmo", appPrefs.ritmo)
+            put(CAMPO_META, appPrefs.metaDiaria?.minutos ?: 0)
             put("motor_tts", appPrefs.motorTts)
             put("voz_selecionada", appPrefs.vozSelecionada ?: "")
             put(CAMPO_VOZES_FAVORITAS, JSONArray(appPrefs.vozesFavoritas.sorted()))
@@ -59,6 +62,8 @@ object AppPrefsBackup {
     }
 
     fun aplicar(appPrefs: AppPrefs, json: JSONObject) {
+        val minutos = json.optInt(CAMPO_META, -1)
+        if (minutos in 0..MetaDiaria.MAX_MINUTOS) appPrefs.metaDiaria = MetaDiaria.deMinutos(minutos)
         if (json.has("ritmo")) appPrefs.ritmo = json.optInt("ritmo", appPrefs.ritmo)
         if (json.has("motor_tts")) appPrefs.motorTts = json.optString("motor_tts", appPrefs.motorTts)
         if (json.has("voz_selecionada")) {

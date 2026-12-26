@@ -1,10 +1,12 @@
 package com.jonjonesbr.audiobookgen.data
 
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
+import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +26,23 @@ class AppPrefsBackupTest {
         val ctx = PrefsEmMemoria.contexto(raiz)
         val gravado = ctx.getSharedPreferences(AppPrefs.NAME, 0) as PrefsEmMemoria
         return AppPrefs(ctx) to gravado
+    }
+
+    @Test
+    fun restauraMetaSemLigarRegistroEIgnoraBackupAntigoOuInvalido() {
+        val (origem, _) = prefs()
+        val (destino, _) = prefs(File(pasta.root, "b"))
+        destino.definirRegistroDeEstatisticas(false)
+        origem.metaDiaria = MetaDiaria.deMinutos(35)
+        AppPrefsBackup.aplicar(destino, AppPrefsBackup.paraJson(origem))
+        assertEquals(35, destino.metaDiaria?.minutos)
+        assertFalse(destino.registroDeEstatisticas.ligado)
+        AppPrefsBackup.aplicar(destino, JSONObject())
+        AppPrefsBackup.aplicar(destino, JSONObject().put("meta_diaria_min", 1500))
+        assertEquals(35, destino.metaDiaria?.minutos)
+        origem.metaDiaria = null
+        AppPrefsBackup.aplicar(destino, AppPrefsBackup.paraJson(origem))
+        assertNull(destino.metaDiaria)
     }
 
     @Test

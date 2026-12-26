@@ -1,7 +1,10 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -14,11 +17,15 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.StatsStore
+import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import com.jonjonesbr.audiobookgen.domain.ResumoEstatisticas
+import com.jonjonesbr.audiobookgen.domain.minutosTotais
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +46,11 @@ class StatisticsActivity : AppCompatActivity() {
 
     private lateinit var llGraficoDias: LinearLayout
     private val dialogos = DialogosAbertos(this)
+    private val prefs by lazy { AppPrefs(this) }
+    private var pararObservacao: (() -> Unit)? = null
+    private val viradaDoDia = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = carregarEstatisticas()
+    }
 
     /** Frases do texto compartilhado. Os plurais vêm dos recursos, então o resumo sai certo em cada idioma. */
     private val frasesCompartilhar = object : ResumoEstatisticas.Frases {
@@ -63,16 +75,38 @@ class StatisticsActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnVoltarStats).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnCompartilharStats).setOnClickListener { escolherFormatoCompartilhar() }
         llGraficoDias = findViewById(R.id.llGraficoDias)
+        findViewById<View>(R.id.btnMetaDiaria).setOnClickListener {
+            editarMetaDiaria(dialogos, prefs.metaDiaria) { meta ->
+                prefs.metaDiaria = meta
+                carregarEstatisticas()
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        pararObservacao = StatsStore.observarMinutos(this, ::carregarEstatisticas)
+        val filtro = IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, viradaDoDia, filtro, ContextCompat.RECEIVER_NOT_EXPORTED)
         carregarEstatisticas()
     }
 
+    override fun onPause() {
+        unregisterReceiver(viradaDoDia)
+        pararObservacao?.invoke()
+        pararObservacao = null
+        super.onPause()
+    }
+
     private fun carregarEstatisticas() {
+        val dias = StatsStore.ultimosSeteDias(this)
+        val meta = prefs.metaDiaria
         preencherNumeros(window.decorView, StatsStore.totais(this))
-        preencherGrafico(llGraficoDias, StatsStore.ultimosSeteDias(this))
+        preencherMetaDiaria(meta, dias, prefs.registroDeEstatisticas.ligado)
+        preencherGrafico(llGraficoDias, dias, meta)
     }
 
     /** Preenche os quatro números. [raiz] é a tela ou o cartão de compartilhar (os dois usam o mesmo bloco). */
@@ -83,14 +117,15 @@ class StatisticsActivity : AppCompatActivity() {
         raiz.findViewById<TextView>(R.id.tvStatsStreak).text = totais.streakDias.toString()
     }
 
-    private fun preencherGrafico(llGrafico: LinearLayout, dias: List<StatsStore.DiaStats>) {
+    // A meta é pessoal. O cartão de compartilhamento continua mostrando só os minutos.
+    private fun preencherGrafico(llGrafico: LinearLayout, dias: List<StatsStore.DiaStats>, meta: MetaDiaria? = null) {
         llGrafico.removeAllViews()
-        val maxMinutos = dias.maxOf { it.minutosOuvidos + it.minutosLidos }.coerceAtLeast(1)
+        val maxMinutos = dias.maxOf { it.minutosTotais }.coerceAtLeast(1)
         val alturaMaximaPx = (BAR_MAX_HEIGHT_DP * resources.displayMetrics.density).toInt()
 
         dias.forEach { dia ->
             val item = LayoutInflater.from(this).inflate(R.layout.item_stats_dia, llGrafico, false)
-            val totalDia = dia.minutosOuvidos + dia.minutosLidos
+            val totalDia = dia.minutosTotais
 
             item.findViewById<TextView>(R.id.tvDiaMinutos).text = totalDia.toString()
             item.findViewById<TextView>(R.id.tvDiaLabel).text = diaDoMes(dia.data)
@@ -98,7 +133,14 @@ class StatisticsActivity : AppCompatActivity() {
             val barra = item.findViewById<View>(R.id.barraDia)
             val alturaPx = (alturaMaximaPx * totalDia / maxMinutos).coerceAtLeast(if (totalDia > 0) 2 else 0)
             barra.layoutParams = barra.layoutParams.apply { height = alturaPx }
-            item.contentDescription = descricaoAcessivelDia(dia)
+            val descricao = descricaoAcessivelDia(dia)
+            val atingida = meta?.atingida(dia) == true
+            item.findViewById<View>(R.id.iconeMetaAtingida).visibility = when {
+                meta == null -> View.GONE
+                atingida -> View.VISIBLE
+                else -> View.INVISIBLE
+            }
+            item.contentDescription = if (atingida) getString(R.string.stats_meta_dia_cd, descricao) else descricao
 
             llGrafico.addView(item)
         }
