@@ -535,7 +535,7 @@
                         android:layout_height="1dp"
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="8dp"
-                        android:background="@color/color_outline"/>
+                        android:background="?attr/lylyDivisorFraco"/>
 
                     <LinearLayout
                         android:id="@+id/rowPularNotasRodape"

@@ -439,12 +439,11 @@ class ParagrafoAdapter(
             tv.setTextIsSelectable(true)
             holder.textoArmado = par.texto
         }
-        val tipoEfetivo = tipoEfetivoDoParagrafo(par)
-        val aparencia = AparenciaLeitura(tamanhoFonte, espacamento, corTexto, tipografia, alinhamento, tipoEfetivo)
+        val aparencia = AparenciaLeitura(
+            tamanhoFonte, espacamento, corTexto, tipografia, alinhamento, tipoEfetivoDoParagrafo(par)
+        )
         if (holder.aparenciaAplicada != aparencia) {
-            tv.aplicarFormatacaoDeBloco(
-                aparencia, typefaceSerifado, typefaceDislexia, holder.paddingStartBase, holder.paddingEndBase
-            )
+            tv.aplicarFormatacaoDeBloco(aparencia, typefaceSerifado, typefaceDislexia, holder)
             holder.aparenciaAplicada = aparencia
         }
 
@@ -477,15 +476,13 @@ class ParagrafoAdapter(
             tv.aplicarTextoComSyncEDestaques(
                 par.texto, corFundo, tema, progressPct, destaquesDoParagrafo, estilosInline, corTexto
             )
-            if (palavraAtualNeste != null) {
-                (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema)
-            }
+            if (palavraAtualNeste != null) (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema)
         } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty() || estilosInline.isNotEmpty()) {
-            val spannable = android.text.SpannableString(par.texto)
-            if (estilosInline.isNotEmpty()) spannable.aplicarEstilosInline(estilosInline, corTexto)
-            spannable.aplicarDestaques(destaquesDoParagrafo, par.texto.length)
-            spannable.aplicarDestaques(trechosBusca, par.texto.length, corTrechoBusca)
-            tv.text = spannable
+            tv.text = SpannableString(par.texto).apply {
+                if (estilosInline.isNotEmpty()) aplicarEstilosInline(estilosInline, corTexto)
+                aplicarDestaques(destaquesDoParagrafo, par.texto.length)
+                aplicarDestaques(trechosBusca, par.texto.length, corTrechoBusca)
+            }
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)
         } else {
             // No parágrafo em narração já usa SpannableString para que o primeiro avanço mova spans no lugar.

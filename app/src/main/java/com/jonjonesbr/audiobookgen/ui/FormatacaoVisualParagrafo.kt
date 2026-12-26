@@ -18,7 +18,6 @@ import com.jonjonesbr.audiobookgen.domain.FonteLeitura
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.TipoEstiloInline
 import com.jonjonesbr.audiobookgen.domain.TipoParagrafo
-import com.jonjonesbr.audiobookgen.domain.TipografiaLeitor
 import com.jonjonesbr.audiobookgen.domain.detectarSpansDeNota
 import com.jonjonesbr.audiobookgen.domain.espacoLetrasEm
 import com.jonjonesbr.audiobookgen.domain.espacoParagrafosDp
@@ -39,18 +38,42 @@ private const val RECUO_INICIO_CITACAO_DP = 20
 private const val RECUO_FIM_CITACAO_DP = 12
 private const val RECUO_INICIO_LISTA_DP = 16
 
+private data class MargensBloco(
+    val topoDp: Int = 0,
+    val baseDp: Int = 0,
+    val inicioDp: Int = 0,
+    val fimDp: Int = 0
+)
+
+private val MARGENS_PADRAO = MargensBloco()
+private val MARGENS_POR_TIPO = mapOf(
+    TipoParagrafo.TITULO to MargensBloco(topoDp = EXTRA_TOPO_TITULO_DP, baseDp = EXTRA_BASE_TITULO_DP),
+    TipoParagrafo.SUBTITULO to MargensBloco(topoDp = EXTRA_TOPO_SUBTITULO_DP, baseDp = EXTRA_BASE_SUBTITULO_DP),
+    TipoParagrafo.CITACAO to MargensBloco(inicioDp = RECUO_INICIO_CITACAO_DP, fimDp = RECUO_FIM_CITACAO_DP),
+    TipoParagrafo.LISTA to MargensBloco(inicioDp = RECUO_INICIO_LISTA_DP)
+)
+private val ESCALAS_POR_TIPO = mapOf(
+    TipoParagrafo.TITULO to ESCALA_TITULO,
+    TipoParagrafo.SUBTITULO to ESCALA_SUBTITULO,
+    TipoParagrafo.CITACAO to ESCALA_CITACAO
+)
+private val ESTILO_FONTE_POR_TIPO = mapOf(
+    TipoParagrafo.TITULO to Typeface.BOLD,
+    TipoParagrafo.SUBTITULO to Typeface.BOLD,
+    TipoParagrafo.CITACAO to Typeface.ITALIC
+)
+private val TIPOS_SEM_JUSTIFICADO = setOf(
+    TipoParagrafo.TITULO,
+    TipoParagrafo.SUBTITULO,
+    TipoParagrafo.SEPARADOR
+)
+
 /**
  * Resolve o [TipoParagrafo] efetivo para exibição e pausas: usa o tipo extraído quando presente
  * e cai na inferência leve de texto para livros salvos em cache antigo.
  */
 internal fun tipoEfetivoDoParagrafo(par: Paragrafo): TipoParagrafo =
     if (par.tipo != TipoParagrafo.CORPO) par.tipo else inferirTipoParagrafo(par.texto)
-
-private val TIPOS_SEM_JUSTIFICADO = setOf(
-    TipoParagrafo.TITULO,
-    TipoParagrafo.SUBTITULO,
-    TipoParagrafo.SEPARADOR
-)
 
 /** Combina estilos inline extraídos com notas detectadas no texto sem duplicar intervalos de nota. */
 internal fun estilosEfetivosDoParagrafo(par: Paragrafo): List<EstiloInline> {
@@ -76,16 +99,9 @@ internal fun TextView.aplicarFormatacaoDeBloco(
     aparencia: AparenciaLeitura,
     typefaceSerifado: Typeface?,
     typefaceDislexia: Typeface?,
-    paddingStartBase: Int,
-    paddingEndBase: Int
+    holder: ParagrafoAdapter.VHLeitura
 ) {
-    val escala = when (aparencia.tipo) {
-        TipoParagrafo.TITULO -> ESCALA_TITULO
-        TipoParagrafo.SUBTITULO -> ESCALA_SUBTITULO
-        TipoParagrafo.CITACAO -> ESCALA_CITACAO
-        else -> 1f
-    }
-    textSize = aparencia.tamanhoFonte * escala
+    textSize = aparencia.tamanhoFonte * (ESCALAS_POR_TIPO[aparencia.tipo] ?: 1f)
     setLineSpacing(0f, aparencia.espacamento)
     val corEfetiva = if (aparencia.tipo == TipoParagrafo.SEPARADOR) {
         ColorUtils.setAlphaComponent(aparencia.corTexto, ALPHA_SEPARADOR)
@@ -93,27 +109,22 @@ internal fun TextView.aplicarFormatacaoDeBloco(
         aparencia.corTexto
     }
     setTextColor(corEfetiva)
-    aplicarFonteEEspacosDeBloco(aparencia, typefaceSerifado, typefaceDislexia, paddingStartBase, paddingEndBase)
+    aplicarFonteDeBloco(aparencia, typefaceSerifado, typefaceDislexia)
+    aplicarEspacosDeBloco(aparencia, holder.paddingStartBase, holder.paddingEndBase)
     aplicarAlinhamentoDeBloco(aparencia)
 }
 
-private fun TextView.aplicarFonteEEspacosDeBloco(
+private fun TextView.aplicarFonteDeBloco(
     aparencia: AparenciaLeitura,
     typefaceSerifado: Typeface?,
-    typefaceDislexia: Typeface?,
-    paddingStartBase: Int,
-    paddingEndBase: Int
+    typefaceDislexia: Typeface?
 ) {
     val fonteBase = when (aparencia.tipografia.fonte) {
         FonteLeitura.PADRAO -> Typeface.DEFAULT
         FonteLeitura.SERIFADA -> typefaceSerifado ?: Typeface.DEFAULT
         FonteLeitura.DISLEXIA -> typefaceDislexia ?: Typeface.DEFAULT
     }
-    val estiloFonte = when (aparencia.tipo) {
-        TipoParagrafo.TITULO, TipoParagrafo.SUBTITULO -> Typeface.BOLD
-        TipoParagrafo.CITACAO -> Typeface.ITALIC
-        else -> Typeface.NORMAL
-    }
+    val estiloFonte = ESTILO_FONTE_POR_TIPO[aparencia.tipo] ?: Typeface.NORMAL
     val fonteAlvo = if (estiloFonte == Typeface.NORMAL) fonteBase else Typeface.create(fonteBase, estiloFonte)
     if (typeface != fonteAlvo) typeface = fonteAlvo
 
@@ -123,22 +134,26 @@ private fun TextView.aplicarFonteEEspacosDeBloco(
         espacoLetrasEm(aparencia.tipografia.espacoLetras)
     }
     if (letterSpacing != espacoLetras) letterSpacing = espacoLetras
+}
 
+private fun TextView.aplicarEspacosDeBloco(
+    aparencia: AparenciaLeitura,
+    paddingStartBase: Int,
+    paddingEndBase: Int
+) {
     val dpBase = espacoParagrafosDp(aparencia.tipografia.espacoParagrafos)
-    val padTop = dpParaPx(dpBase + extraTopoDp(aparencia.tipo))
-    val padBottom = dpParaPx(dpBase + extraBaseDp(aparencia.tipo))
-    val padStart = paddingStartBase + dpParaPx(recuoInicioDp(aparencia.tipo))
-    val padEnd = paddingEndBase + dpParaPx(recuoFimDp(aparencia.tipo))
+    val margens = MARGENS_POR_TIPO[aparencia.tipo] ?: MARGENS_PADRAO
+    val padTop = dpParaPx(dpBase + margens.topoDp)
+    val padBottom = dpParaPx(dpBase + margens.baseDp)
+    val padStart = paddingStartBase + dpParaPx(margens.inicioDp)
+    val padEnd = paddingEndBase + dpParaPx(margens.fimDp)
     val mudouH = paddingStart != padStart || paddingEnd != padEnd
     val mudouV = paddingTop != padTop || paddingBottom != padBottom
-    if (mudouH || mudouV) {
-        setPaddingRelative(padStart, padTop, padEnd, padBottom)
-    }
+    if (mudouH || mudouV) setPaddingRelative(padStart, padTop, padEnd, padBottom)
 }
 
 private fun TextView.aplicarAlinhamentoDeBloco(aparencia: AparenciaLeitura) {
-    val permiteJustificado = aparencia.tipo !in TIPOS_SEM_JUSTIFICADO
-    val modo = if (permiteJustificado && aparencia.alinhamento == AlinhamentoTexto.JUSTIFICADO) {
+    val modo = if (aparencia.tipo !in TIPOS_SEM_JUSTIFICADO && aparencia.alinhamento == AlinhamentoTexto.JUSTIFICADO) {
         Layout.JUSTIFICATION_MODE_INTER_WORD
     } else {
         Layout.JUSTIFICATION_MODE_NONE
@@ -169,17 +184,15 @@ internal fun SpannableString.aplicarEstilosInline(estilos: List<EstiloInline>, c
             TipoEstiloInline.NEGRITO -> setSpan(
                 StyleSpan(Typeface.BOLD), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-            TipoEstiloInline.NOTA -> aplicarSpanDeNota(inicio, fim, corNota)
+            TipoEstiloInline.NOTA -> {
+                setSpan(RelativeSizeSpan(ESCALA_NOTA), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(corNota), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val primeiro = this[inicio]
+                if (primeiro == '[' || primeiro.isDigit()) {
+                    setSpan(SuperscriptSpan(), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
         }
-    }
-}
-
-private fun SpannableString.aplicarSpanDeNota(inicio: Int, fim: Int, corNota: Int) {
-    setSpan(RelativeSizeSpan(ESCALA_NOTA), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    setSpan(ForegroundColorSpan(corNota), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    val primeiro = this[inicio]
-    if (primeiro == '[' || primeiro.isDigit()) {
-        setSpan(SuperscriptSpan(), inicio, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 }
 
@@ -187,27 +200,4 @@ private fun TextView.dpParaPx(dp: Int): Int = if (dp == 0) {
     0
 } else {
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()
-}
-
-private fun extraTopoDp(tipo: TipoParagrafo): Int = when (tipo) {
-    TipoParagrafo.TITULO -> EXTRA_TOPO_TITULO_DP
-    TipoParagrafo.SUBTITULO -> EXTRA_TOPO_SUBTITULO_DP
-    else -> 0
-}
-
-private fun extraBaseDp(tipo: TipoParagrafo): Int = when (tipo) {
-    TipoParagrafo.TITULO -> EXTRA_BASE_TITULO_DP
-    TipoParagrafo.SUBTITULO -> EXTRA_BASE_SUBTITULO_DP
-    else -> 0
-}
-
-private fun recuoInicioDp(tipo: TipoParagrafo): Int = when (tipo) {
-    TipoParagrafo.CITACAO -> RECUO_INICIO_CITACAO_DP
-    TipoParagrafo.LISTA -> RECUO_INICIO_LISTA_DP
-    else -> 0
-}
-
-private fun recuoFimDp(tipo: TipoParagrafo): Int = when (tipo) {
-    TipoParagrafo.CITACAO -> RECUO_FIM_CITACAO_DP
-    else -> 0
 }

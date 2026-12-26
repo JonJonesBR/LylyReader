@@ -23,12 +23,19 @@ object PausasNaturais {
     private val FIM_DE_PARAGRAFO = Faixa(800, 1300)
     /** Parágrafo curto (uma fala de diálogo, por exemplo): a troca é mais rápida. */
     private val FIM_DE_PARAGRAFO_CURTO = Faixa(500, 850)
+    private const val TITULO_MIN_MS = 1050
+    private const val TITULO_MAX_MS = 1550
+    private const val SUBTITULO_MIN_MS = 850
+    private const val SUBTITULO_MAX_MS = 1250
+    private const val SEPARADOR_MIN_MS = 1100
+    private const val SEPARADOR_MAX_MS = 1600
+
     /** Título de capítulo: pausa mais longa e solene antes da narrativa. */
-    private val FIM_DE_TITULO = Faixa(1050, 1550)
+    private val FIM_DE_TITULO = Faixa(TITULO_MIN_MS, TITULO_MAX_MS)
     /** Subtítulo ou seção intermediária. */
-    private val FIM_DE_SUBTITULO = Faixa(850, 1250)
+    private val FIM_DE_SUBTITULO = Faixa(SUBTITULO_MIN_MS, SUBTITULO_MAX_MS)
     /** Separador de cena (`* * *`, `— — —`): silêncio narrativo sem sintetizar pontuação. */
-    private val PAUSA_SEPARADOR = Faixa(1100, 1600)
+    private val PAUSA_SEPARADOR = Faixa(SEPARADOR_MIN_MS, SEPARADOR_MAX_MS)
     /** Respiro a mais depois de frase longa. */
     private val FOLEGO = Faixa(80, 220)
 
