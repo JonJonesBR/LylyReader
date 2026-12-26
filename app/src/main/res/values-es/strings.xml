@@ -25,6 +25,7 @@
     <string name="cd_guided_voltar_narracao">Volver a la narración: la lectura guiada vuelve a seguir el texto</string>
     <string name="cd_sleep_timer">Temporizador</string>
     <string name="sleep_timer_title_active">Temporizador — quedan %1$s</string>
+    <string name="sleep_timer_voltar">Escuchar desde donde activé el temporizador · %1$s</string>
     <string name="sleep_timer_off_option">Desactivar</string>
     <string name="toast_sleep_timer_off">Temporizador desactivado</string>
     <string name="toast_sleep_timer_set">Temporizador de %1$d min · Pausa a las %2$s</string>

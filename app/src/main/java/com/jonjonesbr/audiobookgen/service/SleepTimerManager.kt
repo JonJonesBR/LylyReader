@@ -67,6 +67,16 @@ object SleepTimerManager {
 
     val isActive: Boolean get() = _remainingMs.value != null || _fimDoCapitulo.value
 
+    // Ajustar a duração (inclusive pela notificação) não desloca a origem do mesmo livro.
+    private var origem: Pair<String, Boolean>? = null
+
+    fun registrarInicio(caminho: String, guiada: Boolean, guardar: () -> Unit) {
+        val chave = caminho to guiada
+        if (isActive && origem == chave) return
+        guardar()
+        origem = chave
+    }
+
     // Token da sessão de leitura guiada (GuidedPlayerManager.sessionToken) vigente no momento
     // em que a soneca foi ligada — null quando a soneca não está atrelada a uma sessão de
     // leitura guiada (ex.: ligada a partir do player de áudio convertido). Vale tanto para a
@@ -168,6 +178,7 @@ object SleepTimerManager {
     }
 
     fun cancel() {
+        origem = null
         job?.cancel()
         job = null
         _remainingMs.value = null

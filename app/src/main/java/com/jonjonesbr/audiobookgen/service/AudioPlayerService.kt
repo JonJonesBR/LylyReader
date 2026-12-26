@@ -816,11 +816,33 @@ class AudioPlayerService : MediaLibraryService() {
         _state.update { it.copy(currentPosition = nova.toInt()) }
     }
 
+    private var inicioSonecaPendente: String? = null
+
+    fun guardarInicioSoneca() {
+        val atual = _state.value
+        if (atual.caminho.isBlank() || concluido) return
+        SleepTimerManager.registrarInicio(atual.caminho, guiada = false) {
+            // Antes do primeiro READY, a posição real de retomada ainda não foi aplicada.
+            if (esperaReady.aguardando || caminhoPreparado != atual.caminho || atual.duration <= 0) {
+                inicioSonecaPendente = atual.caminho
+            } else {
+                appPrefs.salvarInicioSonecaAudio(atual.caminho, exoPlayer.currentPosition)
+            }
+        }
+    }
+
+    fun inicioSoneca(): Long? = _state.value.let { appPrefs.inicioSonecaAudio(it.caminho, it.duration) }
+
     /** Cicla pelos presets da soneca (5→10→20→30→60→90→120→desligado→5…), acionado pelo botão
      * da notificação — mesmo padrão do [GuidedReadingService]. */
     fun alternarSonecaPreset() {
         val proximo = proximoPresetSonecaMin(SleepTimerManager.armedMinutes.value)
-        if (proximo <= 0) SleepTimerManager.cancel() else SleepTimerManager.start(proximo * MS_POR_MINUTO)
+        if (proximo <= 0) {
+            SleepTimerManager.cancel()
+        } else {
+            guardarInicioSoneca()
+            SleepTimerManager.start(proximo * MS_POR_MINUTO)
+        }
         playerNotificationManager.atualizarNotificacao()
     }
 
@@ -941,6 +963,7 @@ class AudioPlayerService : MediaLibraryService() {
         concluido = false
         esperaReady.comecar()
         caminhoPreparado = caminho
+        if (inicioSonecaPendente != caminho) inicioSonecaPendente = null
         // Sem resetar isso aqui, uma troca de audiobook sem fechar o player antes herdava
         // capítulos do livro ANTERIOR (skip de capítulo saltava pra marca errada) e continuava
         // somando minutos ouvidos do livro anterior nas estatísticas do novo.
@@ -1020,6 +1043,10 @@ class AudioPlayerService : MediaLibraryService() {
             )
         }
         if (posInicial > 0) exoPlayer.seekTo(posInicial.toLong())
+        if (inicioSonecaPendente == caminho) {
+            inicioSonecaPendente = null
+            if (SleepTimerManager.isActive) appPrefs.salvarInicioSonecaAudio(caminho, posInicial.toLong())
+        }
 
         _state.update {
             it.copy(
@@ -1105,6 +1132,7 @@ class AudioPlayerService : MediaLibraryService() {
         } catch (e: Exception) { Log.w(TAG, "Falha ao parar o ExoPlayer", e) }
         // Sem item carregado, tocar o mesmo arquivo de novo tem de preparar tudo outra vez (posição, capítulos, tick).
         caminhoPreparado = null
+        inicioSonecaPendente = null
         try {
             audioFocusController.abandonar()
         } catch (e: Exception) {

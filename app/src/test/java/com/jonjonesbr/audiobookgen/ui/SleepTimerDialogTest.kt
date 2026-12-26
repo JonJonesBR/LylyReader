@@ -63,6 +63,67 @@ class SleepTimerDialogTest {
     }
 
     @Test
+    fun inicioDaSonecaFicaSeparadoPorLivroEModoEValidaOsLimites() {
+        comTela { tela ->
+            val prefs = AppPrefs(tela)
+            prefs.salvarInicioSonecaGuiada("a", AppPrefs.InicioGuiada(0, 42))
+            prefs.salvarInicioSonecaAudio("a", 12_345L)
+            prefs.salvarInicioSonecaGuiada("b", AppPrefs.InicioGuiada(7, 42))
+            prefs.salvarPosicaoLeitura("a", 9, 10)
+            val nova = AppPrefs(tela)
+            assertEquals(0, nova.inicioSonecaGuiada("a")?.indice)
+            assertEquals(7, nova.inicioSonecaGuiada("b")?.indice)
+            assertNull(nova.inicioSonecaGuiada("c"))
+            assertNull(nova.inicioSonecaAudio("b", 20_000))
+            assertEquals(12_345L, nova.inicioSonecaAudio("a", 20_000))
+            assertNull(nova.inicioSonecaAudio("a", 12_345))
+            nova.salvarInicioSonecaGuiada("a", AppPrefs.InicioGuiada(3, 42))
+            assertEquals(3, prefs.inicioSonecaGuiada("a")?.indice)
+        }
+    }
+
+    @Test
+    fun voltaAoPontoDaAtivacaoMesmoDepoisDeProlongarEExpirar() {
+        comTela { tela ->
+            var posicao = 10
+            var tocou = -1
+            fun abrirComRetorno(): BottomSheetDialog {
+                val prefs = AppPrefs(tela)
+                SleepTimerDialog.show(tela, 2L, aoArmar = {
+                    timer.registrarInicio("livro", guiada = true) {
+                        prefs.salvarInicioSonecaGuiada("livro", AppPrefs.InicioGuiada(posicao, 42))
+                    }
+                }) {
+                    prefs.inicioSonecaGuiada("livro")?.indice?.let { inicio ->
+                        RetornoSoneca(inicio.toString()) { tocou = inicio }
+                    }
+                }
+                fila.idle()
+                return requireNotNull(ShadowDialog.getLatestDialog() as? BottomSheetDialog)
+            }
+            val primeira = abrirComRetorno()
+            assertEquals(View.GONE, primeira.findViewById<View>(R.id.btnSonecaVoltar)?.visibility)
+            posicao = 12
+            requireNotNull(primeira.findViewById<View>(R.id.btnSoneca5)).performClick()
+            posicao = 24
+            requireNotNull(abrirComRetorno().findViewById<View>(R.id.btnSoneca10)).performClick()
+            val segunda = abrirComRetorno()
+            requireNotNull(segunda.findViewById<View>(R.id.btnSonecaMais5)).performClick()
+            segunda.dismiss()
+            fila.idleFor(Duration.ofMinutes(16))
+            assertFalse(timer.isActive)
+            val voltar = requireNotNull(abrirComRetorno().findViewById<TextView>(R.id.btnSonecaVoltar))
+            assertEquals(View.VISIBLE, voltar.visibility)
+            assertEquals(tela.getString(R.string.sleep_timer_voltar, "12"), voltar.text.toString())
+            voltar.performClick()
+            assertEquals(12, tocou)
+            assertFalse(timer.isActive)
+            requireNotNull(abrirComRetorno().findViewById<View>(R.id.btnSonecaFimCapitulo)).performClick()
+            assertEquals(24, AppPrefs(tela).inicioSonecaGuiada("livro")?.indice)
+        }
+    }
+
+    @Test
     fun prolongarDuranteFadePreservaSessaoEExpiraNoNovoPrazo() {
         timer.start(60_000L, 1L)
         fila.idleFor(Duration.ofSeconds(45))

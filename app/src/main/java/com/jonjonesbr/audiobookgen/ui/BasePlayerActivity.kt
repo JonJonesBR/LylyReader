@@ -512,7 +512,17 @@ abstract class BasePlayerActivity : AppCompatActivity() {
     }
 
     private fun mostrarDialogoSleepTimerMiniPlayer() {
-        SleepTimerDialog.show(this)
+        val caminho = playerService?.state?.value?.caminho ?: return
+        SleepTimerDialog.show(this, aoArmar = { playerService?.guardarInicioSoneca() }) {
+            val servico = playerService ?: return@show null
+            val inicio = servico.inicioSoneca() ?: return@show null
+            RetornoSoneca(formatarTempo(inicio.toInt())) {
+                val atual = playerService?.state?.value
+                if (atual?.caminho == caminho && playerService?.inicioSoneca() == inicio) {
+                    playerService?.iniciar(caminho, atual.trackName, inicio)
+                }
+            }
+        }
     }
 
     private fun toggleExpandido(root: View, forcarExpandido: Boolean? = null) {

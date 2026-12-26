@@ -25,6 +25,7 @@
     <string name="cd_guided_voltar_narracao">Voltar à narração: a leitura guiada volta a acompanhar o texto</string>
     <string name="cd_sleep_timer">Timer de sono</string>
     <string name="sleep_timer_title_active">Timer de sono — restam %1$s</string>
+    <string name="sleep_timer_voltar">Ouvir de onde liguei o timer · %1$s</string>
     <string name="sleep_timer_off_option">Desativar</string>
     <string name="toast_sleep_timer_off">Timer de sono desativado</string>
     <string name="toast_sleep_timer_set">Timer de %1$d min · Pausa às %2$s</string>

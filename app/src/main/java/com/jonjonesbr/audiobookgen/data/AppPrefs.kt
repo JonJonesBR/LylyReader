@@ -62,6 +62,27 @@ class AppPrefs(context: Context) {
         get() = p.getInt("soneca_personalizada_min", 0)
         set(v) = p.edit().putInt("soneca_personalizada_min", v).apply()
 
+    // Independentes do progresso normal: a pausa e a próxima abertura não apagam a origem do timer.
+    data class InicioGuiada(val indice: Int, val hashTexto: Int)
+
+    fun salvarInicioSonecaGuiada(caminho: String, inicio: InicioGuiada) {
+        if (caminho.isBlank() || inicio.indice < 0) return
+        p.edit().putInt("soneca_guiada_$caminho", inicio.indice)
+            .putInt("soneca_texto_$caminho", inicio.hashTexto).apply()
+    }
+
+    fun inicioSonecaGuiada(caminho: String): InicioGuiada? {
+        val indice = p.getInt("soneca_guiada_$caminho", -1)
+        return if (indice < 0) null else InicioGuiada(indice, p.getInt("soneca_texto_$caminho", 0))
+    }
+
+    fun salvarInicioSonecaAudio(caminho: String, posicaoMs: Long) {
+        if (caminho.isNotBlank() && posicaoMs >= 0) p.edit().putLong("soneca_audio_$caminho", posicaoMs).apply()
+    }
+
+    fun inicioSonecaAudio(caminho: String, duracaoMs: Int): Long? =
+        p.getLong("soneca_audio_$caminho", -1L).takeIf { it in 0L until duracaoMs.toLong() }
+
     /** Dicionário de pronúncia do usuário (JSON: [{"word","spoken"}]). Ver PronunciationDictionary. */
     var pronunciasJson: String
         get() = p.getString("pronuncias_json", "[]") ?: "[]"

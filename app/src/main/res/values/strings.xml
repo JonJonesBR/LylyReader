@@ -25,6 +25,7 @@
     <string name="cd_guided_voltar_narracao">Back to narration: guided reading follows the text again</string>
     <string name="cd_sleep_timer">Sleep timer</string>
     <string name="sleep_timer_title_active">Sleep timer — %1$s left</string>
+    <string name="sleep_timer_voltar">Play from where I set the timer · %1$s</string>
     <string name="sleep_timer_off_option">Turn off</string>
     <string name="toast_sleep_timer_off">Sleep timer turned off</string>
     <string name="toast_sleep_timer_set">%1$d min timer · Pauses at %2$s</string>

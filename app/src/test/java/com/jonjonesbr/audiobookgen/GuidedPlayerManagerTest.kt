@@ -1030,6 +1030,22 @@ class GuidedPlayerManagerTest {
     }
 
     @Test
+    fun sonecaGuardaONarradoMesmoComRolagemEReencontraDepoisDaLimpeza() {
+        val manager = createManager()
+        manager.setParagraphs(paragraphs(3))
+        manager.setCurrentIndex(1)
+        val origem = AppPrefs.InicioGuiada(1, "paragrafo-1".hashCode())
+        every { anyConstructed<AppPrefs>().salvarInicioSonecaGuiada(any(), any()) } just Runs
+        every { anyConstructed<AppPrefs>().inicioSonecaGuiada(any()) } returns origem
+        manager.guardarInicioSoneca(visivel = 2)
+        io.mockk.verify { anyConstructed<AppPrefs>().salvarInicioSonecaGuiada(any(), origem) }
+        manager.setParagraphs(paragraphs(3).drop(1))
+        assertEquals(0, manager.inicioSoneca())
+        manager.setParagraphs(paragraphs(1))
+        assertNull(manager.inicioSoneca())
+    }
+
+    @Test
     fun remapearIndiceUsaOMesmoTextoMaisProximoOuAProporcao() {
         val manager = createManager()
         assertEquals(3, manager.remapearIndice(listOf("a", "b", "c"), listOf("x", "a", "y", "b", "c"), 1))
