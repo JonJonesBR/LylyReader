@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.service
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +36,9 @@ object SleepTimerManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    // O prazo usa o relógio monotônico. Alterar a hora do aparelho não muda a duração.
+    private var prazoMs = 0L
+    private var duracaoTotalMs = 0L
 
     private val _remainingMs = MutableStateFlow<Long?>(null)
     val remainingMs: StateFlow<Long?> = _remainingMs.asStateFlow()
@@ -76,25 +80,26 @@ object SleepTimerManager {
      *  [sessionToken], quando informado, trava a soneca à sessão de leitura guiada vigente
      *  no momento do start() — ver [armedToken]. Uma contagem substitui a soneca "fim do capítulo". */
     fun start(durationMs: Long, sessionToken: Long? = null) {
+        if (durationMs <= 0) {
+            cancel()
+            return
+        }
         job?.cancel()
         _confirmacaoTrocaPendente.value = null
         _fimDoCapitulo.value = false
         armedToken = sessionToken
-        if (durationMs <= 0) {
-            _remainingMs.value = null
-            _armedMinutes.value = null
-            return
-        }
+        prazoMs = SystemClock.elapsedRealtime() + durationMs
+        duracaoTotalMs = durationMs
         _armedMinutes.value = (durationMs / MS_POR_MINUTO).toInt()
+        _volumeFactor.value = 1f
+        _remainingMs.value = durationMs
         job = scope.launch {
-            var remaining = durationMs
-            _remainingMs.value = remaining
-            _volumeFactor.value = calcularFatorVolumeFade(remaining, durationMs)
-            while (remaining > 0) {
-                delay(MS_POR_SEGUNDO)
-                remaining -= MS_POR_SEGUNDO
-                _remainingMs.value = remaining.coerceAtLeast(0)
-                _volumeFactor.value = calcularFatorVolumeFade(remaining, durationMs)
+            var restante = prazoMs - SystemClock.elapsedRealtime()
+            while (restante > 0) {
+                delay(minOf(MS_POR_SEGUNDO, restante))
+                restante = prazoMs - SystemClock.elapsedRealtime()
+                _remainingMs.value = restante.coerceAtLeast(0)
+                _volumeFactor.value = calcularFatorVolumeFade(restante, duracaoTotalMs)
             }
             _remainingMs.value = null
             _armedMinutes.value = null
@@ -103,6 +108,19 @@ object SleepTimerManager {
             _confirmacaoTrocaPendente.value = null
             _finished.emit(Unit)
         }
+    }
+
+    /** Soma ao prazo em curso na thread principal, preservando a sessão, a confirmação e o próximo tick. */
+    fun prolongar(minutos: Int) {
+        if (minutos <= 0 || _remainingMs.value == null) return
+        val agora = SystemClock.elapsedRealtime()
+        if (agora >= prazoMs) return
+        val extra = minutos * MS_POR_MINUTO
+        prazoMs += extra
+        duracaoTotalMs += extra
+        _armedMinutes.value = (duracaoTotalMs / MS_POR_MINUTO).toInt()
+        _volumeFactor.value = 1f
+        _remainingMs.value = prazoMs - agora
     }
 
     /**

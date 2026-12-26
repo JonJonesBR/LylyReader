@@ -27,7 +27,11 @@
     <string name="sleep_timer_title_active">Timer de sono — restam %1$s</string>
     <string name="sleep_timer_off_option">Desativar</string>
     <string name="toast_sleep_timer_off">Timer de sono desativado</string>
-    <string name="toast_sleep_timer_set">Timer de sono definido para %1$d minutos</string>
+    <string name="toast_sleep_timer_set">Timer de %1$d min · Pausa às %2$s</string>
+    <string name="sleep_timer_pause_at">Pausa prevista às %1$s</string>
+    <string name="sleep_timer_add">+%1$d min</string>
+    <string name="sleep_timer_cd_add">Adicionar %1$d minutos</string>
+    <string name="sleep_timer_repeat">Usar novamente: %1$d min</string>
     <string name="sleep_timer_custom_label">Personalizado: %1$d min</string>
     <string name="sleep_timer_custom_off_label">Personalizado: arraste para escolher</string>
     <string name="sleep_timer_chip_minutos">%1$d min</string>

@@ -35,6 +35,51 @@
         android:paddingBottom="12dp"
         tools:text="Timer de sono"/>
 
+    <LinearLayout
+        android:id="@+id/linhaSonecaProlongar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvSonecaPausa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="15sp"
+            android:accessibilityLiveRegion="polite"
+            android:paddingBottom="8dp"
+            tools:text="Pausa prevista às 22:45"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnSonecaMais5"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:minHeight="48dp"
+                tools:text="+5 min"/>
+
+            <Button
+                android:id="@+id/btnSonecaMais15"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                tools:text="+15 min"/>
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Presets em grade de 4 colunas; o texto (5 min, 1 h, 1 h 30) é montado em SleepTimerDialog. -->
     <GridLayout
         android:layout_width="match_parent"
@@ -173,6 +218,16 @@
         android:valueTo="120"
         android:stepSize="5"
         android:value="0"/>
+
+    <Button
+        android:id="@+id/btnSonecaRepetir"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        tools:text="Usar novamente: 35 min"/>
 
 </LinearLayout>
 </androidx.core.widget.NestedScrollView>

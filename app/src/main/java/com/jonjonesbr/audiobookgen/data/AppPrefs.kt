@@ -56,6 +56,11 @@ class AppPrefs(context: Context) {
         get() = p.getInt("pausa_ms", PAUSA_MS_PADRAO)
         set(v) = p.edit().putInt("pausa_ms", v).apply()
 
+    /** Última duração positiva escolhida no controle deslizante do timer, em minutos. */
+    var sonecaPersonalizadaMin: Int
+        get() = p.getInt("soneca_personalizada_min", 0)
+        set(v) = p.edit().putInt("soneca_personalizada_min", v).apply()
+
     /** Dicionário de pronúncia do usuário (JSON: [{"word","spoken"}]). Ver PronunciationDictionary. */
     var pronunciasJson: String
         get() = p.getString("pronuncias_json", "[]") ?: "[]"
