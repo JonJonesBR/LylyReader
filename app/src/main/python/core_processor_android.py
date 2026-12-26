@@ -57,6 +57,7 @@ import velocidade_motores
 from velocidade_motores import motor_medido, VOZES_PARADEE
 from smart_cleaner import normalize_blacklist
 from speaker_segments import build_speaker_chunk_plan
+from agendamento_blocos import agrupar_pendentes_por_motor
 
 # Tipo do callback de progresso:  callback(pct: int, mensagem: str)
 ProgressCallback = Callable[[int, str], None]
@@ -65,6 +66,16 @@ ProgressCallback = Callable[[int, str], None]
 _cancelar_flag = False
 # Quando ligada junto com _cancelar_flag, o job dir é apagado ao parar (cancelamento definitivo, não pausa).
 _descartar_ao_cancelar = False
+_pausa_termica_ms = 0
+
+
+def definir_pausa_termica_ms(ms: int) -> None:
+    """Ajusta pausa de resfriamento/economia entre blocos locais (0..3000 ms)."""
+    global _pausa_termica_ms
+    try:
+        _pausa_termica_ms = max(0, min(3000, int(ms)))
+    except (TypeError, ValueError):
+        _pausa_termica_ms = 0
 # Formato do hash de job gerado por _job_hash (usado por descartar_job para não aceitar caminho).
 _JOB_HASH_RE = re.compile(r"[0-9a-f]{16}")
 # Retries imediatos de um bloco que falhou (P1.2), antes de ele ir para as rodadas globais.
@@ -751,7 +762,11 @@ def _inicios_dos_chunks(
 
     # Duração total do arquivo final (para derivar pausas reais)
     try:
-        total_ms = int(_MutagenMP3(saida_mp3).info.length * 1000)
+        if _is_wav(saida_mp3):
+            wav_seg = _duracao_wav(saida_mp3)
+            total_ms = int(round(wav_seg * 1000)) if wav_seg and wav_seg > 0 else sum(d for _, d in concat_order)
+        else:
+            total_ms = int(_MutagenMP3(saida_mp3).info.length * 1000)
     except Exception:
         total_ms = sum(d for _, d in concat_order)
 
@@ -1164,6 +1179,9 @@ async def _processar_nucleo(
                 if duracao is not None:
                     duracoes_ms[idx] = duracao
                 _persistir_progresso()
+                # Controle térmico/economia de bateria (ConversionWorker): pausa curta só em motores locais.
+                if _pausa_termica_ms > 0 and _voz_local(chunk_voices[idx]) and not _cancelar_flag:
+                    await asyncio.sleep(_pausa_termica_ms / 1000.0)
             # A regra "menos de 1 s = cache" só vale para motor de rede (o cache de áudio é deles): um bloco
             # curto de motor local pode terminar em menos de 1 s e ainda assim é trabalho real.
             de_rede = motor_da_voz(chunk_voices[idx]) in _MOTORES_DE_REDE
@@ -1182,11 +1200,27 @@ async def _processar_nucleo(
     inicio_sintese = time.perf_counter()
     tempo_sintese_ms = 0.0  # parede da síntese desta execução (rodada inicial + retries globais)
     try:
-        await processar_trechos(
-            pending, _config.TTS_WORKERS_TETO if adaptativo else workers_inicial,
-            lambda i: _converter_um(i, chunks[i], limitador, controle=limitador),
-            lambda: _cancelar_flag or chave_recusada[0],
+        grupos_pendentes = agrupar_pendentes_por_motor(
+            pending, chunk_voices, motor_da_voz, motor_da_voz(voz)
         )
+        for motor_grupo, indices_grupo in grupos_pendentes:
+            if _cancelar_flag or chave_recusada[0]:
+                break
+            vozes_grupo = {chunk_voices[i] for i in indices_grupo}
+            eh_edge_grupo = motor_grupo == "edge"
+            workers_grupo = workers_para(vozes_grupo, padrao=_config.get_tts_workers(motor_grupo))
+            limitador_grupo = limitador if len(grupos_pendentes) == 1 else _config.LimiteAdaptativo(
+                inicial=workers_grupo,
+                minimo=2,
+                teto=_config.TTS_WORKERS_TETO if eh_edge_grupo else workers_grupo,
+                adaptativo=eh_edge_grupo,
+            )
+            await processar_trechos(
+                indices_grupo,
+                _config.TTS_WORKERS_TETO if eh_edge_grupo else workers_grupo,
+                lambda i, lim=limitador_grupo: _converter_um(i, chunks[i], lim, controle=lim),
+                lambda: _cancelar_flag or chave_recusada[0],
+            )
     finally:
         await _parar_batimento(batimento)
         _persistir_progresso(forcado=True)
@@ -1429,7 +1463,9 @@ async def _processar_nucleo(
                 logger.warning(f"Chapter marks falhou (não-crítico): {e}")
             metricas.registrar_etapa("capitulos", ms_desde(inicio_etapa))
 
+        duracao_inicios_seg = 0.0
         if inicios is not None:
+            duracao_inicios_seg = (inicios[2] or 0) / 1000.0
             try:
                 trechos = _trechos_para_sincronia(chunks, temp_files, inicios[0])
             except Exception as e:
@@ -1441,20 +1477,21 @@ async def _processar_nucleo(
         # Título e autor do livro, quando o app os tem (ver etiquetas_do_mp3); sem eles, as etiquetas de sempre.
         etq = etiquetas_do_mp3(titulo, etiquetas)
         inicio_etapa = time.perf_counter()
-        await _com_batimento(
-            asyncio.to_thread(
-                adicionar_metadados_e_capitulos_mp3,
-                saida_tmp,
-                titulo=etq["titulo"],
-                artista=etq["artista"],
-                album=etq["album"],
-                genero="Audiobook",
-                capa_bytes=capa_bytes,
-                capitulos=caps_com_ts,
-                marcador=etq["marcador"],
-            ),
-            _cb, PCT_FIM_TIMBRE, msg_metadados,
-        )
+        if not _is_wav(saida_tmp):
+            await _com_batimento(
+                asyncio.to_thread(
+                    adicionar_metadados_e_capitulos_mp3,
+                    saida_tmp,
+                    titulo=etq["titulo"],
+                    artista=etq["artista"],
+                    album=etq["album"],
+                    genero="Audiobook",
+                    capa_bytes=capa_bytes,
+                    capitulos=caps_com_ts,
+                    marcador=etq["marcador"],
+                ),
+                _cb, PCT_FIM_TIMBRE, msg_metadados,
+            )
         metricas.registrar_etapa("id3", ms_desde(inicio_etapa))
         if _cancelar_flag:
             return _retorno_cancelado(jh)
@@ -1464,13 +1501,17 @@ async def _processar_nucleo(
         # Faixa PCT_FIM_METADADOS..PCT_FIM_CAPITULOS
         _cb(PCT_FIM_METADADOS, linha_de_etapa("finalizando"))
 
-        # Duração final (faixa PCT_FIM_CAPITULOS)
+        # Duração final (faixa PCT_FIM_CAPITULOS): reaproveita a duração já lida na linha do tempo
+        # para evitar reabrir e varrer um arquivo de centenas de MB.
         msg_duracao = linha_de_etapa("finalizando")
         _cb(PCT_FIM_CAPITULOS, msg_duracao)
         inicio_etapa = time.perf_counter()
-        duracao_seg = await _com_batimento(
-            obter_duracao_ffprobe(saida_tmp), _cb, PCT_FIM_CAPITULOS, msg_duracao,
-        )
+        if duracao_inicios_seg > 0:
+            duracao_seg = duracao_inicios_seg
+        else:
+            duracao_seg = await _com_batimento(
+                obter_duracao_ffprobe(saida_tmp), _cb, PCT_FIM_CAPITULOS, msg_duracao,
+            )
         metricas.registrar_etapa("ffprobe", ms_desde(inicio_etapa))
         if _cancelar_flag:
             return _retorno_cancelado(jh)

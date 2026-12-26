@@ -152,6 +152,7 @@ class ConversionWorkerEConversoesTest {
             anyConstructed<PythonEngineUseCase>().sincronizarConfiguracoes(any(), any(), any(), any(), any(), any())
         } returns Unit
         coEvery { anyConstructed<PythonEngineUseCase>().sincronizarDicionario(any()) } returns Unit
+        io.mockk.every { anyConstructed<PythonEngineUseCase>().definirPausaTermica(any()) } returns Unit
         coEvery {
             anyConstructed<PythonEngineUseCase>().processarArquivo(
                 arquivo = any(),
