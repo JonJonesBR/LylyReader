@@ -1622,6 +1622,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="marcacoes_titulo">Bookmarks &amp; highlights</string>
     <string name="marcacoes_busca">Search text, notes or chapters</string>
     <string name="marcacoes_todas">All</string>
+    <string name="marcacoes_com_notas">With notes</string>
     <string name="marcacoes_editar_nota">Edit note</string>
     <string name="marcacoes_adicionar_nota">Add note</string>
     <string name="marcacoes_exportar_qtd">Export (%1$d)</string>

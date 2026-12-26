@@ -196,6 +196,7 @@ class ReaderMarcacoesController(
                 val incluir = when (tipo) {
                     R.id.filtroMarcadores -> linha.idDestaque == null
                     R.id.filtroDestaques -> linha.idDestaque != null
+                    R.id.filtroComNotas -> linha.conteudo.nota.isNotBlank()
                     else -> true
                 }
                 view.isVisible = incluir && termos.all { it in linha.chave }
