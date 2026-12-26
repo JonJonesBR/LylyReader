@@ -646,6 +646,16 @@ class AppPrefs(context: Context) {
         get() = p.getInt("reader_tema", TemaLeitura.CLARO.ordinal)
         set(v) = p.edit().putInt("reader_tema", v).apply()
 
+    /** Cor do destaque da leitura guiada (0 = padrão do tema; 0xFFRRGGBB = cor escolhida pelo usuário). */
+    var readerCorDestaque: Int
+        get() = com.jonjonesbr.audiobookgen.domain.normalizarCorDestaque(
+            p.getInt("reader_cor_destaque", com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO)
+        )
+        set(v) = p.edit().putInt(
+            "reader_cor_destaque",
+            com.jonjonesbr.audiobookgen.domain.normalizarCorDestaque(v)
+        ).apply()
+
     /**
      * Fonte do texto no leitor: nome de [FonteLeitura]. Sem a preferência nova gravada, deriva da antiga
      * ("reader_fonte_serifada", liga/desliga da serifada), que não é mais gravada.

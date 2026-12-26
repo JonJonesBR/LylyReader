@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
+import com.jonjonesbr.audiobookgen.domain.derivarCoresDestaque
 
 // Cor do trecho já lido pela leitura guiada (rb-56). Fica num arquivo próprio, sem Android, de propósito: as funções
 // de topo de ParagrafoAdapter.kt rodam o inicializador da classe ParagrafoAdapterKt, que chama Color.parseColor, e
@@ -36,10 +38,12 @@ private val COR_PALAVRA_ATUAL = mapOf(
 internal fun comAlfa(cor: Int, alfa: Int): Int =
     (cor and MASCARA_RGB) or (alfa.coerceIn(0, ALFA_MAXIMO) shl DESLOCAMENTO_ALFA)
 
-/** Cor do trecho já lido pela guiada no [tema]: a cor do tema com alfa de [ALFA_TRECHO_LIDO]. */
-internal fun corDoTrechoLido(tema: TemaLeitura): Int =
-    comAlfa(COR_TRECHO_LIDO.getValue(tema), ALFA_TRECHO_LIDO)
+/** Cor do trecho já lido pela guiada no [tema], respeitando [corDestaque] personalizada quando definida. */
+internal fun corDoTrechoLido(tema: TemaLeitura, corDestaque: Int = COR_DESTAQUE_PADRAO): Int =
+    derivarCoresDestaque(corDestaque, tema)?.trechoLido
+        ?: comAlfa(COR_TRECHO_LIDO.getValue(tema), ALFA_TRECHO_LIDO)
 
 /** Cor da palavra falada na leitura guiada (Edge WordBoundary) no [tema]. */
-internal fun corDaPalavraAtual(tema: TemaLeitura): Int =
-    comAlfa(COR_PALAVRA_ATUAL.getValue(tema), ALFA_PALAVRA_ATUAL)
+internal fun corDaPalavraAtual(tema: TemaLeitura, corDestaque: Int = COR_DESTAQUE_PADRAO): Int =
+    derivarCoresDestaque(corDestaque, tema)?.palavraAtual
+        ?: comAlfa(COR_PALAVRA_ATUAL.getValue(tema), ALFA_PALAVRA_ATUAL)

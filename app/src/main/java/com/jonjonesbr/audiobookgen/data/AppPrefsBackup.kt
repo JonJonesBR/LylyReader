@@ -54,6 +54,7 @@ object AppPrefsBackup {
             put("reader_fonte", appPrefs.readerFonte.toDouble())
             put("reader_espacamento", appPrefs.readerEspacamento.toDouble())
             put("reader_tema", appPrefs.readerTema)
+            put("reader_cor_destaque", appPrefs.readerCorDestaque)
         }
     }
 
@@ -196,6 +197,9 @@ object AppPrefsBackup {
         }
         if (json.has("reader_tema")) {
             appPrefs.readerTema = json.optInt("reader_tema", 0)
+        }
+        if (json.has("reader_cor_destaque")) {
+            appPrefs.readerCorDestaque = json.optInt("reader_cor_destaque", 0)
         }
     }
 }

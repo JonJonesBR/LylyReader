@@ -210,6 +210,30 @@
             style="@style/Widget.Lyly.BotaoAparencia"/>
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
+    <!-- Cor do destaque da leitura guiada -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/cor_destaque_titulo"
+        android:textSize="13sp"
+        android:textColor="@color/color_on_surface_muted"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="6dp"/>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:layout_marginBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/containerCorDestaque"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"/>
+    </HorizontalScrollView>
+
     <!-- Tipografia (fonte) -->
     <TextView
         android:layout_width="wrap_content"

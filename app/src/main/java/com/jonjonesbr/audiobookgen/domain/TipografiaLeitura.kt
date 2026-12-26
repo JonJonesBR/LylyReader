@@ -61,4 +61,5 @@ data class TipografiaLeitor(
     val fonte: FonteLeitura = FonteLeitura.PADRAO,
     val espacoLetras: Int = ESPACO_NIVEL_PADRAO,
     val espacoParagrafos: Int = ESPACO_NIVEL_PADRAO,
+    val corDestaque: Int = COR_DESTAQUE_PADRAO,
 )
