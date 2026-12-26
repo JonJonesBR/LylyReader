@@ -240,6 +240,23 @@
     <string name="stats_compartilhar_cabecalho">My reading on LylyReader:</string>
     <string name="stats_compartilhar_ultimos_7_dias">Last 7 days (min): %1$s</string>
     <string name="stats_dia_acessibilidade">%1$s: %2$s, %3$s</string>
+    <string name="stats_meta_definir">Set daily goal</string>
+    <string name="stats_meta_editar">Edit daily goal</string>
+    <string name="stats_meta_titulo">Daily goal</string>
+    <string name="stats_meta_explicacao">How many minutes a day would you like to read or listen? Both activities count toward your goal.</string>
+    <string name="stats_meta_minutos">Minutes per day</string>
+    <string name="stats_meta_erro">Enter a value between 1 and %1$d minutes.</string>
+    <string name="stats_meta_salvar">Save</string>
+    <string name="stats_meta_desativar">Turn off</string>
+    <string name="stats_meta_hoje">Today · %1$d of %2$d min</string>
+    <plurals name="stats_meta_restante">
+        <item quantity="one">%1$d minute to go.</item>
+        <item quantity="other">%1$d minutes to go.</item>
+    </plurals>
+    <string name="stats_meta_atingida">Daily goal reached!</string>
+    <string name="stats_meta_semana">Current goal reached on %1$d of %2$d days</string>
+    <string name="stats_meta_dia_cd">%1$s. Goal reached.</string>
+    <string name="stats_meta_pausada">Stats tracking is paused. Turn it back on in Settings to count new minutes.</string>
     <plurals name="stats_compartilhar_minutos_ouvidos">
         <item quantity="one">%1$d minute listened</item>
         <item quantity="other">%1$d minutes listened</item>

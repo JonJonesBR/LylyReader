@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
 import com.jonjonesbr.audiobookgen.domain.DIAS_RETIDOS
 import com.jonjonesbr.audiobookgen.domain.TotaisArquivados
@@ -45,6 +46,16 @@ object StatsStore {
 
     /** Pausa só o que é novo: renomear, ler e restaurar o histórico continuam valendo. */
     private fun registroLigado(ctx: Context) = AppPrefs(ctx).registroDeEstatisticas.ligado
+
+    /** A escuta continua com a tela de estatísticas aberta. A função devolvida encerra a observação. */
+    internal fun observarMinutos(ctx: Context, atualizar: () -> Unit): () -> Unit {
+        val prefs = prefsDe(ctx)
+        val ouvinte = SharedPreferences.OnSharedPreferenceChangeListener { _, chave ->
+            if (chave == KEY_DIAS) atualizar()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(ouvinte)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(ouvinte) }
+    }
 
     fun registrarMinutosOuvidos(ctx: Context, minutos: Int) = acumularMinutos(ctx, ouvidos = minutos, lidos = 0)
 
