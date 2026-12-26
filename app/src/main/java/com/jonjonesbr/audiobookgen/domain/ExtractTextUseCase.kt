@@ -18,7 +18,9 @@ data class Capitulo(
 data class Paragrafo(
     val texto: String,
     val charOffset: Int,
-    val indiceCapitulo: Int
+    val indiceCapitulo: Int,
+    val tipo: TipoParagrafo = TipoParagrafo.CORPO,
+    val estilos: List<EstiloInline> = emptyList()
 )
 
 data class TextoExtraido(

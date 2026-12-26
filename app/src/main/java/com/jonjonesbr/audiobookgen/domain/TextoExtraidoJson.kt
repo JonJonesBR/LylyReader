@@ -28,8 +28,7 @@ object TextoExtraidoJson {
             }
             json.endArray().name("p").beginArray()
             for (p in texto.paragrafos) {
-                json.beginArray().value(p.texto)
-                    .value(p.charOffset.toLong()).value(p.indiceCapitulo.toLong()).endArray()
+                json.escreverParagrafo(p)
             }
             json.endArray().name("t").value(texto.totalChars.toLong())
                 .name("r").value(removidas.toLong()).endObject()
@@ -71,7 +70,7 @@ object TextoExtraidoJson {
                     paragrafos = limpo.paragrafos
                     total = limpo.totalChars
                 }
-                "p" -> paragrafos = json.lerLinhas(::Paragrafo)
+                "p" -> paragrafos = json.lerParagrafos()
                 "t" -> total = json.nextInt()
                 "r" -> removidas = json.nextInt()
                 else -> json.skipValue()
@@ -95,8 +94,14 @@ object TextoExtraidoJson {
             }.trim()
             if (texto.isBlank()) continue
             val igual = texto == original.texto
-            val trecho = if (igual && original.charOffset == offset) original else {
-                original.copy(texto = if (igual) original.texto else texto, charOffset = offset)
+            val trecho = if (igual && original.charOffset == offset) {
+                original
+            } else {
+                original.copy(
+                    texto = if (igual) original.texto else texto,
+                    charOffset = offset,
+                    estilos = if (igual) original.estilos else emptyList()
+                )
             }
             paragrafos.add(trecho)
             offset += texto.length + 2
@@ -104,4 +109,61 @@ object TextoExtraidoJson {
         endArray()
         return TextoExtraido(reconstruirCapitulos(bruto.capitulos, paragrafos), paragrafos, offset)
     }
+
+    /** Lê cada parágrafo suportando o formato antigo (3 campos) e o estrutural (4 ou 5 campos). */
+    private fun JsonReader.lerParagrafos(): List<Paragrafo> {
+        val linhas = ArrayList<Paragrafo>()
+        beginArray()
+        while (hasNext()) {
+            beginArray()
+            val texto = nextString()
+            val offset = nextInt()
+            val capIdx = nextInt()
+            val tipo = if (hasNext()) TipoParagrafo.porCodigo(nextString()) else TipoParagrafo.CORPO
+            val estilos = if (hasNext()) lerEstilosInline(texto.length) else emptyList()
+            while (hasNext()) skipValue()
+            endArray()
+            linhas.add(Paragrafo(texto, offset, capIdx, tipo, estilos))
+        }
+        endArray()
+        return linhas
+    }
+
+    private fun JsonReader.lerEstilosInline(tamanhoTexto: Int): List<EstiloInline> {
+        if (peek() != JsonToken.BEGIN_ARRAY) {
+            skipValue()
+            return emptyList()
+        }
+        val estilos = ArrayList<EstiloInline>()
+        beginArray()
+        while (hasNext()) {
+            beginArray()
+            val inicio = nextInt()
+            val fim = nextInt()
+            val tipo = TipoEstiloInline.porCodigo(nextString())
+            while (hasNext()) skipValue()
+            endArray()
+            val intervaloValido = inicio in 0 until fim && fim <= tamanhoTexto
+            if (tipo != null && intervaloValido) {
+                estilos.add(EstiloInline(inicio, fim, tipo))
+            }
+        }
+        endArray()
+        return estilos
+    }
+}
+
+private fun JsonWriter.escreverParagrafo(p: Paragrafo) {
+    beginArray().value(p.texto).value(p.charOffset.toLong()).value(p.indiceCapitulo.toLong())
+    if (p.tipo != TipoParagrafo.CORPO || p.estilos.isNotEmpty()) {
+        value(p.tipo.codigo)
+        if (p.estilos.isNotEmpty()) {
+            beginArray()
+            for (e in p.estilos) {
+                beginArray().value(e.inicio.toLong()).value(e.fim.toLong()).value(e.tipo.codigo).endArray()
+            }
+            endArray()
+        }
+    }
+    endArray()
 }

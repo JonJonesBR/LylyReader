@@ -407,7 +407,14 @@ def extrair_texto_estruturado_json(caminho_arquivo: str, compacto: bool = False)
         for i, c in enumerate(capitulos):
             capitulos[i] = (c.get("titulo") or "", c.get("inicio", 0), c.get("fim", 0))
         for i, p in enumerate(paragrafos):
-            paragrafos[i] = (p["texto"], p["char_offset"], p["capitulo_idx"])
+            tipo = p.get("tipo") or "p"
+            estilos = p.get("estilos") or []
+            if estilos:
+                paragrafos[i] = (p["texto"], p["char_offset"], p["capitulo_idx"], tipo, estilos)
+            elif tipo != "p":
+                paragrafos[i] = (p["texto"], p["char_offset"], p["capitulo_idx"], tipo)
+            else:
+                paragrafos[i] = (p["texto"], p["char_offset"], p["capitulo_idx"])
         dados = {"c": capitulos, "p": paragrafos, "t": dados["total_chars"]}
     return json.dumps(dados, ensure_ascii=False, separators=(",", ":"))
 
@@ -826,6 +833,7 @@ def _extrair_epub(caminho: str) -> dict:
 
             # Parse blockquotes too, since calibre sometimes uses blockquote for standard paragraphs
             paras = soup.find_all(["p", "blockquote"])
+            tem_p_normal = any(getattr(el, "name", None) == "p" for el in paras)
             if not paras:
                 body = soup.find("body")
                 if body:
@@ -863,16 +871,30 @@ def _extrair_epub(caminho: str) -> dict:
                             usadas.add(p_id)
                             cap_idx = _abrir_capitulo_epub(capitulos_raw, paragrafos_raw, anchors_to_titles[p_id])
 
-                texto = " ".join(p.get_text().split()).strip()
+                from formatacao_texto import extrair_texto_e_estilos_html, inferir_tipo_bloco
+                texto_bruto, estilos_inline = extrair_texto_e_estilos_html(p)
                 # Ruído numérico (número de página solto ou separador decorativo remanescente
                 # de conversão PDF→EPUB, ex.: "6 9 6" repetido centenas de vezes em vez de um
                 # glifo decorativo) nunca é narração. Acontece tanto como parágrafo INTEIRO
                 # (eh_apenas_numeros, descartado abaixo) quanto GRUDADO em prosa real do mesmo
                 # <p> (remover_digitos_isolados, ex.: "...exclamou, 6 9 6 elevando a voz...") —
                 # remove o segundo caso ANTES de decidir se o que sobrou ainda é narração.
-                texto = " ".join(remover_digitos_isolados(texto).split())
+                texto = " ".join(remover_digitos_isolados(texto_bruto).split())
+                if texto != texto_bruto:
+                    estilos_inline = []
                 if _eh_texto_narravel(texto) and not eh_apenas_numeros(texto):
-                    paragrafos_raw.append({"texto": texto, "capitulo_idx": cap_idx})
+                    tag_nome = getattr(p, "name", "") or ""
+                    # Calibre às vezes usa <blockquote> para o livro inteiro; só marca citação se há <p>.
+                    if tag_nome == "blockquote" and not tem_p_normal:
+                        tag_nome = "p"
+                    classes_tag = (p.get("class") or []) if hasattr(p, "get") else []
+                    tipo_bloco = inferir_tipo_bloco(texto, tag_nome=tag_nome, classes=classes_tag)
+                    entrada = {"texto": texto, "capitulo_idx": cap_idx}
+                    if tipo_bloco != "p":
+                        entrada["tipo"] = tipo_bloco
+                    if estilos_inline:
+                        entrada["estilos"] = estilos_inline
+                    paragrafos_raw.append(entrada)
                     if capitulos_raw:
                         capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
 
@@ -914,13 +936,22 @@ def _extrair_pdf(caminho: str) -> dict:
         return pypdf_result
 
     try:
-        paragrafos = []
-        for numero_pagina, page_layout in enumerate(extract_pages(caminho)):
+        from formatacao_texto import limpar_cabecalhos_rodapes_pdf
+        paginas_brutas = []
+        for page_layout in extract_pages(caminho):
+            linhas_pagina = []
             for element in page_layout:
                 if isinstance(element, LTTextBox):
                     texto = " ".join(element.get_text().split())
-                    if texto and re.search(r"[^\W\d_]", texto):
-                        paragrafos.append({"texto": texto, "pagina": numero_pagina})
+                    if texto:
+                        linhas_pagina.append(texto)
+            paginas_brutas.append(linhas_pagina)
+        paginas_limpas = limpar_cabecalhos_rodapes_pdf(paginas_brutas)
+        paragrafos = []
+        for numero_pagina, linhas in enumerate(paginas_limpas):
+            for texto in linhas:
+                if texto and re.search(r"[^\W\d_]", texto):
+                    paragrafos.append({"texto": texto, "pagina": numero_pagina})
     except Exception as e:
         return {"ok": False, "erro": erro_pdf_legivel(e)}
 
@@ -1193,6 +1224,7 @@ def _extrair_por_blocos(extrair_blocos, caminho: str) -> dict:
 
 
 def _estrutura_dos_blocos(blocos: list) -> dict:
+    from formatacao_texto import inferir_tipo_bloco
     capitulos_raw = []
     paragrafos_raw = []
     for texto, eh_titulo in blocos:
@@ -1200,7 +1232,11 @@ def _estrutura_dos_blocos(blocos: list) -> dict:
             # O que vem antes do primeiro título entra no primeiro capítulo.
             inicio = len(paragrafos_raw) if capitulos_raw else 0
             capitulos_raw.append({"titulo": texto, "inicio": inicio, "fim": inicio})
-        paragrafos_raw.append({"texto": texto, "capitulo_idx": max(len(capitulos_raw) - 1, 0)})
+        tipo_bloco = inferir_tipo_bloco(texto, eh_titulo=eh_titulo)
+        entrada = {"texto": texto, "capitulo_idx": max(len(capitulos_raw) - 1, 0)}
+        if tipo_bloco != "p":
+            entrada["tipo"] = tipo_bloco
+        paragrafos_raw.append(entrada)
         if capitulos_raw:
             capitulos_raw[-1]["fim"] = len(paragrafos_raw) - 1
 
@@ -1279,7 +1315,8 @@ def _estruturar_texto_plano(conteudo: str) -> dict:
                 "fim": len(paragrafos_raw)
             })
             cap_idx = len(capitulos_raw) - 1
-            paragrafos_raw.append({"texto": titulo, "capitulo_idx": cap_idx})
+            tipo_titulo = "h2" if heading_match and len(heading_match.group(1)) >= 3 else "h1"
+            paragrafos_raw.append({"texto": titulo, "capitulo_idx": cap_idx, "tipo": tipo_titulo})
         elif divisor:
             flush_buffer()
         elif stripped == "":
