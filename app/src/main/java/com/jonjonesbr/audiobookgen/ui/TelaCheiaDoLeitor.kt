@@ -228,8 +228,8 @@ internal fun RecyclerViewParagrafos.manterAPrimeiraLinha(mudar: () -> Unit) {
 
 internal fun LeitorLayoutManager.posicaoDoTrecho(): PosicaoDoTrecho? {
     val pos = findFirstVisibleItemPosition()
-    if (pos == RecyclerView.NO_POSITION) return null
-    val item = findViewByPosition(pos) ?: return null
+    val item = findViewByPosition(pos)
+    if (pos == RecyclerView.NO_POSITION || item == null) return null
     val ajuste = OrientationHelper.createVerticalHelper(this)
     return PosicaoDoTrecho(pos, ajuste.getDecoratedStart(item) - ajuste.startAfterPadding)
 }
