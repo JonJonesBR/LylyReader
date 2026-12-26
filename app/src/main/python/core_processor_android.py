@@ -57,6 +57,12 @@ import velocidade_motores
 from velocidade_motores import motor_medido, VOZES_PARADEE
 from smart_cleaner import normalize_blacklist
 from speaker_segments import build_speaker_chunk_plan
+from voice_persona import (
+    aplicar_perfil_wav_pcm16,
+    combinar_tom_edge,
+    combinar_velocidade_edge,
+    normalizar_perfil,
+)
 from agendamento_blocos import agrupar_pendentes_por_motor
 
 # Tipo do callback de progresso:  callback(pct: int, mensagem: str)
@@ -270,7 +276,7 @@ def _atualizar_hash_lista(resumo, itens: list, compacto: bool = False) -> None:
 
 def _job_hash(
     chunks: list, voz: str, estilo: str, voice_plan: Optional[list] = None,
-    velocidade: str = "", tom: str = "",
+    velocidade: str = "", tom: str = "", chunk_profiles: Optional[list] = None,
 ) -> str:
     """Identifica o job pelo conteúdo real dos blocos e pelos ajustes que mudam o áudio.
     Mudar bloco, voz, estilo, velocidade, tom, plano de vozes ou dicionário de pronúncia gera outro job.
@@ -280,6 +286,9 @@ def _job_hash(
     resumo = hashlib.sha256(f"{conteudo.hexdigest()}:{voz}:{estilo}:{velocidade}:{tom}:".encode())
     if voice_plan:
         _atualizar_hash_lista(resumo, voice_plan, compacto=True)
+    if chunk_profiles and any(chunk_profiles):
+        resumo.update(b":profiles:")
+        _atualizar_hash_lista(resumo, chunk_profiles, compacto=True)
     resumo.update(f":{pronunciation_dict.assinatura()}".encode())
     # Job com Paradee (vozes kokoro-pf-dora/kokoro-pm-alex) não retoma blocos de outro motor, mesmo com o mesmo id.
     if voz in VOZES_PARADEE or any(voz_do_bloco in VOZES_PARADEE for _, voz_do_bloco in (voice_plan or [])):
@@ -976,6 +985,7 @@ async def _processar_nucleo(
     if speaker_plan:
         chunks = speaker_plan["chunks"]
         chunk_voices = speaker_plan["voices"]
+        chunk_profiles = speaker_plan.get("profiles")
         chunk_pauses = speaker_plan.get("pauses")
         if speaker_plan["chapters"]:
             capitulos_info = speaker_plan["chapters"]
@@ -1005,6 +1015,7 @@ async def _processar_nucleo(
         texto_processado = _transformar_segmento(texto)
         chunks = dividir_em_sentencas(texto_processado, limite=_config.get_chunk_limite(motor_ativo))
         chunk_voices = [voz] * len(chunks)
+        chunk_profiles = None
         chunk_pauses = None
 
     total  = len(chunks)
@@ -1020,7 +1031,7 @@ async def _processar_nucleo(
 
     # Retomada de progresso
     plan_for_hash = list(zip(chunks, chunk_voices)) if speaker_plan else None
-    jh        = _job_hash(chunks, voz, estilo, plan_for_hash, velocidade, tom)
+    jh        = _job_hash(chunks, voz, estilo, plan_for_hash, velocidade, tom, chunk_profiles)
     del plan_for_hash
     _job_ativo.update(jh=jh, total=total)
     limpar_jobs_antigos(manter=jh)
@@ -1148,8 +1159,26 @@ async def _processar_nucleo(
                         break
                 tentativas_por_bloco[idx] = tentativas_por_bloco.get(idx, 0) + 1
                 inicio_bloco = time.perf_counter()
+                perfil_bloco = (
+                    normalizar_perfil(chunk_profiles[idx])
+                    if chunk_profiles and idx < len(chunk_profiles)
+                    else None
+                )
+                eh_edge_bloco = motor_da_voz(chunk_voices[idx]) == "edge"
+                vel_bloco = (
+                    combinar_velocidade_edge(velocidade, perfil_bloco["velocidade_pct"])
+                    if perfil_bloco and eh_edge_bloco
+                    else velocidade
+                )
+                tom_bloco = (
+                    combinar_tom_edge(tom, perfil_bloco["tom_meios_tons"])
+                    if perfil_bloco and eh_edge_bloco
+                    else tom
+                )
                 try:
-                    ok = await converter_tts_auto(texto_envio, chunk_voices[idx], temp_files[idx], velocidade, tom)
+                    ok = await converter_tts_auto(texto_envio, chunk_voices[idx], temp_files[idx], vel_bloco, tom_bloco)
+                    if ok and perfil_bloco and not eh_edge_bloco:
+                        await asyncio.to_thread(aplicar_perfil_wav_pcm16, temp_files[idx], perfil_bloco)
                 except ErroDeChave as e:
                     # Repetir o bloco não resolve chave recusada: aborta sem as rodadas de retry.
                     chave_recusada[0] = str(e)

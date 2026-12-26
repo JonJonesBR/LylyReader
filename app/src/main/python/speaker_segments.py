@@ -156,6 +156,18 @@ def build_speaker_chunk_plan(
         speaker.get("id"): speaker.get("voice_id") or narrator_voice
         for speaker in attribution.get("speakers", [])
     }
+    profiles_by_speaker = {}
+    for speaker in attribution.get("speakers", []):
+        sid = speaker.get("id")
+        tom = int(speaker.get("tom_meios_tons", 0) or 0)
+        agudos = int(speaker.get("agudos_db", 0) or 0)
+        velocidade = int(speaker.get("velocidade_pct", 0) or 0)
+        if sid and (tom != 0 or agudos != 0 or velocidade != 0):
+            profiles_by_speaker[sid] = {
+                "tom_meios_tons": tom,
+                "agudos_db": agudos,
+                "velocidade_pct": velocidade,
+            }
     chapter_for_paragraph = {}
     for chapter_index, chapter in enumerate(chapter_ranges):
         start = max(0, int(chapter.get("start_paragraph", 0)))
@@ -165,6 +177,7 @@ def build_speaker_chunk_plan(
 
     chunks = []
     voices = []
+    profiles = []
     pauses = []  # pausa (ms) depois de cada bloco; None = pausa padrão do audiobook
     chapter_info = {}
     chapter_limits = []
@@ -177,25 +190,29 @@ def build_speaker_chunk_plan(
         if aligned is None:
             # Um parágrafo que não alinha não derruba o livro todo: fica inteiro com o narrador.
             if source.strip():
-                parts.append((source.strip(), narrator_voice))
+                parts.append((source.strip(), narrator_voice, None))
         else:
             cursor = 0
             for start, end, speaker_id in aligned:
                 gap = source[cursor:start]
                 if any(char.isalnum() for char in gap):
-                    parts.append((gap.strip(), narrator_voice))
-                parts.append((source[start:end].strip(), voices_by_speaker.get(speaker_id, narrator_voice)))
+                    parts.append((gap.strip(), narrator_voice, None))
+                parts.append((
+                    source[start:end].strip(),
+                    voices_by_speaker.get(speaker_id, narrator_voice),
+                    profiles_by_speaker.get(speaker_id),
+                ))
                 cursor = end
             tail = source[cursor:]
             if any(char.isalnum() for char in tail):
-                parts.append((tail.strip(), narrator_voice))
+                parts.append((tail.strip(), narrator_voice, None))
         if not parts and source.strip():
-            parts.append((source.strip(), narrator_voice))
+            parts.append((source.strip(), narrator_voice, None))
 
         chapter = chapter_for_paragraph.get(paragraph_index)
         chapter_key = chapter[0] if chapter else None
         first_chunk = len(chunks)
-        for part_index, (part_text, voice_id) in enumerate(parts):
+        for part_index, (part_text, voice_id, voice_profile) in enumerate(parts):
             transformed = transform_text(part_text) if transform_text else part_text
             if not transformed or not transformed.strip():
                 continue
@@ -206,6 +223,7 @@ def build_speaker_chunk_plan(
             for chunk_index, chunk in enumerate(part_chunks):
                 chunks.append(chunk)
                 voices.append(voice_id or narrator_voice)
+                profiles.append(voice_profile)
                 # Só o último bloco de um trecho troca de voz; o último do parágrafo usa a pausa padrão.
                 ultimo_do_trecho = chunk_index == len(part_chunks) - 1
                 ultimo_do_paragrafo = part_index == len(parts) - 1 and ultimo_do_trecho
@@ -230,6 +248,7 @@ def build_speaker_chunk_plan(
     return {
         "chunks": chunks,
         "voices": voices,
+        "profiles": profiles,
         "pauses": pauses,
         "chapters": [chapter_info[index] for index in sorted(chapter_info)],
         "chapter_limits": chapter_limits,

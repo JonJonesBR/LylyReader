@@ -188,6 +188,32 @@ class SpeakerSegmentPlanTest(unittest.TestCase):
         self.assertIsNotNone(plan)
         self.assertEqual(["voice-a", "voice-narrator", "voice-narrator"], plan["voices"])
 
+    def test_propaga_perfis_de_timbre_por_personagem(self):
+        mapping = {
+            "speakers": [{
+                "id": "character:ford",
+                "voice_id": "edge-m1",
+                "tom_meios_tons": -2,
+                "agudos_db": 3,
+                "velocidade_pct": -5,
+            }],
+            "paragraphs": [{
+                "index": 0,
+                "source_text": "“Calma”, disse Ford.",
+                "segments": [
+                    {"speaker_id": "character:ford", "text": "“Calma”"},
+                    {"speaker_id": "narrator", "text": ", disse Ford."},
+                ],
+            }],
+            "chapters": [],
+        }
+        plan = MODULE.build_speaker_chunk_plan("“Calma”, disse Ford.", mapping, "voice-narrator", 160)
+        self.assertIsNotNone(plan)
+        self.assertEqual(
+            [{"tom_meios_tons": -2, "agudos_db": 3, "velocidade_pct": -5}, None],
+            plan["profiles"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
