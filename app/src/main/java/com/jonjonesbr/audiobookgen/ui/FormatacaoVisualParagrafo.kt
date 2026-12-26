@@ -120,12 +120,16 @@ private fun TextView.aplicarFonteDeBloco(
     typefaceDislexia: Typeface?
 ) {
     val fonteBase = when (aparencia.tipografia.fonte) {
-        FonteLeitura.PADRAO -> Typeface.DEFAULT
-        FonteLeitura.SERIFADA -> typefaceSerifado ?: Typeface.DEFAULT
-        FonteLeitura.DISLEXIA -> typefaceDislexia ?: Typeface.DEFAULT
+        FonteLeitura.PADRAO -> null
+        FonteLeitura.SERIFADA -> typefaceSerifado
+        FonteLeitura.DISLEXIA -> typefaceDislexia
     }
     val estiloFonte = ESTILO_FONTE_POR_TIPO[aparencia.tipo] ?: Typeface.NORMAL
-    val fonteAlvo = if (estiloFonte == Typeface.NORMAL) fonteBase else Typeface.create(fonteBase, estiloFonte)
+    val fonteAlvo = when {
+        fonteBase == null -> Typeface.defaultFromStyle(estiloFonte)
+        estiloFonte == Typeface.NORMAL -> fonteBase
+        else -> Typeface.create(fonteBase, estiloFonte)
+    }
     if (typeface != fonteAlvo || typeface?.style != estiloFonte) {
         setTypeface(fonteBase, estiloFonte)
     }
