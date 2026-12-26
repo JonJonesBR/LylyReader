@@ -61,8 +61,8 @@ object NavegacaoCapitulos {
 
     /** Posições inclusivas do sumário completo (a partir de 1) para índices da conversão (a partir de 0). */
     fun intervalo(de: String, ate: String, total: Int): IntRange? {
-        val inicio = de.toIntOrNull() ?: return null
-        val fim = ate.toIntOrNull() ?: return null
+        val inicio = de.toIntOrNull() ?: 0
+        val fim = ate.toIntOrNull() ?: 0
         return if (inicio in 1..total && fim in inicio..total) (inicio - 1)..(fim - 1) else null
     }
 
