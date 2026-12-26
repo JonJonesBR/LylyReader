@@ -31,7 +31,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import kotlinx.coroutines.launch
 import java.io.File
@@ -155,8 +154,7 @@ class ReaderActivity : BasePlayerActivity() {
             callbacks = ReaderCapitulosController.Callbacks(
                 obterParagrafoAtual = { rolagemController.paragrafoAtualVisivel() },
                 fimDoLivroNaTela = { rolagemController.fimDoLivroNaTela() },
-                obterBarraGuiada = { guidedReadingBarController },
-                obterIndiceGuiada = { guidedPlayerManager?.state?.value?.index ?: -1 },
+                saltarAoCapitulo = { rolagemController.saltarAoCapitulo(it) },
                 atualizarIconeBookmark = { marcacoesController.atualizarIconeBookmark(it) },
                 aoMudarSelecao = { atualizarUI(viewModel.uiState.value) },
             ),
@@ -266,11 +264,7 @@ class ReaderActivity : BasePlayerActivity() {
             callbacks = ReaderMarcacoesController.Callbacks(
                 obterCaminhoArquivo = { caminhoArquivo },
                 obterParagrafoAtual = { rolagemController.paragrafoAtualVisivel() },
-                // Salto exato ao topo (como a navegação por capítulos): smoothScrollToPosition parava onde o item
-                // "aparecia", e um segundo toque na mesma marcação levava a outro ponto do texto.
-                rolarParaParagrafo = { pos ->
-                    (recyclerView.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(pos, 0)
-                },
+                rolarParaParagrafo = { rolagemController.saltarAoTrecho(it) },
                 atualizarIconeBookmarkView = { temBookmark, descricao ->
                     btnBookmark.setImageResource(
                         if (temBookmark) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_border
@@ -411,6 +405,7 @@ class ReaderActivity : BasePlayerActivity() {
                 proximo = findViewById(R.id.btnBuscaProximo),
                 fechar = findViewById(R.id.btnBuscaFechar),
             ),
+            saltarAoResultado = { pos, margem -> rolagemController.saltarAoTrecho(pos, margem, busca = true) },
             obterAdapter = { adapter },
         )
     }
@@ -493,7 +488,7 @@ class ReaderActivity : BasePlayerActivity() {
         configurarRecyclerView()
         configurarBotoes()
         guidedReadingBarController?.configurarGuidedPlayerBotoes()
-        rolagemController.configurar()
+        rolagemController.configurar { buscaController.fecharSeAberta() }
         onBackPressedDispatcher.addCallback(this) { if (!buscaController.fecharSeAberta()) retornoController.voltar() }
 
         configurarTitulo(tituloCompleto)

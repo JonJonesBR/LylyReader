@@ -142,6 +142,7 @@ internal fun Activity.aplicarPaletaNasBarrasDoLeitor(p: PaletaLeitor) {
     val principal = ColorStateList.valueOf(p.texto)
     val secundaria = ColorStateList.valueOf(p.suave)
     listOf(
+        R.id.btnVoltarTrecho,
         R.id.btnReaderVoltar, R.id.btnBuscarReader, R.id.btnBookmarkReader, R.id.btnReaderOpcoes, R.id.btnBuscaFechar
     ).forEach { findViewById<ImageView>(it)?.imageTintList = principal }
     listOf(

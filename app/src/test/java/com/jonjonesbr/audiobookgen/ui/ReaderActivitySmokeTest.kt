@@ -304,6 +304,15 @@ class ReaderActivitySmokeTest {
                 assertEquals("", a.findViewById<EditText>(R.id.etBuscaReader).text.toString())
             }
 
+            // Uma consulta inteira gera um só retorno, mesmo passando pelo segundo resultado.
+            scenario.onActivity { a ->
+                val voltar = a.findViewById<View>(R.id.btnVoltarTrecho)
+                assertEquals(View.VISIBLE, voltar.visibility)
+                voltar.performClick()
+                assertEquals(View.GONE, voltar.visibility)
+            }
+            esperarAte(scenario, "retorno ao início após a busca") { a -> primeiroVisivel(a) == 0 }
+
             // (e) Voltar com a busca aberta fecha só a busca: o leitor continua aberto.
             scenario.onActivity { it.findViewById<View>(R.id.btnBuscarReader).performClick() }
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -336,6 +345,15 @@ class ReaderActivitySmokeTest {
                 assertFalse(anterior.isEnabled)
             }
 
+            // Começa no meio do parágrafo para distinguir o retorno de um salto para o topo.
+            var origem: Pair<Int, Int>? = null
+            scenario.onActivity { a ->
+                val rv = listaDoLeitor(a)
+                rv.scrollBy(0, 30)
+                origem = posicaoEOffsetDaPrimeiraLinha(rv)
+                assertEquals(View.GONE, a.findViewById<View>(R.id.btnVoltarTrecho).visibility)
+            }
+
             // (b) Próximo: vai ao capítulo 2 (a partir do parágrafo 5). A barra mostra 2 de 2 e o progresso aparece.
             // "Pelo menos o 5" e não "igual a 5": a lista pode acomodar um pouco diferente conforme o tamanho da tela.
             scenario.onActivity { it.findViewById<View>(R.id.btnCapituloProximo).performClick() }
@@ -350,6 +368,11 @@ class ReaderActivitySmokeTest {
             val painel = ShadowDialog.getLatestDialog()
             assertTrue("Painel de capítulos não abriu", painel is BottomSheetDialog && painel.isShowing)
             painel?.dismiss()
+
+            scenario.onActivity { it.findViewById<View>(R.id.btnVoltarTrecho).performClick() }
+            esperarAte(scenario, "mesma linha do capítulo 1") { a ->
+                primeiroVisivel(a) >= 0 && posicaoEOffsetDaPrimeiraLinha(listaDoLeitor(a)) == origem
+            }
         }
         assertTrue("Exceções não tratadas: $falhas", falhas.isEmpty())
     }

@@ -47,6 +47,7 @@ class ReaderBuscaController(
     private val viewModel: ReaderViewModel,
     private val recyclerView: RecyclerView,
     private val views: Views,
+    private val saltarAoResultado: (Int, Int) -> Unit,
     private val obterAdapter: () -> ParagrafoAdapter,
 ) {
     data class Views(
@@ -152,7 +153,7 @@ class ReaderBuscaController(
             // Salto direto (o smoothScroll era lento em livros longos e deixava o parágrafo achado
             // colado na borda, às vezes atrás da barra de busca). Fica a ~1/4 da altura da tela.
             val vertical = lm.orientation == LinearLayoutManager.VERTICAL
-            lm.scrollToPositionWithOffset(posicao, margemDoResultadoBusca(vertical, recyclerView.height))
+            saltarAoResultado(posicao, margemDoResultadoBusca(vertical, recyclerView.height))
         }
     }
 }

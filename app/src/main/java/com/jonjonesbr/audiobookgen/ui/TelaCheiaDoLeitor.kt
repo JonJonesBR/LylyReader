@@ -17,6 +17,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.Dica
 import com.jonjonesbr.audiobookgen.domain.EstadoDoCabecalho
 import com.jonjonesbr.audiobookgen.domain.GestoDasBarras
+import com.jonjonesbr.audiobookgen.domain.PosicaoDoTrecho
 import com.jonjonesbr.audiobookgen.domain.RegraDasBarrasDoLeitor
 import com.jonjonesbr.audiobookgen.domain.RegraDasPaginasDoLeitor
 import com.jonjonesbr.audiobookgen.util.dpToPx
@@ -220,14 +221,15 @@ internal class TelaCheiaDoLeitor(
  */
 internal fun RecyclerViewParagrafos.manterAPrimeiraLinha(mudar: () -> Unit) {
     val lm = layoutManager as? LeitorLayoutManager
-    val pos = lm?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
-    val item = lm?.findViewByPosition(pos)
-    if (lm == null || item == null) {
-        mudar()
-        return
-    }
-    val ajuste = OrientationHelper.createVerticalHelper(lm)
-    val offset = ajuste.getDecoratedStart(item) - ajuste.startAfterPadding
+    val origem = lm?.posicaoDoTrecho()
     mudar()
-    lm.fixarPrimeiraLinha(pos, offset)
+    if (lm != null && origem != null) lm.fixarPrimeiraLinha(origem.paragrafo, origem.deslocamento)
+}
+
+internal fun LeitorLayoutManager.posicaoDoTrecho(): PosicaoDoTrecho? {
+    val pos = findFirstVisibleItemPosition()
+    if (pos == RecyclerView.NO_POSITION) return null
+    val item = findViewByPosition(pos) ?: return null
+    val ajuste = OrientationHelper.createVerticalHelper(this)
+    return PosicaoDoTrecho(pos, ajuste.getDecoratedStart(item) - ajuste.startAfterPadding)
 }
