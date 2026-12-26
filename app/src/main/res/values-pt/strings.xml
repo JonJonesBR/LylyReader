@@ -850,7 +850,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• O app ficou mais leve e rápido: usa menos memória, gasta menos espaço em disco e deixa a leitura mais fluida.\n• Vozes offline e online geram áudio e audiobooks mais rápido, mantendo a mesma qualidade.\n• As vozes Phonon agora aparecem primeiro e são a principal recomendação para leitura guiada e audiobooks.</string>
+    <string name="release_notes_corpo">• Elenco do livro renovado: identifica mais personagens e gêneros, permite alternar entre vozes dos personagens ou só o narrador, e personaliza tom, ritmo e timbre de cada personagem (inclusive nos audiobooks).\n• Leitura e narração mais naturais: títulos, citações, listas e separadores ganham formatação editorial e pausas certas, com opção para pular notas de rodapé na voz.\n• Cor do destaque personalizável: escolha cores prontas ou uma cor livre para a frase narrada na leitura guiada, adaptada aos temas Claro, Sépia e Escuro.\n• Leitura guiada e geração de audiobooks mais rápidas, com volume equilibrado entre vozes e menor consumo de bateria e memória.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
