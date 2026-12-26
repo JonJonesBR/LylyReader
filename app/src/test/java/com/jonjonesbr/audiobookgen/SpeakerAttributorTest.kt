@@ -106,18 +106,20 @@ class SpeakerAttributorTest {
     }
 
     @Test
-    fun `limita a quinze personagens e usa narrador para os demais`() {
-        val names = listOf(
-            "Ana", "Bia", "Caio", "Dora", "Enzo", "Fátima", "Guto", "Hugo",
-            "Iara", "Jonas", "Kátia", "Lúcio", "Marta", "Nuno", "Olga", "Paulo"
-        )
+    fun `limita ao maximo de personagens e usa narrador para os demais`() {
+        val total = OfflineSpeakerAttributor.MAX_CHARACTER_SPEAKERS + 1
+        val names = (1..total).map { idx ->
+            val first = 'A' + (idx - 1) / 26
+            val second = 'a' + (idx - 1) % 26
+            "Nome$first$second"
+        }
         val result = OfflineSpeakerAttributor.analyze(
             names.map { name -> "“Olá”, disse $name." }
         )
 
-        assertEquals(15, result.speakers.size)
+        assertEquals(OfflineSpeakerAttributor.MAX_CHARACTER_SPEAKERS, result.speakers.size)
         assertEquals(
-            15,
+            OfflineSpeakerAttributor.MAX_CHARACTER_SPEAKERS,
             result.paragraphs.count { it.segments.first().speakerId.startsWith("character:") }
         )
         assertEquals(1, result.paragraphs.count { it.segments.first().speakerId == "narrator" })

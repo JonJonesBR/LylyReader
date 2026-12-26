@@ -193,7 +193,7 @@ object SpeakerVoiceSuggester {
         val mesmoMotor = if (narratorEngine != null) {
             semNarrador.filter { it.engine == narratorEngine && genderMatches(it, gender) }
         } else {
-            emptyList()
+            semNarrador.filter { genderMatches(it, gender) }
         }
         val poolBase = when {
             mesmoMotor.isNotEmpty() -> mesmoMotor
