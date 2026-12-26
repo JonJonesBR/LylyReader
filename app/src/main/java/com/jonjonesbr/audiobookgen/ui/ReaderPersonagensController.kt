@@ -748,7 +748,7 @@ private fun exibirPronunciaDosNomes(
     activity: AppCompatActivity,
     caminhoArquivo: String,
     result: SpeakerAttributionResult,
-    ouvirPronuncia: (String, () -> Unit) -> Unit,
+    ouvirPronuncia: (String) -> Unit,
     obterParagrafos: () -> List<String>,
     exibir: (androidx.appcompat.app.AlertDialog.Builder) -> Unit
 ) {
