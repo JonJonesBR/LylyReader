@@ -58,6 +58,7 @@ internal class PrefetchDeParagrafos(
         const val PREFIXO_TEMP_PARAGRAFO = "paragrafo_"
     }
 
+    @Suppress("LongParameterList")
     class Callbacks(
         val paragrafos: () -> List<Paragrafo>,
         val vozEMotorAtuais: () -> Pair<String, String>,
