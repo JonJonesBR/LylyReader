@@ -497,18 +497,16 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     fun buscarTexto(query: String, paragrafoNaTela: Int = 0) {
         val texto = textoEfetivo() ?: return
         val paragrafos = texto.paragrafos
-        _uiState.update { it.copy(buscaQuery = query) }
         buscaJob?.cancel()
         val geracao = ++buscaGeracao
         val consulta = normalizarConsulta(query)
-        if (consulta.isEmpty()) {
-            _uiState.update { it.copy(buscaResultados = emptyList(), buscaIndiceAtual = -1) }
-            adapter?.let {
-                it.buscaResultados = emptyList(); it.buscaIndiceAtual = -1; it.buscaTrechos = emptyMap()
-                it.notifyDataSetChanged()
-            }
-            return
+        // Durante o debounce, não ofereça a lista anterior nem anuncie "sem resultados".
+        _uiState.update { it.copy(buscaQuery = "", buscaResultados = emptyList(), buscaIndiceAtual = -1) }
+        adapter?.takeIf { it.buscaResultados.isNotEmpty() }?.let {
+            it.buscaResultados = emptyList(); it.buscaIndiceAtual = -1; it.buscaTrechos = emptyMap()
+            it.notifyDataSetChanged()
         }
+        if (consulta.isEmpty()) return
         buscaJob = viewModelScope.launch {
             delay(DEBOUNCE_BUSCA_MS)
             val resultado = withContext(Dispatchers.Default) {
@@ -539,7 +537,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 val resultados = resultado.trechos.keys.toList()
                 val indiceAtual = indiceInicialBusca(resultados, paragrafoNaTela)
                 _uiState.update {
-                    it.copy(buscaResultados = resultados, buscaIndiceAtual = indiceAtual)
+                    it.copy(buscaQuery = query, buscaResultados = resultados, buscaIndiceAtual = indiceAtual)
                 }
                 adapter?.let {
                     it.buscaResultados = resultados
@@ -565,6 +563,13 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             -1 -> if (atual - 1 >= 0) atual - 1 else resultados.size - 1
             else -> atual
         }
+        selecionarResultadoBusca(novo)
+    }
+
+    internal fun selecionarResultadoBusca(novo: Int) {
+        val resultados = _uiState.value.buscaResultados
+        if (novo !in resultados.indices) return
+        val atual = _uiState.value.buscaIndiceAtual
         _uiState.update { it.copy(buscaIndiceAtual = novo) }
         adapter?.let { a ->
             // Só o parágrafo que deixou de ser o "atual" e o novo mudam de cor: repinta esses dois

@@ -138,7 +138,10 @@
             <TextView
                 android:id="@+id/tvBuscaContador"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:background="?attr/selectableItemBackground"
+                android:drawableTint="@color/color_on_surface_muted"
                 android:textSize="12sp"
                 android:textColor="@color/color_on_surface_muted"
                 android:paddingStart="8dp"
