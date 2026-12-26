@@ -847,6 +847,10 @@
     <string name="mini_player_avancar">+15s</string>
     <string name="mini_player_soneca">Temporizador</string>
     <string name="mini_player_vel_atual">velocidad actual</string>
+    <string name="mini_player_restante_capitulo">%1$s hasta el final del capítulo</string>
+    <string name="mini_player_restante_audio">%1$s hasta el final del audio</string>
+    <string name="mini_player_previsao">%1$s · %2$s</string>
+    <string name="mini_player_data_hora">%1$s a las %2$s</string>
     <string name="mini_player_recuar">-15s</string>
     <string name="sleep_timer_label">Temporizador</string>
     <string name="label_permissao_notificacao">Permiso de notificaciones</string>

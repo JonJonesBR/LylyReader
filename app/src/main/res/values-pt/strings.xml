@@ -856,6 +856,10 @@
     <string name="mini_player_avancar">+15s</string>
     <string name="mini_player_soneca">Timer</string>
     <string name="mini_player_vel_atual">velocidade atual</string>
+    <string name="mini_player_restante_capitulo">%1$s até o fim do capítulo</string>
+    <string name="mini_player_restante_audio">%1$s até o fim do áudio</string>
+    <string name="mini_player_previsao">%1$s · %2$s</string>
+    <string name="mini_player_data_hora">%1$s às %2$s</string>
     <string name="mini_player_recuar">-15s</string>
     <string name="sleep_timer_label">Timer de sono</string>
     <string name="toast_erro_preparar_download">Erro ao preparar download: %1$s. Verifique a conexão e o espaço livre.</string>
