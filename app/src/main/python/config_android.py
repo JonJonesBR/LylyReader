@@ -531,6 +531,7 @@ def carregar_config() -> dict:
         "gemini_speaking_rate":       0.85,
         "gemini_enable_ssml":         True,
         "edge_pausa_entre_blocos_ms": 600,
+        "pular_notas_rodape":         True,
     }
 
 def salvar_config(config: dict):

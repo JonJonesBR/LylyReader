@@ -401,6 +401,11 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("dialogos_vivos", false)
         set(v) = p.edit().putBoolean("dialogos_vivos", v).apply()
 
+    /** Narração e audiobooks: pula marcadores numéricos de nota de rodapé (`[1]`, `¹`) na voz. */
+    var pularNotasRodapeNaFala: Boolean
+        get() = p.getBoolean("pular_notas_rodape_na_fala", true)
+        set(v) = p.edit().putBoolean("pular_notas_rodape_na_fala", v).apply()
+
     /** True depois que o aviso "personagens encontrados" já foi mostrado para este livro. */
     fun avisoPersonagensVisto(caminhoLivro: String): Boolean =
         p.getBoolean("aviso_personagens_visto_$caminhoLivro", false)

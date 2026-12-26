@@ -65,7 +65,10 @@ interface TtsSynthesizer {
                     doLivro.load(caminhoDoLivro.orEmpty())
                 )
             }
-            return comCpuAcordada(context, comPronuncia)
+            val semNotas = SinteseSemNotasRodape(comPronuncia) {
+                com.jonjonesbr.audiobookgen.data.AppPrefs(context).pularNotasRodapeNaFala
+            }
+            return comCpuAcordada(context, semNotas)
         }
 
         /** Segura a CPU acordada durante cada síntese (ver [SinteseComCpuAcordada]). */

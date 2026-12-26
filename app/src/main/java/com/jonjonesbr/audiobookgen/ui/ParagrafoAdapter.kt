@@ -326,6 +326,9 @@ class ParagrafoAdapter(
         var textoArmado: String? = null
         /** Última aparência aplicada ao TextView; evita refazer layout quando nada mudou. */
         internal var aparenciaAplicada: AparenciaLeitura? = null
+        /** Padding horizontal base do layout, preservado ao reciclar entre citação/lista e corpo. */
+        internal val paddingStartBase: Int = tv.paddingStart
+        internal val paddingEndBase: Int = tv.paddingEnd
 
         init {
             // Menu e clique são ligados uma vez por item, e não a cada bind: o narrado é repintado ~20x/s.
@@ -436,12 +439,12 @@ class ParagrafoAdapter(
             tv.setTextIsSelectable(true)
             holder.textoArmado = par.texto
         }
-        val aparencia = AparenciaLeitura(tamanhoFonte, espacamento, corTexto, tipografia, alinhamento)
+        val tipoEfetivo = tipoEfetivoDoParagrafo(par)
+        val aparencia = AparenciaLeitura(tamanhoFonte, espacamento, corTexto, tipografia, alinhamento, tipoEfetivo)
         if (holder.aparenciaAplicada != aparencia) {
-            tv.textSize = tamanhoFonte
-            tv.setLineSpacing(0f, espacamento)
-            tv.setTextColor(corTexto)
-            tv.aplicarTipografiaLeitor(tipografia, typefaceSerifado, typefaceDislexia, alinhamento)
+            tv.aplicarFormatacaoDeBloco(
+                aparencia, typefaceSerifado, typefaceDislexia, holder.paddingStartBase, holder.paddingEndBase
+            )
             holder.aparenciaAplicada = aparencia
         }
 
@@ -464,18 +467,22 @@ class ParagrafoAdapter(
         }
         val destaquesDoParagrafo = destaques[position].orEmpty()
         val trechosBusca = buscaTrechos[position].orEmpty()
+        val estilosInline = estilosEfetivosDoParagrafo(par)
         val corTrechoBusca = if (estaBuscaAtual) COR_TRECHO_BUSCA_ATUAL else COR_TRECHO_BUSCA
         val palavraAtualNeste = if (estaNoSync) palavraSyncAtual else null
 
         if (selecaoAtiva) {
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema)   // preserva a seleção do usuário
         } else if (estaNoSync && (progressPct > 0f || palavraAtualNeste != null)) {
-            tv.aplicarTextoComSyncEDestaques(par.texto, corFundo, tema, progressPct, destaquesDoParagrafo)
+            tv.aplicarTextoComSyncEDestaques(
+                par.texto, corFundo, tema, progressPct, destaquesDoParagrafo, estilosInline, corTexto
+            )
             if (palavraAtualNeste != null) {
                 (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema)
             }
-        } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty()) {
+        } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty() || estilosInline.isNotEmpty()) {
             val spannable = android.text.SpannableString(par.texto)
+            if (estilosInline.isNotEmpty()) spannable.aplicarEstilosInline(estilosInline, corTexto)
             spannable.aplicarDestaques(destaquesDoParagrafo, par.texto.length)
             spannable.aplicarDestaques(trechosBusca, par.texto.length, corTrechoBusca)
             tv.text = spannable
@@ -669,7 +676,9 @@ internal data class AparenciaLeitura(
     val espacamento: Float,
     val corTexto: Int,
     val tipografia: TipografiaLeitor,
-    val alinhamento: AlinhamentoTexto
+    val alinhamento: AlinhamentoTexto,
+    val tipo: com.jonjonesbr.audiobookgen.domain.TipoParagrafo =
+        com.jonjonesbr.audiobookgen.domain.TipoParagrafo.CORPO
 )
 
 private object AtualizacaoDaFala
@@ -706,14 +715,18 @@ internal fun fimDoTrechoLido(texto: CharSequence, progresso: Float): Int {
  * lido) + destaques salvos, se houver. Função de topo — extraída de [bindLeitura] pra não
  * estourar o limite de tamanho de método do detekt.
  */
+@Suppress("LongParameterList")
 private fun TextView.aplicarTextoComSyncEDestaques(
     texto: String,
     corFundo: Int,
     tema: TemaLeitura,
     progressPct: Float,
-    destaquesDoParagrafo: List<IntRange>
+    destaquesDoParagrafo: List<IntRange>,
+    estilosInline: List<com.jonjonesbr.audiobookgen.domain.EstiloInline> = emptyList(),
+    corTexto: Int = currentTextColor
 ) {
     val spannable = android.text.SpannableString(texto)
+    if (estilosInline.isNotEmpty()) spannable.aplicarEstilosInline(estilosInline, corTexto)
 
     val prog = fimDoTrechoLido(texto, progressPct)
     if (prog > 0) {

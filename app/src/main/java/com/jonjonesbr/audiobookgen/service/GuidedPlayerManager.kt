@@ -9,6 +9,8 @@ import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
+import com.jonjonesbr.audiobookgen.domain.TipoParagrafo
+import com.jonjonesbr.audiobookgen.domain.inferirTipoParagrafo
 import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
 import com.jonjonesbr.audiobookgen.util.MapeadorPalavraEdge
 import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
@@ -932,7 +934,19 @@ class GuidedPlayerManager(
             val motorEfetivoNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorNarrador)
 
             try {
-                val paragraphText = paragraphs[index].texto
+                val paragrafoAtual = paragraphs[index]
+                val paragraphText = paragrafoAtual.texto
+                if (tipoEfetivoDe(paragrafoAtual) == TipoParagrafo.SEPARADOR) {
+                    val pausaSeparador = PausasNaturais.pausaDeSeparador(
+                        speedVal * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
+                    )
+                    _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
+                    agendarProximoComNarrador(ritmo)
+                    delay(pausaSeparador.toLong())
+                    aguardarRetomada()
+                    if (currentIndex == index) onPlaybackCompleted()
+                    return@launch
+                }
                 val voicePlan = reproducaoPorFalantes.planoMultiVoz(index, vozNarrador)
                 if (voicePlan != null) {
                     if (usaPipelineDeOracoes(motorEfetivoNarrador)) {
@@ -1502,7 +1516,9 @@ class GuidedPlayerManager(
         val velocidade = speedVal * speedMultiplier
         val fator = appPrefs.estiloDeRitmo.fator
         return when {
-            fimDoParagrafo -> PausasNaturais.aposParagrafo(paragrafo, velocidade, fator = fator)
+            fimDoParagrafo -> PausasNaturais.aposParagrafo(
+                paragrafo, velocidade, fator = fator, tipo = tipoEfetivoDe(paragraphs.getOrNull(currentIndex))
+            )
             else -> PausasNaturais.aposTrecho(trecho, velocidade, fator = fator)
         }
     }
@@ -1514,14 +1530,18 @@ class GuidedPlayerManager(
      */
     private fun aoTerminarParagrafoInteiro() {
         val indice = currentIndex
-        val texto = paragraphs.getOrNull(indice)?.texto
+        val paragrafo = paragraphs.getOrNull(indice)
+        val texto = paragrafo?.texto
         if (texto == null) {
             registrarFimAntesDaPausa(null)
             onPlaybackCompleted()
             return
         }
         val pausaMs = PausasNaturais.aposParagrafo(
-            texto, currentBaseSpeed * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
+            texto,
+            currentBaseSpeed * speedMultiplier,
+            fator = appPrefs.estiloDeRitmo.fator,
+            tipo = tipoEfetivoDe(paragrafo)
         )
         registrarFimAntesDaPausa(pausaMs)
         playJob = coroutineScope.launch {
@@ -1582,4 +1602,9 @@ class GuidedPlayerManager(
 private class TextosDosParagrafos(private val paragrafos: List<Paragrafo>) : AbstractList<String>() {
     override val size: Int get() = paragrafos.size
     override fun get(index: Int): String = paragrafos[index].texto
+}
+
+private fun tipoEfetivoDe(par: Paragrafo?): TipoParagrafo {
+    par ?: return TipoParagrafo.CORPO
+    return if (par.tipo != TipoParagrafo.CORPO) par.tipo else inferirTipoParagrafo(par.texto)
 }
