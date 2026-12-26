@@ -12,7 +12,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.slider.Slider
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.PlayerState
 import com.jonjonesbr.audiobookgen.service.SleepTimerManager
+import com.jonjonesbr.audiobookgen.service.SonecaAudio
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +61,25 @@ class SleepTimerDialogTest {
             teste(controle.get())
         } finally {
             controle.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun notificacaoGuardaARetomadaDoAudioAoCarregarESoSubstituiComNovoTimer() {
+        comTela { tela ->
+            var posicao: Long? = null
+            val estado = PlayerState(caminho = "audio", duration = 90_000)
+            val soneca = SonecaAudio(AppPrefs(tela), { estado }) { posicao }
+            soneca.alternarPreset()
+            assertNull(soneca.inicio())
+            soneca.aoFicarPronto("audio", 32_100)
+            assertEquals(32_100L, soneca.inicio())
+            posicao = 65_432L
+            soneca.alternarPreset()
+            assertEquals(32_100L, soneca.inicio())
+            timer.cancel()
+            soneca.alternarPreset()
+            assertEquals(65_432L, soneca.inicio())
         }
     }
 

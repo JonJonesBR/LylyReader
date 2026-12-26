@@ -762,8 +762,8 @@ class GuidedPlayerManager(
     }
 
     fun inicioSoneca(): Int? {
-        val inicio = appPrefs.inicioSonecaGuiada(caminhoArquivo) ?: return null
-        if (paragraphs.isEmpty()) return null
+        val inicio = appPrefs.inicioSonecaGuiada(caminhoArquivo)
+        if (inicio == null || paragraphs.isEmpty()) return null
         // O texto pode ter sido limpo desde a ativação. Reencontra o parágrafo sem gravar seu conteúdo.
         val estimado = inicio.indice.coerceIn(paragraphs.indices)
         return maisPerto(TextosDosParagrafos(paragraphs), estimado) { it.hashCode() == inicio.hashTexto }

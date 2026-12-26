@@ -22,7 +22,6 @@ import com.jonjonesbr.audiobookgen.util.capituloAnteriorMs
 import com.jonjonesbr.audiobookgen.util.caminhoPermitido
 import com.jonjonesbr.audiobookgen.util.podeNavegar
 import com.jonjonesbr.audiobookgen.util.proximoCapituloMs
-import com.jonjonesbr.audiobookgen.util.proximoPresetSonecaMin
 import android.content.Intent
 import android.net.Uri
 import android.os.Binder
@@ -65,7 +64,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import java.io.File
 
@@ -132,7 +130,6 @@ class AudioPlayerService : MediaLibraryService() {
         }
         private const val TAG       = "AudioPlayerService"
         private const val TICK_INTERVAL_MS = 500L
-        private const val MS_POR_MINUTO = 60_000L
         private const val MEDIA_ROOT_ID = "root"
 
         private const val VOLUME_DUCK = 0.2f
@@ -528,24 +525,15 @@ class AudioPlayerService : MediaLibraryService() {
         instancia = this
         setMediaNotificationProvider(notificationProvider)
 
-        // Sleep timer: atualiza a contagem na notificação e pausa ao terminar.
-        serviceScope.launch {
-            SleepTimerManager.remainingMs.collect {
-                if (_state.value.isVisible) playerNotificationManager.atualizarNotificacao()
-            }
-        }
-        // Fade-out nos últimos segundos da soneca, em vez de corte seco de volume.
-        serviceScope.launch {
-            SleepTimerManager.volumeFactor.collect { fator ->
+        soneca.observar(
+            serviceScope,
+            atualizar = { playerNotificationManager.atualizarNotificacao() },
+            volume = { fator ->
                 fadeVolumeFactor = fator
                 exoPlayer.volume = fator
-            }
-        }
-        serviceScope.launch {
-            SleepTimerManager.finished.collect {
-                if (_state.value.isPlaying) alternarPlayPause()
-            }
-        }
+            },
+            pausar = { alternarPlayPause() },
+        )
     }
 
     private fun inicializarPlayer() {
@@ -609,7 +597,10 @@ class AudioPlayerService : MediaLibraryService() {
                 executarAcaoComFaixaOuRetomar(intent, startId) { capituloAnterior() }
             PlayerNotificationManager.ACTION_AVANCAR ->
                 executarAcaoComFaixaOuRetomar(intent, startId) { proximoCapitulo() }
-            PlayerNotificationManager.ACTION_SONECA     -> alternarSonecaPreset()
+            PlayerNotificationManager.ACTION_SONECA     -> {
+                soneca.alternarPreset()
+                playerNotificationManager.atualizarNotificacao()
+            }
             PlayerNotificationManager.ACTION_FECHAR     -> fecharPlayer()
         }
         return super.onStartCommand(intent, flags, startId)
@@ -816,34 +807,11 @@ class AudioPlayerService : MediaLibraryService() {
         _state.update { it.copy(currentPosition = nova.toInt()) }
     }
 
-    private var inicioSonecaPendente: String? = null
-
-    fun guardarInicioSoneca() {
-        val atual = _state.value
-        if (atual.caminho.isBlank() || concluido) return
-        SleepTimerManager.registrarInicio(atual.caminho, guiada = false) {
-            // Antes do primeiro READY, a posição real de retomada ainda não foi aplicada.
-            if (esperaReady.aguardando || caminhoPreparado != atual.caminho || atual.duration <= 0) {
-                inicioSonecaPendente = atual.caminho
-            } else {
-                appPrefs.salvarInicioSonecaAudio(atual.caminho, exoPlayer.currentPosition)
-            }
+    internal val soneca by lazy {
+        SonecaAudio(appPrefs, { _state.value }) {
+            if (esperaReady.aguardando || caminhoPreparado != _state.value.caminho) null
+            else if (concluido) 0L else exoPlayer.currentPosition
         }
-    }
-
-    fun inicioSoneca(): Long? = _state.value.let { appPrefs.inicioSonecaAudio(it.caminho, it.duration) }
-
-    /** Cicla pelos presets da soneca (5→10→20→30→60→90→120→desligado→5…), acionado pelo botão
-     * da notificação — mesmo padrão do [GuidedReadingService]. */
-    fun alternarSonecaPreset() {
-        val proximo = proximoPresetSonecaMin(SleepTimerManager.armedMinutes.value)
-        if (proximo <= 0) {
-            SleepTimerManager.cancel()
-        } else {
-            guardarInicioSoneca()
-            SleepTimerManager.start(proximo * MS_POR_MINUTO)
-        }
-        playerNotificationManager.atualizarNotificacao()
     }
 
     fun aplicarVelocidade(velocidade: Float) {
@@ -963,7 +931,7 @@ class AudioPlayerService : MediaLibraryService() {
         concluido = false
         esperaReady.comecar()
         caminhoPreparado = caminho
-        if (inicioSonecaPendente != caminho) inicioSonecaPendente = null
+        soneca.aoTrocarFaixa(caminho)
         // Sem resetar isso aqui, uma troca de audiobook sem fechar o player antes herdava
         // capítulos do livro ANTERIOR (skip de capítulo saltava pra marca errada) e continuava
         // somando minutos ouvidos do livro anterior nas estatísticas do novo.
@@ -1043,10 +1011,7 @@ class AudioPlayerService : MediaLibraryService() {
             )
         }
         if (posInicial > 0) exoPlayer.seekTo(posInicial.toLong())
-        if (inicioSonecaPendente == caminho) {
-            inicioSonecaPendente = null
-            if (SleepTimerManager.isActive) appPrefs.salvarInicioSonecaAudio(caminho, posInicial.toLong())
-        }
+        soneca.aoFicarPronto(caminho, posInicial)
 
         _state.update {
             it.copy(
@@ -1132,7 +1097,7 @@ class AudioPlayerService : MediaLibraryService() {
         } catch (e: Exception) { Log.w(TAG, "Falha ao parar o ExoPlayer", e) }
         // Sem item carregado, tocar o mesmo arquivo de novo tem de preparar tudo outra vez (posição, capítulos, tick).
         caminhoPreparado = null
-        inicioSonecaPendente = null
+        soneca.aoTrocarFaixa(null)
         try {
             audioFocusController.abandonar()
         } catch (e: Exception) {
