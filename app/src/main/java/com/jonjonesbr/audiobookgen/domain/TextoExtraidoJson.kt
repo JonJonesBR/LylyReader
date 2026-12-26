@@ -28,23 +28,7 @@ object TextoExtraidoJson {
             }
             json.endArray().name("p").beginArray()
             for (p in texto.paragrafos) {
-                json.beginArray().value(p.texto)
-                    .value(p.charOffset.toLong()).value(p.indiceCapitulo.toLong())
-                if (p.tipo != TipoParagrafo.CORPO || p.estilos.isNotEmpty()) {
-                    json.value(p.tipo.codigo)
-                    if (p.estilos.isNotEmpty()) {
-                        json.beginArray()
-                        for (e in p.estilos) {
-                            json.beginArray()
-                                .value(e.inicio.toLong())
-                                .value(e.fim.toLong())
-                                .value(e.tipo.codigo)
-                                .endArray()
-                        }
-                        json.endArray()
-                    }
-                }
-                json.endArray()
+                json.escreverParagrafo(p)
             }
             json.endArray().name("t").value(texto.totalChars.toLong())
                 .name("r").value(removidas.toLong()).endObject()
@@ -159,11 +143,27 @@ object TextoExtraidoJson {
             val tipo = TipoEstiloInline.porCodigo(nextString())
             while (hasNext()) skipValue()
             endArray()
-            if (tipo != null && inicio >= 0 && fim > inicio && fim <= tamanhoTexto) {
+            val intervaloValido = inicio in 0 until fim && fim <= tamanhoTexto
+            if (tipo != null && intervaloValido) {
                 estilos.add(EstiloInline(inicio, fim, tipo))
             }
         }
         endArray()
         return estilos
     }
+}
+
+private fun JsonWriter.escreverParagrafo(p: Paragrafo) {
+    beginArray().value(p.texto).value(p.charOffset.toLong()).value(p.indiceCapitulo.toLong())
+    if (p.tipo != TipoParagrafo.CORPO || p.estilos.isNotEmpty()) {
+        value(p.tipo.codigo)
+        if (p.estilos.isNotEmpty()) {
+            beginArray()
+            for (e in p.estilos) {
+                beginArray().value(e.inicio.toLong()).value(e.fim.toLong()).value(e.tipo.codigo).endArray()
+            }
+            endArray()
+        }
+    }
+    endArray()
 }
