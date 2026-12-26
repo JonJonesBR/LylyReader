@@ -22,7 +22,17 @@ class PonteCompactaTest(unittest.TestCase):
         self.assertTrue(antigo["ok"], antigo)
         self.assertEqual(3, len(novo["p"]))  # título e dois parágrafos
         self.assertEqual(antigo["total_chars"], novo["t"])
-        self.assertEqual([[p["texto"], p["char_offset"], p["capitulo_idx"]] for p in antigo["paragrafos"]], novo["p"])
+        def _compactar(p):
+            row = [p["texto"], p["char_offset"], p["capitulo_idx"]]
+            tipo = p.get("tipo") or "p"
+            estilos = p.get("estilos") or []
+            if estilos:
+                row.extend([tipo, estilos])
+            elif tipo != "p":
+                row.append(tipo)
+            return row
+
+        self.assertEqual([_compactar(p) for p in antigo["paragrafos"]], novo["p"])
         self.assertEqual([[c["titulo"], c["inicio"], c["fim"]] for c in antigo["capitulos"]], novo["c"])
 
     def test_limpeza(self):

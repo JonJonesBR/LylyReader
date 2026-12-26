@@ -67,6 +67,15 @@ class FormatacaoTextoTest(unittest.TestCase):
             MODULE.remover_marcadores_nota_para_fala("A casa tem 80 m² e foi tombada[2], diz o autor³."),
         )
 
+    def test_extrair_texto_e_estilos_fallback_sem_children(self):
+        class LinhaSimples:
+            def get_text(self):
+                return "  Linha   solta   no body.  "
+
+        texto, estilos = MODULE.extrair_texto_e_estilos_html(LinhaSimples())
+        self.assertEqual("Linha solta no body.", texto)
+        self.assertEqual([], estilos)
+
 
 if __name__ == "__main__":
     unittest.main()

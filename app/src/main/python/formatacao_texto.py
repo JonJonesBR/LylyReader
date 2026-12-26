@@ -95,7 +95,13 @@ def extrair_texto_e_estilos_html(tag) -> tuple[str, list[list]]:
         if bruto[-1].isspace() and comprimento > 0 and not ultimo_espaco:
             ultimo_espaco = True
 
+    if not hasattr(tag, "children"):
+        bruto = tag.get_text() if hasattr(tag, "get_text") else str(tag)
+        return " ".join(bruto.split()).strip(), []
+
     def _caminhar(no, estilos_ativos: set[str]) -> None:
+        if type(no).__name__ in ("Comment", "ProcessingInstruction", "Declaration", "Doctype", "CData"):
+            return
         if isinstance(no, str):
             _emitir_texto(str(no), estilos_ativos)
             return
