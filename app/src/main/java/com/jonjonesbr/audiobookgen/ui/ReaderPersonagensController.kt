@@ -411,29 +411,11 @@ class ReaderPersonagensController(
     }
 
     /** Lista os nomes dos personagens detectados para o usuário ajustar como cada um é falado. */
-    private fun mostrarPronunciaDosNomes(result: SpeakerAttributionResult) {
-        val dicionario = PronunciationDialog.dicionarioEfetivo(activity, caminhoArquivo)
-        val nomes = result.speakers.map { it.name }
-        val rotulos = nomes.map { nome -> dicionario.find(nome)?.let { "$nome  →  ${it.spoken}" } ?: nome }
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle(R.string.character_voices_pronunciation_title)
-            .setItems(rotulos.toTypedArray()) { _, position ->
-                PronunciationDialog.show(activity, nomes[position], caminhoDoLivro = caminhoArquivo, onOuvir = callbacks.ouvirPronuncia) {
-                    mostrarPronunciaDosNomes(result)
-                }
-            }
-            .setPositiveButton(R.string.pron_manage_title) { _, _ ->
-                PronunciationDialog.showManager(
-                    activity, caminhoArquivo, callbacks.ouvirPronuncia,
-                    onSugerirIa = {
-                        val paragrafos = viewModel.textoEfetivo()?.paragrafos?.map { it.texto }.orEmpty()
-                        PronunciationAiFlow.start(activity, paragrafos, caminhoArquivo)
-                    }
-                )
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .exibir()
-    }
+    private fun mostrarPronunciaDosNomes(result: SpeakerAttributionResult) = exibirPronunciaDosNomes(
+        activity, caminhoArquivo, result, callbacks.ouvirPronuncia,
+        obterParagrafos = { viewModel.textoEfetivo()?.paragrafos?.map { it.texto }.orEmpty() },
+        exibir = { it.exibir() }
+    )
 
     private fun rotuloGenero(speaker: DetectedSpeaker): String = getString(
         when (speakerGenders[speaker.id]) {
@@ -486,18 +468,7 @@ class ReaderPersonagensController(
                     .exibir()
                 return@launch
             }
-            val resumo = sugestoes.joinToString("\n") { s ->
-                val rotuloVoz = s.voice?.let { v ->
-                    val perfil = s.voiceProfile?.resumoCurto()
-                    if (perfil == null) v.name else "${v.name} ($perfil)"
-                } ?: getString(R.string.character_voices_suggest_no_voice)
-                getString(
-                    R.string.character_voices_suggest_line,
-                    s.speaker.name,
-                    rotuloGenero(s.speaker),
-                    rotuloVoz
-                )
-            }
+            val resumo = formatarResumoSugestoes(activity, sugestoes, ::rotuloGenero)
             androidx.appcompat.app.AlertDialog.Builder(activity)
                 .setTitle(R.string.character_voices_suggest_title)
                 .setMessage(getString(R.string.character_voices_suggest_message, resumo))
@@ -515,17 +486,21 @@ class ReaderPersonagensController(
     private fun mostrarOpcoesVozPersonagem(result: SpeakerAttributionResult, speaker: DetectedSpeaker) {
         val textos = speakerAnalysisParagraphs.orEmpty()
         val edicoes = speakerEditsStore.load(caminhoArquivo, textos)
+        val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
+            ?: ((appPrefs.vozSelecionada ?: "") to appPrefs.motorTts)
         val acoes = mutableListOf<Pair<String, () -> Unit>>(
             getString(R.string.character_voice_choose) to { abrirSeletorVozPersonagem(result, speaker) },
-            getString(R.string.elenco_personalizar_voz) to { abrirPersonalizacaoVoz(result, speaker) },
+            getString(R.string.elenco_personalizar_voz) to {
+                abrirPersonalizacaoDePersonagem(
+                    activity, result, speaker, vozNarrador, VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo),
+                    onSalvar = { alt -> aplicarVozesPersonagens(result, mapOf(speaker.id to alt)) },
+                    onCancelar = { mostrarListaVozesPersonagens(result) }
+                )
+            },
             getString(R.string.elenco_definir_genero) to {
                 PersonalizarVozPersonagemDialog.mostrarSeletorGenero(
-                    activity = activity,
-                    nomePersonagem = speaker.name,
-                    generoManualAtual = edicoes.genders[speaker.id],
-                    onEscolher = { novoGenero ->
-                        aplicarEdicaoManual { it.withGender(speaker.id, novoGenero) }
-                    },
+                    activity, speaker.name, edicoes.genders[speaker.id],
+                    onEscolher = { novo -> aplicarEdicaoManual { it.withGender(speaker.id, novo) } },
                     onCancelar = { mostrarListaVozesPersonagens(result) }
                 )
             },
@@ -692,55 +667,18 @@ class ReaderPersonagensController(
         }
     }
 
-    private fun abrirPersonalizacaoVoz(result: SpeakerAttributionResult, speaker: DetectedSpeaker) {
-        val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
-            ?: ((appPrefs.vozSelecionada ?: "") to appPrefs.motorTts)
-        val motor = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
-        PersonalizarVozPersonagemDialog.mostrar(
-            activity = activity,
-            pedido = PedidoPersonalizarVoz(
-                nomePersonagem = speaker.name,
-                speakerId = speaker.id,
-                voiceId = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador,
-                fallbackEngine = motor,
-                falaExemplo = primeiraFalaDoPersonagem(result, speaker.id) ?: speaker.name,
-                perfilInicial = speaker.voiceProfile
-            ),
-            onSalvar = { novoPerfil ->
-                val vozBase = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador
-                aplicarVozesPersonagens(result, mapOf(speaker.id to VozEPerfilSugerido(vozBase, novoPerfil)))
-            },
-            onCancelar = { mostrarListaVozesPersonagens(result) }
-        )
-    }
-
     /** Salva de uma vez as vozes e perfis de timbre de vários personagens (null = narrador). */
     private fun aplicarVozesPersonagens(
         result: SpeakerAttributionResult,
         alteracoes: Map<String, VozEPerfilSugerido?>
     ) {
-        val updated = result.copy(
-            speakers = result.speakers.map {
-                if (it.id in alteracoes) {
-                    val alt = alteracoes[it.id]
-                    it.copy(voiceId = alt?.voiceId, voiceProfile = alt?.voiceProfile)
-                } else {
-                    it
-                }
-            }
-        )
+        val updated = aplicarAlteracoesDeElenco(result, alteracoes)
         val paragraphs = speakerAnalysisParagraphs ?: return
         val capitulos = viewModel.textoEfetivo()
             ?.takeIf { it.paragrafos.map { paragraph -> paragraph.texto } == paragraphs }
             ?.capitulos
             .orEmpty()
-        if (!speakerAttributionStore.save(
-                caminhoArquivo,
-                paragraphs,
-                updated,
-                capitulos
-            )
-        ) {
+        if (!speakerAttributionStore.save(caminhoArquivo, paragraphs, updated, capitulos)) {
             Log.w("ReaderActivity", "Não foi possível persistir o mapeamento de voz dos personagens")
         }
         if (alteracoes.values.any { it != null && (it.voiceId.isNotBlank() || it.voiceProfile?.ativo == true) }) {
@@ -751,6 +689,90 @@ class ReaderPersonagensController(
         Toast.makeText(activity, R.string.character_voice_saved, Toast.LENGTH_SHORT).show()
         mostrarListaVozesPersonagens(updated)
     }
+}
+
+private fun formatarResumoSugestoes(
+    activity: AppCompatActivity,
+    sugestoes: List<com.jonjonesbr.audiobookgen.domain.SuggestedSpeakerVoice>,
+    rotuloGenero: (DetectedSpeaker) -> String
+): String = sugestoes.joinToString("\n") { s ->
+    val rotuloVoz = s.voice?.let { v ->
+        val perfil = s.voiceProfile?.resumoCurto()
+        if (perfil == null) v.name else "${v.name} ($perfil)"
+    } ?: activity.getString(R.string.character_voices_suggest_no_voice)
+    activity.getString(R.string.character_voices_suggest_line, s.speaker.name, rotuloGenero(s.speaker), rotuloVoz)
+}
+
+@Suppress("LongParameterList")
+private fun abrirPersonalizacaoDePersonagem(
+    activity: AppCompatActivity,
+    result: SpeakerAttributionResult,
+    speaker: DetectedSpeaker,
+    vozNarrador: String,
+    motor: String,
+    onSalvar: (VozEPerfilSugerido) -> Unit,
+    onCancelar: () -> Unit
+) {
+    val vozBase = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador
+    PersonalizarVozPersonagemDialog.mostrar(
+        activity = activity,
+        pedido = PedidoPersonalizarVoz(
+            nomePersonagem = speaker.name,
+            speakerId = speaker.id,
+            voiceId = vozBase,
+            fallbackEngine = motor,
+            falaExemplo = primeiraFalaDoPersonagem(result, speaker.id) ?: speaker.name,
+            perfilInicial = speaker.voiceProfile
+        ),
+        onSalvar = { novoPerfil -> onSalvar(VozEPerfilSugerido(vozBase, novoPerfil)) },
+        onCancelar = onCancelar
+    )
+}
+
+private fun aplicarAlteracoesDeElenco(
+    result: SpeakerAttributionResult,
+    alteracoes: Map<String, VozEPerfilSugerido?>
+): SpeakerAttributionResult = result.copy(
+    speakers = result.speakers.map {
+        if (it.id in alteracoes) {
+            val alt = alteracoes[it.id]
+            it.copy(voiceId = alt?.voiceId, voiceProfile = alt?.voiceProfile)
+        } else {
+            it
+        }
+    }
+)
+
+@Suppress("LongParameterList")
+private fun exibirPronunciaDosNomes(
+    activity: AppCompatActivity,
+    caminhoArquivo: String,
+    result: SpeakerAttributionResult,
+    ouvirPronuncia: (String, () -> Unit) -> Unit,
+    obterParagrafos: () -> List<String>,
+    exibir: (androidx.appcompat.app.AlertDialog.Builder) -> Unit
+) {
+    val dicionario = PronunciationDialog.dicionarioEfetivo(activity, caminhoArquivo)
+    val nomes = result.speakers.map { it.name }
+    val rotulos = nomes.map { nome -> dicionario.find(nome)?.let { "$nome  →  ${it.spoken}" } ?: nome }
+    exibir(
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.character_voices_pronunciation_title)
+            .setItems(rotulos.toTypedArray()) { _, position ->
+                PronunciationDialog.show(
+                    activity, nomes[position], caminhoDoLivro = caminhoArquivo, onOuvir = ouvirPronuncia
+                ) {
+                    exibirPronunciaDosNomes(activity, caminhoArquivo, result, ouvirPronuncia, obterParagrafos, exibir)
+                }
+            }
+            .setPositiveButton(R.string.pron_manage_title) { _, _ ->
+                PronunciationDialog.showManager(
+                    activity, caminhoArquivo, ouvirPronuncia,
+                    onSugerirIa = { PronunciationAiFlow.start(activity, obterParagrafos(), caminhoArquivo) }
+                )
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+    )
 }
 
 private fun exibirDialogoPersonagensVazio(activity: AppCompatActivity, dialogos: DialogosAbertos) {

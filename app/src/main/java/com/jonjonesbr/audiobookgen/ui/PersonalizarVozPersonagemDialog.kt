@@ -45,6 +45,7 @@ internal object PersonalizarVozPersonagemDialog {
     private const val TEXT_DESC_SP = 12f
     private const val TEXT_LABEL_SP = 14f
 
+    @Suppress("MagicNumber")
     private val presets = listOf(
         PresetTimbrePersonagem(R.string.elenco_preset_natural, PerfilVozPersonagem.PADRAO),
         PresetTimbrePersonagem(R.string.elenco_preset_grave, PerfilVozPersonagem(-3, 4, -5)),
