@@ -413,6 +413,8 @@ class ReaderActivitySmokeTest {
         BookmarkStore.adicionar(app, caminho, "Barcos", 1)
         val inicio = PARAGRAFOS.first().indexOf("chuva")
         HighlightStore.adicionar(app, caminho, HighlightStore.NovoDestaque(0, inicio until inicio + 5, "Revisão"))
+        val janela = PARAGRAFOS[1].indexOf("janela")
+        HighlightStore.adicionar(app, caminho, HighlightStore.NovoDestaque(1, janela until janela + 6, "  "))
         val intent = Intent(app, ReaderActivity::class.java)
             .putExtra(ReaderActivity.EXTRA_CAMINHO, caminho)
             .putExtra(ReaderActivity.EXTRA_SOMENTE_LEITURA, true)
@@ -426,12 +428,14 @@ class ReaderActivitySmokeTest {
             val busca = requireNotNull(painel.findViewById<EditText>(R.id.buscaMarcacoes))
             val exportar = requireNotNull(painel.findViewById<TextView>(R.id.acaoExportarMarcacoes))
             scenario.onActivity { a ->
-                assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 2), exportar.text.toString())
+                assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 3), exportar.text.toString())
                 busca.setText("REVISAO chuva capitulo 1")
                 assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 1), exportar.text.toString())
                 requireNotNull(painel.findViewById<View>(R.id.filtroMarcadores)).performClick()
                 assertEquals(View.GONE, exportar.visibility)
                 requireNotNull(painel.findViewById<View>(R.id.filtroDestaques)).performClick()
+                assertEquals(View.VISIBLE, exportar.visibility)
+                requireNotNull(painel.findViewById<View>(R.id.filtroComNotas)).performClick()
                 assertEquals(View.VISIBLE, exportar.visibility)
                 val destaques = requireNotNull(painel.findViewById<View>(R.id.listaDestaques))
                 destaques.findViewById<View>(R.id.editarNotaMarcacao).performClick()
@@ -446,7 +450,7 @@ class ReaderActivitySmokeTest {
             esperarAte(scenario, "nota salva") { !editor.isShowing }
             scenario.onActivity { a ->
                 assertEquals(View.GONE, exportar.visibility)
-                assertEquals("Reler", HighlightStore.listarPara(a, caminho).single().nota)
+                assertEquals("Reler", HighlightStore.listarPara(a, caminho).single { it.indiceParagrafo == 0 }.nota)
                 busca.setText("")
                 assertEquals(a.getString(R.string.marcacoes_exportar_qtd, 1), exportar.text.toString())
                 exportar.performClick()
@@ -455,6 +459,7 @@ class ReaderActivitySmokeTest {
                 val texto = requireNotNull(envio.getStringExtra(Intent.EXTRA_TEXT))
                 assertTrue("Reler" in texto && "chuva" in texto)
                 assertFalse("Barcos" in texto)
+                assertFalse("janela" in texto)
                 painel.dismiss()
             }
         }

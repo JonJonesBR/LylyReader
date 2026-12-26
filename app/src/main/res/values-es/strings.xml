@@ -1614,6 +1614,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="marcacoes_titulo">Marcadores y destacados</string>
     <string name="marcacoes_busca">Buscar fragmento, nota o capítulo</string>
     <string name="marcacoes_todas">Todo</string>
+    <string name="marcacoes_com_notas">Con notas</string>
     <string name="marcacoes_editar_nota">Editar nota</string>
     <string name="marcacoes_adicionar_nota">Añadir nota</string>
     <string name="marcacoes_exportar_qtd">Exportar (%1$d)</string>
