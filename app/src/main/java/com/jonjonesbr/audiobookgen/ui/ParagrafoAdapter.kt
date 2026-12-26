@@ -479,9 +479,7 @@ class ParagrafoAdapter(
             tv.aplicarTextoComSyncEDestaques(
                 par.texto, corFundo, tema, progressPct, destaquesDoParagrafo, estilosInline, corTexto, corDestaque
             )
-            if (palavraAtualNeste != null) {
-                (tv.text as? SpannableString)?.aplicarPalavraAtual(palavraAtualNeste, tema, corDestaque)
-            }
+            palavraAtualNeste?.let { (tv.text as? SpannableString)?.aplicarPalavraAtual(it, tema, corDestaque) }
         } else if (destaquesDoParagrafo.isNotEmpty() || trechosBusca.isNotEmpty() || estilosInline.isNotEmpty()) {
             tv.text = SpannableString(par.texto).apply {
                 if (estilosInline.isNotEmpty()) aplicarEstilosInline(estilosInline, corTexto)
@@ -490,7 +488,6 @@ class ParagrafoAdapter(
             }
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema, corDestaque)
         } else {
-            // No parágrafo em narração já usa SpannableString para que o primeiro avanço mova spans no lugar.
             tv.text = if (estaNoSync) SpannableString(par.texto) else par.texto
             tv.pintarFundoParagrafo(corFundo, estaNoSync, tema, corDestaque)
         }

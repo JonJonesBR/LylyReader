@@ -330,5 +330,5 @@ internal object SeletorCorDestaqueUi {
         }
 
     private fun formatarHex(corArgb: Int): String =
-        String.format("#%06X", corArgb and MASCARA_RGB)
+        String.format(java.util.Locale.US, "#%06X", corArgb and MASCARA_RGB)
 }
