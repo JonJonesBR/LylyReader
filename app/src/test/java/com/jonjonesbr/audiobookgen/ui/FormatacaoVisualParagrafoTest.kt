@@ -80,10 +80,7 @@ class FormatacaoVisualParagrafoTest {
         adapter.onBindViewHolder(vh, 0)
         val tamanhoTitulo = vh.tv.textSize
         val topoTitulo = vh.tv.paddingTop
-        assertTrue(
-            "titulo esperado em negrito: style=${vh.tv.typeface?.style} fake=${vh.tv.paint.isFakeBoldText}",
-            vh.tv.typeface.isBold || vh.tv.paint.isFakeBoldText
-        )
+        assertEquals(Typeface.BOLD, vh.tv.typeface.style)
 
         adapter.onBindViewHolder(vh, 1)
         assertTrue(tamanhoTitulo > vh.tv.textSize)
@@ -96,10 +93,7 @@ class FormatacaoVisualParagrafoTest {
         assertEquals(1, notas.size)
 
         adapter.onBindViewHolder(vh, 2)
-        assertTrue(
-            "citacao esperada em italico: style=${vh.tv.typeface?.style} skew=${vh.tv.paint.textSkewX}",
-            vh.tv.typeface.isItalic || vh.tv.paint.textSkewX != 0f
-        )
+        assertEquals(Typeface.ITALIC, vh.tv.typeface.style)
         assertTrue(vh.tv.paddingStart > vh.paddingStartBase)
 
         adapter.onBindViewHolder(vh, 3)
