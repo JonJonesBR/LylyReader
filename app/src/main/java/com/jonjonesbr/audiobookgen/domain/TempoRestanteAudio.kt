@@ -11,9 +11,9 @@ internal fun tempoRestanteAudio(estado: PlayerState): TempoRestanteAudio? {
     val velocidade = estado.speed
     // O serviço usa Int.MAX_VALUE quando a duração não está disponível. Ao concluir, volta a zero em pausa.
     val posicaoValida = duracao != Int.MAX_VALUE && posicao in 0 until duracao
-    val emEscuta = estado.isPlaying || posicao > 0
+    val emEscuta = estado.erroMensagem == null && (estado.isPlaying || posicao > 0)
     val velocidadeValida = velocidade.isFinite() && velocidade > 0f
-    if (estado.erroMensagem != null || !posicaoValida || !emEscuta || !velocidadeValida) return null
+    if (!posicaoValida || !emEscuta || !velocidadeValida) return null
 
     fun ate(fimMs: Long) = ceil((fimMs - posicao) / velocidade.toDouble()).toLong()
 

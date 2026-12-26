@@ -295,12 +295,11 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         val seekBar         = root.findViewById<SeekBar>(R.id.miniPlayerSeek)
         val btnLerLivro      = root.findViewById<Button>(R.id.miniPlayerLerLivro)
 
-        val playIcon  = R.drawable.ic_player_play
-        val pauseIcon = R.drawable.ic_player_pause
+        val iconePlayPause = if (state.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play
 
         nomeView.text = state.trackName
-        playPauseMini.setImageResource(if (state.isPlaying) pauseIcon else playIcon)
-        playPauseGrande.setImageResource(if (state.isPlaying) pauseIcon else playIcon)
+        playPauseMini.setImageResource(iconePlayPause)
+        playPauseGrande.setImageResource(iconePlayPause)
         marcarVelocidade(root, state.speed)
         if (playerExpanded) root.atualizarPrevisaoMiniPlayer(state)
 
