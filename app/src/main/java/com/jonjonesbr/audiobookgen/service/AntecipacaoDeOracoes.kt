@@ -29,6 +29,11 @@ private const val MS_POR_SEGUNDO_DIAGNOSTICO = 1_000L
 private const val BITS_POR_BYTE_DIAGNOSTICO = 8
 private const val VELOCIDADE_MINIMA_ANTECIPACAO = 0.5f
 private const val RITMO_BASE = 100f
+private const val PESO_RTF_ANTERIOR = 0.7f
+private const val PESO_RTF_NOVO = 0.3f
+private const val RTF_MIN_VALIDO = 0.02f
+private const val RTF_MAX_VALIDO = 5.0f
+private const val DURACAO_MIN_MEDICAO_MS = 150L
 
 /** Duração do WAV em milissegundos pelo cabeçalho; null se o arquivo não for um WAV legível. */
 internal fun duracaoDoWavMs(arquivo: File): Long? = runCatching {
@@ -86,7 +91,8 @@ internal class AntecipacaoDeOracoes(
         val aguardarOracoesPendentes: suspend () -> Unit,
         val obterParagrafoPrefetch: (indice: Int) -> PrefetchedAudio?,
         val registrarParagrafoPrefetch: (indice: Int, audio: PrefetchedAudio) -> Unit,
-        val removerParagrafosPrefetchOnde: ((Int, PrefetchedAudio) -> Boolean) -> Unit
+        val removerParagrafosPrefetchOnde: ((Int, PrefetchedAudio) -> Boolean) -> Unit,
+        val modoEconomiaBateria: () -> Boolean = { false }
     )
 
     // Antecipação de parágrafos (Supertonic e Pocket): o laço `antecipacaoJob` anda à frente do parágrafo que
@@ -94,6 +100,8 @@ internal class AntecipacaoDeOracoes(
     // `preparoPorParagrafo`, e o play() espera só o do índice que vai tocar. Só é lido/escrito na Main.
     private var antecipacaoJob: Job? = null
     private val preparoPorParagrafo = mutableMapOf<Int, PreparoDeParagrafo>()
+    @Volatile private var rtfMedido: Float? = null
+    private var vozUltimaMedicao: String? = null
 
     // 1ª e 2ª orações dos próximos parágrafos pré-sintetizadas durante a última oração do atual
     // (remove a espera de síntese na virada de parágrafo). Guardadas por índice do parágrafo;
@@ -156,6 +164,18 @@ internal class AntecipacaoDeOracoes(
         }
     }
 
+    /** Cancela imediatamente o laço e preparos em voo de outros índices (prioridade absoluta ao salto do usuário). */
+    fun cancelarExceto(indicePreservar: Int) {
+        antecipacaoJob?.cancel()
+        antecipacaoJob = null
+        preparoPorParagrafo
+            .filterKeys { it != indicePreservar }
+            .forEach { (chave, preparo) ->
+                preparo.job.cancel()
+                preparoPorParagrafo.remove(chave)
+            }
+    }
+
     /** Zera toda a antecipação: laço, sínteses em voo e aberturas guardadas. */
     fun limpar() {
         antecipacaoJob?.cancel()
@@ -164,6 +184,8 @@ internal class AntecipacaoDeOracoes(
         preparoPorParagrafo.clear()
         primeiraOracaoPorParagrafo.clear()
         segundaOracaoPorParagrafo.clear()
+        rtfMedido = null
+        vozUltimaMedicao = null
     }
 
     fun soltarForaDaJanela(indiceAtivo: Int) {
@@ -197,14 +219,24 @@ internal class AntecipacaoDeOracoes(
      * play() faz isso) não derruba as sínteses em voo, que são Jobs independentes em [preparoPorParagrafo].
      */
     private fun garantirAntecipacao(ctx: ContextoAntecipacao) {
+        if (vozUltimaMedicao != ctx.vozNarrador) {
+            vozUltimaMedicao = ctx.vozNarrador
+            rtfMedido = null
+        }
         antecipacaoJob?.cancel()
         antecipacaoJob = coroutineScope.launch {
             val velocidade = (ctx.ritmo / RITMO_BASE * callbacks.multiplicadorVelocidade())
                 .coerceAtLeast(VELOCIDADE_MINIMA_ANTECIPACAO)
+            val janela = PlanoDeAntecipacao.janelaAdaptativa(rtfMedido, callbacks.modoEconomiaBateria())
             var situacao = SituacaoAFrente(0, segundosRestantesDoAtual(velocidade))
             var i = callbacks.indiceAtual() + 1
             while (i <= callbacks.paragrafos().lastIndex &&
-                PlanoDeAntecipacao.devePreparar(situacao.segundosProntos, situacao.paragrafosProntos)
+                PlanoDeAntecipacao.devePreparar(
+                    situacao.segundosProntos,
+                    situacao.paragrafosProntos,
+                    janela.orcamentoS,
+                    janela.limiteParagrafos
+                )
             ) {
                 ensureActive()
                 // Null = para aqui: a síntese falhou ou o parágrafo exige outro motor TTS (não acordamos outro
@@ -294,6 +326,7 @@ internal class AntecipacaoDeOracoes(
             val inicioNs = System.nanoTime()
             try {
                 val path = sintetizarAbertura(alvo, synthesizer)
+                atualizarRtfMedido(path, inicioNs)
                 registrarLookahead(alvo, path, inicioNs, situacao)
             } finally {
                 if (preparoPorParagrafo[alvo.indice]?.job === meuJob) preparoPorParagrafo.remove(alvo.indice)
@@ -381,6 +414,15 @@ internal class AntecipacaoDeOracoes(
             Log.d(TAG, "2ª oração do parágrafo ${alvo.indice} pré-sintetizada: $pathSegundo")
         }
         return pathPrimeiro
+    }
+
+    private fun atualizarRtfMedido(path: String?, inicioNs: Long) {
+        val duracaoMs = path?.let { duracaoDoWavMs(File(it)) } ?: return
+        if (duracaoMs < DURACAO_MIN_MEDICAO_MS) return
+        val sinteseMs = (System.nanoTime() - inicioNs) / NS_POR_MS_DIAGNOSTICO
+        val amostra = (sinteseMs.toFloat() / duracaoMs.toFloat()).coerceIn(RTF_MIN_VALIDO, RTF_MAX_VALIDO)
+        val anterior = rtfMedido
+        rtfMedido = if (anterior == null) amostra else anterior * PESO_RTF_ANTERIOR + amostra * PESO_RTF_NOVO
     }
 
     /** Diagnóstico (só no APK de teste): um parágrafo antecipado ficou pronto, com quanto já estava à frente. */

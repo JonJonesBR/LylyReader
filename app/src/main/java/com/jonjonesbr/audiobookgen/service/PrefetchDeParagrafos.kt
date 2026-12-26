@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.service
 
 import android.util.Log
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.domain.PlanoDeAntecipacao
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
@@ -21,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 internal data class PrefetchedAudio(
@@ -45,20 +47,26 @@ internal class PrefetchDeParagrafos(
     private companion object {
         const val TAG = "PrefetchDeParagrafos"
         // Motores TTS Android de terceiros costumam ser mais frágeis sob rajada de chamadas
-        // consecutivas — janela de prefetch mais rasa e uma pausa entre elas dá folga a eles.
-        const val PREFETCH_COUNT_ANDROID = 3
+        // consecutivas — uma pausa entre elas dá folga a eles.
         const val PAUSA_ENTRE_PREFETCH_ANDROID_MS = 300L
-        const val PREFETCH_COUNT_ONNX = 5
-        const val PREFETCH_COUNT_ONLINE = 6
+        const val NS_POR_MS = 1_000_000L
+        const val MS_POR_SEGUNDO = 1_000f
+        const val PESO_RTF_ANTERIOR = 0.7f
+        const val PESO_RTF_NOVO = 0.3f
+        const val RTF_MIN = 0.02f
+        const val RTF_MAX = 5.0f
+        const val PREFIXO_TEMP_PARAGRAFO = "paragrafo_"
     }
 
+    @Suppress("LongParameterList")
     class Callbacks(
         val paragrafos: () -> List<Paragrafo>,
         val vozEMotorAtuais: () -> Pair<String, String>,
         val ritmoAtual: () -> Int,
         val usaPipelineDeOracoes: (motorEfetivo: String) -> Boolean,
         val criarSintetizador: (motorEfetivo: String) -> TtsSynthesizer,
-        val planoDoParagrafo: (indice: Int, vozNarrador: String) -> List<VoiceAssignedSegment>? = { _, _ -> null }
+        val planoDoParagrafo: (indice: Int, vozNarrador: String) -> List<VoiceAssignedSegment>? = { _, _ -> null },
+        val modoEconomiaBateria: () -> Boolean = { false }
     )
 
     private data class ContextoPrefetch(
@@ -70,6 +78,8 @@ internal class PrefetchDeParagrafos(
 
     private val mutex = Mutex()
     private var job: Job? = null
+    @Volatile private var rtfMedido: Float? = null
+    private var ultimaVozMedida: String? = null
 
     // ConcurrentHashMap: play() lê e limpar()/removerOnde() limpam fora do mutex,
     // enquanto agendar() escreve em thread de IO dentro do mutex.
@@ -97,15 +107,19 @@ internal class PrefetchDeParagrafos(
 
                     val ritmo = callbacks.ritmoAtual()
                     val (voz, motor) = callbacks.vozEMotorAtuais()
+                    if (ultimaVozMedida != voz) {
+                        ultimaVozMedida = voz
+                        rtfMedido = null
+                    }
                     val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
                     val synthesizer = callbacks.criarSintetizador(motorEfetivo)
 
-                    val prefetchCount = when (motorEfetivo) {
-                        "onnx" -> PREFETCH_COUNT_ONNX
-                        "android" -> PREFETCH_COUNT_ANDROID
-                        else -> PREFETCH_COUNT_ONLINE
-                    }
+                    val prefetchCount = PlanoDeAntecipacao.profundidadePrefetchParagrafos(
+                        motorEfetivo, rtfMedido, callbacks.modoEconomiaBateria()
+                    )
                     val lastIndex = minOf(index + prefetchCount - 1, lista.lastIndex)
+                    // Limpa incrementalmente temporários já ultrapassados (preservando o atual em index-1).
+                    removerOnde { chave, _ -> chave < index - 1 || chave > lastIndex }
 
                     val contexto = ContextoPrefetch(voz, ritmo, motorEfetivo, synthesizer)
                     executarJanela(lista, index..lastIndex, contexto)
@@ -125,7 +139,11 @@ internal class PrefetchDeParagrafos(
     }
 
     fun limpar() {
+        val removidos = cache.values.toList()
         cache.clear()
+        rtfMedido = null
+        ultimaVozMedida = null
+        removidos.forEach { apagarTemporarioSeElegivel(it.path) }
     }
 
     fun cancelarELimpar() {
@@ -141,11 +159,13 @@ internal class PrefetchDeParagrafos(
         cache[index]?.takeIf { it.voice == voz && it.speedPct == ritmo && it.textHash == textHash }
 
     fun registrar(index: Int, audio: PrefetchedAudio) {
-        cache[index] = audio
+        cache.put(index, audio)?.takeIf { it.path != audio.path }?.let { apagarTemporarioSeElegivel(it.path) }
     }
 
     fun removerOnde(descartar: (Int, PrefetchedAudio) -> Boolean) {
-        cache.filter { (chave, valor) -> descartar(chave, valor) }.keys.forEach { cache.remove(it) }
+        cache.filter { (chave, valor) -> descartar(chave, valor) }.keys.forEach { chave ->
+            cache.remove(chave)?.let { apagarTemporarioSeElegivel(it.path) }
+        }
     }
 
     fun indices(): Set<Int> = cache.keys.toSet()
@@ -200,8 +220,10 @@ internal class PrefetchDeParagrafos(
         if (buscar(prefetchIndex, vozAlvo, ctx.ritmo, textHash) != null) return
 
         Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
+        val inicioNs = System.nanoTime()
         val path = ctx.synthesizer.synthesize(paragraphText, vozAlvo, ctx.ritmo)
         if (path != null) {
+            atualizarRtf(paragraphText.length, inicioNs)
             registrar(prefetchIndex, PrefetchedAudio(path, vozAlvo, ctx.ritmo, textHash))
             Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
         } else {
@@ -209,6 +231,29 @@ internal class PrefetchDeParagrafos(
             val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=$vozAlvo, " +
                 "motor=${ctx.motorEfetivo}, motivo=$motivo"
             CrashLogWriter.log(null, "prefetch", msg)
+        }
+    }
+
+    private fun atualizarRtf(letras: Int, inicioNs: Long) {
+        val estimadoMs = PlanoDeAntecipacao.estimarSegundosPorLetras(letras) * MS_POR_SEGUNDO
+        if (estimadoMs <= 0f) return
+        val sinteseMs = (System.nanoTime() - inicioNs) / NS_POR_MS
+        val amostra = (sinteseMs / estimadoMs).coerceIn(RTF_MIN, RTF_MAX)
+        val anterior = rtfMedido
+        rtfMedido = if (anterior == null) amostra else anterior * PESO_RTF_ANTERIOR + amostra * PESO_RTF_NOVO
+    }
+
+    /**
+     * Apaga apenas arquivos temporários descartáveis (`paragrafo_*.mp3` + `.words.json`),
+     * nunca tocando arquivos do TtsChunkCache (`tts_v2_*`).
+     */
+    private fun apagarTemporarioSeElegivel(caminho: String) {
+        val arquivo = File(caminho)
+        if (!arquivo.name.startsWith(PREFIXO_TEMP_PARAGRAFO)) return
+        runCatching {
+            if (arquivo.isFile) arquivo.delete()
+            val palavras = File("$caminho.words.json")
+            if (palavras.isFile) palavras.delete()
         }
     }
 }
