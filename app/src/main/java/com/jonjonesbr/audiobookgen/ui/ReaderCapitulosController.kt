@@ -77,8 +77,7 @@ class ReaderCapitulosController(
     data class Callbacks(
         val obterParagrafoAtual: () -> Int?,
         val fimDoLivroNaTela: () -> Boolean,
-        val obterBarraGuiada: () -> GuidedReadingBarController?,
-        val obterIndiceGuiada: () -> Int,
+        val saltarAoCapitulo: (Int) -> Unit,
         val atualizarIconeBookmark: (Int?) -> Unit,
         val aoMudarSelecao: () -> Unit,
     )
@@ -213,13 +212,7 @@ class ReaderCapitulosController(
     fun irParaCapitulo(indice: Int) {
         val capitulo = viewModel.textoEfetivo()?.capitulos?.getOrNull(indice) ?: return
         viewModel.navegarParaCapitulo(indice)
-        val guiada = callbacks.obterBarraGuiada()
-        if (guiada != null && callbacks.obterIndiceGuiada() >= 0) {
-            guiada.playGuidedFrom(capitulo.indiceParagrafoInicio, saltoDeCapitulo = true)
-        } else {
-            (views.recyclerView.layoutManager as? LinearLayoutManager)
-                ?.scrollToPositionWithOffset(capitulo.indiceParagrafoInicio, 0)
-        }
+        callbacks.saltarAoCapitulo(capitulo.indiceParagrafoInicio)
         views.recyclerView.post {
             atualizarProgressoLeitura()
             viewModel.textoEfetivo()?.let { atualizarBarra(it) }

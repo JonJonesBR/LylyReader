@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.HistoricoDeTrechos
+
 import com.jonjonesbr.audiobookgen.domain.comAparencia
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.ESPACO_NIVEL_MAX
@@ -69,6 +71,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // Painel de capítulos aberto quando a tela girou (rb-18): a Activity nova o reabre no mesmo estado.
     // Nulo = não reabrir (o usuário fechou o painel, ou a tela saiu). Só o ReaderCapitulosController mexe nele.
     var painelCapitulosAoGirar: PainelCapitulosAoGirar? = null
+    internal var historicoDeTrechos = HistoricoDeTrechos()
+        private set
 
     // ── Extração ──────────────────────────────────────────────────────────────
 
@@ -82,6 +86,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         ancorasCache = null
         synchronized(lockCacheBusca) { cacheBusca = null }
         caminhoArquivoAtual = caminho
+        historicoDeTrechos = HistoricoDeTrechos()
         buscaGeracao++
         buscaJob?.cancel()
         _uiState.update {
@@ -465,6 +470,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // ── Busca (T4.1) ──────────────────────────────────────────────────────────
 
     fun toggleBusca() {
+        historicoDeTrechos.encerrarBusca()
         val visivel = !_uiState.value.buscaVisivel
         buscaGeracao++
         buscaJob?.cancel()

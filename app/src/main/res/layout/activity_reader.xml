@@ -60,6 +60,17 @@
                 android:textStyle="bold"
                 android:textColor="@color/color_on_surface"/>
 
+            <ImageButton
+                android:id="@+id/btnVoltarTrecho"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_voltar_narracao"
+                app:tint="@color/color_on_surface_dim"
+                android:contentDescription="@string/cd_voltar_trecho"
+                android:tooltipText="@string/cd_voltar_trecho"
+                android:visibility="gone"/>
+
             <!-- Botão de busca -->
             <ImageButton
                 android:id="@+id/btnBuscarReader"

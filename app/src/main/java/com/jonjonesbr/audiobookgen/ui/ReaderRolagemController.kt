@@ -3,9 +3,11 @@ package com.jonjonesbr.audiobookgen.ui
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.RegraDaRolagemDoLeitor
@@ -57,7 +59,12 @@ class ReaderRolagemController(
     private var rolagemAudiobookSuspensaAte = 0L
 
     /** Liga o scroll e as entradas de rolagem (dedo, TalkBack, roda, teclado). Chamado uma vez, em onCreate. */
-    fun configurar() {
+    fun configurar(fecharBusca: () -> Unit) {
+        atualizarBotaoDeRetorno()
+        voltarTrecho.setOnClickListener {
+            fecharBusca()
+            voltarAoTrecho()
+        }
         scrollListener = object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 // Só o arraste com o dedo chega em DRAGGING: a rolagem automática do código não entra nesse estado.
@@ -76,6 +83,49 @@ class ReaderRolagemController(
             if (evento.action == MotionEvent.ACTION_SCROLL) rolagemPeloLeitor()
             false // o RecyclerView continua tratando a roda normalmente
         }
+    }
+
+    private val voltarTrecho by lazy { activity.findViewById<View>(R.id.btnVoltarTrecho) }
+
+    private fun atualizarBotaoDeRetorno() {
+        voltarTrecho.visibility = if (viewModel.historicoDeTrechos.temAnterior) View.VISIBLE else View.GONE
+    }
+
+    private fun guardarOrigem(busca: Boolean) {
+        val origem = (recyclerView.layoutManager as? LeitorLayoutManager)?.posicaoDoTrecho() ?: return
+        viewModel.historicoDeTrechos.guardar(origem, busca)
+        atualizarBotaoDeRetorno()
+    }
+
+    fun saltarAoCapitulo(posicao: Int) {
+        val guiada = callbacks.obterBarraGuiada()
+        if (guiada != null && callbacks.obterIndiceGuiada() >= 0) {
+            guardarOrigem(busca = false)
+            guiada.playGuidedFrom(posicao, saltoDeCapitulo = true)
+        } else {
+            saltarAoTrecho(posicao)
+        }
+    }
+
+    fun saltarAoTrecho(posicao: Int, margem: Int = 0, busca: Boolean = false) {
+        guardarOrigem(busca)
+        mostrarTrecho(posicao, margem)
+    }
+
+    private fun voltarAoTrecho() {
+        val origem = viewModel.historicoDeTrechos.voltar() ?: return
+        atualizarBotaoDeRetorno()
+        mostrarTrecho(origem.paragrafo, origem.deslocamento)
+    }
+
+    /** Consultar ou voltar só move o texto. A voz continua e o leitor pode voltar a acompanhá-la. */
+    private fun mostrarTrecho(posicao: Int, margem: Int) {
+        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
+        if (posicao !in 0 until lm.itemCount) return
+        recyclerView.stopScroll()
+        rolagemPeloLeitor()
+        lm.scrollToPositionWithOffset(posicao, margem)
+        recyclerView.post { callbacks.aoPararDeRolar() }
     }
 
     /**

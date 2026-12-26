@@ -761,6 +761,7 @@
     <string name="toast_destaque_removido">Destacado eliminado</string>
 
     <!-- Reader Search -->
+    <string name="cd_voltar_trecho">Volver al pasaje anterior</string>
     <string name="cd_buscar">Buscar texto</string>
     <string name="busca_hint">Buscar texto…</string>
     <string name="cd_busca_anterior">Resultado anterior</string>

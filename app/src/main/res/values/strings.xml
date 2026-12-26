@@ -780,6 +780,7 @@
     <string name="toast_destaque_removido">Highlight removed</string>
 
     <!-- Reader Search -->
+    <string name="cd_voltar_trecho">Back to previous passage</string>
     <string name="cd_buscar">Search text</string>
     <string name="busca_hint">Search text…</string>
     <string name="cd_busca_anterior">Previous result</string>
