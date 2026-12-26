@@ -77,4 +77,31 @@ class TextoExtraidoJsonTest {
         assertTrue(resultado.isFailure)
         assertEquals("PDF escaneado", resultado.exceptionOrNull()?.message)
     }
+
+    @Test
+    fun `preserva tipo estrutural e estilos inline mantendo formato compacto de 3 campos para corpo simples`() {
+        val rico = TextoExtraido(
+            capitulos = listOf(Capitulo("Cap 1", 0, 2)),
+            paragrafos = listOf(
+                Paragrafo("Capítulo 1", 0, 0, TipoParagrafo.TITULO),
+                Paragrafo(
+                    "Ele pensou em voltar.",
+                    10,
+                    0,
+                    TipoParagrafo.CORPO,
+                    listOf(EstiloInline(4, 10, TipoEstiloInline.ITALICO))
+                ),
+                Paragrafo("Texto simples.", 32, 0)
+            ),
+            totalChars = 46
+        )
+        val saida = StringWriter()
+        TextoExtraidoJson.paraCache(saida, rico, removidas = 2)
+        val json = saida.toString()
+        assertTrue(json.contains("""["Texto simples.",32,0]"""))
+
+        val (lido, removidas) = TextoExtraidoJson.doCacheComRemovidas(json.reader())
+        assertEquals(2, removidas)
+        assertEquals(rico, lido)
+    }
 }
