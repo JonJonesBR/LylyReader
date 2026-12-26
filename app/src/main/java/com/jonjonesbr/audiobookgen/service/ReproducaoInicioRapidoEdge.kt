@@ -5,6 +5,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
@@ -30,7 +31,8 @@ internal data class PedidoInicioRapido(
     val voz: String,
     val ritmo: Int,
     val speedVal: Float,
-    val synthesizer: TtsSynthesizer
+    val synthesizer: TtsSynthesizer,
+    val perfilVozPersonagem: PerfilVozPersonagem? = null
 )
 
 internal data class TrechoDeParte(
@@ -38,7 +40,8 @@ internal data class TrechoDeParte(
     val arquivo: File,
     val partesDasFalas: List<OfflineSpeakerAttributor.ParagraphPart>?,
     val speedVal: Float,
-    val palavras: List<PalavraSincronizada>
+    val palavras: List<PalavraSincronizada>,
+    val perfilVozPersonagem: PerfilVozPersonagem? = null
 )
 
 internal suspend fun carregarPalavrasEdge(
@@ -182,7 +185,7 @@ internal class ReproducaoInicioRapidoEdge(
     ): Boolean {
         val palavras = carregarPalavrasEdge(MotorTts.EDGE.id, arquivo, parte.texto, parte.charsAcumulados)
         return callbacks.reproduzirParte(
-            TrechoDeParte(parte, arquivo, partesDasFalas, pedido.speedVal, palavras),
+            TrechoDeParte(parte, arquivo, partesDasFalas, pedido.speedVal, palavras, pedido.perfilVozPersonagem),
             aoIniciar
         )
     }

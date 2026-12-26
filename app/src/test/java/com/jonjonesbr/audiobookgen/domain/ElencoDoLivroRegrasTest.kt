@@ -15,7 +15,10 @@ class ElencoDoLivroRegrasTest {
             speakers = listOf(DetectedSpeaker("ana", "Ana", 3)),
             paragraphs = listOf(
                 ParagraphSpeakerSegments(0, listOf(SpeakerSegment("ana", "Sim."))),
-                ParagraphSpeakerSegments(1, listOf(SpeakerSegment("ana", "Não vou embora antes de saber a verdade."))),
+                ParagraphSpeakerSegments(
+                    1,
+                    listOf(SpeakerSegment("ana", "\"Não vou embora antes de saber a verdade.\""))
+                ),
                 ParagraphSpeakerSegments(2, listOf(SpeakerSegment("ana", "Outra fala.")))
             )
         )

@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.data.VelocidadePorVoz
 import com.jonjonesbr.audiobookgen.domain.FalaNoTrecho
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.player.TimbreVoz
 import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -22,6 +23,7 @@ internal class PerfilDaLeituraGuiada(
 ) {
     private companion object {
         const val LIMITE_TOM_TOTAL_MEIOS_TONS = 12
+        const val LIMITE_AGUDOS_TOTAL_DB = 16
         /** "Diálogos com mais vida": fala um semitom acima (2 meios-tons) e 6% mais rápida que a narração. */
         const val TOM_EXTRA_DIALOGOS_VIVOS = 2
         const val FATOR_VELOCIDADE_DIALOGOS_VIVOS = 1.06f
@@ -175,6 +177,25 @@ internal class PerfilDaLeituraGuiada(
         }
         if (timbre != timbreAplicado) fixarTimbre(timbre)
         return if (ehFala && vivos) FATOR_VELOCIDADE_DIALOGOS_VIVOS else 1f
+    }
+
+    /**
+     * Aplica o timbre do livro somado ao perfil personalizado de um personagem (tom e agudos) e
+     * devolve o fator relativo de velocidade/entonação do personagem (1,0 quando sem alteração).
+     */
+    fun aplicarTimbreDoPersonagem(perfilVoz: PerfilVozPersonagem?): Float {
+        val base = timbreAtual()
+        val efetivo = if (perfilVoz?.ativo == true) {
+            TimbreVoz(
+                meiosTons = (base.meiosTons + perfilVoz.tomMeiosTons)
+                    .coerceIn(-LIMITE_TOM_TOTAL_MEIOS_TONS, LIMITE_TOM_TOTAL_MEIOS_TONS),
+                agudosDb = (base.agudosDb + perfilVoz.agudosDb).coerceIn(0, LIMITE_AGUDOS_TOTAL_DB)
+            )
+        } else {
+            base
+        }
+        if (efetivo != timbreAplicado) fixarTimbre(efetivo)
+        return perfilVoz?.fatorVelocidade ?: 1f
     }
 
     fun partesParaTomDasFalas(paragrafo: String): List<OfflineSpeakerAttributor.ParagraphPart>? =

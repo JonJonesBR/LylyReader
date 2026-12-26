@@ -20,12 +20,14 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.AmostraVozUseCase
 import com.jonjonesbr.audiobookgen.domain.DetectedSpeaker
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.domain.ResultadoAmostra
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.domain.SpeakerGender
 import com.jonjonesbr.audiobookgen.domain.elencoUsaMultiplosMotores
 import com.jonjonesbr.audiobookgen.domain.primeiraFalaDoPersonagem
+import com.jonjonesbr.audiobookgen.player.AgudosNoEqualizador
 import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.abrirExpandida
@@ -99,7 +101,9 @@ internal class ElencoDoLivroSheet(private val activity: AppCompatActivity) {
         callbacks: ElencoSheetCallbacks,
         folha: BottomSheetDialog
     ) {
-        val comVoz = config.result.speakers.count { !it.voiceId.isNullOrBlank() }
+        val comVoz = config.result.speakers.count {
+            !it.voiceId.isNullOrBlank() || it.voiceProfile?.ativo == true
+        }
         vista.findViewById<TextView>(R.id.tvElencoResumo).text =
             activity.getString(R.string.elenco_resumo, config.result.speakers.size, comVoz)
 
@@ -163,7 +167,7 @@ internal class ElencoDoLivroSheet(private val activity: AppCompatActivity) {
                 speaker = speaker,
                 genero = config.generos[speaker.id] ?: SpeakerGender.UNKNOWN,
                 falaExemplo = primeiraFalaDoPersonagem(config.result, speaker.id),
-                nomeVoz = resolverNomeVoz(activity, speaker.voiceId)
+                nomeVoz = resolverRotuloVoz(activity, speaker)
             )
         }
         lateinit var adapter: ElencoPersonagensAdapter
@@ -178,7 +182,13 @@ internal class ElencoDoLivroSheet(private val activity: AppCompatActivity) {
             onAlternarPrevia = { item ->
                 val vozId = item.speaker.voiceId?.takeIf { it.isNotBlank() } ?: config.narratorVoiceId
                 val fala = item.falaExemplo ?: item.speaker.name
-                previa.alternar(item.speaker.id, vozId, config.narratorEngine, fala) {
+                previa.alternar(
+                    item.speaker.id,
+                    vozId,
+                    config.narratorEngine,
+                    fala,
+                    item.speaker.voiceProfile
+                ) {
                     adapter.notifyDataSetChanged()
                 }
             }
@@ -237,13 +247,16 @@ private class ElencoPersonagensAdapter(
     }
 }
 
-private class PreviaFalaElenco(private val activity: AppCompatActivity) {
+internal class PreviaFalaElenco(private val activity: AppCompatActivity) {
     private val appPrefs by lazy { AppPrefs(activity) }
     private val pythonEngine by lazy { PythonEngineUseCase(activity.applicationContext) }
     private val amostraUseCase by lazy { AmostraVozUseCase(activity.application, pythonEngine) }
+    private val agudos = AgudosNoEqualizador()
     private var job: Job? = null
     private var player: MediaPlayer? = null
     private var aoMudarAtual: (() -> Unit)? = null
+    private var ultimaChaveAmostra: Triple<String, String, String>? = null
+    private var ultimoCaminhoAmostra: String? = null
 
     var idAtivo: String? = null
         private set
@@ -251,6 +264,7 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
     fun parar() {
         job?.cancel()
         job = null
+        runCatching { agudos.liberar() }
         runCatching { player?.stop() }
         runCatching { player?.release() }
         player = null
@@ -260,11 +274,13 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
         aoMudarAtual = null
     }
 
+    @Suppress("LongParameterList")
     fun alternar(
         speakerId: String,
         voiceId: String,
         fallbackEngine: String,
         fala: String,
+        perfilVoz: PerfilVozPersonagem? = null,
         aoMudar: () -> Unit
     ) {
         val mesmo = idAtivo == speakerId
@@ -274,7 +290,7 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
             aoMudarAtual = aoMudar
             aoMudar()
             job = activity.lifecycleScope.launch {
-                gerarETocar(speakerId, voiceId, fallbackEngine, fala)
+                gerarETocar(speakerId, voiceId, fallbackEngine, fala, perfilVoz)
             }
         }
     }
@@ -284,9 +300,18 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
         speakerId: String,
         voiceId: String,
         fallbackEngine: String,
-        fala: String
+        fala: String,
+        perfilVoz: PerfilVozPersonagem?
     ) {
         try {
+            val chaveAmostra = Triple(voiceId, fallbackEngine, fala)
+            val cache = ultimoCaminhoAmostra?.takeIf {
+                ultimaChaveAmostra == chaveAmostra && java.io.File(it).isFile
+            }
+            if (cache != null) {
+                if (idAtivo == speakerId) tocarArquivo(cache, perfilVoz)
+                return
+            }
             val motor = VoiceCatalog.effectiveEngine(voiceId, fallbackEngine)
             val chave = SecurePreferences.getGeminiKeys(activity)
             val res = amostraUseCase.gerar(
@@ -298,7 +323,11 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
                 comparar = true
             )
             if (idAtivo == speakerId) {
-                aplicarResultadoPrevia(res)
+                if (res is ResultadoAmostra.Pronta) {
+                    ultimaChaveAmostra = chaveAmostra
+                    ultimoCaminhoAmostra = res.caminho
+                }
+                aplicarResultadoPrevia(res, perfilVoz)
             }
         } catch (e: CancellationException) {
             throw e
@@ -307,9 +336,9 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
         }
     }
 
-    private fun aplicarResultadoPrevia(res: ResultadoAmostra) {
+    private fun aplicarResultadoPrevia(res: ResultadoAmostra, perfilVoz: PerfilVozPersonagem?) {
         when (res) {
-            is ResultadoAmostra.Pronta -> tocarArquivo(res.caminho)
+            is ResultadoAmostra.Pronta -> tocarArquivo(res.caminho, perfilVoz)
             is ResultadoAmostra.Falha -> {
                 Toast.makeText(activity, res.mensagem, Toast.LENGTH_SHORT).show()
                 parar()
@@ -318,7 +347,7 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun tocarArquivo(caminho: String) {
+    private fun tocarArquivo(caminho: String, perfilVoz: PerfilVozPersonagem?) {
         try {
             val mp = MediaPlayer()
             mp.setDataSource(caminho)
@@ -328,12 +357,29 @@ private class PreviaFalaElenco(private val activity: AppCompatActivity) {
                 true
             }
             mp.prepare()
+            if (perfilVoz?.ativo == true) {
+                runCatching {
+                    val params = mp.playbackParams
+                    params.pitch = perfilVoz.fatorDeTom
+                    params.speed = perfilVoz.fatorVelocidade
+                    mp.playbackParams = params
+                }
+                if (perfilVoz.agudosDb > 0) {
+                    agudos.aplicar(mp.audioSessionId, perfilVoz.agudosDb)
+                }
+            }
             mp.start()
             player = mp
         } catch (_: Exception) {
             parar()
         }
     }
+}
+
+private fun resolverRotuloVoz(activity: AppCompatActivity, speaker: DetectedSpeaker): String {
+    val base = resolverNomeVoz(activity, speaker.voiceId)
+    val resumo = speaker.voiceProfile?.resumoCurto()
+    return if (resumo == null) base else "$base · $resumo"
 }
 
 private fun resolverNomeVoz(activity: AppCompatActivity, voiceId: String?): String {

@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeAtraso
 import com.jonjonesbr.audiobookgen.domain.OfflineSpeakerAttributor
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
@@ -33,7 +34,8 @@ internal data class PedidoPorOracoes(
     // A reserva e o gatilho usam a mesma velocidade durante todo o parágrafo.
     val velocidadeDaReserva: Float = speedVal,
     // Falso quando o parágrafo inteiro usa a voz do próprio personagem (sem alterar tom sobre voz de personagem).
-    val aplicarTomDasFalas: Boolean = true
+    val aplicarTomDasFalas: Boolean = true,
+    val perfilVozPersonagem: PerfilVozPersonagem? = null
 )
 
 internal data class UnidadeParaReproduzir(
@@ -41,7 +43,8 @@ internal data class UnidadeParaReproduzir(
     val arquivo: File,
     val speedVal: Float,
     val partesDasFalas: List<OfflineSpeakerAttributor.ParagraphPart>?,
-    val totalDasOracoes: Int
+    val totalDasOracoes: Int,
+    val perfilVozPersonagem: PerfilVozPersonagem? = null
 )
 
 internal data class ResultadoDaUnidade(
@@ -234,7 +237,8 @@ internal class ReproducaoPorOracoes(
                 arquivo = resolvido.arquivo,
                 speedVal = pedido.speedVal,
                 partesDasFalas = partesDasFalas,
-                totalDasOracoes = totalDasOracoes
+                totalDasOracoes = totalDasOracoes,
+                perfilVozPersonagem = pedido.perfilVozPersonagem
             )
             val resultado = callbacks.reproduzirUnidade(unidade) {
                 if (posicao == 0) callbacks.aoIniciarPrimeiraOracao(pedido.speedVal, resolvido.origem)

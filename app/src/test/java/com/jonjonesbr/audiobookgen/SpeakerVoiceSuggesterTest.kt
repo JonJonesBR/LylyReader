@@ -52,6 +52,28 @@ class SpeakerVoiceSuggesterTest {
     @Test fun nomesComunsFogemDaRegraDaTerminacao() {
         assertEquals(SpeakerGender.FEMALE, SpeakerGenderInferrer.infer("Isabel", emptyList()))
         assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Luca", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Ford", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Marvin", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Eddie", emptyList()))
+    }
+
+    @Test fun artigoInicialDoPapelDefineGenero() {
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("O velho", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("O computador", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("O barman", emptyList()))
+        assertEquals(SpeakerGender.FEMALE, SpeakerGenderInferrer.infer("A voz", emptyList()))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Pensador Profundo", emptyList()))
+    }
+
+    @Test fun pistasContextuaisIdentificamNomesDeFiccao() {
+        val textos = listOf(
+            "Viu Trillian no meio da multidão. Era uma garota muito inteligente.",
+            "Trillian estava debruçada sobre os controles. Ela sorriu.",
+            "Zaphod estava animado com o plano. Ele ligou os motores.",
+            "Do Zaphod ninguém esperava outra coisa."
+        )
+        assertEquals(SpeakerGender.FEMALE, SpeakerGenderInferrer.infer("Trillian", textos))
+        assertEquals(SpeakerGender.MALE, SpeakerGenderInferrer.infer("Zaphod", textos))
     }
 
     @Test fun artigoAntesDoNomeDesempataQuandoHaEvidenciaSuficiente() {
@@ -136,9 +158,11 @@ class SpeakerVoiceSuggesterTest {
         ) { true }
         assertEquals(listOf("f1", "f1"), resultado.map { it.voice?.id })
         assertNotEquals(null, resultado.first().voice)
+        assertNull(resultado[0].voiceProfile)
+        assertNotEquals(null, resultado[1].voiceProfile)
     }
 
-    @Test fun preferePrimeiroOMotorDoNarradorMasUsaOutrosMotoresSeFaltarem() {
+    @Test fun mantemMesmoMotorComPerfisDeTimbreDistintosEmVezDeMisturarMotores() {
         val candidatas = listOf(
             voz("edge-f", false, motor = "edge"), voz("kokoro-f", false, motor = "kokoro"),
             voz("edge-f2", false, motor = "edge")
@@ -148,7 +172,39 @@ class SpeakerVoiceSuggesterTest {
             listOf(personagem("ana"), personagem("bia")), genero, candidatas,
             narratorVoiceId = null, narratorLanguage = "pt-BR", narratorEngine = "kokoro"
         ) { true }
-        assertEquals(listOf("kokoro-f", "edge-f"), resultado.map { it.voice?.id })
+        assertEquals(listOf("kokoro-f", "kokoro-f"), resultado.map { it.voice?.id })
+        assertNull(resultado[0].voiceProfile)
+        assertNotEquals(null, resultado[1].voiceProfile)
+    }
+
+    @Test fun recorreAOutroMotorApenasQuandoMotorDoNarradorNaoTemVozDoGenero() {
+        val candidatas = listOf(
+            voz("piper-m1", true, motor = "piper"),
+            voz("edge-f1", false, motor = "edge")
+        )
+        val genero = mapOf("character:trillian" to SpeakerGender.FEMALE, "character:ford" to SpeakerGender.MALE)
+        val resultado = SpeakerVoiceSuggester.suggest(
+            listOf(personagem("trillian"), personagem("ford")), genero, candidatas,
+            narratorVoiceId = "piper-m0", narratorLanguage = "pt-BR", narratorEngine = "piper"
+        ) { true }
+        assertEquals(listOf("edge-f1", "piper-m1"), resultado.map { it.voice?.id })
+    }
+
+    @Test fun nuncaCruzaGeneroMesmoComMaisPersonagensQueVozes() {
+        val candidatas = listOf(
+            voz("m1", true, motor = "edge"),
+            voz("f1", false, motor = "edge"),
+            voz("f2", false, motor = "edge")
+        )
+        val personagens = listOf(personagem("ford"), personagem("arthur"), personagem("zaphod"))
+        val genero = personagens.associate { it.id to SpeakerGender.MALE }
+        val resultado = SpeakerVoiceSuggester.suggest(
+            personagens, genero, candidatas,
+            narratorVoiceId = "m0", narratorLanguage = "pt-BR", narratorEngine = "edge"
+        ) { true }
+        assertEquals(listOf("m1", "m1", "m1"), resultado.map { it.voice?.id })
+        assertNull(resultado[0].voiceProfile)
+        assertNotEquals(resultado[1].voiceProfile, resultado[2].voiceProfile)
     }
 
     @Test fun semNenhumaVozElegivelDevolveSugestaoSemVoz() {
