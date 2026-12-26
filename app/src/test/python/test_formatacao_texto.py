@@ -76,6 +76,21 @@ class FormatacaoTextoTest(unittest.TestCase):
         self.assertEqual("Linha solta no body.", texto)
         self.assertEqual([], estilos)
 
+    def test_limpar_separadores_e_ajustar_pausas_editoriais(self):
+        texto = "Capítulo 1\n\n* * *\n\nA narrativa continua."
+        limpo = MODULE.limpar_linhas_separadoras_para_fala(texto)
+        self.assertNotIn("* * *", limpo)
+        self.assertIn("Capítulo 1", limpo)
+        self.assertIn("A narrativa continua.", limpo)
+
+        pausas = MODULE.ajustar_pausas_editoriais(
+            ["Capítulo 1", "Uma frase normal."],
+            [600, 600],
+            600,
+        )
+        self.assertGreaterEqual(pausas[0], 950)
+        self.assertEqual(600, pausas[1])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -123,6 +123,7 @@ class PythonEngineUseCase(private val context: Context) {
             // Perfil de áudio do livro (quando a conversão veio dele) vale mais que os ajustes globais.
             mod.callAttr("set_config", "timbre_tom_meios_tons", tomMeiosTons ?: prefs.tomVozMeiosTons)
             mod.callAttr("set_config", "timbre_agudos_db", agudosDb ?: prefs.suavizarAgudosDb)
+            mod.callAttr("set_config", "pular_notas_rodape", prefs.pularNotasRodapeNaFala)
             mod.callAttr("set_gemini_keys", chaveGemini)
             // Durante uma conversão, o dicionário do Python já é o do livro da conversão: não o reescreve.
             if (!conversaoAtiva()) sincronizarDicionarioNoMotor(mod, caminhoDoLivro)

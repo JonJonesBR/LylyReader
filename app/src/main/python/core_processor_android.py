@@ -929,6 +929,12 @@ async def _processar_nucleo(
             return {"ok": False, "erro": f"Voz '{voz}' indisponível. Verifique a conexão."}
 
     def _transformar_segmento(segmento: str) -> str:
+        from formatacao_texto import limpar_linhas_separadoras_para_fala, remover_marcadores_nota_para_fala
+        segmento = limpar_linhas_separadoras_para_fala(segmento)
+        if CONFIG.get("pular_notas_rodape", True):
+            sem_notas = remover_marcadores_nota_para_fala(segmento)
+            if sem_notas:
+                segmento = sem_notas
         if blacklist_list:
             import re
             for term in blacklist_list:
@@ -996,11 +1002,7 @@ async def _processar_nucleo(
 
             progress_cb = cb_com_falantes
     else:
-        texto_processado = texto
-        if blacklist_list:
-            texto_processado = _transformar_segmento(texto_processado)
-        elif estilo and estilo != "padrao":
-            texto_processado = _transformar_segmento(texto_processado)
+        texto_processado = _transformar_segmento(texto)
         chunks = dividir_em_sentencas(texto_processado, limite=_config.get_chunk_limite(motor_ativo))
         chunk_voices = [voz] * len(chunks)
         chunk_pauses = None
@@ -1052,13 +1054,15 @@ async def _processar_nucleo(
     if completed_valid:
         _limpar_lotes(jh)
 
-    # Pausa depois de cada bloco: a do mapa de personagens (troca de voz) ou a escolhida em Ajustes.
+    # Pausa depois de cada bloco: a do mapa de personagens (troca de voz), pausas editoriais ou Ajustes.
+    from formatacao_texto import ajustar_pausas_editoriais
     pausa_ms = int(CONFIG.get("edge_pausa_entre_blocos_ms", 600))
     pausas_blocos = [
         int(chunk_pauses[i]) if chunk_pauses and i < len(chunk_pauses) and chunk_pauses[i] is not None
         else pausa_ms
         for i in range(total)
     ]
+    pausas_blocos = ajustar_pausas_editoriais(chunks, pausas_blocos, pausa_ms)
 
     # Progresso (P6): grava no máximo ~1 vez por segundo ou a cada 10 blocos. Gravação forçada no fim
     # da síntese, em cada rodada de retry e no cancelamento/pausa, para a retomada não perder blocos.

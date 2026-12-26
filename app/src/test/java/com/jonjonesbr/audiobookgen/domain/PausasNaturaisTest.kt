@@ -98,4 +98,17 @@ class PausasNaturaisTest {
         val doisX = PausasNaturais.aposTrecho(frase, velocidade = 2f, aleatorio = Random(5), fator = 1.9f)
         assertTrue(kotlin.math.abs(doisX - umX / 2) <= 1)
     }
+
+    @Test fun `titulo pausa mais que paragrafo curto e separador gera silencio natural`() {
+        val titulo = amostras {
+            PausasNaturais.aposParagrafo("Capítulo 1", aleatorio = it, tipo = TipoParagrafo.TITULO)
+        }
+        val corpoCurto = amostras {
+            PausasNaturais.aposParagrafo("Capítulo 1", aleatorio = it, tipo = TipoParagrafo.CORPO)
+        }
+        val separador = amostras { PausasNaturais.pausaDeSeparador(aleatorio = it) }
+        assertTrue(titulo.all { it in 1050..1550 })
+        assertTrue(titulo.average() > corpoCurto.average())
+        assertTrue(separador.all { it in 1100..1600 })
+    }
 }

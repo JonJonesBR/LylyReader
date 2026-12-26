@@ -1852,6 +1852,8 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_player_audiotrack_titulo">Reproducción alternativa (prueba)</string>
     <string name="aj_player_audiotrack_sub">Reproduce el audio local por otro camino, sin retraso entre frases. Experimental.</string>
     <string name="aj_ajuda_narracao_link">¿Cómo funciona?</string>
+    <string name="aj_pular_notas_rodape_titulo">Omitir notas al pie en la voz</string>
+    <string name="aj_pular_notas_rodape_desc">Ignora marcas como [1] y ¹ al narrar, manteniendo el texto original en pantalla.</string>
     <string name="help_narration_title">Narración natural</string>
     <string name="help_narration_step1">El Ritmo define la duración de las pausas: Calma y Natural respiran como un narrador, Fluida mantiene pausas cortas. En las voces Supertonic y Pocket, los tres unen frases cortas, lo que reduce fallos de síntesis.</string>
     <string name="help_narration_step2">La Calidad de la voz puede ser Rápida, Equilibrada o Alta. La Alta suena mejor y puede pausar en equipos lentos.</string>

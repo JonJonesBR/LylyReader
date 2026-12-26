@@ -228,3 +228,31 @@ def remover_marcadores_nota_para_fala(texto: str) -> str:
     s = re.sub(r" {2,}", " ", s)
     s = re.sub(r" ([.,;:!?])", r"\1", s)
     return s.strip()
+
+
+def limpar_linhas_separadoras_para_fala(texto: str) -> str:
+    """Remove linhas puramente separadoras (`* * *`, `— — —`) para que não sejam lidas em voz alta."""
+    if not texto:
+        return texto
+    linhas_limpas = []
+    for linha in texto.splitlines():
+        if inferir_tipo_bloco(linha) == "hr":
+            continue
+        linhas_limpas.append(linha)
+    return "\n".join(linhas_limpas)
+
+
+def ajustar_pausas_editoriais(
+    chunks: list[str],
+    pausas_blocos: list[int],
+    pausa_padrao_ms: int,
+) -> list[int]:
+    """Dá uma pausa um pouco mais solene após blocos de título/subtítulo no audiobook."""
+    if not chunks or len(pausas_blocos) != len(chunks):
+        return list(pausas_blocos)
+    pausa_titulo = max(int(pausa_padrao_ms * 1.5), 950)
+    ajustadas = list(pausas_blocos)
+    for i, bloco in enumerate(chunks):
+        if inferir_tipo_bloco(bloco) in ("h1", "h2"):
+            ajustadas[i] = max(ajustadas[i], pausa_titulo)
+    return ajustadas
