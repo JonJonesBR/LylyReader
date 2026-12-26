@@ -58,17 +58,17 @@ interface TtsSynthesizer {
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(pythonUseCase, motorEfetivo, SecurePreferences.getGeminiKeys(context))
             }
+            val semNotas = SinteseSemNotasRodape(doMotor) {
+                com.jonjonesbr.audiobookgen.data.AppPrefs(context).pularNotasRodapeNaFala
+            }
             val doLivro by lazy { com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context) }
-            val comPronuncia = PronunciationSynthesizer(doMotor) {
+            val comPronuncia = PronunciationSynthesizer(semNotas) {
                 com.jonjonesbr.audiobookgen.domain.DicionarioDoLivro.efetivo(
                     com.jonjonesbr.audiobookgen.data.PronunciationStore.get(context),
                     doLivro.load(caminhoDoLivro.orEmpty())
                 )
             }
-            val semNotas = SinteseSemNotasRodape(comPronuncia) {
-                com.jonjonesbr.audiobookgen.data.AppPrefs(context).pularNotasRodapeNaFala
-            }
-            return comCpuAcordada(context, semNotas)
+            return comCpuAcordada(context, comPronuncia)
         }
 
         /** Segura a CPU acordada durante cada síntese (ver [SinteseComCpuAcordada]). */

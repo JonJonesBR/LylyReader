@@ -126,7 +126,9 @@ private fun TextView.aplicarFonteDeBloco(
     }
     val estiloFonte = ESTILO_FONTE_POR_TIPO[aparencia.tipo] ?: Typeface.NORMAL
     val fonteAlvo = if (estiloFonte == Typeface.NORMAL) fonteBase else Typeface.create(fonteBase, estiloFonte)
-    if (typeface != fonteAlvo) typeface = fonteAlvo
+    if (typeface != fonteAlvo || typeface?.style != estiloFonte) {
+        setTypeface(fonteBase, estiloFonte)
+    }
 
     val espacoLetras = if (aparencia.tipo == TipoParagrafo.SEPARADOR) {
         ESPACO_LETRAS_SEPARADOR
