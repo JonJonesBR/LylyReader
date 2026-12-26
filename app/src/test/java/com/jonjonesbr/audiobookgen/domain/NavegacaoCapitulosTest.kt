@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +27,20 @@ class NavegacaoCapitulosTest {
         val lista = listOf(Capitulo("CAPÍTULO  3", 0, 1), Capitulo("Capítulo 4", 2, 3))
         assertEquals(listOf(0), NavegacaoCapitulos.filtrar(lista, "capitulo 3"))
         assertEquals(listOf(0), NavegacaoCapitulos.filtrar(lista, "capitulo   3"))
+    }
+
+    @Test fun `intervalo inclui os extremos do sumario e aceita um unico capitulo`() {
+        assertEquals(4..19, NavegacaoCapitulos.intervalo("5", "20", 20))
+        assertEquals(0..0, NavegacaoCapitulos.intervalo("1", "1", 1))
+    }
+
+    @Test fun `intervalo rejeita entradas incompletas invertidas ou fora do livro`() {
+        assertNull(NavegacaoCapitulos.intervalo("", "3", 4))
+        assertNull(NavegacaoCapitulos.intervalo("2", "", 4))
+        assertNull(NavegacaoCapitulos.intervalo("3", "2", 4))
+        assertNull(NavegacaoCapitulos.intervalo("0", "4", 4))
+        assertNull(NavegacaoCapitulos.intervalo("1", "5", 4))
+        assertNull(NavegacaoCapitulos.intervalo("1", "99999999999", 4))
     }
 
     @Test fun `titulo em caixa alta vira frase`() {

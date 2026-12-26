@@ -1,9 +1,11 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.view.View
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -11,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.util.abrirExpandida
@@ -94,6 +97,7 @@ class ReaderCapitulosController(
     // A folha (BottomSheetDialog) não passa pelo DialogosAbertos: ela é fechada junto com a Activity (rotação, saída),
     // para não deixar a janela vazada (WindowLeaked). Mesmo padrão do ReaderMarcacoesController.
     private var folhaAberta: BottomSheetDialog? = null
+    private val dialogos by lazy { DialogosAbertos(activity) }
 
     /** Capítulo atual com que o painel aberto foi montado (o negrito e as marcas de lido). */
     private var capituloDoPainelAberto = -1
@@ -291,14 +295,7 @@ class ReaderCapitulosController(
         capituloDoPainelAberto = atual
         // Marcar capítulos para converter (o que os chips faziam); não existe no "Ler sem áudio".
         val selecionados = if (somenteLeitura) null else capitulosSelecionados
-        val marcarTodos = view.findViewById<TextView>(R.id.tvCapitulosMarcarTodos)
         lateinit var adapter: CapituloTocAdapter
-        fun atualizarMarcarTodos() {
-            marcarTodos.setText(
-                if (adapter.todosVisiveisMarcados()) R.string.capitulos_desmarcar_todos
-                else R.string.capitulos_marcar_todos
-            )
-        }
         adapter = CapituloTocAdapter(
             texto.capitulos, atual, selecionados,
             onCapituloTocado = { indice ->
@@ -308,13 +305,10 @@ class ReaderCapitulosController(
             onSelecaoMudou = {
                 if (capitulosSelecionados.isNotEmpty()) viewModel.limparSelecao()
                 callbacks.aoMudarSelecao()
-                atualizarMarcarTodos()
+                atualizarContagem(view, adapter, texto.capitulos.size)
             }
         )
-        view.findViewById<View>(R.id.linhaCapitulosConverter).visibility =
-            if (selecionados != null) View.VISIBLE else View.GONE
-        atualizarMarcarTodos()
-        marcarTodos.setOnClickListener { adapter.marcarTodosVisiveis(!adapter.todosVisiveisMarcados()) }
+        if (selecionados != null) configurarSelecao(view, adapter, texto.capitulos, atual)
         val lista = view.findViewById<RecyclerView>(R.id.rvCapitulosToc).apply {
             layoutManager = LinearLayoutManager(activity)
             this.adapter = adapter
@@ -324,16 +318,47 @@ class ReaderCapitulosController(
             rolagemInicial ?: (adapter.posicaoDoAtual() - CAPITULOS_ACIMA_DO_ATUAL).coerceAtLeast(0), 0
         )
         if (texto.capitulos.size > MIN_CAPITULOS_PARA_BUSCA) {
-            view.findViewById<android.widget.EditText>(R.id.etBuscaCapitulos).apply {
+            view.findViewById<EditText>(R.id.etBuscaCapitulos).apply {
                 visibility = View.VISIBLE
-                addTextChangedListener(object : android.text.TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                    override fun afterTextChanged(s: android.text.Editable?) = adapter.filtrar(s?.toString().orEmpty())
-                })
+                doAfterTextChanged {
+                    adapter.filtrar(it?.toString().orEmpty())
+                    if (selecionados != null) atualizarContagem(view, adapter, texto.capitulos.size)
+                }
             }
         }
 
         dialog.show()
+    }
+
+    private fun configurarSelecao(view: View, adapter: CapituloTocAdapter, capitulos: List<Capitulo>, atual: Int) {
+        view.findViewById<View>(R.id.linhaCapitulosConverter).visibility = View.VISIBLE
+        view.findViewById<View>(R.id.btnCapitulosIntervalo).setOnClickListener {
+            mostrarIntervalo(activity, dialogos, capitulos, atual) { adapter.marcarIntervalo(it) }
+        }
+        view.findViewById<View>(R.id.tvCapitulosMarcarTodos).setOnClickListener {
+            adapter.marcarTodosVisiveis(adapter.marcadosVisiveis() < adapter.itemCount)
+        }
+        atualizarContagem(view, adapter, capitulos.size)
+    }
+
+    private fun atualizarContagem(view: View, adapter: CapituloTocAdapter, total: Int) {
+        val marcados = capitulosSelecionados.size
+        val visiveis = adapter.marcadosVisiveis()
+        val ocultos = marcados - visiveis
+        view.findViewById<TextView>(R.id.tvCapitulosDicaConverter).text = when {
+            marcados == 0 -> activity.getString(R.string.capitulos_dica_converter, marcados, total)
+            ocultos > 0 -> activity.getString(R.string.capitulos_contagem_ocultos, marcados, total, ocultos)
+            else -> activity.getString(R.string.capitulos_contagem, marcados, total)
+        }
+        val filtrado = adapter.itemCount < total
+        val todos = visiveis > 0 && visiveis == adapter.itemCount
+        val acao = view.findViewById<TextView>(R.id.tvCapitulosMarcarTodos)
+        acao.isEnabled = adapter.itemCount > 0
+        acao.setText(when {
+            filtrado && todos -> R.string.capitulos_desmarcar_resultados
+            filtrado -> R.string.capitulos_marcar_resultados
+            todos -> R.string.capitulos_desmarcar_todos
+            else -> R.string.capitulos_marcar_todos
+        })
     }
 }

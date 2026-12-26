@@ -36,12 +36,21 @@ class CapituloTocAdapter(
     fun filtrar(busca: String) {
         visiveis = NavegacaoCapitulos.filtrar(capitulos, busca)
         notifyDataSetChanged()
-        onSelecaoMudou() // o rótulo "Marcar todos" depende do que está à vista
     }
 
-    /** Todos os capítulos mostrados (respeitando a busca) estão marcados para converter? */
-    fun todosVisiveisMarcados(): Boolean = selecionados != null && visiveis.isNotEmpty() &&
-        visiveis.all { it in selecionados }
+    fun marcadosVisiveis(): Int {
+        val alvo = selecionados ?: return 0
+        return if (visiveis.size == capitulos.size) alvo.size else visiveis.count { it in alvo }
+    }
+
+    /** O intervalo usa a numeração original mesmo quando a busca esconde parte dele. */
+    fun marcarIntervalo(intervalo: IntRange) {
+        val alvo = selecionados ?: return
+        if (alvo.addAll(intervalo)) {
+            notifyDataSetChanged()
+            onSelecaoMudou()
+        }
+    }
 
     /** "Marcar todos" / "Desmarcar todos": vale para os capítulos mostrados (respeitando a busca). */
     fun marcarTodosVisiveis(marcar: Boolean) {
@@ -69,7 +78,9 @@ class CapituloTocAdapter(
         val indice = visiveis[position]
         val titulo = capitulos[indice].titulo
         val ctx = holder.itemView.context
-        holder.tvTitulo.text = NavegacaoCapitulos.tituloLimpo(titulo)
+        val limpo = NavegacaoCapitulos.tituloLimpo(titulo)
+        holder.tvTitulo.text = if (selecionados == null) limpo
+            else ctx.getString(R.string.capitulo_barra, indice + 1, capitulos.size, limpo)
         holder.tvTitulo.alpha = if (NavegacaoCapitulos.ehParteTecnica(titulo)) ALFA_PARTE_TECNICA else 1f
         val estilo = if (indice == atual) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
         holder.tvTitulo.setTypeface(null, estilo)

@@ -59,6 +59,13 @@ object NavegacaoCapitulos {
         return capitulos.indices.filter { alvo.isEmpty() || chave(capitulos[it].titulo).contains(alvo) }
     }
 
+    /** Posições inclusivas do sumário completo (a partir de 1) para índices da conversão (a partir de 0). */
+    fun intervalo(de: String, ate: String, total: Int): IntRange? {
+        val inicio = de.toIntOrNull() ?: return null
+        val fim = ate.toIntOrNull() ?: return null
+        return if (inicio in 1..total && fim in inicio..total) (inicio - 1)..(fim - 1) else null
+    }
+
     private fun chave(texto: String): String =
         // Espaços repetidos viram um só: "CAPÍTULO  3" (dois espaços, comum em EPUB) é achado por "capitulo 3".
         Normalizer.normalize(texto, Normalizer.Form.NFD).replace(MARCAS, "").replace(ESPACOS, " ").lowercase()

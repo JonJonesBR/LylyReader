@@ -578,9 +578,19 @@
 
     <string name="busca_capitulos_hint">Search chapters</string>
 
-    <string name="capitulos_dica_converter">Check chapters to convert them into an audiobook.</string>
+    <string name="capitulos_dica_converter">Select chapters for the audiobook (%1$d of %2$d)</string>
     <string name="capitulos_marcar_todos">Select all</string>
     <string name="capitulos_desmarcar_todos">Deselect all</string>
+    <string name="capitulos_marcar_resultados">Select results</string>
+    <string name="capitulos_desmarcar_resultados">Deselect results</string>
+    <string name="capitulos_contagem">To convert: %1$d of %2$d</string>
+    <string name="capitulos_contagem_ocultos">To convert: %1$d of %2$d · Hidden by search: %3$d</string>
+    <string name="capitulos_intervalo">Select range</string>
+    <string name="capitulos_intervalo_dica">Use positions 1 to %1$d in the full table of contents, even during a search. Previously selected chapters will stay selected.</string>
+    <string name="capitulos_de">From</string>
+    <string name="capitulos_ate">To</string>
+    <string name="capitulos_intervalo_invalido">Enter positions from 1 to %1$d in ascending order.</string>
+    <string name="capitulos_marcar">Select</string>
     <plurals name="gerar_audiobook_marcados">
         <item quantity="one">Selected chapter (%d)</item>
         <item quantity="many">Selected chapters (%d)</item>

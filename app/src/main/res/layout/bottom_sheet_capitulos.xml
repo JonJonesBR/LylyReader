@@ -28,13 +28,12 @@
         android:textAllCaps="true"
         android:letterSpacing="0.05"/>
 
-    <!-- Marcar capítulos para converter: dica e "Marcar todos" / "Desmarcar todos" -->
+    <!-- Contagem e ações para converter capítulos em audiobook -->
     <LinearLayout
         android:id="@+id/linhaCapitulosConverter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:orientation="vertical"
         android:paddingStart="20dp"
         android:paddingEnd="8dp"
         android:paddingBottom="8dp"
@@ -42,28 +41,38 @@
 
         <TextView
             android:id="@+id/tvCapitulosDicaConverter"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/capitulos_dica_converter"
-            android:textSize="12sp"
-            android:textColor="@color/color_on_surface_dim"/>
-
-        <TextView
-            android:id="@+id/tvCapitulosMarcarTodos"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:gravity="center"
-            android:paddingStart="12dp"
+            android:accessibilityLiveRegion="polite"
             android:paddingEnd="12dp"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:text="@string/capitulos_marcar_todos"
             android:textSize="14sp"
-            android:textStyle="bold"
-            android:textColor="?attr/colorPrimary"/>
+            android:textColor="@color/color_on_surface_muted"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCapitulosIntervalo"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:textAllCaps="false"
+                android:text="@string/capitulos_intervalo"/>
+
+            <Button
+                android:id="@+id/tvCapitulosMarcarTodos"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:textAllCaps="false"
+                android:text="@string/capitulos_marcar_todos"/>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Busca: só aparece em livros com muitos capítulos -->
