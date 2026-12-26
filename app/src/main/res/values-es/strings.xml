@@ -1086,7 +1086,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
 
     <!-- Meus livros: biblioteca (Fase N) -->
     <string name="bib_titulo">Biblioteca</string>
-    <string name="bib_buscar_hint">Buscar en la biblioteca</string>
+    <string name="bib_buscar_hint">Título o autor</string>
     <string name="bib_cd_buscar">Buscar en la biblioteca</string>
     <string name="bib_aba_todos">Todos</string>
     <string name="bib_aba_lendo">Leyendo</string>

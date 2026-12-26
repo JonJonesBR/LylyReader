@@ -25,8 +25,7 @@ data class LivroBiblioteca(
     val colecao: String? = null
 ) {
     // A mesma chave serve à busca e a todas as comparações de uma ordenação. copy() cria chaves novas.
-    internal val tituloParaBusca by lazy { semAcentos(titulo) }
-    internal val autorParaBusca by lazy { semAcentos(autor.orEmpty()) }
+    internal val chaveDeBusca by lazy { ChaveBuscaLivro(titulo, autor) }
 
     fun toJson(): String = JSONObject().apply {
         put("id", id)
@@ -133,13 +132,27 @@ private val marcasDeAcento = Regex("\\p{M}+")
 fun semAcentos(texto: String): String =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(marcasDeAcento, "").lowercase()
 
+private val espacosBusca = Regex("[\\s\\p{Z}]+")
+
+internal fun termosDaBusca(consulta: String): List<String> =
+    semAcentos(consulta).split(espacosBusca).filter { it.isNotEmpty() }
+
+/** Cada termo pode aparecer em qualquer posição do título ou do autor do mesmo livro. */
+internal class ChaveBuscaLivro(titulo: String, autor: String?) {
+    val titulo = semAcentos(titulo)
+    val autor = semAcentos(autor.orEmpty())
+
+    fun corresponde(termos: List<String>): Boolean =
+        termos.all { it in titulo || it in autor }
+}
+
 enum class AbaBiblioteca { TODOS, LENDO, COM_AUDIO, LIDOS, FAVORITOS, HISTORICO }
 
 /** Fração de leitura concluída considerada "terminou" (a partir daqui o livro sai de Lendo/Continuar). */
 const val PROGRESSO_CONCLUIDO = 0.98f
 
 /**
- * Filtra por aba e por texto de busca (título OU autor, sem diferenciar maiúsculas nem acentos).
+ * Filtra por aba e por texto de busca (título e autor, sem diferenciar maiúsculas nem acentos).
  * [progresso] devolve a fração lida (0..1) ou null se desconhecida.
  */
 fun filtrar(
@@ -149,7 +162,7 @@ fun filtrar(
     progresso: (LivroBiblioteca) -> Float?,
     temAudio: (LivroBiblioteca) -> Boolean
 ): List<LivroBiblioteca> {
-    val termo = semAcentos(consulta).trim()
+    val termos = termosDaBusca(consulta)
     return livros.filter { livro ->
         val naAba = when (aba) {
             AbaBiblioteca.TODOS -> true
@@ -159,7 +172,7 @@ fun filtrar(
             AbaBiblioteca.COM_AUDIO -> temAudio(livro)
             AbaBiblioteca.LIDOS -> progresso(livro)?.let { it >= PROGRESSO_CONCLUIDO } == true
         }
-        naAba && (termo.isEmpty() || termo in livro.tituloParaBusca || termo in livro.autorParaBusca)
+        naAba && (termos.isEmpty() || livro.chaveDeBusca.corresponde(termos))
     }
 }
 
@@ -172,10 +185,10 @@ fun ordenar(
 ): List<LivroBiblioteca> = when (ordem) {
     OrdemBiblioteca.PROGRESSO -> livros.sortedByDescending { progressos[it.id] }
     OrdemBiblioteca.RECENTES -> livros.sortedByDescending { it.abertoEm ?: it.adicionadoEm }
-    OrdemBiblioteca.TITULO -> livros.sortedBy { it.tituloParaBusca }
+    OrdemBiblioteca.TITULO -> livros.sortedBy { it.chaveDeBusca.titulo }
     OrdemBiblioteca.AUTOR -> livros.sortedWith(
-        compareBy<LivroBiblioteca> { it.autor.isNullOrBlank() }.thenBy { it.autorParaBusca }
-            .thenBy { it.tituloParaBusca }
+        compareBy<LivroBiblioteca> { it.autor.isNullOrBlank() }.thenBy { it.chaveDeBusca.autor }
+            .thenBy { it.chaveDeBusca.titulo }
     )
 }
 

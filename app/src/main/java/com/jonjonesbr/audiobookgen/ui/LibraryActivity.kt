@@ -15,6 +15,7 @@ import com.jonjonesbr.audiobookgen.domain.ModoDivisao
 import com.jonjonesbr.audiobookgen.domain.OpcoesVideo
 import com.jonjonesbr.audiobookgen.domain.ResolucaoVideo
 import com.jonjonesbr.audiobookgen.domain.ResumoBibliotecaRegras
+import com.jonjonesbr.audiobookgen.domain.termosDaBusca
 import com.jonjonesbr.audiobookgen.util.dpToPx
 import com.jonjonesbr.audiobookgen.util.ChaveDoPlayer
 import com.jonjonesbr.audiobookgen.util.mensagemDeErro
@@ -444,8 +445,9 @@ class LibraryActivity : BasePlayerActivity() {
         tvResumo.visibility = visivelComAudiobooks
         if (!semNenhum) atualizarResumo()
 
-        val filtrado = if (filtroBusca.isBlank()) audiobooks
-            else audiobooks.filter { it.nome.contains(filtroBusca, ignoreCase = true) }
+        val termos = termosDaBusca(filtroBusca)
+        val filtrado = if (termos.isEmpty()) audiobooks
+            else audiobooks.filter { it.chaveDeBusca.corresponde(termos) }
         val ordenado = when (sortMode) {
             SORT_MODE_NAME -> filtrado.sortedBy { it.nome.lowercase() }
             SORT_MODE_DATE -> filtrado.sortedByDescending { it.dataAdicionado }

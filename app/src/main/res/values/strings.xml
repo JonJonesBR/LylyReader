@@ -1098,7 +1098,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
 
     <!-- Meus livros: biblioteca (Fase N) -->
     <string name="bib_titulo">Library</string>
-    <string name="bib_buscar_hint">Search your library</string>
+    <string name="bib_buscar_hint">Title or author</string>
     <string name="bib_cd_buscar">Search the library</string>
     <string name="bib_aba_todos">All</string>
     <string name="bib_aba_lendo">Reading</string>

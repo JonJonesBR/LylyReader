@@ -96,6 +96,23 @@ class BibliotecaTest {
     }
 
     @Test
+    fun `busca combina termos no mesmo livro em qualquer ordem e respeita a aba`() {
+        val alvo = livro("1", "São Bernardo", "Graciliano Ramos")
+        val livros = listOf(alvo, livro("2", "Vidas Secas", "Graciliano Ramos"), livro("3", "São Bernardo"))
+        val consulta = "  RAMOS\u00a0  sao  "
+        assertEquals(listOf(alvo), filtrar(livros, AbaBiblioteca.TODOS, consulta, semProgresso, semAudio))
+        assertTrue(filtrar(livros, AbaBiblioteca.COM_AUDIO, consulta, semProgresso) { it.id == "2" }.isEmpty())
+    }
+
+    @Test
+    fun `busca aceita partes do titulo sem autor e limpar a consulta restaura a lista`() {
+        val alvo = livro("1", "Memórias Póstumas de Brás Cubas")
+        val livros = listOf(alvo, livro("2", "Dom Casmurro"))
+        assertEquals(listOf(alvo), filtrar(livros, AbaBiblioteca.TODOS, "bras mem", semProgresso, semAudio))
+        assertEquals(livros, filtrar(livros, AbaBiblioteca.TODOS, "  ", semProgresso, semAudio))
+    }
+
+    @Test
     fun `ordem recentes usa aberto em e cai para adicionado em`() {
         val livros = listOf(
             livro("a", "A", adicionadoEm = 10, abertoEm = 50),
