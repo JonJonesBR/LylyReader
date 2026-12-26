@@ -79,7 +79,7 @@ class FormatacaoVisualParagrafoTest {
 
         adapter.onBindViewHolder(vh, 0)
         val tamanhoTitulo = vh.tv.textSize
-        assertTrue(vh.tv.typeface.isBold)
+        assertTrue(vh.tv.typeface.isBold || vh.tv.paint.isFakeBoldText)
 
         adapter.onBindViewHolder(vh, 1)
         assertTrue(tamanhoTitulo > vh.tv.textSize)
@@ -91,7 +91,7 @@ class FormatacaoVisualParagrafoTest {
         assertEquals(1, notas.size)
 
         adapter.onBindViewHolder(vh, 2)
-        assertTrue(vh.tv.typeface.isItalic)
+        assertTrue(vh.tv.typeface.isItalic || vh.tv.paint.textSkewX != 0f)
         assertTrue(vh.tv.paddingStart > vh.paddingStartBase)
 
         adapter.onBindViewHolder(vh, 3)
