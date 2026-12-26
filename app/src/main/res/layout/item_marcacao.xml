@@ -88,6 +88,18 @@
     </LinearLayout>
 
     <ImageButton
+        android:id="@+id/editarNotaMarcacao"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_editar"
+        app:tint="?attr/colorPrimary"
+        android:visibility="gone"
+        android:contentDescription="@string/marcacoes_editar_nota"/>
+
+    <ImageButton
         android:id="@+id/removerMarcacao"
         android:layout_width="48dp"
         android:layout_height="48dp"

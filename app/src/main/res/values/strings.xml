@@ -1591,6 +1591,11 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="acoes_secao_audiobook">Audiobook</string>
     <string name="acoes_mais_opcoes">More options</string>
     <string name="marcacoes_titulo">Bookmarks &amp; highlights</string>
+    <string name="marcacoes_busca">Search text, notes or chapters</string>
+    <string name="marcacoes_todas">All</string>
+    <string name="marcacoes_editar_nota">Edit note</string>
+    <string name="marcacoes_adicionar_nota">Add note</string>
+    <string name="marcacoes_exportar_qtd">Export (%1$d)</string>
     <string name="marcacoes_sem_itens">No bookmarks or highlights in this book yet</string>
     <string name="marcacoes_exportar">Export</string>
     <string name="marcacoes_exportar_chooser">Share bookmarks and highlights</string>

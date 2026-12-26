@@ -1596,6 +1596,11 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="acoes_secao_audiobook">Audiobook</string>
     <string name="acoes_mais_opcoes">Mais opções</string>
     <string name="marcacoes_titulo">Marcadores e destaques</string>
+    <string name="marcacoes_busca">Buscar trecho, nota ou capítulo</string>
+    <string name="marcacoes_todas">Tudo</string>
+    <string name="marcacoes_editar_nota">Editar nota</string>
+    <string name="marcacoes_adicionar_nota">Adicionar nota</string>
+    <string name="marcacoes_exportar_qtd">Exportar (%1$d)</string>
     <string name="marcacoes_sem_itens">Nenhum marcador ou destaque neste livro ainda</string>
     <string name="marcacoes_exportar">Exportar</string>
     <string name="marcacoes_exportar_chooser">Compartilhar marcadores e destaques</string>

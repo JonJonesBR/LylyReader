@@ -108,6 +108,16 @@ object HighlightStore {
     }
 
     @Synchronized
+    fun editarNota(ctx: Context, id: String, nota: String) {
+        val atuais = loadAll(ctx)
+        val indice = atuais.indexOfFirst { it.id == id }
+        if (indice < 0 || atuais[indice].nota == nota) return
+        val novos = atuais.toMutableList()
+        novos[indice] = atuais[indice].copy(nota = nota, ts = System.currentTimeMillis())
+        save(ctx, novos)
+    }
+
+    @Synchronized
     fun remover(ctx: Context, id: String) {
         save(ctx, loadAll(ctx).filter { it.id != id })
     }
