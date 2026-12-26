@@ -1099,7 +1099,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
 
     <!-- Meus livros: biblioteca (Fase N) -->
     <string name="bib_titulo">Biblioteca</string>
-    <string name="bib_buscar_hint">Buscar na biblioteca</string>
+    <string name="bib_buscar_hint">Título ou autor</string>
     <string name="bib_cd_buscar">Buscar na biblioteca</string>
     <string name="bib_aba_todos">Todos</string>
     <string name="bib_aba_lendo">Lendo</string>

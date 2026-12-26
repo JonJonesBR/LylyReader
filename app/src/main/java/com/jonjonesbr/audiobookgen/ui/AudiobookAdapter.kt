@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.domain.ChaveBuscaLivro
 import com.jonjonesbr.audiobookgen.util.ChaveDoPlayer
 import com.jonjonesbr.audiobookgen.util.IdentidadeDoAudiobook
 import com.jonjonesbr.audiobookgen.util.formatarDuracao
@@ -44,6 +45,8 @@ data class AudiobookItem(
     /** Caminho no disco, quando o MediaStore informa (DATA): só serve para casar o cartão com o player. */
     val caminhoNoDisco: String? = null
 ) {
+    internal val chaveDeBusca by lazy { ChaveBuscaLivro(nome, autor) }
+
     /** Chave da capa em cache: muda com o arquivo (reconversão com o mesmo nome, arquivo ainda sendo gravado). */
     val chaveDaCapa: String get() = "$uri#$dataAdicionado#$tamanhoBytes"
 
