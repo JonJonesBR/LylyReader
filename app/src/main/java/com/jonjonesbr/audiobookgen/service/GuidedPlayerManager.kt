@@ -298,12 +298,16 @@ class GuidedPlayerManager(
                 oracaoChars = trecho.parte.texto.length
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                val fatorFala = perfil.aplicarTimbreDoTrecho(
-                    trecho.partesDasFalas,
-                    trecho.parte.charsAcumulados,
-                    trecho.parte.texto.length,
-                    paragrafoChars
-                )
+                val fatorFala = if (trecho.perfilVozPersonagem != null) {
+                    perfil.aplicarTimbreDoPersonagem(trecho.perfilVozPersonagem)
+                } else {
+                    perfil.aplicarTimbreDoTrecho(
+                        trecho.partesDasFalas,
+                        trecho.parte.charsAcumulados,
+                        trecho.parte.texto.length,
+                        paragrafoChars
+                    )
+                }
                 trechoFalhou = false
                 tocarTrecho(
                     trecho.arquivo,
@@ -348,9 +352,9 @@ class GuidedPlayerManager(
                 oracaoChars = segmento.tamanho
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                perfil.aplicarTimbreDoTrecho(null, 0, 0, 1) // vozes de personagem: só o timbre do livro
+                val fatorPersonagem = perfil.aplicarTimbreDoPersonagem(segmento.perfilVoz)
                 trechoFalhou = false
-                tocarTrecho(segmento.arquivo, segmento.speedVal * speedMultiplier)
+                tocarTrecho(segmento.arquivo, segmento.speedVal * speedMultiplier * fatorPersonagem)
                 if (!trechoFalhou) {
                     aoIniciar()
                     oracaoCompletada?.await()
@@ -409,12 +413,16 @@ class GuidedPlayerManager(
                 oracaoChars = unidade.oracao.texto.length
                 aguardarRetomada()
                 oracaoCompletada = CompletableDeferred()
-                val fatorFala = perfil.aplicarTimbreDoTrecho(
-                    unidade.partesDasFalas,
-                    unidade.oracao.charsAcumulados,
-                    unidade.oracao.texto.length,
-                    unidade.totalDasOracoes
-                )
+                val fatorFala = if (unidade.perfilVozPersonagem != null) {
+                    perfil.aplicarTimbreDoPersonagem(unidade.perfilVozPersonagem)
+                } else {
+                    perfil.aplicarTimbreDoTrecho(
+                        unidade.partesDasFalas,
+                        unidade.oracao.charsAcumulados,
+                        unidade.oracao.texto.length,
+                        unidade.totalDasOracoes
+                    )
+                }
                 trechoFalhou = false
                 val comandosAntes = comandosDeReproducao
                 // Só o multiplicador muda ao vivo (ação do usuário); speedVal é fixo dentro do parágrafo.
@@ -967,7 +975,8 @@ class GuidedPlayerManager(
                 }
 
                 val vozPersonagem = reproducaoPorFalantes.vozUnicaDePersonagem(index, vozNarrador)
-                val ehVozDePersonagem = vozPersonagem != null
+                val perfilPersonagem = reproducaoPorFalantes.perfilUnicoDePersonagem(index, vozNarrador)
+                val ehVozDePersonagem = vozPersonagem != null || perfilPersonagem != null
                 val voz = vozPersonagem ?: vozNarrador
                 val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motorNarrador)
                 val synthesizer = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
@@ -1017,7 +1026,8 @@ class GuidedPlayerManager(
                             speedVal = speedVal,
                             synthesizer = synthesizer,
                             velocidadeDaReserva = speedVal * speedMultiplier,
-                            aplicarTomDasFalas = !ehVozDePersonagem
+                            aplicarTomDasFalas = !ehVozDePersonagem,
+                            perfilVozPersonagem = perfilPersonagem
                         )
                     )
                     return@launch
@@ -1034,7 +1044,14 @@ class GuidedPlayerManager(
                 if (divisaoInicioRapido != null) {
                     inicioRapidoEdge.tocar(
                         PedidoInicioRapido(
-                            index, paragraphText, divisaoInicioRapido, voz, ritmo, speedVal, synthesizer
+                            index,
+                            paragraphText,
+                            divisaoInicioRapido,
+                            voz,
+                            ritmo,
+                            speedVal,
+                            synthesizer,
+                            perfilPersonagem
                         )
                     )
                     return@launch
@@ -1058,12 +1075,16 @@ class GuidedPlayerManager(
                         palavrasDoTrecho = carregarPalavrasEdge(motorEfetivo, audioFile, paragraphText, 0)
                         currentBaseSpeed = speedVal
                         aguardarRetomada()
-                        val fatorFala = perfil.aplicarTimbreDoTrecho(
-                            if (ehVozDePersonagem) null else perfil.partesParaTomDasFalas(paragraphText),
-                            0,
-                            paragraphText.length,
-                            paragraphText.length
-                        )
+                        val fatorFala = if (ehVozDePersonagem) {
+                            perfil.aplicarTimbreDoPersonagem(perfilPersonagem)
+                        } else {
+                            perfil.aplicarTimbreDoTrecho(
+                                perfil.partesParaTomDasFalas(paragraphText),
+                                0,
+                                paragraphText.length,
+                                paragraphText.length
+                            )
+                        }
                         trechoFalhou = false
                         tocarTrecho(audioFile, speedVal * speedMultiplier * fatorFala, paragraphText)
                         // Erro ao começar o trecho: o estado já mostra o erro; não sobrescreve com "tocando".

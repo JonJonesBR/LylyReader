@@ -15,9 +15,10 @@ import java.security.MessageDigest
  */
 data class SpeakerEdits(
     val aliases: Map<String, String> = emptyMap(),
-    val lines: Map<Pair<Int, Int>, String> = emptyMap()
+    val lines: Map<Pair<Int, Int>, String> = emptyMap(),
+    val genders: Map<String, SpeakerGender> = emptyMap()
 ) {
-    fun isEmpty() = aliases.isEmpty() && lines.isEmpty()
+    fun isEmpty() = aliases.isEmpty() && lines.isEmpty() && genders.isEmpty()
 
     /** Passa a tratar [fromId] como [toName]. Aliases que apontavam para [fromId] seguem para o novo destino. */
     fun withMerge(fromId: String, toName: String): SpeakerEdits {
@@ -33,6 +34,10 @@ data class SpeakerEdits(
         copy(lines = lines + ((paragraph to ordinal) to name))
 
     fun withoutLine(paragraph: Int, ordinal: Int): SpeakerEdits = copy(lines = lines - (paragraph to ordinal))
+
+    /** Define ou remove (com null) o gênero manual de um personagem. */
+    fun withGender(speakerId: String, gender: SpeakerGender?): SpeakerEdits =
+        if (gender == null) copy(genders = genders - speakerId) else copy(genders = genders + (speakerId to gender))
 
     companion object {
         val EMPTY = SpeakerEdits()
@@ -56,7 +61,13 @@ class SpeakerEditsStore(private val directory: File) {
                     lines[p to n] = obj.getString(key)
                 }
             }
-            SpeakerEdits(aliases, lines)
+            val genders = mutableMapOf<String, SpeakerGender>()
+            json.optJSONObject("genders")?.let { obj ->
+                obj.keys().forEach { key ->
+                    runCatching { SpeakerGender.valueOf(obj.getString(key)) }.getOrNull()?.let { genders[key] = it }
+                }
+            }
+            SpeakerEdits(aliases, lines, genders)
         }.getOrDefault(SpeakerEdits.EMPTY)
     }
 
@@ -72,6 +83,9 @@ class SpeakerEditsStore(private val directory: File) {
                 .put("content", fingerprint(paragraphs))
                 .put("aliases", JSONObject().apply { edits.aliases.forEach { (k, v) -> put(k, v) } })
                 .put("lines", JSONObject().apply { edits.lines.forEach { (k, v) -> put("${k.first}:${k.second}", v) } })
+            if (edits.genders.isNotEmpty()) {
+                json.put("genders", JSONObject().apply { edits.genders.forEach { (k, v) -> put(k, v.name) } })
+            }
             val target = fileFor(bookIdentity)
             val temp = File(directory, target.name + ".tmp")
             FileOutputStream(temp).use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }

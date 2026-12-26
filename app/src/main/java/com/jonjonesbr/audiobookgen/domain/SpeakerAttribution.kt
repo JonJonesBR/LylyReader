@@ -8,7 +8,8 @@ data class DetectedSpeaker(
     val id: String,
     val name: String,
     val utteranceCount: Int,
-    val voiceId: String? = null
+    val voiceId: String? = null,
+    val voiceProfile: PerfilVozPersonagem? = null
 )
 
 data class ParagraphSpeakerSegments(
@@ -17,7 +18,11 @@ data class ParagraphSpeakerSegments(
     val sourceText: String? = null
 )
 
-data class VoiceAssignedSegment(val text: String, val voiceId: String)
+data class VoiceAssignedSegment(
+    val text: String,
+    val voiceId: String,
+    val voiceProfile: PerfilVozPersonagem? = null
+)
 
 /** Confiança da atribuição offline de uma fala (orienta revisão e modo híbrido de IA). */
 enum class SpeechConfidence { HIGH, AMBIGUOUS }
@@ -29,13 +34,13 @@ data class SpeakerAttributionResult(
     /** Resolve cada segmento para uma voz; ausências sempre usam a voz do narrador. */
     fun voicePlan(paragraphIndex: Int, narratorVoiceId: String): List<VoiceAssignedSegment> {
         val paragraph = paragraphs.firstOrNull { it.paragraphIndex == paragraphIndex } ?: return emptyList()
-        val voicesBySpeaker = speakers.associate { it.id to it.voiceId }
+        val speakersById = speakers.associateBy { it.id }
         return paragraph.segments.map { segment ->
+            val speaker = speakersById[segment.speakerId]
             VoiceAssignedSegment(
                 text = segment.text,
-                voiceId = voicesBySpeaker[segment.speakerId]
-                    ?.takeIf(String::isNotBlank)
-                    ?: narratorVoiceId
+                voiceId = speaker?.voiceId?.takeIf(String::isNotBlank) ?: narratorVoiceId,
+                voiceProfile = speaker?.voiceProfile?.takeIf { it.ativo }
             )
         }
     }
@@ -50,10 +55,10 @@ data class SpeakerAttributionResult(
  */
 object OfflineSpeakerAttributor {
     const val NARRATOR_ID = "narrator"
-    const val MAX_CHARACTER_SPEAKERS = 15
+    const val MAX_CHARACTER_SPEAKERS = 40
 
     /** Subir quando o algoritmo mudar: os mapas em cache de versões anteriores são reanalisados. */
-    const val ANALYSIS_VERSION = 5
+    const val ANALYSIS_VERSION = 6
 
     /** Parágrafos sem fala depois dos quais a memória de cena (pronomes/personagens ativos) zera. */
     private const val SCENE_MAX_GAP = 10
@@ -69,14 +74,52 @@ object OfflineSpeakerAttributor {
      */
     private const val TITLE =
         "(?:(?<![\\p{L}\\p{N}])(?:(?i:o|a|the|el|la)\\s+)?$TITLE_ABBREVIATION\\s+)?"
-    private const val NAME = "$TITLE[\\p{Lu}][\\p{L}’'\\-]*(?:\\s+[\\p{Lu}][\\p{L}’'\\-]*){0,2}"
-    private const val VERBS_PT = "disse|diz|perguntou|pergunta|respondeu|responde|falou|fala|gritou|grita|sussurrou|sussurra|murmurou|murmura|comentou|comenta|retrucou|retruca|chamou|chama|resmungou|resmunga|pediu|pede|ordenou|ordena|exclamou|exclama|questionou|questiona|acrescentou|acrescenta|continuou|continua|insistiu|insiste|declarou|declara|explicou|explica|concluiu|conclui|replicou|replica|balbuciou|gemeu|berrou|bradou|rugiu|cochichou|sugeriu|sugere|ponderou|observou|observa|lembrou|lembra|avisou|alertou|gaguejou|interrompeu|completou|emendou|retorquiu|afirmou|afirma|negou|confessou|admitiu|rebateu|indagou|inquiriu|suspirou|suspira|riu|sorriu|anunciou|prosseguiu|sentenciou|confirmou|provocou|agradeceu|reclamou|protestou|concordou|repetiu|começou|fez|advertiu|prometeu|atalhou|gracejou|brincou|rosnou|grunhiu|cumprimentou"
-    private const val VERBS_EN = "said|says|asked|asks|replied|replies|answered|answers|whispered|whispers|shouted|shouts|cried|muttered|murmured|exclaimed|added|adds|continued|explained|demanded|called|yelled|snapped|sighed|laughed|remarked|declared|suggested|insisted|responded|inquired|announced|growled|stammered|gasped"
-    private const val VERBS_ES = "dijo|dice|preguntó|pregunta|respondió|susurró|gritó|murmuró|exclamó|añadió|contestó|replicó|comentó|explicó|insistió|declaró|sugirió|ordenó|suspiró|balbuceó|interrumpió|continuó|afirmó"
-    private const val VERB = "(?:$VERBS_PT|$VERBS_EN|$VERBS_ES)"
-    private const val VERBS_1P = "falei|respondi|perguntei|comentei|retruquei|murmurei|sussurrei|gritei|exclamei|observei|insisti|expliquei|concluí|acrescentei|continuei|sugeri|pedi|ordenei|admiti|confessei|rebati|suspirei|declarei|afirmei|avisei|lembrei|alertei|interrompi|completei|emendei|indaguei|questionei|prossegui|anunciei|fiz|comecei|repeti|concordei|protestei|agradeci|reclamei|provoquei"
+    private const val NAME_TOKEN = "[\\p{Lu}](?:[\\p{L}’'\\-]+|\\.)"
+    private const val NAME = "$TITLE$NAME_TOKEN(?:\\s+$NAME_TOKEN){0,2}"
+    private const val VERBS_PT =
+        "disse|diz|dizia|perguntou|pergunta|perguntava|respondeu|responde|respondia|falou|fala|falava|" +
+            "gritou|grita|gritava|sussurrou|sussurra|sussurrava|murmurou|murmura|murmurava|comentou|comenta|" +
+            "retrucou|retruca|chamou|chama|chamava|resmungou|resmunga|resmungava|pediu|pede|pedia|" +
+            "ordenou|ordena|ordenava|exclamou|exclama|exclamava|questionou|questiona|acrescentou|acrescenta|" +
+            "continuou|continua|continuava|insistiu|insiste|insistia|declarou|declara|explicou|explica|explicava|" +
+            "concluiu|conclui|replicou|replica|balbuciou|gemeu|berrou|berrava|bradou|rugiu|cochichou|" +
+            "sugeriu|sugere|ponderou|observou|observa|lembrou|lembra|avisou|alertou|gaguejou|interrompeu|" +
+            "completou|emendou|retorquiu|afirmou|afirma|negou|confessou|admitiu|rebateu|indagou|inquiriu|" +
+            "suspirou|suspira|riu|sorriu|anunciou|prosseguiu|sentenciou|confirmou|provocou|agradeceu|" +
+            "reclamou|protestou|concordou|repetiu|repetia|começou|fez|advertiu|prometeu|atalhou|gracejou|" +
+            "brincou|brincava|rosnou|grunhiu|cumprimentou|cortou|corrigiu|apontou|bufou|esbravejou|ofegou|" +
+            "chiou|zombou|ironizou|disparou|retomou|arrematou|devolveu|soltou|decretou|finalizou|argumentou|" +
+            "objetou|implorou|suplicou|esclareceu|informou|relatou|vociferou|uivou|sibilou|choramingou|chorou|" +
+            "soluçou|repreendeu|encorajou|convidou|desafiou|ameaçou|anuiu|assentiu|cantou|cantava|cantarolou|" +
+            "pigarreou|tossiu|arfou"
+    private const val VERBS_EN =
+        "said|says|asked|asks|replied|replies|answered|answers|whispered|whispers|shouted|shouts|cried|" +
+            "muttered|murmured|exclaimed|added|adds|continued|explained|demanded|called|yelled|snapped|" +
+            "sighed|laughed|remarked|declared|suggested|insisted|responded|inquired|announced|growled|" +
+            "stammered|gasped|interrupted|protested|agreed|sang|hummed"
+    private const val VERBS_ES =
+        "dijo|dice|decía|preguntó|pregunta|respondió|susurró|gritó|murmuró|exclamó|añadió|contestó|" +
+            "replicó|comentó|explicó|insistió|declaró|sugirió|ordenó|suspiró|balbuceó|interrumpió|" +
+            "continuó|afirmó|cantó|cantaba"
+    private const val ENCLITIC = "(?:-(?:lhe|lhes|me|te|nos|o|a))?"
+    private const val VERB = "(?:$VERBS_PT|$VERBS_EN|$VERBS_ES)$ENCLITIC"
+    private const val VERBS_1P =
+        "falei|respondi|perguntei|comentei|retruquei|murmurei|sussurrei|gritei|exclamei|observei|" +
+            "insisti|expliquei|concluí|acrescentei|continuei|sugeri|pedi|ordenei|admiti|confessei|" +
+            "rebati|suspirei|declarei|afirmei|avisei|lembrei|alertei|interrompi|completei|emendei|" +
+            "indaguei|questionei|prossegui|anunciei|fiz|comecei|repeti|concordei|protestei|agradeci|" +
+            "reclamei|provoquei"
     private const val PRONOUN = "(?:ele|ela|he|she|él|ella)"
-    private const val ROLE = "(?:velho|velha|homem|mulher|moça|moço|rapaz|garoto|garota|menino|menina|professor|professora|capitão|rei|rainha|doutor|doutora|padre|soldado|guarda|médico|médica|jovem|estranho|estranha|man|woman|boy|girl|stranger)"
+    private const val ROLE =
+        "(?:velho|velha|homem|mulher|moça|moço|rapaz|garoto|garota|menino|menina|professor|professora|" +
+            "capitão|rei|rainha|doutor|doutora|padre|soldado|guarda|médico|médica|jovem|estranho|estranha|" +
+            "barman|garçom|garçonete|computador|robô|voz|baleia|vogon|policial|juiz|juíza|prefeito|prefeita|" +
+            "piloto|marinheiro|presidente|ministro|ministra|chefe|gerente|motorista|enfermeira|enfermeiro|" +
+            "mestre|mestra|sacerdote|monge|cavaleiro|príncipe|princesa|criança|ancião|anciã|mordomo|" +
+            "empregada|porteiro|recepcionista|secretária|secretário|advogado|advogada|detetive|inspetor|" +
+            "inspetora|tenente|sargento|coronel|general|almirante|xerife|man|woman|boy|girl|stranger|" +
+            "bartender|computer|robot|voice|guard|officer|captain|doctor|camarero|camarera|guardia|" +
+            "anciano|anciana|computadora)"
 
     private val quotedSpeech = Regex("“[^”]+”|«[^»]+»|\"[^\"]+\"")
     /** Travessão, meias-riscas e barra horizontal usados como marcador de diálogo (cada livro usa um). */
@@ -84,17 +127,28 @@ object OfflineSpeakerAttributor {
     /** Marcador de diálogo: travessão fora de palavra, ou hífen simples isolado por espaços. */
     private val dashToken = Regex("(?<![\\p{L}\\p{N}])[$DASHES]|(?:^|(?<=\\s))-(?=\\s)")
     private val leadingDash = Regex("^[\\t ]*(?:[$DASHES]|-(?=\\s))")
-    private val afterName = Regex("^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+(?:\\p{L}+mente\\s+)?(?:(?i:a|o|the|el|la)\\s+)?($NAME)")
-    private val afterRole = Regex("^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+(?i:o|a|the|el|la)\\s+(?i:($ROLE))\\b")
-    private const val ADVERBIO = "(?:(?:\\p{L}+mente|também|então|logo|ainda|de novo)\\s+)?"
+    private const val ADVERBIO = "(?:(?:\\p{L}+mente|também|então|logo|ainda|de novo|afinal|agora)\\s+)?"
+    private val afterName = Regex(
+        "^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+$ADVERBIO(?:(?i:a|o|the|el|la)\\s+)?($NAME)"
+    )
+    private val afterRole = Regex(
+        "^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+$ADVERBIO(?i:o|a|um|uma|the|el|la|un|una)\\s+(?i:($ROLE))\\b"
+    )
     private val afterNameVerb = Regex("^[\\s,;:!?$DASHES-]*($NAME)\\s+$ADVERBIO(?i:$VERB)")
-    private val afterRoleVerb = Regex("^[\\s,;:!?$DASHES-]*(?i:o|a|the|el|la)\\s+(?i:($ROLE))\\s+$ADVERBIO(?i:$VERB)")
+    private val afterRoleVerb = Regex(
+        "^[\\s,;:!?$DASHES-]*(?i:o|a|um|uma|the|el|la|un|una)\\s+(?i:($ROLE))\\s+$ADVERBIO(?i:$VERB)"
+    )
     private val afterPronounVerb = Regex("^[\\s,;:!?$DASHES-]*(?i:($PRONOUN))\\s+$ADVERBIO(?i:$VERB)")
-    private val afterFirstPerson = Regex("^[\\s,;:!?$DASHES-]*(?:(?i:$VERB)\\s+(?i:eu)\\b|(?i:$VERBS_1P)\\b|(?i:eu)\\s+$ADVERBIO(?i:(?:$VERB|$VERBS_1P))\\b)")
-    private val afterCommonSubject = Regex("^[\\s,;:!?$DASHES-]*(?i:o|a|os|as|um|uma)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+$ADVERBIO(?i:$VERB)\\b")
-    private val afterPronoun = Regex("^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+(?i:($PRONOUN))\\b")
-    private val beforeName = Regex("($NAME)\\s+(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
-    private val beforePronoun = Regex("(?i:\\b($PRONOUN))\\s+(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
+    private val afterFirstPerson = Regex(
+        "^[\\s,;:!?$DASHES-]*(?:(?i:$VERB)\\s+(?i:eu)\\b|(?i:$VERBS_1P)\\b|" +
+            "(?i:eu)\\s+$ADVERBIO(?i:(?:$VERB|$VERBS_1P))\\b)"
+    )
+    private val afterCommonSubject = Regex(
+        "^[\\s,;:!?$DASHES-]*(?i:o|a|os|as|um|uma)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+$ADVERBIO(?i:$VERB)\\b"
+    )
+    private val afterPronoun = Regex("^[\\s,;:!?$DASHES-]*(?i:$VERB)\\s+$ADVERBIO(?i:($PRONOUN))\\b")
+    private val beforeName = Regex("($NAME)\\s+$ADVERBIO(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
+    private val beforePronoun = Regex("(?i:\\b($PRONOUN))\\s+$ADVERBIO(?i:$VERB)\\s*[:;,$DASHES-]?\\s*$")
     /** Fim de frase; o ponto de "Sr." não conta. */
     private val sentenceBreak = Regex("(?<=[.!?…])(?<!\\b$TITLE_ABBREVIATION)\\s+")
     private val leadingTitle = Regex("^$TITLE")
@@ -104,7 +158,12 @@ object OfflineSpeakerAttributor {
         "ele", "ela", "eles", "elas", "eu", "tu", "voce", "nos", "entao", "mas", "e", "o", "a", "os", "as",
         "um", "uma", "he", "she", "they", "i", "we", "you", "it", "the", "el", "la", "ella", "ninguem",
         "alguem", "todos", "agora", "depois", "assim", "porem", "quando", "enquanto", "ai", "ali", "and", "but",
-        "then", "so", "y", "pero", "entonces"
+        "then", "so", "y", "pero", "entonces", "quer", "nao", "bem", "ah", "oh", "oi", "ei", "ola", "vamos",
+        "quero", "sabe", "isso", "so", "humm", "hum", "ora", "oral", "pois", "sim", "claro", "talvez", "nunca",
+        "sempre", "tudo", "nada", "aqui", "onde", "como", "porque", "quem", "qual", "se", "nem", "ou", "ja",
+        "ainda", "muito", "mais", "menos", "bom", "boa", "meu", "minha", "seu", "sua", "nosso", "nossa",
+        "este", "esta", "esse", "essa", "aquele", "aquela", "beba", "escute", "olha", "olhe", "veja",
+        "venha", "espere", "desculpe", "obrigado", "obrigada", "deus"
     )
     private val titleTokens = setOf(
         "dona", "senhora", "sra", "srta", "senhorita", "seu", "senhor", "sr", "dom", "dr", "dra", "doutor",
@@ -244,7 +303,9 @@ object OfflineSpeakerAttributor {
             .take(maxCharacterSpeakers.coerceIn(0, MAX_CHARACTER_SPEAKERS))
             .map { it.key }
         val allowedSet = allowed.toSet()
-        val genders = allowed.associateWith { SpeakerGenderInferrer.infer(displayNames.getValue(it), paragraphs) }
+        val genders = allowed.associateWith { id ->
+            edits.genders[id] ?: SpeakerGenderInferrer.infer(displayNames.getValue(id), paragraphs)
+        }
 
         // Resolução em ordem de leitura, com memória de cena, vocativos e continuação de aspas.
         val recent = ArrayDeque<String>()
@@ -492,10 +553,19 @@ object OfflineSpeakerAttributor {
         return null
     }
 
-    /** "o velho" → personagem "O velho". */
+    /** "o velho" / "uma voz" → personagem "O velho" / "A voz" (unifica artigo indefinido com definido). */
     private fun roleAttribution(context: String, role: String): Attribution {
-        val article = Regex("(?i)\\b(o|a|the|el|la)\\s+${Regex.escape(role)}").find(context)?.groupValues?.get(1) ?: "o"
-        return Attribution(name = "${article.replaceFirstChar { it.uppercase() }} ${role.lowercase()}")
+        val rawArticle = Regex(
+            "(?i)\\b(o|a|um|uma|the|el|la|un|una)\\s+${Regex.escape(role)}"
+        ).find(context)?.groupValues?.get(1)?.lowercase() ?: "o"
+        val article = when (rawArticle) {
+            "um" -> "O"
+            "uma" -> "A"
+            "un" -> "El"
+            "una" -> "La"
+            else -> rawArticle.replaceFirstChar { it.uppercase() }
+        }
+        return Attribution(name = "$article ${role.lowercase()}")
     }
 
     private fun pronounAttribution(token: String): Attribution? = when (simplify(token)) {

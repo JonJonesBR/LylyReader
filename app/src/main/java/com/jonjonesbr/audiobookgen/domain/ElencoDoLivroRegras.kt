@@ -24,6 +24,8 @@ fun primeiraFalaDoPersonagem(
         ?: falas.firstOrNull()
         ?: return null
     val limpo = escolhida.replace(Regex("\\s+"), " ")
+        .trim('"', '“', '”', '«', '»', '‘', '’')
+        .trim()
     return if (limpo.length > limiteChars) {
         limpo.take((limiteChars - 1).coerceAtLeast(1)).trimEnd() + "…"
     } else {
@@ -59,9 +61,43 @@ fun elencoUsaMultiplosMotores(
     resolverMotor: (voiceId: String, fallbackEngine: String) -> String
 ): Boolean = motoresDistintosNoElenco(result, narratorVoiceId, narratorEngine, resolverMotor).size > 1
 
+/** Sugestão pronta de voz base + perfil opcional de timbre/entonação por personagem. */
+data class VozEPerfilSugerido(
+    val voiceId: String,
+    val voiceProfile: PerfilVozPersonagem? = null
+)
+
 /**
- * Monta sugestão automática de 1 toque para o elenco, priorizando vozes prontas do MESMO motor
- * do narrador para evitar múltiplos processos TTS em memória.
+ * Monta sugestão automática de 1 toque para o elenco, priorizando estritamente vozes prontas
+ * do MESMO motor do narrador, respeitando o gênero e criando variações sutis de timbre/entonação
+ * quando a mesma voz base precisa ser reaproveitada.
+ */
+@Suppress("LongParameterList")
+fun sugerirElencoAutomaticoComPerfis(
+    speakers: List<DetectedSpeaker>,
+    genders: Map<String, SpeakerGender>,
+    candidates: List<VoiceOption>,
+    narratorVoiceId: String?,
+    narratorLanguage: String?,
+    narratorEngine: String?,
+    isReady: (VoiceOption) -> Boolean
+): Map<String, VozEPerfilSugerido> {
+    val sugestoes = SpeakerVoiceSuggester.suggest(
+        speakers = speakers,
+        genders = genders,
+        candidates = candidates,
+        narratorVoiceId = narratorVoiceId,
+        narratorLanguage = narratorLanguage,
+        narratorEngine = narratorEngine,
+        isReady = isReady
+    )
+    return sugestoes.mapNotNull { s ->
+        s.voice?.let { s.speaker.id to VozEPerfilSugerido(it.id, s.voiceProfile) }
+    }.toMap()
+}
+
+/**
+ * Compatibilidade: devolve apenas o mapa id do personagem → id da voz sugerida.
  */
 @Suppress("LongParameterList")
 fun sugerirElencoAutomatico(
@@ -72,15 +108,12 @@ fun sugerirElencoAutomatico(
     narratorLanguage: String?,
     narratorEngine: String?,
     isReady: (VoiceOption) -> Boolean
-): Map<String, String> {
-    val sugestoes = SpeakerVoiceSuggester.suggest(
-        speakers = speakers,
-        genders = genders,
-        candidates = candidates,
-        narratorVoiceId = narratorVoiceId,
-        narratorLanguage = narratorLanguage,
-        narratorEngine = narratorEngine,
-        isReady = isReady
-    )
-    return sugestoes.mapNotNull { s -> s.voice?.let { s.speaker.id to it.id } }.toMap()
-}
+): Map<String, String> = sugerirElencoAutomaticoComPerfis(
+    speakers = speakers,
+    genders = genders,
+    candidates = candidates,
+    narratorVoiceId = narratorVoiceId,
+    narratorLanguage = narratorLanguage,
+    narratorEngine = narratorEngine,
+    isReady = isReady
+).mapValues { it.value.voiceId }

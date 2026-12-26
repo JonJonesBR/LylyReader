@@ -24,7 +24,10 @@ import com.jonjonesbr.audiobookgen.domain.SpeakerGender
 import com.jonjonesbr.audiobookgen.domain.SpeakerGenderInferrer
 import com.jonjonesbr.audiobookgen.domain.SpeakerVoiceSuggester
 import com.jonjonesbr.audiobookgen.domain.SpeechLines
+import com.jonjonesbr.audiobookgen.domain.VozEPerfilSugerido
+import com.jonjonesbr.audiobookgen.domain.comPerfisVoz
 import com.jonjonesbr.audiobookgen.domain.comVozes
+import com.jonjonesbr.audiobookgen.domain.primeiraFalaDoPersonagem
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineCache
 import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
@@ -112,8 +115,9 @@ class ReaderPersonagensController(
             val (resultado, generos) = withContext(Dispatchers.IO) {
                 val analisado =
                     PersonagensDoLivro.carregarOuAnalisar(activity, identidadeLivro, textos, capitulos, textoLimpo)
+                val edicoes = speakerEditsStore.load(identidadeLivro, textos)
                 analisado to analisado.speakers.associate {
-                    it.id to SpeakerGenderInferrer.infer(it.name, textos)
+                    it.id to (edicoes.genders[it.id] ?: SpeakerGenderInferrer.infer(it.name, textos))
                 }
             }
             val textoAtual = viewModel.textoEfetivo()?.paragrafos?.map { it.texto }
@@ -388,12 +392,16 @@ class ReaderPersonagensController(
         val edicoes = speakerEditsStore.load(identidade, textos)
         if (estado.labels.isEmpty() && edicoes.isEmpty()) return null
         val vozes = speakerAttributionStore.previousVoices(identidade, textos)
+        val perfis = speakerAttributionStore.previousVoiceProfiles(identidade, textos)
         val capitulos = viewModel.textoEfetivo()
             ?.takeIf { it.paragrafos.map { paragrafo -> paragrafo.texto } == textos }?.capitulos.orEmpty()
         val novo = OfflineSpeakerAttributor.analyze(textos, aiOverrides = estado.labels, edits = edicoes)
             .comVozes(vozes)
+            .comPerfisVoz(perfis)
         speakerAttributionStore.save(identidade, textos, novo, capitulos)
-        val generos = novo.speakers.associate { it.id to SpeakerGenderInferrer.infer(it.name, textos) }
+        val generos = novo.speakers.associate {
+            it.id to (edicoes.genders[it.id] ?: SpeakerGenderInferrer.infer(it.name, textos))
+        }
         activity.runOnUiThread {
             speakerAttribution = novo
             speakerGenders = generos
@@ -479,18 +487,25 @@ class ReaderPersonagensController(
                 return@launch
             }
             val resumo = sugestoes.joinToString("\n") { s ->
+                val rotuloVoz = s.voice?.let { v ->
+                    val perfil = s.voiceProfile?.resumoCurto()
+                    if (perfil == null) v.name else "${v.name} ($perfil)"
+                } ?: getString(R.string.character_voices_suggest_no_voice)
                 getString(
                     R.string.character_voices_suggest_line,
                     s.speaker.name,
                     rotuloGenero(s.speaker),
-                    s.voice?.name ?: getString(R.string.character_voices_suggest_no_voice)
+                    rotuloVoz
                 )
             }
             androidx.appcompat.app.AlertDialog.Builder(activity)
                 .setTitle(R.string.character_voices_suggest_title)
                 .setMessage(getString(R.string.character_voices_suggest_message, resumo))
                 .setPositiveButton(R.string.character_voices_suggest_apply) { _, _ ->
-                    aplicarVozesPersonagens(result, comVoz.associate { it.speaker.id to it.voice?.id })
+                    val mapa = comVoz.associate { s ->
+                        s.speaker.id to s.voice?.let { VozEPerfilSugerido(it.id, s.voiceProfile) }
+                    }
+                    aplicarVozesPersonagens(result, mapa)
                 }
                 .setNegativeButton(android.R.string.cancel) { _, _ -> mostrarListaVozesPersonagens(result) }
                 .exibir()
@@ -502,7 +517,21 @@ class ReaderPersonagensController(
         val edicoes = speakerEditsStore.load(caminhoArquivo, textos)
         val acoes = mutableListOf<Pair<String, () -> Unit>>(
             getString(R.string.character_voice_choose) to { abrirSeletorVozPersonagem(result, speaker) },
-            getString(R.string.character_voice_use_narrator) to { salvarVozPersonagem(result, speaker.id, null) },
+            getString(R.string.elenco_personalizar_voz) to { abrirPersonalizacaoVoz(result, speaker) },
+            getString(R.string.elenco_definir_genero) to {
+                PersonalizarVozPersonagemDialog.mostrarSeletorGenero(
+                    activity = activity,
+                    nomePersonagem = speaker.name,
+                    generoManualAtual = edicoes.genders[speaker.id],
+                    onEscolher = { novoGenero ->
+                        aplicarEdicaoManual { it.withGender(speaker.id, novoGenero) }
+                    },
+                    onCancelar = { mostrarListaVozesPersonagens(result) }
+                )
+            },
+            getString(R.string.character_voice_use_narrator) to {
+                aplicarVozesPersonagens(result, mapOf(speaker.id to null))
+            },
             getString(R.string.character_edit_lines) to { mostrarFalasDoPersonagem(result, speaker) },
             getString(R.string.character_edit_merge) to { escolherFusaoDePersonagem(result, speaker) }
         )
@@ -651,7 +680,10 @@ class ReaderPersonagensController(
                     selectedVoiceId = speaker.voiceId ?: narratorVoice,
                     onVoiceSelected = { voice ->
                         speakerVoiceDownloadFlow.verificarEBaixarSeNecessario(voice) {
-                            salvarVozPersonagem(result, speaker.id, voice.id)
+                            aplicarVozesPersonagens(
+                                result,
+                                mapOf(speaker.id to VozEPerfilSugerido(voice.id, speaker.voiceProfile))
+                            )
                         }
                     },
                     restorable = false
@@ -660,20 +692,41 @@ class ReaderPersonagensController(
         }
     }
 
-    private fun salvarVozPersonagem(
-        result: SpeakerAttributionResult,
-        speakerId: String,
-        voiceId: String?
-    ) = aplicarVozesPersonagens(result, mapOf(speakerId to voiceId))
+    private fun abrirPersonalizacaoVoz(result: SpeakerAttributionResult, speaker: DetectedSpeaker) {
+        val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
+            ?: ((appPrefs.vozSelecionada ?: "") to appPrefs.motorTts)
+        val motor = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
+        PersonalizarVozPersonagemDialog.mostrar(
+            activity = activity,
+            pedido = PedidoPersonalizarVoz(
+                nomePersonagem = speaker.name,
+                speakerId = speaker.id,
+                voiceId = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador,
+                fallbackEngine = motor,
+                falaExemplo = primeiraFalaDoPersonagem(result, speaker.id) ?: speaker.name,
+                perfilInicial = speaker.voiceProfile
+            ),
+            onSalvar = { novoPerfil ->
+                val vozBase = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador
+                aplicarVozesPersonagens(result, mapOf(speaker.id to VozEPerfilSugerido(vozBase, novoPerfil)))
+            },
+            onCancelar = { mostrarListaVozesPersonagens(result) }
+        )
+    }
 
-    /** Salva de uma vez as vozes de vários personagens (id do personagem → id da voz, null = narrador). */
+    /** Salva de uma vez as vozes e perfis de timbre de vários personagens (null = narrador). */
     private fun aplicarVozesPersonagens(
         result: SpeakerAttributionResult,
-        vozesPorPersonagem: Map<String, String?>
+        alteracoes: Map<String, VozEPerfilSugerido?>
     ) {
         val updated = result.copy(
             speakers = result.speakers.map {
-                if (it.id in vozesPorPersonagem) it.copy(voiceId = vozesPorPersonagem[it.id]) else it
+                if (it.id in alteracoes) {
+                    val alt = alteracoes[it.id]
+                    it.copy(voiceId = alt?.voiceId, voiceProfile = alt?.voiceProfile)
+                } else {
+                    it
+                }
             }
         )
         val paragraphs = speakerAnalysisParagraphs ?: return
@@ -690,7 +743,7 @@ class ReaderPersonagensController(
         ) {
             Log.w("ReaderActivity", "Não foi possível persistir o mapeamento de voz dos personagens")
         }
-        if (vozesPorPersonagem.values.any { !it.isNullOrBlank() }) {
+        if (alteracoes.values.any { it != null && (it.voiceId.isNotBlank() || it.voiceProfile?.ativo == true) }) {
             appPrefs.salvarVozesPersonagensAtivas(caminhoArquivo, true)
         }
         speakerAttribution = updated
@@ -728,9 +781,11 @@ private fun alternarModoPersonagensNoLivro(
 
 private fun nomeVozDoPersonagem(context: android.content.Context, speaker: DetectedSpeaker): String {
     val voiceId = speaker.voiceId ?: return context.getString(R.string.character_voice_narrator)
-    return VoiceCatalog.findAny(voiceId)?.name
+    val base = VoiceCatalog.findAny(voiceId)?.name
         ?: AndroidVoiceId.decode(voiceId)?.second
         ?: voiceId
+    val resumo = speaker.voiceProfile?.resumoCurto()
+    return if (resumo == null) base else "$base · $resumo"
 }
 
 /** Vozes oferecidas aos personagens: TODOS os motores (a síntese resolve o motor de cada voz). */

@@ -16,11 +16,15 @@ import com.jonjonesbr.audiobookgen.domain.DetectedSpeaker
 import com.jonjonesbr.audiobookgen.domain.ExtractTextUseCase
 import com.jonjonesbr.audiobookgen.domain.ExtractionResult
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
+import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerGender
 import com.jonjonesbr.audiobookgen.domain.SpeakerGenderInferrer
-import com.jonjonesbr.audiobookgen.domain.sugerirElencoAutomatico
+import com.jonjonesbr.audiobookgen.domain.VozEPerfilSugerido
+import com.jonjonesbr.audiobookgen.domain.primeiraFalaDoPersonagem
+import com.jonjonesbr.audiobookgen.domain.sugerirElencoAutomaticoComPerfis
 import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineCache
 import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -42,6 +46,7 @@ internal class LivroElencoController(
     private val sheet = ElencoDoLivroSheet(activity)
     private val downloadFlow by lazy { VoiceDownloadFlow(activity) }
     private val store by lazy { SpeakerAttributionStore(PersonagensDoLivro.pasta(activity)) }
+    private val editsStore by lazy { SpeakerEditsStore(PersonagensDoLivro.pasta(activity)) }
     private var cargaJob: Job? = null
 
     /** Liga o switch "Usar vozes dos personagens" e o botão "Elenco" no painel de gerar audiobook. */
@@ -114,8 +119,11 @@ internal class LivroElencoController(
         val resultado = PersonagensDoLivro.carregarOuAnalisar(
             activity, caminho, textos, capitulos, textoLimpo = true
         )
-        val generos = resultado.speakers.associate { it.id to SpeakerGenderInferrer.infer(it.name, textos) }
-        return DadosElencoLivro(caminho, textos, capitulos, resultado, generos)
+        val edicoes = editsStore.load(caminho, textos)
+        val generos = resultado.speakers.associate {
+            it.id to (edicoes.genders[it.id] ?: SpeakerGenderInferrer.infer(it.name, textos))
+        }
+        return DadosElencoLivro(caminho, textos, capitulos, resultado, generos, edicoes.genders)
     }
 
     private fun exibirFolha(
@@ -170,7 +178,7 @@ internal class LivroElencoController(
                 val candidatas = listarVozesParaElenco(activity, vozNarrador, motor)
                 val idioma = (candidatas.firstOrNull { it.id == vozNarrador } ?: VoiceCatalog.findAny(vozNarrador))
                     ?.language
-                sugerirElencoAutomatico(
+                sugerirElencoAutomaticoComPerfis(
                     speakers = dados.result.speakers,
                     genders = dados.generos,
                     candidates = candidatas,
@@ -197,19 +205,71 @@ internal class LivroElencoController(
     ) {
         val opcoes = arrayOf(
             activity.getString(R.string.character_voice_choose),
+            activity.getString(R.string.elenco_personalizar_voz),
+            activity.getString(R.string.elenco_definir_genero),
             activity.getString(R.string.character_voice_use_narrator)
         )
+        val (vozNarrador, motorSalvo) = obterVozEMotor()
+        val motor = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
         AlertDialog.Builder(activity)
             .setTitle(speaker.name)
             .setItems(opcoes) { _, which ->
-                if (which == 0) {
-                    abrirBottomSheetVoz(livro, dados, speaker, aoAlterar)
-                } else {
-                    salvarVozes(livro, dados, mapOf(speaker.id to null), aoAlterar)
+                when (which) {
+                    0 -> abrirBottomSheetVoz(livro, dados, speaker, aoAlterar)
+                    1 -> PersonalizarVozPersonagemDialog.mostrar(
+                        activity = activity,
+                        pedido = PedidoPersonalizarVoz(
+                            nomePersonagem = speaker.name,
+                            speakerId = speaker.id,
+                            voiceId = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador,
+                            fallbackEngine = motor,
+                            falaExemplo = primeiraFalaDoPersonagem(dados.result, speaker.id) ?: speaker.name,
+                            perfilInicial = speaker.voiceProfile
+                        ),
+                        onSalvar = { novoPerfil ->
+                            val vozBase = speaker.voiceId?.takeIf { it.isNotBlank() } ?: vozNarrador
+                            salvarVozes(
+                                livro, dados, mapOf(speaker.id to VozEPerfilSugerido(vozBase, novoPerfil)), aoAlterar
+                            )
+                        },
+                        onCancelar = { exibirFolha(livro, dados, aoAlterar) }
+                    )
+                    2 -> PersonalizarVozPersonagemDialog.mostrarSeletorGenero(
+                        activity = activity,
+                        nomePersonagem = speaker.name,
+                        generoManualAtual = dados.generosManuais[speaker.id],
+                        onEscolher = { novoGenero ->
+                            atualizarGeneroManual(livro, dados, speaker, novoGenero, aoAlterar)
+                        },
+                        onCancelar = { exibirFolha(livro, dados, aoAlterar) }
+                    )
+                    else -> salvarVozes(livro, dados, mapOf(speaker.id to null), aoAlterar)
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> exibirFolha(livro, dados, aoAlterar) }
             .show()
+    }
+
+    private fun atualizarGeneroManual(
+        livro: LivroBiblioteca,
+        dados: DadosElencoLivro,
+        speaker: DetectedSpeaker,
+        novoGenero: SpeakerGender?,
+        aoAlterar: (() -> Unit)?
+    ) {
+        activity.lifecycleScope.launch {
+            val novosManuais = withContext(Dispatchers.IO) {
+                val atual = editsStore.load(dados.caminho, dados.textos)
+                val editado = atual.withGender(speaker.id, novoGenero)
+                editsStore.save(dados.caminho, dados.textos, editado)
+                editado.genders
+            }
+            val generoEfetivo = novoGenero ?: withContext(Dispatchers.IO) {
+                SpeakerGenderInferrer.infer(speaker.name, dados.textos)
+            }
+            val novosGeneros = dados.generos + (speaker.id to generoEfetivo)
+            exibirFolha(livro, dados.copy(generos = novosGeneros, generosManuais = novosManuais), aoAlterar)
+        }
     }
 
     private fun abrirBottomSheetVoz(
@@ -231,7 +291,12 @@ internal class LivroElencoController(
                         selectedVoiceId = speaker.voiceId ?: vozNarrador,
                         onVoiceSelected = { voz ->
                             downloadFlow.verificarEBaixarSeNecessario(voz) {
-                                salvarVozes(livro, dados, mapOf(speaker.id to voz.id), aoAlterar)
+                                salvarVozes(
+                                    livro,
+                                    dados,
+                                    mapOf(speaker.id to VozEPerfilSugerido(voz.id, speaker.voiceProfile)),
+                                    aoAlterar
+                                )
                             }
                         },
                         restorable = false
@@ -244,16 +309,21 @@ internal class LivroElencoController(
     private fun salvarVozes(
         livro: LivroBiblioteca,
         dados: DadosElencoLivro,
-        alteracoes: Map<String, String?>,
+        alteracoes: Map<String, VozEPerfilSugerido?>,
         aoAlterar: (() -> Unit)?
     ) {
         val atualizado = dados.result.copy(
             speakers = dados.result.speakers.map {
-                if (it.id in alteracoes) it.copy(voiceId = alteracoes[it.id]) else it
+                if (it.id in alteracoes) {
+                    val alt = alteracoes[it.id]
+                    it.copy(voiceId = alt?.voiceId, voiceProfile = alt?.voiceProfile)
+                } else {
+                    it
+                }
             }
         )
         store.save(dados.caminho, dados.textos, atualizado, dados.capitulos)
-        if (alteracoes.values.any { !it.isNullOrBlank() }) {
+        if (alteracoes.values.any { it != null && (it.voiceId.isNotBlank() || it.voiceProfile?.ativo == true) }) {
             appPrefs.salvarVozesPersonagensAtivas(dados.caminho, true)
         }
         aoAlterar?.invoke()
@@ -267,7 +337,8 @@ private data class DadosElencoLivro(
     val textos: List<String>,
     val capitulos: List<Capitulo>,
     val result: SpeakerAttributionResult,
-    val generos: Map<String, SpeakerGender>
+    val generos: Map<String, SpeakerGender>,
+    val generosManuais: Map<String, SpeakerGender> = emptyMap()
 )
 
 private fun atualizarTextoAvisoGerar(aviso: TextView, ativo: Boolean) {

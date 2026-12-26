@@ -24,7 +24,11 @@ class SpeakerAttributionStore(private val directory: File) {
                 String(buffer, 0, lidos, Charsets.UTF_8)
             }
             val limite = cabeca.indexOf("\"$KEY_PARAGRAPHS\"").takeIf { it >= 0 } ?: cabeca.length
-            cabeca.substring(0, limite).contains("\"voice_id\"")
+            val trecho = cabeca.substring(0, limite)
+            trecho.contains("\"voice_id\"") ||
+                trecho.contains("\"tom_meios_tons\"") ||
+                trecho.contains("\"velocidade_pct\"") ||
+                trecho.contains("\"agudos_db\"")
         }.getOrDefault(false)
     }
 
@@ -101,6 +105,25 @@ class SpeakerAttributionStore(private val directory: File) {
         }.getOrDefault(emptyMap())
     }
 
+    /**
+     * Perfis de timbre/entonação já configurados (id do personagem → perfil) no mapa salvo do MESMO texto,
+     * para não perdê-los ao reanalisar o livro.
+     */
+    fun previousVoiceProfiles(bookIdentity: String, paragraphs: List<String>): Map<String, PerfilVozPersonagem> {
+        val file = bookIdentity.takeIf(String::isNotBlank)?.let(::cacheFile)?.takeIf(File::isFile)
+            ?: return emptyMap()
+        return runCatching {
+            val json = JSONObject(file.readText(Charsets.UTF_8))
+            if (json.optString(KEY_CONTENT) != contentFingerprint(paragraphs)) {
+                emptyMap()
+            } else {
+                json.getJSONArray(KEY_SPEAKERS).toSpeakerList()
+                    .mapNotNull { speaker -> speaker.voiceProfile?.takeIf { it.ativo }?.let { speaker.id to it } }
+                    .toMap()
+            }
+        }.getOrDefault(emptyMap())
+    }
+
     /** Salva por substituição atômica para que uma interrupção não deixe JSON parcial. */
     fun save(
         bookIdentity: String,
@@ -124,6 +147,11 @@ class SpeakerAttributionStore(private val directory: File) {
                             put("name", speaker.name)
                             put("utterance_count", speaker.utteranceCount)
                             speaker.voiceId?.let { put("voice_id", it) }
+                            speaker.voiceProfile?.takeIf { it.ativo }?.let { perfil ->
+                                if (perfil.tomMeiosTons != 0) put("tom_meios_tons", perfil.tomMeiosTons)
+                                if (perfil.agudosDb != 0) put("agudos_db", perfil.agudosDb)
+                                if (perfil.velocidadePct != 0) put("velocidade_pct", perfil.velocidadePct)
+                            }
                         })
                     }
                 })
@@ -206,12 +234,17 @@ class SpeakerAttributionStore(private val directory: File) {
 
     private fun JSONArray.toSpeakerList(): List<DetectedSpeaker> = List(length()) { index ->
         getJSONObject(index).let { item ->
+            val tom = item.optInt("tom_meios_tons", 0)
+            val agudos = item.optInt("agudos_db", 0)
+            val velocidade = item.optInt("velocidade_pct", 0)
+            val perfil = PerfilVozPersonagem(tom, agudos, velocidade).normalizado().takeIf { it.ativo }
             DetectedSpeaker(
                 id = item.getString("id"),
                 name = item.getString("name"),
                 utteranceCount = item.optInt("utterance_count", 0),
                 voiceId = item.optString("voice_id").takeIf { it.isNotBlank() }
-                    ?.let(com.jonjonesbr.audiobookgen.tts.ParadeeVozes::migrarVozKokoroRemovida)
+                    ?.let(com.jonjonesbr.audiobookgen.tts.ParadeeVozes::migrarVozKokoroRemovida),
+                voiceProfile = perfil
             )
         }
     }
@@ -250,17 +283,28 @@ class SpeakerAttributionStore(private val directory: File) {
 fun SpeakerAttributionResult.comVozes(vozes: Map<String, String>): SpeakerAttributionResult =
     if (vozes.isEmpty()) this else copy(speakers = speakers.map { it.copy(voiceId = vozes[it.id] ?: it.voiceId) })
 
+/** O mesmo resultado com os [perfis] de timbre/entonação já escolhidos (id do personagem → perfil). */
+fun SpeakerAttributionResult.comPerfisVoz(
+    perfis: Map<String, PerfilVozPersonagem>
+): SpeakerAttributionResult =
+    if (perfis.isEmpty()) {
+        this
+    } else {
+        copy(speakers = speakers.map { it.copy(voiceProfile = perfis[it.id] ?: it.voiceProfile) })
+    }
+
 /**
- * Analisa o livro (heurística local com as correções gravadas da IA e do usuário) e aplica as [vozes] já escolhidas.
- * Não grava: quem chama decide (o leitor e a migração da limpeza).
+ * Analisa o livro (heurística local com as correções gravadas da IA e do usuário) e aplica as [vozes]
+ * e [perfis] já escolhidos. Não grava: quem chama decide (o leitor e a migração da limpeza).
  */
 fun analisarPersonagens(
     pasta: File,
     identidade: String,
     textos: List<String>,
     vozes: Map<String, String>,
+    perfis: Map<String, PerfilVozPersonagem> = emptyMap(),
 ): SpeakerAttributionResult = OfflineSpeakerAttributor.analyze(
     textos,
     aiOverrides = SpeakerAiStore(pasta).load(identidade, textos).labels,
     edits = SpeakerEditsStore(pasta).load(identidade, textos),
-).comVozes(vozes)
+).comVozes(vozes).comPerfisVoz(perfis)

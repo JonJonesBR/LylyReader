@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
@@ -32,7 +33,8 @@ internal data class SegmentoParaReproduzir(
     val inicio: Int,
     val tamanho: Int,
     val arquivo: File,
-    val speedVal: Float
+    val speedVal: Float,
+    val perfilVoz: PerfilVozPersonagem? = null
 )
 
 /**
@@ -93,7 +95,9 @@ internal class ReproducaoPorFalantes(
         if (!vozesAtivas) return null
         val plano = speakerAttribution?.voicePlan(indice, vozNarrador)
         return plano?.takeIf {
-            it.isNotEmpty() && it.any { segmento -> segmento.voiceId != vozNarrador }
+            it.isNotEmpty() && it.any { segmento ->
+                segmento.voiceId != vozNarrador || segmento.voiceProfile?.ativo == true
+            }
         }
     }
 
@@ -159,7 +163,7 @@ internal class ReproducaoPorFalantes(
         val tamanho = segment.text.length
         estado.textCursor = (inicio + tamanho).coerceAtMost(pedido.paragraphText.length)
 
-        val segmento = SegmentoParaReproduzir(inicio, tamanho, audioFile, pedido.speedVal)
+        val segmento = SegmentoParaReproduzir(inicio, tamanho, audioFile, pedido.speedVal, segment.voiceProfile)
         return reproduzirEPausar(position, segmento, pedido)
     }
 
@@ -231,6 +235,12 @@ internal class ReproducaoPorFalantes(
         return true
     }
 }
+
+/** Perfil de timbre/entonação quando o parágrafo inteiro pertence a um único personagem personalizado. */
+internal fun ReproducaoPorFalantes.perfilUnicoDePersonagem(
+    indice: Int,
+    vozNarrador: String
+): PerfilVozPersonagem? = planoDoParagrafo(indice, vozNarrador)?.singleOrNull()?.voiceProfile?.takeIf { it.ativo }
 
 private fun sintetizadorParaSegmento(
     voiceId: String,

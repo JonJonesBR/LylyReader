@@ -46,7 +46,13 @@ object PersonagensDoLivro {
         val pasta = pasta(context)
         val store = SpeakerAttributionStore(pasta)
         store.load(caminho, textos)?.let { return it }
-        val novo = analisarPersonagens(pasta, caminho, textos, store.previousVoices(caminho, textos))
+        val novo = analisarPersonagens(
+            pasta,
+            caminho,
+            textos,
+            store.previousVoices(caminho, textos),
+            store.previousVoiceProfiles(caminho, textos),
+        )
         // Análise cancelada (o texto mudou) não grava: a do texto atual cuida disso.
         currentCoroutineContext().ensureActive()
         if (textoLimpo && !migracaoPendente(context, caminho) && store.save(caminho, textos, novo, capitulos)) {
