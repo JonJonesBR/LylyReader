@@ -33,16 +33,23 @@ class ConversaoComPersonagensRegrasTest {
     }
 
     @Test
-    fun soEpubTxtEMdTemCapitulosNaExtracao() {
-        assertTrue(ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao("EPUB"))
-        assertTrue(ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao("md"))
-        assertFalse(ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao("pdf"))
-        assertFalse(ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao("mobi"))
+    fun todosOsFormatosComCapitulosSaoReconhecidos() {
+        listOf("EPUB", "txt", "md", "pdf", "docx", "doc", "mobi", "fb2", "html", "htm", "azw3").forEach { ext ->
+            assertTrue(
+                "Esperava capítulos na extração para $ext",
+                ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao(ext)
+            )
+        }
+        assertFalse(ConversaoComPersonagensRegras.formatoTemCapitulosNaExtracao("rtf"))
     }
 
     @Test
-    fun pdfEDocxSemCapitulosNoMapaUsamOMapa() {
-        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, false, "pdf"))
-        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, false, "docx"))
+    fun pdfEDocxUsamOMapaQuandoEleTrazCapitulos() {
+        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, true, "pdf"))
+        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, true, "docx"))
+        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, true, "fb2"))
+        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, true, "azw3"))
+        assertFalse(ConversaoComPersonagensRegras.usarMapa(true, true, false, "pdf"))
+        assertTrue(ConversaoComPersonagensRegras.usarMapa(true, true, false, "rtf"))
     }
 }

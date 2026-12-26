@@ -77,6 +77,18 @@ def _split_into_chunks(text: str, limit: int) -> list[str]:
     return chunks
 
 
+def _normalize_for_match(text: str) -> str:
+    """Normaliza pequenas divergências de espaçamento, quebras de linha e hifenização sem alterar o conteúdo."""
+    if not text:
+        return ""
+    s = text.replace("\r\n", "\n").replace("\r", "\n")
+    s = s.replace("\u00ad", "").replace("\u00a0", " ")
+    # Rejunta palavras quebradas por hífen de fim de linha ("pala-\nvra" → "palavra").
+    s = re.sub(r"([A-Za-zÀ-ÖØ-öø-ÿ])-\n([A-Za-zÀ-ÖØ-öø-ÿ])", r"\1\2", s)
+    linhas = [re.sub(r"[ \t]+", " ", linha).strip() for linha in s.split("\n")]
+    return re.sub(r"\n{2,}", "\n\n", "\n".join(linhas)).strip()
+
+
 def _find_paragraph_range(source_texts: list[str], text: str) -> tuple[int, int] | None:
     """Intervalo [início, fim) de parágrafos cuja junção com linha em branco é exatamente [text]."""
     for start, source in enumerate(source_texts):
@@ -92,6 +104,33 @@ def _find_paragraph_range(source_texts: list[str], text: str) -> tuple[int, int]
     return None
 
 
+def _match_paragraphs_tolerant(source_texts: list[str], text: str) -> tuple[tuple[int, int] | None, bool]:
+    """Localiza o livro inteiro ou um trecho contínuo no mapa, tolerando pequenas diferenças de
+    espaçamento, quebra de linha ou hifenização. Devolve ((inicio, fim), eh_livro_inteiro)."""
+    if "\n\n".join(source_texts) == text:
+        return (0, len(source_texts)), True
+
+    norm_text = _normalize_for_match(text)
+    norm_sources = [_normalize_for_match(s) for s in source_texts]
+    if "\n\n".join(norm_sources) == norm_text:
+        return (0, len(source_texts)), True
+
+    found = _find_paragraph_range(source_texts, text)
+    if found is not None:
+        return found, False
+
+    found_norm = _find_paragraph_range(norm_sources, norm_text)
+    if found_norm is not None:
+        return found_norm, False
+
+    alnum_sources, _ = _alnum_index("\n\n".join(source_texts))
+    alnum_text, _ = _alnum_index(text)
+    if alnum_sources and alnum_sources == alnum_text:
+        return (0, len(source_texts)), True
+
+    return None, False
+
+
 def build_speaker_chunk_plan(
     text: str,
     attribution: dict,
@@ -99,19 +138,18 @@ def build_speaker_chunk_plan(
     chunk_limit: int,
     transform_text=None,
 ) -> dict | None:
-    """Build ordered (text, voice) chunks only when the sidecar exactly matches the book."""
+    """Build ordered (text, voice) chunks when the sidecar matches the book (tolerating minor spacing diffs)."""
     paragraphs = attribution.get("paragraphs") or []
     source_texts = [paragraph.get("source_text") for paragraph in paragraphs]
     if not paragraphs or any(source is None for source in source_texts):
         return None
     chapter_ranges = attribution.get("chapters") or []
-    if "\n\n".join(source_texts) != text:
-        # Pode ser um trecho contínuo do livro (ex.: um capítulo): usa só os parágrafos dele.
-        found = _find_paragraph_range(source_texts, text)
-        if found is None:
-            return None
-        paragraphs = paragraphs[found[0]:found[1]]
-        source_texts = source_texts[found[0]:found[1]]
+    matched_range, is_full_book = _match_paragraphs_tolerant(source_texts, text)
+    if matched_range is None:
+        return None
+    if not is_full_book:
+        paragraphs = paragraphs[matched_range[0]:matched_range[1]]
+        source_texts = source_texts[matched_range[0]:matched_range[1]]
         chapter_ranges = []
 
     voices_by_speaker = {

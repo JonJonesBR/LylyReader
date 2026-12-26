@@ -1357,6 +1357,19 @@ async def _processar_nucleo(
         except OSError as e:
             logger.warning(f"Não foi possível apagar o temporário da conversão: {e}")
 
+    ganhos_blocos = None
+    if len(set(chunk_voices)) > 1 and arquivos_validos and _is_wav(arquivos_validos[0]):
+        try:
+            from volume_balance import calcular_ganhos_por_voz
+            ganhos_voz = await asyncio.to_thread(
+                calcular_ganhos_por_voz, arquivos_validos, chunk_voices, voz
+            )
+            if any(abs(g - 1.0) >= 1e-3 for g in ganhos_voz.values()):
+                ganhos_blocos = [ganhos_voz.get(v, 1.0) for v in chunk_voices]
+                logger.info(f"Equilíbrio de volume multi-voz aplicado: {ganhos_voz}")
+        except Exception as e:
+            logger.warning(f"Não foi possível calcular equilíbrio de volume multi-voz: {e}")
+
     caps_com_ts: list = []
     trechos: list = []
     duracao_seg = 0.0
@@ -1367,7 +1380,7 @@ async def _processar_nucleo(
             ok_concat = await _com_batimento(
                 concatenar_grupo_com_pausa(
                     arquivos_validos, saida_tmp, pausa_ms, pausas_blocos, on_progress=_progresso_juncao,
-                    cancelado=lambda: _cancelar_flag, estrito=True,
+                    cancelado=lambda: _cancelar_flag, estrito=True, ganhos=ganhos_blocos,
                 ),
                 _cb, _pct_juncao, _msg_juncao,
             )
