@@ -1356,6 +1356,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="conv_pronto_titulo">Audiobook ready</string>
     <string name="conv_pronto_info">%1$s · %2$s · %3$s MB</string>
     <string name="conv_ouvir">Listen now</string>
+    <string name="conv_previa_escolher">Where would you like to start?</string>
+    <string name="conv_previa_continuar">Continue from the preview (about %1$s)</string>
+    <string name="conv_previa_inicio">Play from the beginning</string>
     <string name="conv_ouvir_previa">Listen to what is already generated</string>
     <string name="conv_previa_sem_blocos">No part is ready to listen to yet.</string>
     <string name="conv_previa_titulo">Preview: %1$s</string>

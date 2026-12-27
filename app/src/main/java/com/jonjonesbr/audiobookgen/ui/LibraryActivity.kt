@@ -70,6 +70,7 @@ import android.widget.Toast
 import androidx.core.widget.addTextChangedListener
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import com.jonjonesbr.audiobookgen.service.AudioPlayerService
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -535,7 +536,10 @@ class LibraryActivity : BasePlayerActivity() {
                 putExtra(com.jonjonesbr.audiobookgen.service.AudioPlayerService.EXTRA_CAMINHO, item.uri.toString())
                 putExtra(com.jonjonesbr.audiobookgen.service.AudioPlayerService.EXTRA_NOME, item.nome)
             }
-            ContextCompat.startForegroundService(this, intent)
+            ouvirComPrevia(dialogos, item.uri.toString()) { posicao ->
+                posicao?.let { intent.putExtra(AudioPlayerService.EXTRA_POSICAO_MS, it) }
+                ContextCompat.startForegroundService(this, intent)
+            }
             return
         }
         val intent = Intent().apply {

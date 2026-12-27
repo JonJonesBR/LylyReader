@@ -319,10 +319,11 @@ class ReaderConversaoController(
 
     /** Toca o audiobook recém-gerado e leva à biblioteca (mesmo fluxo do "Ouvir" em [ConversoesActivity]). */
     private fun abrirAudiobookGerado(caminhoMp3: String) {
-        // Ouvir o audiobook encerra a leitura guiada, como em [ouvirAudiobookDesteLivro].
-        guidedPlayerManager?.stop()
-        audiobookViewModel.iniciarPlayer(caminhoMp3, File(caminhoMp3).nameWithoutExtension)
-        activity.startActivity(Intent(activity, LibraryActivity::class.java))
+        activity.ouvirComPrevia(dialogos, caminhoMp3) { posicao ->
+            guidedPlayerManager?.stop()
+            audiobookViewModel.iniciarPlayer(caminhoMp3, File(caminhoMp3).nameWithoutExtension, posicao)
+            activity.startActivity(Intent(activity, LibraryActivity::class.java))
+        }
     }
 
     /**

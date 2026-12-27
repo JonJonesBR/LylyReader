@@ -40,6 +40,7 @@ import com.jonjonesbr.audiobookgen.domain.semExtensaoDeAudio
 import com.jonjonesbr.audiobookgen.service.ConversionQueueCoordinator
 import com.jonjonesbr.audiobookgen.service.ConversionWorker
 import com.jonjonesbr.audiobookgen.service.ControleDaConversao
+import com.jonjonesbr.audiobookgen.service.PreviaDaConversao
 import com.jonjonesbr.audiobookgen.service.QueueManager
 import com.jonjonesbr.audiobookgen.util.BatteryOptimizationHelper
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
@@ -320,10 +321,17 @@ class ConversoesActivity : AppCompatActivity() {
 
     /** Toca o que já foi gerado da conversão em andamento. Sem trecho pronto, avisa em vez de tocar. */
     private fun ouvirPrevia() {
+        val id = viewModel.trabalhoObservado ?: return
+        if (!PreviaDaConversao.emCurso(id)) return
         lifecycleScope.launch {
             val caminho = PythonEngineUseCase(applicationContext).gerarPrevia()
             if (caminho == null) {
                 Toast.makeText(this@ConversoesActivity, R.string.conv_previa_sem_blocos, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (id != viewModel.trabalhoObservado ||
+                !PreviaDaConversao.registrar(this@ConversoesActivity, id, caminho)
+            ) {
                 return@launch
             }
             val titulo = tituloNaTela(viewModel.uiState.value)
@@ -668,8 +676,10 @@ class ConversoesActivity : AppCompatActivity() {
         aviso.visibility = if (exportou) View.GONE else View.VISIBLE
         if (!exportou) aviso.setText(R.string.conv_exportar_falhou)
         findViewById<Button>(R.id.btnConvOuvir).setOnClickListener {
-            viewModel.iniciarPlayer(evento.caminho, nome)
-            irParaAba(LibraryActivity::class.java)
+            ouvirComPrevia(dialogos, evento.caminho) { posicao ->
+                viewModel.iniciarPlayer(evento.caminho, nome, posicao)
+                irParaAba(LibraryActivity::class.java)
+            }
         }
         findViewById<Button>(R.id.btnConvCompartilhar).setOnClickListener { compartilhar(evento) }
     }

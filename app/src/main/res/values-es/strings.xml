@@ -1344,6 +1344,9 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="conv_pronto_titulo">Audiolibro listo</string>
     <string name="conv_pronto_info">%1$s · %2$s · %3$s MB</string>
     <string name="conv_ouvir">Escuchar ahora</string>
+    <string name="conv_previa_escolher">¿Desde dónde quieres escuchar?</string>
+    <string name="conv_previa_continuar">Continuar desde la vista previa (aprox. %1$s)</string>
+    <string name="conv_previa_inicio">Escuchar desde el principio</string>
     <string name="conv_ouvir_previa">Escuchar lo ya generado</string>
     <string name="conv_previa_sem_blocos">Todavía no hay ningún trozo listo para escuchar.</string>
     <string name="conv_previa_titulo">Vista previa: %1$s</string>

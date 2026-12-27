@@ -81,4 +81,55 @@ object PlaybackProgressStore {
             }
         }
     }
+
+    /** Associação transitória da prévia. Fora de playback_progress para não entrar no backup de posições. */
+    internal class Previas(ctx: Context) {
+        private val dados = ctx.getSharedPreferences("previa_conversao", Context.MODE_PRIVATE)
+
+        data class Vinculo(
+            val previa: String,
+            val arquivo: String,
+            val copia: String?,
+            val duracao: Long,
+            val alterado: Long,
+            val bytes: Long,
+        )
+
+        fun registrar(id: String, caminho: String) {
+            dados.edit().putString("pedido", id).putString("temporario", caminho).apply()
+        }
+
+        fun temporarioDe(id: String): String? =
+            dados.getString("temporario", null)?.takeIf { dados.getString("pedido", null) == id }
+
+        fun vincular(vinculo: Vinculo) {
+            dados.edit()
+                .putString("previa", vinculo.previa)
+                .putString("arquivo", vinculo.arquivo)
+                .putString("copia", vinculo.copia)
+                .putLong("duracao", vinculo.duracao)
+                .putLong("alterado", vinculo.alterado)
+                .putLong("bytes", vinculo.bytes)
+                .apply()
+        }
+
+        fun vinculo(): Vinculo? {
+            val valores = dados.all
+            val previa = valores["previa"] as? String
+            val arquivo = valores["arquivo"] as? String
+            if (previa == null || arquivo == null) return null
+            return Vinculo(
+                previa,
+                arquivo,
+                valores["copia"] as? String,
+                valores["duracao"] as? Long ?: 0L,
+                valores["alterado"] as? Long ?: -1L,
+                valores["bytes"] as? Long ?: -1L,
+            )
+        }
+
+        fun desvincular() {
+            dados.edit().remove("arquivo").apply()
+        }
+    }
 }

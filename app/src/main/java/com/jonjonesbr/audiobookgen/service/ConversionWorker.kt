@@ -249,6 +249,7 @@ class ConversionWorker(
             val mensagem = applicationContext.getString(com.jonjonesbr.audiobookgen.R.string.erro_conversao_memoria)
             encerrarComErro(filaItemId, runToken, mensagem)
         } finally {
+            PreviaDaConversao.encerrar(id)
             ConversionWakeLock.release()
             ProcessosDeSintese.desconectarTodosOciosos(applicationContext)
             // O pedido não pode sobreviver ao worker: a próxima execução começa sem pausa/cancelamento pendente.
@@ -517,6 +518,7 @@ class ConversionWorker(
         val etiquetas = metadados?.etiquetas(nomeDaConversao ?: TextosDeNotificacao.tituloDoArquivo(arquivo))
         val retomada = inputData.getString(KEY_REINICIAR_JOB)
             ?: if (runAttemptCount > 0) "continuar" else ""
+        PreviaDaConversao.iniciar(id)
         val result = if (speakerMapPath != null && textoComMapa != null) {
             engine.processarTexto(
                 texto = textoComMapa,
@@ -582,6 +584,10 @@ class ConversionWorker(
                             .gravar(applicationContext, result.caminho, it.toString())
                     }.onFailure { Log.w("ConversionWorker", "Falha ao registrar a cópia exportada", it) }
                 }
+                PreviaDaConversao.encerrar(id)
+                PreviaDaConversao.concluir(
+                    applicationContext, id, arquivoGerado, exportacao.getOrNull()?.destUri?.toString()
+                )
                 notif.mostrarConcluida(
                     result.caminho, nomeDaConversao ?: TextosDeNotificacao.nomeDaConversao(result.caminho)
                 )
