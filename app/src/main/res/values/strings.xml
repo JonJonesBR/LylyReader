@@ -889,7 +889,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Upgraded book cast: detects more characters and genders, lets you switch between character voices or narrator-only per book, and customizes pitch, pacing, and timbre for each character (including in audiobooks).\n• More natural reading and narration: headings, quotes, lists, and scene breaks now have editorial formatting and natural pauses, plus an option to skip footnotes aloud.\n• Custom highlight color: pick preset or custom colors for the active sentence in guided reading, automatically adapted to Light, Sepia, and Dark themes.\n• Faster guided reading and audiobook generation with balanced volume across voices and lower battery and memory usage.</string>
+    <string name="release_notes_corpo">• Customize the colors of the app, page, and text. Adjust the color, style, and opacity of guided reading highlights.\n• Search by title and author together. In a book, see the chapter and a preview for each match and jump back to your previous spot.\n• Filter bookmarks and highlights, edit notes, and export annotated highlights. Hear a pronunciation in a sentence from the book before saving.\n• Set a daily reading and listening goal. Select chapter ranges when creating audiobooks and see the estimated finish time as you listen.\n• Extend the sleep timer or resume guided reading or an audiobook from the point where you set the timer.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
