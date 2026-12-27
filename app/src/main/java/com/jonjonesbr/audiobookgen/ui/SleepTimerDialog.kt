@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.Date
 
+class RetornoSoneca(val destino: String, val tocar: () -> Unit)
+
 /**
  * Diálogo de seleção do sleep timer, compartilhado entre o mini-player ([BasePlayerActivity])
  * e a leitura guiada ([ReaderActivity]). Presets de 1 toque (5/10/20/30/60/90/120 min) + slider
@@ -73,7 +75,12 @@ object SleepTimerDialog {
      *  ou null quando a soneca não é para uma sessão de leitura guiada (ex.: mini-player de
      *  áudio convertido). Repassado a SleepTimerManager.start() para travar a soneca à sessão
      *  certa — ver SleepTimerManager.armedToken. */
-    fun show(activity: AppCompatActivity, sessionToken: Long? = null) {
+    fun show(
+        activity: AppCompatActivity,
+        sessionToken: Long? = null,
+        aoArmar: () -> Unit = {},
+        retorno: () -> RetornoSoneca? = { null },
+    ) {
         val stm = SleepTimerManager
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_sleep_timer, null)
         val dialog = BottomSheetDialog(activity)
@@ -81,10 +88,14 @@ object SleepTimerDialog {
         dialog.abrirExpandida()
         dialog.manterAcimaDaBarraDeNavegacao(view)
 
+        val voltar = view.findViewById<Button>(R.id.btnSonecaVoltar)
+        configurarRetorno(voltar, dialog, retorno())
+
         val btnFimDoCapitulo = view.findViewById<Button>(R.id.btnSonecaFimCapitulo)
         if (sessionToken != null) {
             btnFimDoCapitulo.visibility = View.VISIBLE
             btnFimDoCapitulo.setOnClickListener {
+                aoArmar()
                 stm.armarFimDoCapitulo(sessionToken)
                 Toast.makeText(activity, R.string.toast_sleep_timer_fim_capitulo, Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
@@ -97,6 +108,8 @@ object SleepTimerDialog {
                 stm.cancel()
                 if (fechar) Toast.makeText(activity, R.string.toast_sleep_timer_off, Toast.LENGTH_SHORT).show()
             } else {
+                aoArmar()
+                if (!fechar) configurarRetorno(voltar, dialog, retorno())
                 stm.start(min * MS_POR_MINUTO, sessionToken)
                 if (fechar) {
                     val hora = horaDaPausa(activity, min * MS_POR_MINUTO)
@@ -107,6 +120,16 @@ object SleepTimerDialog {
             if (fechar) dialog.dismiss()
         }
 
+        configurarPresets(activity, view) { aplicar(it) }
+        view.findViewById<Button>(R.id.btnSonecaOff).setOnClickListener { aplicar(0) }
+        configurarPersonalizada(activity, view, ::aplicar)
+        configurarAcrescimo(view, R.id.btnSonecaMais5, ACRESCIMO_CURTO)
+        configurarAcrescimo(view, R.id.btnSonecaMais15, ACRESCIMO_LONGO)
+        dialog.show()
+        observarContagem(activity, dialog, view)
+    }
+
+    private fun configurarPresets(activity: Activity, view: View, aplicar: (Int) -> Unit) {
         val idsPresets = listOf(
             R.id.btnSoneca5, R.id.btnSoneca10, R.id.btnSoneca20, R.id.btnSoneca30,
             R.id.btnSoneca60, R.id.btnSoneca90, R.id.btnSoneca120
@@ -119,12 +142,16 @@ object SleepTimerDialog {
                 setOnClickListener { aplicar(min) }
             }
         }
-        view.findViewById<Button>(R.id.btnSonecaOff).setOnClickListener { aplicar(0) }
-        configurarPersonalizada(activity, view, ::aplicar)
-        configurarAcrescimo(view, R.id.btnSonecaMais5, ACRESCIMO_CURTO)
-        configurarAcrescimo(view, R.id.btnSonecaMais15, ACRESCIMO_LONGO)
-        dialog.show()
-        observarContagem(activity, dialog, view)
+    }
+
+    private fun configurarRetorno(botao: Button, dialog: BottomSheetDialog, retorno: RetornoSoneca?) {
+        botao.isVisible = retorno != null
+        if (retorno == null) return
+        botao.text = botao.context.getString(R.string.sleep_timer_voltar, retorno.destino)
+        botao.setOnClickListener {
+            dialog.dismiss()
+            retorno.tocar()
+        }
     }
 
     private fun horaDaPausa(activity: Activity, restanteMs: Long): String =

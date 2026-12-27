@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.service.SleepTimerManager
 import com.jonjonesbr.audiobookgen.util.textosDaSoneca
 import kotlinx.coroutines.flow.combine
@@ -27,7 +28,9 @@ class ReaderSonecaController(
     private var dialogoTroca: AlertDialog? = null
 
     data class Callbacks(
-        val obterTokenSessaoGuided: () -> Long?,
+        val obterManager: () -> GuidedPlayerManager?,
+        val paragrafoVisivel: () -> Int?,
+        val tocarDesde: (Int) -> Unit,
         val pausarGuided: () -> Unit,
         val pausarPlayerSeTocando: () -> Unit,
         val onAtualizarSoneca: (rotulo: String, descricao: String) -> Unit,
@@ -36,8 +39,18 @@ class ReaderSonecaController(
     fun mostrarDialogoSleepTimer() {
         // Passa o token da sessão de leitura guiada vigente nesta Activity: se o timer
         // expirar, só ela (não uma sessão futura/diferente) deve ser pausada.
-        val token = callbacks.obterTokenSessaoGuided()
-        SleepTimerDialog.show(activity, token)
+        val manager = callbacks.obterManager()
+        val caminho = manager?.caminhoArquivo
+        SleepTimerDialog.show(activity, manager?.sessionToken, aoArmar = {
+            manager?.guardarInicioSoneca(callbacks.paragrafoVisivel())
+        }) {
+            val indice = manager?.inicioSoneca() ?: return@show null
+            RetornoSoneca(activity.getString(R.string.notif_paragrafo, indice + 1)) {
+                if (callbacks.obterManager() === manager && manager.caminhoArquivo == caminho &&
+                    manager.inicioSoneca() == indice
+                ) callbacks.tocarDesde(indice)
+            }
+        }
     }
 
     fun observarSleepTimer() {
@@ -50,7 +63,7 @@ class ReaderSonecaController(
                     // vigente no momento do start()) — evita pausar uma sessão diferente da
                     // que estava tocando quando a soneca foi ligada (ex.: soneca ligada para o
                     // player de áudio convertido, ou para uma leitura guiada já substituída).
-                    val token = callbacks.obterTokenSessaoGuided()
+                    val token = callbacks.obterManager()?.sessionToken
                     if (token != null && stm.armedToken == token) {
                         callbacks.pausarGuided()
                     }
@@ -88,7 +101,7 @@ class ReaderSonecaController(
      */
     private fun atualizarPerguntaDeTroca(tokenPendente: Long?) {
         val stm = SleepTimerManager
-        if (tokenPendente == null || tokenPendente != callbacks.obterTokenSessaoGuided() || !stm.isActive) {
+        if (tokenPendente == null || tokenPendente != callbacks.obterManager()?.sessionToken || !stm.isActive) {
             dialogoTroca?.dismiss()
             dialogoTroca = null
             return

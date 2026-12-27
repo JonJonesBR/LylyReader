@@ -753,6 +753,22 @@ class GuidedPlayerManager(
         _state.update { it.copy(progressPct = 0f, palavraAtual = null) }
     }
 
+    fun guardarInicioSoneca(visivel: Int? = null) {
+        val indice = currentIndex.takeIf { it in paragraphs.indices } ?: visivel ?: return
+        val texto = paragraphs.getOrNull(indice)?.texto ?: return
+        SleepTimerManager.registrarInicio(caminhoArquivo, guiada = true) {
+            appPrefs.salvarInicioSonecaGuiada(caminhoArquivo, AppPrefs.InicioGuiada(indice, texto.hashCode()))
+        }
+    }
+
+    fun inicioSoneca(): Int? {
+        val inicio = appPrefs.inicioSonecaGuiada(caminhoArquivo)
+        if (inicio == null || paragraphs.isEmpty()) return null
+        // O texto pode ter sido limpo desde a ativação. Reencontra o parágrafo sem gravar seu conteúdo.
+        val estimado = inicio.indice.coerceIn(paragraphs.indices)
+        return maisPerto(TextosDosParagrafos(paragraphs), estimado) { it.hashCode() == inicio.hashTexto }
+    }
+
     fun setParagraphs(newParagraphs: List<Paragrafo>, capitulos: List<Capitulo> = emptyList()) {
         atualizarCapitulosDaTransicao(newParagraphs, capitulos)
         // Idempotente: se o conteúdo é o mesmo (ex.: reconexão ao reabrir o leitor), apenas

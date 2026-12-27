@@ -35,6 +35,17 @@
         android:paddingBottom="12dp"
         tools:text="Timer de sono"/>
 
+    <Button
+        android:id="@+id/btnSonecaVoltar"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="8dp"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        tools:text="Ouvir de onde liguei o timer · 32:10"/>
+
     <LinearLayout
         android:id="@+id/linhaSonecaProlongar"
         android:layout_width="match_parent"

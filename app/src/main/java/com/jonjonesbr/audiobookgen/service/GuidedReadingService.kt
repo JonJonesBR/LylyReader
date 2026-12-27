@@ -327,7 +327,9 @@ class GuidedReadingService : Service() {
                 if (proximo <= 0) {
                     SleepTimerManager.cancel()
                 } else {
-                    SleepTimerManager.start(proximo * MS_POR_MINUTO, GuidedPlaybackBridge.currentToken)
+                    val manager = GuidedPlaybackBridge.manager
+                    manager?.guardarInicioSoneca()
+                    SleepTimerManager.start(proximo * MS_POR_MINUTO, manager?.sessionToken)
                 }
                 refreshNotificacao()
             }
