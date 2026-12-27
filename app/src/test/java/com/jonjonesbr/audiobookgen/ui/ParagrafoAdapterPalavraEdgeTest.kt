@@ -28,7 +28,7 @@ class ParagrafoAdapterPalavraEdgeTest {
     @Test
     fun aplicarPalavraAtualAplicaSpanComCorDoTemaEProtegeLimites() {
         val texto = SpannableString("Olá mundo")
-        texto.aplicarPalavraAtual(4..99, TemaLeitura.ESCURO)
+        texto.aplicarPalavraAtual(4..99, Grifo(TemaLeitura.ESCURO))
 
         val spans = texto.getSpans(0, texto.length, SpanDaPalavraAtual::class.java)
         assertEquals(1, spans.size)

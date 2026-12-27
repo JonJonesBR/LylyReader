@@ -70,8 +70,9 @@ class TextoComGrifo @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val linhas = layout ?: return
-        val conteudo = text as? Spanned ?: return
+        val linhas = layout
+        val conteudo = text as? Spanned
+        if (linhas == null || conteudo == null) return
         if (conteudo.nextSpanTransition(-1, conteudo.length, MarcaGuiada::class.java) == conteudo.length) return
         val marcas = conteudo.getSpans(0, conteudo.length, MarcaGuiada::class.java)
         canvas.withTranslation(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat()) {

@@ -802,9 +802,6 @@ internal fun View.estaDentroDe(pai: View?): Boolean =
 internal class SpanDaPalavraAtual(cor: Int, estilo: EstiloGrifo) : MarcaGuiada(cor, estilo)
 
 /** Aplica destaque discreto da palavra ativa no parágrafo em narração (função de topo pelo limite do detekt). */
-internal fun SpannableString.aplicarPalavraAtual(intervalo: IntRange, tema: TemaLeitura) =
-    aplicarPalavraAtual(intervalo, Grifo(tema))
-
 internal fun SpannableString.aplicarPalavraAtual(
     intervalo: IntRange,
     grifo: Grifo
