@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
     private fun abrirAudiobook(caminho: String, nome: String): Boolean {
         val appPrefs = AppPrefs(this)
         return when (appPrefs.playerConversaoConcluida) {
-            "app" -> { tocarNoApp(caminho, nome); false }
+            "app" -> { tocarNoApp(caminho, nome); true }
             "sistema" -> { abrirComAppExterno(caminho); false }
             else -> {
                 audiobookPendente = caminho to nome
@@ -105,15 +105,9 @@ class MainActivity : AppCompatActivity() {
                     .setNegativeButton(R.string.dialog_escolher_player_outro) { _, _ ->
                         appPrefs.playerConversaoConcluida = "sistema"
                         abrirComAppExterno(caminho)
+                        finish()
                     }
                     .setCancelable(false)
-                    .setOnDismissListener {
-                        // Na rotação o diálogo é fechado junto com a activity antiga; a nova pergunta de novo.
-                        if (!isChangingConfigurations) {
-                            audiobookPendente = null
-                            finish()
-                        }
-                    }
                     .exibir()
                 true
             }
@@ -121,13 +115,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tocarNoApp(caminho: String, nome: String) {
-        val servico = Intent(this, AudioPlayerService::class.java).apply {
-            action = AudioPlayerService.ACTION_INICIAR
-            putExtra(AudioPlayerService.EXTRA_CAMINHO, caminho)
-            putExtra(AudioPlayerService.EXTRA_NOME, nome)
+        audiobookPendente = caminho to nome
+        ouvirComPrevia(dialogos, caminho, aoCancelar = { finish() }) { posicao ->
+            val servico = Intent(this, AudioPlayerService::class.java).apply {
+                action = AudioPlayerService.ACTION_INICIAR
+                putExtra(AudioPlayerService.EXTRA_CAMINHO, caminho)
+                putExtra(AudioPlayerService.EXTRA_NOME, nome)
+                posicao?.let { putExtra(AudioPlayerService.EXTRA_POSICAO_MS, it) }
+            }
+            androidx.core.content.ContextCompat.startForegroundService(this, servico)
+            startActivity(Intent(this, LibraryActivity::class.java))
+            audiobookPendente = null
+            finish()
         }
-        androidx.core.content.ContextCompat.startForegroundService(this, servico)
-        startActivity(Intent(this, LibraryActivity::class.java))
     }
 
     private fun abrirComAppExterno(caminho: String) {

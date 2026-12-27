@@ -619,7 +619,11 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    internal var trabalhoObservado: java.util.UUID? = null
+        private set
+
     private fun observarTrabalho(workId: java.util.UUID) {
+        trabalhoObservado = workId
         observacaoJob?.cancel()
         var handled = false
         observacaoJob = viewModelScope.launch {
@@ -812,12 +816,13 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
 
     // ── Player Principal ──────────────────────────────────────────────────────
 
-    fun iniciarPlayer(caminho: String, nome: String) {
+    fun iniciarPlayer(caminho: String, nome: String, posicaoMs: Long? = null) {
         val ctx = getApplication<Application>()
         val intent = Intent(ctx, AudioPlayerService::class.java).apply {
             action = AudioPlayerService.ACTION_INICIAR
             putExtra(AudioPlayerService.EXTRA_CAMINHO, caminho)
             putExtra(AudioPlayerService.EXTRA_NOME, nome)
+            posicaoMs?.let { putExtra(AudioPlayerService.EXTRA_POSICAO_MS, it) }
         }
         ctx.startForegroundService(intent)
     }
