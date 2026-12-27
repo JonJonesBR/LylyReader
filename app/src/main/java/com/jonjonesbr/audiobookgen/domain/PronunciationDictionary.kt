@@ -31,6 +31,8 @@ class PronunciationDictionary(entries: List<PronunciationEntry>) {
 
     fun isEmpty(): Boolean = entries.isEmpty()
 
+    fun contemCorrespondencia(texto: String): Boolean = pattern?.containsMatchIn(texto) == true
+
     fun apply(text: String): String {
         val regex = pattern ?: return text
         return regex.replace(text) { match -> find(match.value)?.spoken ?: match.value }

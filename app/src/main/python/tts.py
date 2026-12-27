@@ -1307,7 +1307,7 @@ def motor_da_voz(voz: str) -> str:
 
 async def converter_tts_auto(
     texto: str, voz: str, arquivo_saida: str,
-    velocidade: str = "+0%", tom: str = "+0Hz"
+    velocidade: str = "+0%", tom: str = "+0Hz", *, aplicar_pronuncias: bool = True
 ) -> bool:
     """Dispatcher Edge/Gemini/ONNX conforme a voz selecionada (Auto-Routing)."""
     # Garante o diretório-pai do arquivo de saída (job dir pode ter sumido entre rodadas).
@@ -1318,7 +1318,8 @@ async def converter_tts_auto(
     except Exception:
         pass
     voz = migrar_voz_kokoro_removida(voz)
-    texto = _pronuncias.aplicar(texto)  # dicionário de pronúncia do usuário, antes de normalizar
+    if aplicar_pronuncias:
+        texto = _pronuncias.aplicar(texto)  # antes de normalizar
     texto = _normalizar_texto(
         texto,
         idioma=idioma_da_fala(voz),

@@ -9,7 +9,9 @@ import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
+import androidx.core.view.descendants
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -163,6 +165,27 @@ class AcoesDoParagrafoTest {
         assertFalse(dialogo.isShowing)
         assertEquals(listOf("chuva"), palavrasEscolhidas)
         assertNull(GuidedPlaybackBridge.manager)
+    }
+
+    @Test
+    fun ouvirNaFraseUsaEdicaoAtualSemFecharNemSalvar() = comLeitor { scenario, livro, _ ->
+        scenario.onActivity { a ->
+            val ouvidos = mutableListOf<String>()
+            val fluxo = OuvirNoFluxo({ ouvidos.add(it) }, {}, "A chuva caiu.")
+            PronunciationDialog.show(a, "chuva", livro.absolutePath, onOuvir = fluxo)
+            val dialogo = dialogoAberto()
+            val views = (requireNotNull(dialogo.window).decorView as ViewGroup).descendants
+            val campo = views.filterIsInstance<EditText>().last()
+            campo.setText("xuva")
+            views.filterIsInstance<TextView>().first {
+                it.text.toString() == a.getString(R.string.pron_listen_sentence)
+            }.performClick()
+            dialogo.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+            assertEquals(listOf("A xuva caiu.", "xuva"), ouvidos)
+            assertTrue(dialogo.isShowing)
+            dialogo.cancel()
+            assertNull(PronunciationDialog.dicionarioEfetivo(a, livro.absolutePath).find("chuva"))
+        }
     }
 
     @Test
@@ -334,7 +357,10 @@ class AcoesDoParagrafoTest {
                 primeiroVisivel = { null },
                 total = { TEXTOS.size },
                 onAbrirPronuncia = { PronunciationDialog.showManager(a, livro.absolutePath) },
-                onAbrirPronunciaDaPalavra = { palavrasEscolhidas.add(it) },
+                onAbrirPronunciaDaPalavra = { palavra, frase ->
+                    assertEquals(TEXTOS[4].substringAfter(". "), frase)
+                    palavrasEscolhidas.add(palavra)
+                },
                 onAbrirAparencia = {},
                 onAbrirSleepTimer = {},
                 marcacoes = { marcacoes.acoesPorIndice() },

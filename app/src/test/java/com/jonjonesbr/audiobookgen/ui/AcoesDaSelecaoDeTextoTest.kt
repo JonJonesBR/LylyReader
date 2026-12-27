@@ -14,7 +14,7 @@ class AcoesDaSelecaoDeTextoTest {
         gerarAudio = { chamadas += "gerar:$it" },
         selecionarVarios = { chamadas += "varios:$it" },
         destacar = { p, i, f -> chamadas += "destacar:$p:$i:$f" },
-        pronuncia = { chamadas += "pronuncia:$it" },
+        pronuncia = { p, t -> chamadas += "pronuncia:$p:${t.inicio}:${t.texto}" },
         definir = { chamadas += "definir:$it" },
         excluirOcorrencias = { chamadas += "excluir:$it" },
         aoAbrir = {},
@@ -38,7 +38,7 @@ class AcoesDaSelecaoDeTextoTest {
         executar(AcaoDaBarraDeSelecao.COMPARAR_VOZES)
         assertEquals(
             listOf(
-                "gerar:Irene", "destacar:4:1:6", "pronuncia:Irene", "varios:4", "definir:Irene", "comparar:Irene",
+                "gerar:Irene", "destacar:4:1:6", "pronuncia:4:1:Irene", "varios:4", "definir:Irene", "comparar:Irene",
             ),
             chamadas,
         )

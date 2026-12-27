@@ -5,6 +5,8 @@ import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
+import com.jonjonesbr.audiobookgen.domain.MotorParagrafoPython
+import com.jonjonesbr.audiobookgen.domain.PronunciationDictionary
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.domain.SinteseResult
 import com.jonjonesbr.audiobookgen.util.SynthesisWakeLock
@@ -49,18 +51,7 @@ interface TtsSynthesizer {
             onnxEngine: () -> OnnxTtsEngine
         ): TtsSynthesizer {
             substitutoParaTestes?.let { return it(motorEfetivo) }
-            val doMotor = when (MotorTts.deId(motorEfetivo)) {
-                MotorTts.ONNX -> OnnxTtsSynthesizer(context, onnxEngine)
-                MotorTts.KOKORO -> KokoroTtsSynthesizer(context)
-                MotorTts.POCKET -> PocketTtsSynthesizer(context)
-                MotorTts.PHONON -> PhononTtsSynthesizer(context)
-                MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
-                MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
-                else -> PythonTtsSynthesizer(pythonUseCase, motorEfetivo, SecurePreferences.getGeminiKeys(context))
-            }
-            val semNotas = SinteseSemNotasRodape(doMotor) {
-                com.jonjonesbr.audiobookgen.data.AppPrefs(context).pularNotasRodapeNaFala
-            }
+            val semNotas = motorSemNotas(motorEfetivo, context, pythonUseCase, onnxEngine, previaPronuncia = false)
             val doLivro by lazy { com.jonjonesbr.audiobookgen.data.PronunciationBookStore.doApp(context) }
             val comPronuncia = PronunciationSynthesizer(semNotas) {
                 com.jonjonesbr.audiobookgen.domain.DicionarioDoLivro.efetivo(
@@ -69,6 +60,41 @@ interface TtsSynthesizer {
                 )
             }
             return comCpuAcordada(context, comPronuncia)
+        }
+
+        /** A prévia já traz o rascunho aplicado. Não passar pelo dicionário salvo novamente. */
+        fun paraPreviaPronuncia(
+            motorEfetivo: String,
+            context: Context,
+            pythonUseCase: PythonEngineUseCase,
+        ): TtsSynthesizer {
+            substitutoParaTestes?.let { return it(motorEfetivo) }
+            val motor = motorSemNotas(motorEfetivo, context, pythonUseCase, { OnnxTtsEngine(context) }, true)
+            return comCpuAcordada(context, PronunciationSynthesizer(motor) { PronunciationDictionary.EMPTY })
+        }
+
+        private fun motorSemNotas(
+            motorEfetivo: String,
+            context: Context,
+            pythonUseCase: PythonEngineUseCase,
+            onnxEngine: () -> OnnxTtsEngine,
+            previaPronuncia: Boolean,
+        ): TtsSynthesizer {
+            val doMotor = when (MotorTts.deId(motorEfetivo)) {
+                MotorTts.ONNX -> OnnxTtsSynthesizer(context, onnxEngine)
+                MotorTts.KOKORO -> KokoroTtsSynthesizer(context)
+                MotorTts.POCKET -> PocketTtsSynthesizer(context)
+                MotorTts.PHONON -> PhononTtsSynthesizer(context)
+                MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
+                MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
+                else -> PythonTtsSynthesizer(
+                    pythonUseCase,
+                    MotorParagrafoPython(motorEfetivo, SecurePreferences.getGeminiKeys(context), previaPronuncia)
+                )
+            }
+            return SinteseSemNotasRodape(doMotor) {
+                com.jonjonesbr.audiobookgen.data.AppPrefs(context).pularNotasRodapeNaFala
+            }
         }
 
         /** Segura a CPU acordada durante cada síntese (ver [SinteseComCpuAcordada]). */
@@ -459,8 +485,7 @@ class AndroidTtsSynthesizer(private val context: Context) : TtsSynthesizer {
  */
 class PythonTtsSynthesizer(
     private val pythonUseCase: PythonEngineUseCase,
-    private val motor: String,
-    private val geminiKey: String
+    private val configuracao: MotorParagrafoPython
 ) : TtsSynthesizer {
     private val TAG = "PythonTtsSynthesizer"
     @Volatile private var ultimoErro: String? = null
@@ -469,8 +494,8 @@ class PythonTtsSynthesizer(
 
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         val velocidade = TtsRate.fromRitmo(ritmo)
-        val resultado = executarComPolitica(motor) {
-            pythonUseCase.sintetizarParagrafo(texto, voz, velocidade, motor, geminiKey)
+        val resultado = executarComPolitica(configuracao.motor) {
+            pythonUseCase.sintetizarParagrafo(texto, voz, velocidade, configuracao)
         }
         return when (resultado) {
             is SinteseResult.Success -> {

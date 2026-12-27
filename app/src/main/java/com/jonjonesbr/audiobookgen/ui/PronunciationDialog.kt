@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 internal class OuvirNoFluxo(
     private val tocar: (String) -> Unit,
     val aoMostrar: (AlertDialog) -> Unit,
+    val frase: String? = null,
 ) : (String) -> Unit {
     override fun invoke(texto: String) = tocar(texto)
 }
@@ -161,6 +162,20 @@ object PronunciationDialog {
             }
             addView(campoPalavra)
             addView(campoFalada)
+            val fluxo = onOuvir as? OuvirNoFluxo
+            fluxo?.frase?.let { frase ->
+                addView(TextView(activity).apply { text = frase })
+                addView(linkDoDialogo(activity, R.string.pron_listen_sentence, R.color.color_primary).apply {
+                    setOnClickListener {
+                        val previa = previaNaFrase(
+                            frase, campoPalavra.text.toString(), campoFalada.text.toString(),
+                            dicionarioEfetivo(activity, caminhoDoLivro)
+                        )
+                        if (previa == null) campoPalavra.error = activity.getString(R.string.pron_not_in_sentence)
+                        else fluxo(previa)
+                    }
+                })
+            }
             addView(botaoRemover)
         }
 

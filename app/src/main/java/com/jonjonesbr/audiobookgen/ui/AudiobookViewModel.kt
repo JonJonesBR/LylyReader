@@ -842,7 +842,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
      * Fala EXATAMENTE [texto] com a voz/motor indicados (usado para ouvir uma pronúncia do dicionário;
      * a prévia comum de voz pode tocar um clipe fixo em vez do texto).
      */
-    fun ouvirTexto(voz: String, ritmo: Int, motor: String, texto: String, caminhoDoLivro: String? = null) {
+    fun ouvirTexto(voz: String, ritmo: Int, motor: String, texto: String) {
         if (_uiState.value.amostraGerando || texto.isBlank()) return
         _uiState.update { it.copy(amostraGerando = true, statusMessage = getApplication<Application>().getString(R.string.status_gerando_amostra)) }
         val geracao = geracaoDaAmostra.value
@@ -850,9 +850,8 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
             val app = getApplication<android.app.Application>()
             val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
             val caminho = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(motorEfetivo, app, pythonEngine, caminhoDoLivro) {
-                    com.jonjonesbr.audiobookgen.tts.OnnxTtsEngine(app)
-                }.synthesize(texto, voz, ritmo)
+                com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.paraPreviaPronuncia(motorEfetivo, app, pythonEngine)
+                    .synthesize(texto, voz, ritmo)
             }
             // Pedido cancelado por pararPreview: não toca nem mexe no "gerando" (rb-24).
             if (geracao != geracaoDaAmostra.value) return@launch

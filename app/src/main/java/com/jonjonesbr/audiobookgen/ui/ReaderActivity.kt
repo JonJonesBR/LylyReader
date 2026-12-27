@@ -357,7 +357,7 @@ class ReaderActivity : BasePlayerActivity() {
                 onAbrirMarcacoes = { marcacoesController.mostrarDialogListarMarcacoes() },
                 marcacoes = { marcacoesController.acoesPorIndice() },
                 onAbrirPronuncia = { vozController.abrirDicionarioPronuncia() },
-                onAbrirPronunciaDaPalavra = { vozController.abrirPronunciaDaPalavra(it) },
+                onAbrirPronunciaDaPalavra = vozController::abrirPronunciaDaPalavra,
                 onAbrirAparencia = { aparenciaController.mostrarBottomSheet() },
                 onAbrirSleepTimer = { sonecaController.mostrarDialogoSleepTimer() },
                 onPrepararCapitulo = { preparoController.abrir() },
@@ -719,7 +719,7 @@ class ReaderActivity : BasePlayerActivity() {
                 else guidedReadingBarController?.onParagrafoToque(indice)
             },
             onDestacarTrecho = { i, inicio, fim -> marcacoesController.mostrarDialogDestacarTrecho(i, inicio, fim) },
-            onDefinirPronuncia = { vozController.abrirPronunciaDaPalavra(it) },
+            onDefinirPronuncia = vozController::abrirPronunciaDaPalavra,
             onCompararVozes = { voiceSelectionDelegate.abrirSeletorVozes(it) },
             onGerarAudioDoTrecho = { trecho -> retornoController.gerarAudioDoTrecho(trecho) },
             comAudio = !somenteLeitura,

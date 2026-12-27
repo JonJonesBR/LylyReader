@@ -11,6 +11,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -284,14 +285,16 @@ class ReaderVozController(
      * segurada, levar o contador a zero e retomar por um instante.
      */
     fun ouvirPronuncia(texto: String) {
-        val manager = guidedPlayerManager ?: return
+        // No "Ler sem áudio", uma prévia pedida explicitamente não precisa iniciar a leitura guiada.
+        val (voz, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
+            ?: GuidedBookPrefsStore.load(activity, caminhoArquivo)?.let { it.voz to it.motor }
+            ?: appPrefs.motorTts.let { (appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(it).id) to it }
         val segura = pausaParaOuvir.segurar()
-        val (voz, motorSalvo) = manager.vozEMotorDoLivro()
         val motor = VoiceCatalog.effectiveEngine(voz, motorSalvo)
         val chave = SecurePreferences.getGeminiKeys(activity)
         audiobookViewModel.pararPreview()
         audiobookViewModel.prepararConfiguracoesPython(motor, chave, appPrefs.pausaMs, caminhoArquivo)
-        audiobookViewModel.ouvirTexto(voz, appPrefs.ritmo, motor, texto, caminhoArquivo)
+        audiobookViewModel.ouvirTexto(voz, appPrefs.ritmo, motor, texto)
         soltarAoFimDaPrevia(segura)
     }
 
@@ -323,7 +326,8 @@ class ReaderVozController(
     }
 
     /** Diálogo de uma palavra (toque longo): a guiada pausa enquanto o diálogo e o "Ouvir" estiverem abertos. */
-    fun abrirPronunciaDaPalavra(palavra: String) {
-        PronunciationDialog.show(activity, palavra, caminhoDoLivro = caminhoArquivo, onOuvir = ouvirNoFluxo)
+    fun abrirPronunciaDaPalavra(palavra: String, frase: String?) {
+        val previa = OuvirNoFluxo(::ouvirPronuncia, pausaParaOuvir::acompanhar, frase)
+        PronunciationDialog.show(activity, palavra, caminhoDoLivro = caminhoArquivo, onOuvir = previa)
     }
 }

@@ -91,6 +91,8 @@
     <string name="pron_hint_spoken">How it is spoken</string>
     <string name="pron_save">Save</string>
     <string name="pron_listen">Listen</string>
+    <string name="pron_listen_sentence">Listen in sentence</string>
+    <string name="pron_not_in_sentence">This word is not in the sentence.</string>
     <string name="pron_saved">Pronunciation saved.</string>
     <string name="pron_removed">Pronunciation removed.</string>
     <string name="pron_manage_title">Pronunciation dictionary</string>
