@@ -61,8 +61,10 @@ internal object PreviaDaConversao {
 
     data class Ponto(val previa: String, val ms: Int)
 
-    fun ponto(ctx: Context, caminho: String): Ponto? {
-        val dados = Previas(ctx).vinculo() ?: return null
+    fun ponto(ctx: Context, caminho: String): Ponto? =
+        Previas(ctx).vinculo()?.let { pontoValido(ctx, caminho, it) }
+
+    private fun pontoValido(ctx: Context, caminho: String, dados: Previas.Vinculo): Ponto? {
         val copia = dados.copia
         // A exportação grava em Downloads e a aba Audiobooks lê a mesma linha pela coleção Audio.
         val naAba = copia?.let(::idDoMediaStore)?.let { "content://media/external/audio/media/$it" }

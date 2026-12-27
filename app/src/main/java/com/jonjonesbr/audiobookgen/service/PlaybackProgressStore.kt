@@ -115,9 +115,12 @@ object PlaybackProgressStore {
 
         fun vinculo(): Vinculo? {
             val valores = dados.all
+            val previa = valores["previa"] as? String
+            val arquivo = valores["arquivo"] as? String
+            if (previa == null || arquivo == null) return null
             return Vinculo(
-                valores["previa"] as? String ?: return null,
-                valores["arquivo"] as? String ?: return null,
+                previa,
+                arquivo,
                 valores["copia"] as? String,
                 valores["duracao"] as? Long ?: 0L,
                 valores["alterado"] as? Long ?: -1L,
