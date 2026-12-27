@@ -1,5 +1,9 @@
 package com.jonjonesbr.audiobookgen.data
 
+import com.jonjonesbr.audiobookgen.domain.CoresApp
+import com.jonjonesbr.audiobookgen.domain.CoresLeitura
+import com.jonjonesbr.audiobookgen.domain.PaletaFavorita
+
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import org.json.JSONArray
@@ -56,6 +60,9 @@ object AppPrefsBackup {
             put("blacklist_words", appPrefs.blacklistWordsJson)
             put("reader_fonte", appPrefs.readerFonte.toDouble())
             put("reader_espacamento", appPrefs.readerEspacamento.toDouble())
+            put("cores_app", appPrefs.coresApp.json())
+            put("cores_leitura", appPrefs.coresLeitura.json())
+            put("paletas_favoritas", JSONArray(appPrefs.paletasFavoritas.map { it.json() }))
             put("reader_tema", appPrefs.readerTema)
             put("reader_cor_destaque", appPrefs.readerCorDestaque)
         }
@@ -200,6 +207,9 @@ object AppPrefsBackup {
             appPrefs.readerEspacamento =
                 json.optDouble("reader_espacamento", AppPrefs.READER_ESPACAMENTO_PADRAO.toDouble()).toFloat()
         }
+        json.optJSONObject("cores_app")?.let { appPrefs.coresApp = CoresApp.ler(it) }
+        json.optJSONObject("cores_leitura")?.let { appPrefs.coresLeitura = CoresLeitura.ler(it) }
+        json.optJSONArray("paletas_favoritas")?.let { appPrefs.paletasFavoritas = PaletaFavorita.ler(it) }
         if (json.has("reader_tema")) {
             appPrefs.readerTema = json.optInt("reader_tema", 0)
         }

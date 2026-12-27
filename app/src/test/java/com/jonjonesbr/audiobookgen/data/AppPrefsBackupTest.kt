@@ -1,5 +1,11 @@
 package com.jonjonesbr.audiobookgen.data
 
+import com.jonjonesbr.audiobookgen.domain.Camada
+import com.jonjonesbr.audiobookgen.domain.CoresApp
+import com.jonjonesbr.audiobookgen.domain.CoresLeitura
+import com.jonjonesbr.audiobookgen.domain.EstiloGrifo
+import com.jonjonesbr.audiobookgen.domain.PaletaFavorita
+import com.jonjonesbr.audiobookgen.domain.TomApp
 import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
 import com.jonjonesbr.audiobookgen.domain.MetaDiaria
 import org.json.JSONArray
@@ -26,6 +32,22 @@ class AppPrefsBackupTest {
         val ctx = PrefsEmMemoria.contexto(raiz)
         val gravado = ctx.getSharedPreferences(AppPrefs.NAME, 0) as PrefsEmMemoria
         return AppPrefs(ctx) to gravado
+    }
+
+    @Test
+    fun restauraCoresEFavoritasSemConfundirAppELeitor() {
+        val origem = prefs().first
+        val destino = prefs(File(pasta.root, "destino")).first
+        origem.coresApp = CoresApp(TomApp.AZUL, TomApp.ROSA, TomApp.VERDE)
+        origem.coresLeitura = CoresLeitura(mapOf(Camada.BARRA to 0), EstiloGrifo.SUBLINHADO)
+        origem.paletasFavoritas = listOf(
+            PaletaFavorita("App", app = origem.coresApp),
+            PaletaFavorita("Livro", leitor = origem.coresLeitura)
+        )
+        AppPrefsBackup.aplicar(destino, JSONObject(AppPrefsBackup.paraJson(origem).toString()))
+        assertEquals(origem.coresApp, destino.coresApp)
+        assertEquals(origem.coresLeitura, destino.coresLeitura)
+        assertEquals(origem.paletasFavoritas, destino.paletasFavoritas)
     }
 
     @Test

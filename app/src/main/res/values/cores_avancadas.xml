@@ -1,0 +1,182 @@
+<resources>
+    <style name="LylyAcentoRoxo">
+        <item name="colorPrimary">#6330AE</item>
+        <item name="colorAccent">#6330AE</item>
+        <item name="colorControlActivated">#6330AE</item>
+        <item name="android:colorControlActivated">#6330AE</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#E9DBFF</item>
+        <item name="colorPrimaryContainer">#E9DBFF</item>
+        <item name="colorSecondaryContainer">#E9DBFF</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusRoxo">
+        <item name="lylyBarraNavegacao">#F4EDFF</item>
+        <item name="lylySuperficie">#F4EDFF</item>
+        <item name="colorSurfaceContainer">#F4EDFF</item>
+        <item name="android:colorBackgroundFloating">#F4EDFF</item>
+        <item name="android:navigationBarColor">#F4EDFF</item>
+        <item name="lylySuperficie2">#EDE3FC</item>
+        <item name="colorSurfaceVariant">#EDE3FC</item>
+        <item name="colorSurfaceContainerHigh">#EDE3FC</item>
+        <item name="colorSurfaceContainerHighest">#EDE3FC</item>
+    </style>
+    <style name="LylyFundoRoxo">
+        <item name="lylyFundo">#FCF9FF</item>
+        <item name="colorSurface">#FCF9FF</item>
+        <item name="android:colorBackground">#FCF9FF</item>
+        <item name="android:windowBackground">#FCF9FF</item>
+        <item name="android:statusBarColor">#FCF9FF</item>
+    </style>
+    <style name="LylyAcentoAzul">
+        <item name="colorPrimary">#14589B</item>
+        <item name="colorAccent">#14589B</item>
+        <item name="colorControlActivated">#14589B</item>
+        <item name="android:colorControlActivated">#14589B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#D4E7FF</item>
+        <item name="colorPrimaryContainer">#D4E7FF</item>
+        <item name="colorSecondaryContainer">#D4E7FF</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusAzul">
+        <item name="lylyBarraNavegacao">#EAF3FF</item>
+        <item name="lylySuperficie">#EAF3FF</item>
+        <item name="colorSurfaceContainer">#EAF3FF</item>
+        <item name="android:colorBackgroundFloating">#EAF3FF</item>
+        <item name="android:navigationBarColor">#EAF3FF</item>
+        <item name="lylySuperficie2">#DDEBFA</item>
+        <item name="colorSurfaceVariant">#DDEBFA</item>
+        <item name="colorSurfaceContainerHigh">#DDEBFA</item>
+        <item name="colorSurfaceContainerHighest">#DDEBFA</item>
+    </style>
+    <style name="LylyFundoAzul">
+        <item name="lylyFundo">#F6FAFF</item>
+        <item name="colorSurface">#F6FAFF</item>
+        <item name="android:colorBackground">#F6FAFF</item>
+        <item name="android:windowBackground">#F6FAFF</item>
+        <item name="android:statusBarColor">#F6FAFF</item>
+    </style>
+    <style name="LylyAcentoVerde">
+        <item name="colorPrimary">#216536</item>
+        <item name="colorAccent">#216536</item>
+        <item name="colorControlActivated">#216536</item>
+        <item name="android:colorControlActivated">#216536</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#C8F2D3</item>
+        <item name="colorPrimaryContainer">#C8F2D3</item>
+        <item name="colorSecondaryContainer">#C8F2D3</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusVerde">
+        <item name="lylyBarraNavegacao">#E6F6EB</item>
+        <item name="lylySuperficie">#E6F6EB</item>
+        <item name="colorSurfaceContainer">#E6F6EB</item>
+        <item name="android:colorBackgroundFloating">#E6F6EB</item>
+        <item name="android:navigationBarColor">#E6F6EB</item>
+        <item name="lylySuperficie2">#D8EBDD</item>
+        <item name="colorSurfaceVariant">#D8EBDD</item>
+        <item name="colorSurfaceContainerHigh">#D8EBDD</item>
+        <item name="colorSurfaceContainerHighest">#D8EBDD</item>
+    </style>
+    <style name="LylyFundoVerde">
+        <item name="lylyFundo">#F6FCF7</item>
+        <item name="colorSurface">#F6FCF7</item>
+        <item name="android:colorBackground">#F6FCF7</item>
+        <item name="android:windowBackground">#F6FCF7</item>
+        <item name="android:statusBarColor">#F6FCF7</item>
+    </style>
+    <style name="LylyAcentoRosa">
+        <item name="colorPrimary">#98205E</item>
+        <item name="colorAccent">#98205E</item>
+        <item name="colorControlActivated">#98205E</item>
+        <item name="android:colorControlActivated">#98205E</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#FFD8E9</item>
+        <item name="colorPrimaryContainer">#FFD8E9</item>
+        <item name="colorSecondaryContainer">#FFD8E9</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusRosa">
+        <item name="lylyBarraNavegacao">#FFEDF5</item>
+        <item name="lylySuperficie">#FFEDF5</item>
+        <item name="colorSurfaceContainer">#FFEDF5</item>
+        <item name="android:colorBackgroundFloating">#FFEDF5</item>
+        <item name="android:navigationBarColor">#FFEDF5</item>
+        <item name="lylySuperficie2">#F8DFEB</item>
+        <item name="colorSurfaceVariant">#F8DFEB</item>
+        <item name="colorSurfaceContainerHigh">#F8DFEB</item>
+        <item name="colorSurfaceContainerHighest">#F8DFEB</item>
+    </style>
+    <style name="LylyFundoRosa">
+        <item name="lylyFundo">#FFF8FB</item>
+        <item name="colorSurface">#FFF8FB</item>
+        <item name="android:colorBackground">#FFF8FB</item>
+        <item name="android:windowBackground">#FFF8FB</item>
+        <item name="android:statusBarColor">#FFF8FB</item>
+    </style>
+    <style name="LylyAcentoLaranja">
+        <item name="colorPrimary">#94420B</item>
+        <item name="colorAccent">#94420B</item>
+        <item name="colorControlActivated">#94420B</item>
+        <item name="android:colorControlActivated">#94420B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#FFDFC5</item>
+        <item name="colorPrimaryContainer">#FFDFC5</item>
+        <item name="colorSecondaryContainer">#FFDFC5</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusLaranja">
+        <item name="lylyBarraNavegacao">#FFF0E0</item>
+        <item name="lylySuperficie">#FFF0E0</item>
+        <item name="colorSurfaceContainer">#FFF0E0</item>
+        <item name="android:colorBackgroundFloating">#FFF0E0</item>
+        <item name="android:navigationBarColor">#FFF0E0</item>
+        <item name="lylySuperficie2">#F9E3CF</item>
+        <item name="colorSurfaceVariant">#F9E3CF</item>
+        <item name="colorSurfaceContainerHigh">#F9E3CF</item>
+        <item name="colorSurfaceContainerHighest">#F9E3CF</item>
+    </style>
+    <style name="LylyFundoLaranja">
+        <item name="lylyFundo">#FFFAF3</item>
+        <item name="colorSurface">#FFFAF3</item>
+        <item name="android:colorBackground">#FFFAF3</item>
+        <item name="android:windowBackground">#FFFAF3</item>
+        <item name="android:statusBarColor">#FFFAF3</item>
+    </style>
+    <style name="LylyAcentoTurquesa">
+        <item name="colorPrimary">#006562</item>
+        <item name="colorAccent">#006562</item>
+        <item name="colorControlActivated">#006562</item>
+        <item name="android:colorControlActivated">#006562</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="lylyTonal">#BBF1EB</item>
+        <item name="colorPrimaryContainer">#BBF1EB</item>
+        <item name="colorSecondaryContainer">#BBF1EB</item>
+        <item name="colorOnPrimaryContainer">#18171C</item>
+        <item name="colorOnSecondaryContainer">#18171C</item>
+    </style>
+    <style name="LylyMenusTurquesa">
+        <item name="lylyBarraNavegacao">#E1F6F4</item>
+        <item name="lylySuperficie">#E1F6F4</item>
+        <item name="colorSurfaceContainer">#E1F6F4</item>
+        <item name="android:colorBackgroundFloating">#E1F6F4</item>
+        <item name="android:navigationBarColor">#E1F6F4</item>
+        <item name="lylySuperficie2">#D3ECE9</item>
+        <item name="colorSurfaceVariant">#D3ECE9</item>
+        <item name="colorSurfaceContainerHigh">#D3ECE9</item>
+        <item name="colorSurfaceContainerHighest">#D3ECE9</item>
+    </style>
+    <style name="LylyFundoTurquesa">
+        <item name="lylyFundo">#F3FCFC</item>
+        <item name="colorSurface">#F3FCFC</item>
+        <item name="android:colorBackground">#F3FCFC</item>
+        <item name="android:windowBackground">#F3FCFC</item>
+        <item name="android:statusBarColor">#F3FCFC</item>
+    </style>
+</resources>

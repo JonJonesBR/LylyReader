@@ -30,7 +30,7 @@ private const val VELOCIDADE_MAX = 2.5
 
 private val camposEntrada = setOf(CAMPO_NOME, CAMPO_DADOS)
 private val camposLeitura = setOf(
-    "tema", "fonte", "tamanho", "linhas", "letras", "paragrafos", "margem", "alinhamento", "corDestaque"
+    "tema", "fonte", "tamanho", "linhas", "letras", "paragrafos", "margem", "alinhamento", "corDestaque", "cores"
 )
 private val camposAudio = setOf("tom", "agudos", "tomFalas", "pausa", "buffer", "velocidade")
 private val temasValidos = TemaLeitura.entries.map { it.name }.toSet()
@@ -188,6 +188,7 @@ private fun reconstruirLeitura(dados: JSONObject): String {
         espacoParagrafos = paragrafos,
         margemNivel = margem,
         alinhamento = AlinhamentoTexto.valueOf(alinhamento),
+        coresLeitura = com.jonjonesbr.audiobookgen.domain.CoresLeitura.ler(dados.optJSONObject("cores")),
         corDestaque = corDestaque
     ).salvarAparencia()
 }

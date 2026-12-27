@@ -262,14 +262,24 @@ class ReaderAparenciaController(
 
     private fun configurarPaletaCorDestaque(view: View) {
         val container = view.findViewById<android.widget.LinearLayout>(R.id.containerCorDestaque)
+        view.findViewById<Button>(R.id.btnCoresLeitura).setOnClickListener {
+            val estado = viewModel.uiState.value
+            EditorCoresLeitura(activity, estado.tema, estado.corDestaque, estado.coresLeitura) { base, cores ->
+                viewModel.aplicarCores(base, cores)
+                appPrefs.readerCorDestaque = base
+                appPrefs.coresLeitura = cores
+                configurarPaletaCorDestaque(view)
+            }.abrir()
+        }
         SeletorCorDestaqueUi.popularPaleta(
             activity = activity,
             container = container,
-            corAtual = viewModel.uiState.value.corDestaque,
-            temaPreview = { viewModel.uiState.value.tema },
+            grifo = viewModel.uiState.value.run { Grifo(tema, corDestaque, coresLeitura) },
             onEscolher = { novaCor ->
                 appPrefs.readerCorDestaque = novaCor
-                viewModel.setCorDestaque(novaCor)
+                val cores = viewModel.uiState.value.coresLeitura.unificar()
+                appPrefs.coresLeitura = cores
+                viewModel.aplicarCores(novaCor, cores)
             }
         )
     }

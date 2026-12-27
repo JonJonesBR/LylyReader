@@ -131,7 +131,7 @@ class SettingsActivity : BasePlayerActivity() {
         super.onResume()
         NavegacaoPrincipal.configurar(this, AbaPrincipal.AJUSTES) // volta de outra tela: realça de novo a aba certa
         findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
-            SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
+            SeletorCorDestaqueUi.resumo(this, appPrefs)
         armazenamento.aoRetomar()
         carregarInfoLogsErro()
         carregarInfoPermissaoNotificacao()
@@ -177,7 +177,7 @@ class SettingsActivity : BasePlayerActivity() {
         // Tema (claro/escuro/sistema)
         findViewById<android.widget.TextView>(R.id.tvTemaAtual).setText(SeletorTemaSheet.nomeDoModo(ThemePrefs.load(this)))
         findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
-            SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
+            SeletorCorDestaqueUi.resumo(this, appPrefs)
 
         motor.carregar()
 
@@ -205,7 +205,7 @@ class SettingsActivity : BasePlayerActivity() {
         linha(R.id.rowCorDestaque) {
             SeletorCorDestaqueUi.mostrarEmAjustes(this, appPrefs) {
                 findViewById<TextView>(R.id.tvCorDestaqueAtual).text =
-                    SeletorCorDestaqueUi.nomeDaCor(this, appPrefs.readerCorDestaque)
+                    SeletorCorDestaqueUi.resumo(this, appPrefs)
             }
         }
 

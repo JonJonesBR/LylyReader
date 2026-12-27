@@ -1,5 +1,9 @@
 package com.jonjonesbr.audiobookgen.data
 
+import com.jonjonesbr.audiobookgen.domain.CoresApp
+import com.jonjonesbr.audiobookgen.domain.CoresLeitura
+import com.jonjonesbr.audiobookgen.domain.PaletaFavorita
+
 import android.content.Context
 import android.content.SharedPreferences
 import com.jonjonesbr.audiobookgen.domain.BordaLateral
@@ -38,6 +42,18 @@ class AppPrefs(context: Context) {
 
     private val p: SharedPreferences =
         context.applicationContext.getSharedPreferences(NAME, modoDoProcesso)
+
+    var coresApp: CoresApp
+        get() = CoresApp.ler(org.json.JSONObject(p.getString("cores_app", "{}") ?: "{}"))
+        set(v) = p.edit().putString("cores_app", v.json().toString()).apply()
+
+    var coresLeitura: CoresLeitura
+        get() = CoresLeitura.ler(org.json.JSONObject(p.getString("cores_leitura", "{}") ?: "{}"))
+        set(v) = p.edit().putString("cores_leitura", v.json().toString()).apply()
+
+    internal var paletasFavoritas: List<PaletaFavorita>
+        get() = PaletaFavorita.ler(org.json.JSONArray(p.getString("paletas_favoritas", "[]") ?: "[]"))
+        set(v) = p.edit().putString("paletas_favoritas", org.json.JSONArray(v.map { it.json() }).toString()).apply()
 
     var ritmo: Int
         get() = p.getInt("ritmo", RITMO_DEFAULT)
