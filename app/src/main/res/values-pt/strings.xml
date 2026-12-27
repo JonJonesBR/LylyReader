@@ -20,6 +20,7 @@
     <string name="cd_fechar_player">Fechar player</string>
     <string name="cd_fechar_leitura_guiada">Fechar leitura guiada</string>
     <string name="cd_guided_anterior">Parágrafo anterior</string>
+    <string name="guided_repeat_sentence">Repetir frase</string>
     <string name="cd_guided_proximo">Próximo parágrafo</string>
     <string name="cd_guided_fechar">Fechar leitura guiada</string>
     <string name="cd_guided_voltar_narracao">Voltar à narração: a leitura guiada volta a acompanhar o texto</string>
@@ -508,7 +509,7 @@
     <string name="help_conversion_step3">Escolha a voz e a velocidade e toque em \"Gerar agora\" ou em \"Adicionar à fila\"</string>
     <string name="help_conversion_step4">Acompanhe o andamento no cartão do topo da Biblioteca; o audiobook pronto aparece na aba Audiobooks</string>
     <string name="help_reader_title">Lendo e selecionando trechos</string>
-    <string name="help_reader_step1">Toque em qualquer parágrafo para começar a leitura guiada e ouvir enquanto lê</string>
+    <string name="help_reader_step1">Toque em qualquer parágrafo para iniciar a leitura guiada. Para repetir a frase atual, toque e segure o botão Parágrafo anterior</string>
     <string name="help_reader_step2">Use as setas ‹ › da barra do capítulo para ir ao anterior ou ao próximo; toque no nome do capítulo para ver a lista e marcar capítulos para converter</string>
     <string name="help_reader_step3">Pressione um parágrafo para iniciar a seleção de trecho</string>
     <string name="help_reader_step4">Toque e segure um parágrafo, marque o trecho e use a barra que aparece no topo (Gerar áudio, Destacar, Pronúncia, Vários parágrafos). Para o livro inteiro ou o capítulo atual, use ⋮ › Gerar audiobook</string>

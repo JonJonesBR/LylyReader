@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.domain.PontoDeNarracao
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.service.GuidedState
@@ -33,6 +34,25 @@ class PosicaoGuiadaTest {
         assertEquals(900L, ponto?.tempoNoAudio("voz.mp3", extraido, marcas))
         val estimado = guiada(null).posicaoGuiada(livro)
         assertEquals(1900L, estimado?.tempoNoAudio("voz.mp3", extraido, marcas))
+    }
+
+    @Test
+    fun repetirNaPausaUsaAPalavraMesmoNoPrimeiroParagrafo() {
+        val manager = guiada(texto.indexOf("Outra") + 2)
+        every { manager.estaPausado } returns true
+        assertEquals(PontoDeNarracao(0, texto.indexOf("Outra")), manager.fraseParaRepetir(livro))
+        assertNull(manager.fraseParaRepetir("outro.txt"))
+    }
+
+    @Test
+    fun repetirSemPalavraUsaProgressoMasNaoReiniciaDurantePreparo() {
+        val manager = guiada(null)
+        val estado = MutableStateFlow(GuidedState(0, isPlaying = true, isLoading = false))
+        every { manager.state } returns estado
+        assertEquals(PontoDeNarracao(0, texto.indexOf("Terceira")), manager.fraseParaRepetir(livro))
+        estado.value = GuidedState(0, isPlaying = false, isLoading = true)
+        every { manager.estaPausado } returns false
+        assertNull(manager.fraseParaRepetir(livro))
     }
 
     @Test

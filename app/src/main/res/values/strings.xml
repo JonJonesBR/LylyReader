@@ -20,6 +20,7 @@
     <string name="cd_fechar_player">Close player</string>
     <string name="cd_fechar_leitura_guiada">Close guided reading</string>
     <string name="cd_guided_anterior">Previous paragraph</string>
+    <string name="guided_repeat_sentence">Repeat sentence</string>
     <string name="cd_guided_proximo">Next paragraph</string>
     <string name="cd_guided_fechar">Close guided reading</string>
     <string name="cd_guided_voltar_narracao">Back to narration: guided reading follows the text again</string>
@@ -500,7 +501,7 @@
     <string name="help_conversion_step3">Choose voice and speed, then tap \"Generate now\" or \"Add to queue\"</string>
     <string name="help_conversion_step4">Follow the progress in the card at the top of the Library; the finished audiobook shows up in the Audiobooks tab</string>
     <string name="help_reader_title">Reading and selecting excerpts</string>
-    <string name="help_reader_step1">Tap any paragraph to start guided reading and listen while you read</string>
+    <string name="help_reader_step1">Tap any paragraph to start guided reading. To repeat the current sentence, press and hold Previous paragraph</string>
     <string name="help_reader_step2">Use the ‹ › arrows in the chapter bar to go to the previous or next chapter; tap the chapter name to see the list and check chapters to convert</string>
     <string name="help_reader_step3">Long-press a paragraph to start excerpt selection</string>
     <string name="help_reader_step4">Long-press a paragraph, select the excerpt and use the bar that appears at the top (Generate audio, Highlight, Say it, Several paragraphs). For the whole book or the current chapter, use ⋮ › Generate audiobook</string>
