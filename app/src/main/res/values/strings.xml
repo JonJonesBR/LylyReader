@@ -2019,4 +2019,5 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="cores_ajuda">The current word appears with voices that support word timing. The quick palette resets all four highlight colors together.</string>
     <string name="cores_turquesa">Teal</string>
     <string name="cores_salva">Palette saved</string>
+    <string name="cores_unificar">Replace individual highlight colors and opacity settings with the quick palette? Paper, text and style will stay the same.</string>
 </resources>

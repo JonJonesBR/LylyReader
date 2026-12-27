@@ -604,6 +604,7 @@ class ReaderActivity : BasePlayerActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (::adapter.isInitialized) viewModel.aplicarCores(appPrefs.readerCorDestaque, appPrefs.coresLeitura)
         telaVisivelDesdeMs = System.currentTimeMillis()
     }
 

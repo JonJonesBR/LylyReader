@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.text.Layout
@@ -19,21 +20,43 @@ import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 
 private const val TRACO_DP = 1.5f
 
-internal class Grifo(tema: TemaLeitura, base: Int = 0, personalizadas: CoresLeitura = CoresLeitura()) {
-    private val paleta = paletaDoLeitor(tema, base)
+private const val CONTRASTE_TRACO = 3.0
+private const val CONTRASTE_MINIMO_TEXTO = 2.0
+private const val PESO_PALAVRA = 0.4f
+
+private fun tinta(fundo: Int) = if (ColorUtils.calculateContrast(Color.BLACK, fundo) >
+    ColorUtils.calculateContrast(Color.WHITE, fundo)
+) Color.BLACK else Color.WHITE
+
+internal class Grifo(val tema: TemaLeitura, val base: Int = 0, val personalizadas: CoresLeitura = CoresLeitura()) {
     private val cores = personalizadas.cores
     val estilo = personalizadas.estilo
-    val papel = cores[Camada.PAPEL] ?: paleta.fundo
-    val texto = cores[Camada.TEXTO] ?: paleta.textoParagrafo
+    val papel = cores[Camada.PAPEL] ?: paletaDoLeitor(tema).fundo
+    // Um papel personalizado pode inverter a luminosidade do tema. Ajusta só as cores herdadas.
+    private val temaDoPapel = when {
+        Camada.PAPEL !in cores -> tema
+        tinta(papel) == Color.BLACK -> TemaLeitura.CLARO
+        else -> TemaLeitura.ESCURO
+    }
+    val paleta = paletaDoLeitor(temaDoPapel, base)
+    private val escolhida = cores[Camada.TEXTO] ?: paleta.textoParagrafo
+    val texto = escolhida.takeIf { ColorUtils.calculateContrast(it, papel) >= CONTRASTE_MINIMO_TEXTO }
+        ?: tinta(papel)
     val paragrafo = cores[Camada.PARAGRAFO] ?: paleta.sync
     val barra = cores[Camada.BARRA] ?: paleta.barraSync
-    val trecho = cores[Camada.TRECHO] ?: corDoTrechoLido(tema, base)
-    val palavra = cores[Camada.PALAVRA] ?: corDaPalavraAtual(tema, base)
     val fundoNarrado = ColorUtils.compositeColors(paragrafo, papel)
+    private val traco = paleta.barraSync.takeIf { ColorUtils.calculateContrast(it, fundoNarrado) >= CONTRASTE_TRACO }
+        ?: tinta(fundoNarrado)
+    val trecho = cores[Camada.TRECHO] ?: if (estilo == EstiloGrifo.PREENCHIMENTO) {
+        corDoTrechoLido(temaDoPapel, base)
+    } else traco
+    val palavra = cores[Camada.PALAVRA] ?: if (estilo == EstiloGrifo.PREENCHIMENTO) {
+        corDaPalavraAtual(temaDoPapel, base)
+    } else ColorUtils.blendARGB(traco, tinta(fundoNarrado), PESO_PALAVRA)
 
     fun cor(camada: Camada) = when (camada) {
         Camada.PAPEL -> papel
-        Camada.TEXTO -> texto
+        Camada.TEXTO -> escolhida
         Camada.PARAGRAFO -> paragrafo
         Camada.BARRA -> barra
         Camada.TRECHO -> trecho
@@ -46,13 +69,13 @@ internal class Grifo(tema: TemaLeitura, base: Int = 0, personalizadas: CoresLeit
             fundos.add(ColorUtils.compositeColors(trecho, fundoNarrado))
             fundos.add(ColorUtils.compositeColors(palavra, fundoNarrado))
         }
-        return fundos.minOf { ColorUtils.calculateContrast(texto, it) }
+        return fundos.minOf { ColorUtils.calculateContrast(escolhida, it) }
     }
 }
 
 internal open class MarcaGuiada(cor: Int, val estilo: EstiloGrifo) : BackgroundColorSpan(cor) {
     override fun updateDrawState(textPaint: TextPaint) {
-        if (estilo == EstiloGrifo.PREENCHIMENTO && android.graphics.Color.alpha(backgroundColor) != 0) {
+        if (estilo == EstiloGrifo.PREENCHIMENTO && Color.alpha(backgroundColor) != 0) {
             super.updateDrawState(textPaint)
         }
     }

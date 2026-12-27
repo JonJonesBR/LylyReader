@@ -2013,4 +2013,5 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="cores_ajuda">La palabra actual aparece con voces que admiten sincronización por palabra. La paleta rápida restablece los cuatro colores del resaltado a la vez.</string>
     <string name="cores_turquesa">Turquesa</string>
     <string name="cores_salva">Paleta guardada</string>
+    <string name="cores_unificar">¿Sustituir los colores y opacidades individuales del resaltado por la paleta rápida? Se conservarán el papel, el texto y el estilo.</string>
 </resources>

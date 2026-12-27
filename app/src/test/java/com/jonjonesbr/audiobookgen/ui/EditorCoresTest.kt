@@ -1,6 +1,9 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.app.Application
+import android.graphics.Color
+import android.widget.LinearLayout
+import androidx.core.graphics.ColorUtils
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -16,6 +19,7 @@ import com.jonjonesbr.audiobookgen.util.aplicarTons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -26,6 +30,45 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class EditorCoresTest {
+    @Test
+    fun tracosHerdadosContrastamComOParagrafoENaoSobrescrevemCoresIndividuais() {
+        TemaLeitura.entries.forEach { tema ->
+            listOf(EstiloGrifo.SUBLINHADO, EstiloGrifo.CONTORNO).forEach { estilo ->
+                val cores = CoresLeitura(estilo = estilo)
+                val grifo = Grifo(tema, personalizadas = cores)
+                assertTrue(ColorUtils.calculateContrast(grifo.trecho, grifo.fundoNarrado) >= 3.0)
+                assertTrue(ColorUtils.calculateContrast(grifo.palavra, grifo.fundoNarrado) >= 3.0)
+                val manual = Grifo(tema, personalizadas = cores.comCor(Camada.TRECHO, 0))
+                assertEquals(0, manual.trecho)
+            }
+        }
+    }
+
+    @Test
+    fun textoPretoContinuaLegivelAoTrocarParaOledSemApagarAEscolha() {
+        val cores = CoresLeitura().comCor(Camada.TEXTO, Color.BLACK)
+        val escuro = Grifo(TemaLeitura.OLED, personalizadas = cores)
+        assertEquals(Color.WHITE, escuro.texto)
+        assertEquals(Color.BLACK, Grifo(TemaLeitura.CLARO, personalizadas = cores).texto)
+    }
+
+    @Test
+    fun paletaRapidaSoSubstituiAsCoresIndividuaisComConfirmacao() {
+        val tela = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        tela.setTheme(R.style.AppTheme)
+        val cores = CoresLeitura().comCor(Camada.TRECHO, Color.RED)
+        val linha = LinearLayout(tela)
+        var aplicou = false
+        SeletorCorDestaqueUi.popularPaleta(tela, linha, Grifo(TemaLeitura.CLARO, personalizadas = cores)) {
+            aplicou = true
+        }
+        linha.getChildAt(0).performClick()
+        assertFalse(aplicou)
+        val dialogo = ShadowDialog.getLatestDialog() as AlertDialog
+        dialogo.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertTrue(aplicou)
+    }
+
     @Test
     fun trocaMenuSemMudarFundoEAbrePrevia() {
         val tela = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()

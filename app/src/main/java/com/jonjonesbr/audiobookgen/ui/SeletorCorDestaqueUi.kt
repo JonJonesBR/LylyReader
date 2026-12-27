@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -62,20 +63,26 @@ internal object SeletorCorDestaqueUi {
     fun popularPaleta(
         activity: AppCompatActivity,
         container: LinearLayout,
-        corAtual: Int,
-        temaPreview: () -> TemaLeitura,
+        grifo: Grifo,
         onEscolher: (Int) -> Unit
     ) {
         container.removeAllViews()
-        val normalizada = normalizarCorDestaque(corAtual)
+        val normalizada = normalizarCorDestaque(grifo.base)
+        val individuais = grifo.personalizadas.cores.keys.any { it.aceitaAlfa }
         val predefinidaAtual = CorDestaquePredefinida.porCor(normalizada)
+        fun escolher(cor: Int) {
+            confirmarTroca(activity, individuais) {
+                onEscolher(cor)
+                popularPaleta(activity, container, Grifo(grifo.tema, cor, grifo.personalizadas.unificar()), onEscolher)
+            }
+        }
         CorDestaquePredefinida.entries.forEach { opcao ->
             val corAmostra = if (opcao == CorDestaquePredefinida.PADRAO) {
-                paletaDoLeitor(temaPreview()).barraSync
+                paletaDoLeitor(grifo.tema).barraSync
             } else {
                 opcao.corArgb
             }
-            val selecionada = predefinidaAtual == opcao
+            val selecionada = !individuais && predefinidaAtual == opcao
             val rotulo = nomeDaCor(activity, opcao.corArgb)
             val simbolo = when {
                 selecionada -> "✓"
@@ -84,12 +91,11 @@ internal object SeletorCorDestaqueUi {
             }
             container.addView(
                 criarAmostra(activity, corAmostra, selecionada, simbolo, rotulo) {
-                    onEscolher(opcao.corArgb)
-                    popularPaleta(activity, container, opcao.corArgb, temaPreview, onEscolher)
+                    escolher(opcao.corArgb)
                 }
             )
         }
-        val ehPersonalizada = predefinidaAtual == null
+        val ehPersonalizada = !individuais && predefinidaAtual == null
         val corBotaoLivre = if (ehPersonalizada) normalizada else FUNDO_BOTAO_LIVRE
         container.addView(
             criarAmostra(
@@ -99,12 +105,16 @@ internal object SeletorCorDestaqueUi {
                 simbolo = if (ehPersonalizada) "✓" else "+",
                 rotulo = activity.getString(R.string.cor_destaque_personalizada)
             ) {
-                mostrarSeletorLivre(activity, normalizada, temaPreview()) { novaCor ->
-                    onEscolher(novaCor)
-                    popularPaleta(activity, container, novaCor, temaPreview, onEscolher)
-                }
+                mostrarSeletorLivre(activity, normalizada, grifo, ::escolher)
             }
         )
+    }
+
+    private fun confirmarTroca(activity: AppCompatActivity, individuais: Boolean, aplicar: () -> Unit) {
+        if (!individuais) return aplicar()
+        AlertDialog.Builder(activity).setMessage(R.string.cores_unificar)
+            .setPositiveButton(R.string.perfil_aplicar) { _, _ -> aplicar() }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /** Folha usada na tela de Ajustes para escolher a cor do destaque com prévia no tema de leitura. */
@@ -128,7 +138,7 @@ internal object SeletorCorDestaqueUi {
             aoAlterar()
         }
 
-        popularPaleta(activity, paleta, corSelecionada, { tema }, ::atualizarPrevia)
+        popularPaleta(activity, paleta, Grifo(tema, corSelecionada, appPrefs.coresLeitura), ::atualizarPrevia)
         previa.mostrar(Grifo(tema, corSelecionada, appPrefs.coresLeitura))
 
         val raiz = LinearLayout(activity).apply {
@@ -156,7 +166,7 @@ internal object SeletorCorDestaqueUi {
                 appPrefs.readerCorDestaque = base
                 appPrefs.coresLeitura = cores
                 previa.mostrar(Grifo(tema, base, cores))
-                popularPaleta(activity, paleta, base, { tema }, ::atualizarPrevia)
+                popularPaleta(activity, paleta, Grifo(tema, base, cores), ::atualizarPrevia)
                 aoAlterar()
             }.abrir()
         }
@@ -170,11 +180,11 @@ internal object SeletorCorDestaqueUi {
     private fun mostrarSeletorLivre(
         activity: AppCompatActivity,
         corInicial: Int,
-        temaPreview: TemaLeitura,
+        grifo: Grifo,
         onEscolher: (Int) -> Unit
     ) {
         val inicial = if (corInicial == COR_DESTAQUE_PADRAO) CorDestaquePredefinida.ROXO.corArgb else corInicial
-        SeletorHex(activity, inicial, false) { Grifo(temaPreview, it) }
+        SeletorHex(activity, inicial, false) { Grifo(grifo.tema, it, grifo.personalizadas.unificar()) }
             .abrir(R.string.cor_destaque_personalizada) { onEscolher(it ?: COR_DESTAQUE_PADRAO) }
     }
 

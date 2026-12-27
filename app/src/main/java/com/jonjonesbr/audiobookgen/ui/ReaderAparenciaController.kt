@@ -274,8 +274,7 @@ class ReaderAparenciaController(
         SeletorCorDestaqueUi.popularPaleta(
             activity = activity,
             container = container,
-            corAtual = viewModel.uiState.value.corDestaque,
-            temaPreview = { viewModel.uiState.value.tema },
+            grifo = viewModel.uiState.value.run { Grifo(tema, corDestaque, coresLeitura) },
             onEscolher = { novaCor ->
                 appPrefs.readerCorDestaque = novaCor
                 val cores = viewModel.uiState.value.coresLeitura.unificar()

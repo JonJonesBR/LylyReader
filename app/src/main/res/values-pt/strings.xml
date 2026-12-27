@@ -2026,4 +2026,5 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="cores_ajuda">A palavra atual aparece em vozes com sincronização por palavra. A paleta rápida volta a combinar as quatro cores do destaque.</string>
     <string name="cores_turquesa">Turquesa</string>
     <string name="cores_salva">Paleta salva</string>
+    <string name="cores_unificar">Substituir as cores e opacidades individuais do grifo pela paleta rápida? O papel, o texto e o estilo serão mantidos.</string>
 </resources>

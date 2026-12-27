@@ -466,7 +466,7 @@ class ParagrafoAdapter(
         val estaBuscaAtual = position == posicaoResultadoBusca(buscaResultados, buscaIndiceAtual)
         val estaBuscaMatch = buscaResultados.binarySearch(position) >= 0
 
-        val paleta = paletaDoLeitor(tema)
+        val paleta = grifo.paleta
         val corFundo = when {
             estaSelecao    -> paleta.selecao
             estaBuscaAtual -> paleta.buscaAtual
