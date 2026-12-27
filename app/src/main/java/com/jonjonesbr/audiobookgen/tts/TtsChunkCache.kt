@@ -208,13 +208,9 @@ object TtsChunkCache {
     }
 
     /**
-     * Chamadas simultâneas para a mesma chave aguardam um único produtor. O áudio é gerado
-     * em temporário no mesmo diretório e só é publicado após validação por rename atômico.
-     *
-     * Quem espera e recebe nulo (o produtor foi cancelado ou falhou, p.ex. um preparo cancelado pela
-     * notificação ou pela troca de voz) tenta UMA vez como produtor, se ainda estiver ativo: o cancelamento
-     * de outro chamador não derruba a leitura que esperava o mesmo trecho. Se outro chamador já tiver assumido
-     * a chave nessa nova tentativa, espera por ele, sem tentar de novo. Não há laço: no máximo duas tentativas.
+     * O motor produz uma única entrada sem acabamento, inclusive quando a guiada e a conversão
+     * chegam juntas. A guiada publica a sua cópia aparada em separado, sob a mesma chave de antes.
+     * Um acerto nessa cópia dispensa até consultar o original, que o teto já pode ter removido.
      */
     @Suppress("LongParameterList")
     suspend fun getOrSynthesize(
@@ -225,28 +221,44 @@ object TtsChunkCache {
         acabamento: AcabamentoAudio.Modo = AcabamentoAudio.Modo.NENHUM,
         ajustes: AjustesSintese? = null,
         synthesize: suspend (File) -> Boolean
-    ): File? = obterOuSintetizar(
-        context, voice, speedPct, text, acabamento, podeRetentar = true, ajustes = ajustes, synthesize = synthesize
-    )
+    ): File? {
+        val revisao = revisaoModelo(context, voice, text, speedPct, ajustes)
+        val original = file(context, voice, speedPct, text, revisao)
+        if (acabamento == AcabamentoAudio.Modo.NENHUM) {
+            return obterOuSintetizar(context, original, synthesize = synthesize)
+        }
+        val final = file(context, voice, speedPct, text, revisao + acabamento.sufixo)
+        return obterOuSintetizar(context, final) { temporario ->
+            val bruto = obterOuSintetizar(context, original, synthesize = synthesize)
+            if (bruto != null) {
+                bruto.copyTo(temporario, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
+                AcabamentoAudio.aplicar(temporario, acabamento, voice)
+            }
+            bruto != null
+        }
+    }
 
-    @Suppress("LongParameterList", "ReturnCount")
+    private fun consultar(arquivo: File): File? = arquivo.takeIf(::arquivoValido)?.also {
+        it.setLastModified(System.currentTimeMillis()) // uso recente: entra por último na fila de limpeza
+    }
+
+    /**
+     * Chamadas simultâneas para a mesma chave aguardam um único produtor. O áudio é gerado
+     * em temporário no mesmo diretório e só é publicado após validação por rename atômico.
+     *
+     * Quem espera e recebe nulo (o produtor foi cancelado ou falhou, p.ex. um preparo cancelado pela
+     * notificação ou pela troca de voz) tenta UMA vez como produtor, se ainda estiver ativo: o cancelamento
+     * de outro chamador não derruba a leitura que esperava o mesmo trecho. Se outro chamador já tiver assumido
+     * a chave nessa nova tentativa, espera por ele, sem tentar de novo. Não há laço: no máximo duas tentativas.
+     */
+    @Suppress("ReturnCount")
     private suspend fun obterOuSintetizar(
         context: Context,
-        voice: String,
-        speedPct: Int,
-        text: String,
-        acabamento: AcabamentoAudio.Modo,
-        podeRetentar: Boolean,
-        ajustes: AjustesSintese? = null,
+        target: File,
+        podeRetentar: Boolean = true,
         synthesize: suspend (File) -> Boolean
     ): File? {
-        // O acabamento muda o arquivo guardado (bordas e volume): não reaproveita o áudio cru, nem o contrário.
-        val revisao = revisaoModelo(context, voice, text, speedPct, ajustes) + acabamento.sufixo
-        val target = file(context, voice, speedPct, text, revisao)
-        if (arquivoValido(target)) {
-            target.setLastModified(System.currentTimeMillis())  // uso recente: entra por último na fila de limpeza
-            return target
-        }
+        consultar(target)?.let { return it }
 
         val key = target.absolutePath
         val pending = CompletableDeferred<File?>()
@@ -255,26 +267,21 @@ object TtsChunkCache {
             val publicado = active.await()?.takeIf(::arquivoValido)
             // Produtor sem resultado com quem espera ainda ativo: tenta uma vez como produtor (ver KDoc).
             if (publicado != null || !podeRetentar || !currentCoroutineContext().isActive) return publicado
-            return obterOuSintetizar(
-                context, voice, speedPct, text, acabamento, podeRetentar = false,
-                ajustes = ajustes, synthesize = synthesize
-            )
+            return obterOuSintetizar(context, target, podeRetentar = false, synthesize = synthesize)
         }
 
         var published: File? = null
         var temporary: File? = null
         try {
-            if (arquivoValido(target)) {
-                target.setLastModified(System.currentTimeMillis())
-                published = target
-                return target
+            consultar(target)?.let {
+                published = it
+                return it
             }
 
             val parent = target.parentFile ?: return null
             if (!parent.exists() && !parent.mkdirs()) return null
             temporary = File.createTempFile("tts_", ".tmp", parent)
             if (!synthesize(temporary) || !arquivoValido(temporary)) return null
-            AcabamentoAudio.aplicar(temporary, acabamento, voice)
 
             Files.move(
                 temporary.toPath(),
@@ -297,7 +304,10 @@ object TtsChunkCache {
         }
     }
 
-    /** Adaptador síncrono para Chaquopy; copia o áudio validado ao arquivo temporário do job. */
+    /**
+     * A conversão mantém as pausas originais. Ajusta o volume só na cópia do job para evitar uma
+     * terceira entrada no cache, mas ainda aproveita as cópias com volume de versões anteriores.
+     */
     @Suppress("LongParameterList")
     fun synthesizeSync(
         context: Context,
@@ -309,10 +319,17 @@ object TtsChunkCache {
         synthesize: (File) -> Boolean
     ): Boolean = runBlocking {
         val acabamento = AcabamentoAudio.modoNaConversao(context)
-        val cached = getOrSynthesize(context, voice, speedPct, text, acabamento, ajustes) { temporary ->
-            synthesize(temporary)
+        val revisao = revisaoModelo(context, voice, text, speedPct, ajustes)
+        val pronto = if (acabamento == AcabamentoAudio.Modo.VOLUME) {
+            consultar(file(context, voice, speedPct, text, revisao + acabamento.sufixo))
+        } else {
+            null
+        }
+        val cached = pronto ?: obterOuSintetizar(context, file(context, voice, speedPct, text, revisao)) {
+            synthesize(it)
         } ?: return@runBlocking false
         cached.copyTo(output, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
+        if (pronto == null) AcabamentoAudio.aplicar(output, acabamento, voice)
         arquivoValido(output)
     }
 
