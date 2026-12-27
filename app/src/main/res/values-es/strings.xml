@@ -1441,7 +1441,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     </plurals>
     <string name="conferir_trocas_botao">Revisar cómo se leerá el texto</string>
     <string name="conferir_trocas_titulo">Cómo se leerá el texto</string>
-    <string name="conferir_trocas_explicacao">Mira qué cambia antes de convertir. Esta pantalla solo muestra; no se cambia nada.</string>
+    <string name="conferir_trocas_explicacao">Toca un cambio para escuchar la frase y ajustar la pronunciación. Al guardar, la corrección se aplica a la lectura guiada y a la generación del audiolibro.</string>
     <string name="conferir_trocas_carregando">Revisando el texto…</string>
     <string name="conferir_trocas_vazio">El texto se leerá tal cual, sin cambios.</string>
     <string name="conferir_trocas_erro">No se pudo revisar el texto. Inténtalo de nuevo.</string>

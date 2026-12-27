@@ -1449,7 +1449,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     </plurals>
     <string name="conferir_trocas_botao">Check how the text will be spoken</string>
     <string name="conferir_trocas_titulo">How the text will be spoken</string>
-    <string name="conferir_trocas_explicacao">See what changes before converting. This only shows the text; nothing is changed.</string>
+    <string name="conferir_trocas_explicacao">Tap a change to hear the sentence and adjust the pronunciation. Saved corrections apply to guided reading and audiobook generation.</string>
     <string name="conferir_trocas_carregando">Checking the text…</string>
     <string name="conferir_trocas_vazio">The text will be read as is, with no changes.</string>
     <string name="conferir_trocas_erro">Could not check the text. Try again.</string>

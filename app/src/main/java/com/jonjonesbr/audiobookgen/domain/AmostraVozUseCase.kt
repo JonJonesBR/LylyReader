@@ -73,7 +73,8 @@ class AmostraVozUseCase(
         estilo: String = "padrao",
         /** Recusa no caminho Python se uma conversão começou enquanto a amostra esperava a vez. */
         recusarComConversao: Boolean = false,
-        aoGerarTemporario: ((String) -> Unit)? = null
+        aoGerarTemporario: ((String) -> Unit)? = null,
+        aplicarPronuncias: Boolean = true
     ): ResultadoAmostra {
         val velStr = TtsRate.fromRitmo(ritmo)
 
@@ -243,7 +244,7 @@ class AmostraVozUseCase(
                 return ResultadoAmostra.Falha(app.getString(R.string.previa_inicio_conversao))
             }
             pythonEngine.gerarPreviewVoz(
-                voz, velStr, motorEfetivo, chaveGemini, texto, estilo, aoGerarTemporario
+                voz, velStr, motorEfetivo, chaveGemini, texto, estilo, aoGerarTemporario, aplicarPronuncias
             )
         }
         return when (val result = resultadoPython) {

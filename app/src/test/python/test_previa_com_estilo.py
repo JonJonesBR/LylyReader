@@ -17,10 +17,11 @@ from text_processor import NarrationStyler
 class PreviaComEstiloTest(unittest.TestCase):
     """A prévia aplica o mesmo estilo de narração que a conversão aplica ao texto."""
 
-    def _texto_enviado(self, texto, estilo):
+    def _texto_enviado(self, texto, estilo, aplicar=True):
         enviado = []
 
-        async def falso(texto_recebido, voz, saida, velocidade):
+        async def falso(texto_recebido, voz, saida, velocidade, *, aplicar_pronuncias):
+            self.assertEqual(aplicar, aplicar_pronuncias)
             enviado.append(texto_recebido)
             with open(saida, "wb") as arquivo:
                 arquivo.write(b"0" * 600)
@@ -29,10 +30,13 @@ class PreviaComEstiloTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta, \
                 mock.patch.object(config_android, "TEMP_DIR", pasta, create=True), \
                 mock.patch.object(tts, "converter_tts_auto", falso):
-            resultado = audiobook_android.preview_voz_sync("Kore", "+0%", texto, estilo)
+            resultado = audiobook_android.preview_voz_sync("Kore", "+0%", texto, estilo, aplicar)
             self.assertTrue(resultado["ok"])
             self.assertTrue(os.path.basename(resultado["caminho"]).startswith("preview_"))
         return enviado[0]
+
+    def test_rascunho_nao_recebe_o_dicionario_novamente(self):
+        self.assertEqual("Ana chegou.", self._texto_enviado("Ana chegou.", "padrao", aplicar=False))
 
     def test_aplica_o_estilo_escolhido(self):
         texto = "Ele abriu a porta, mas de repente tudo ficou escuro. Ninguém respondeu."

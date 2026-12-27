@@ -132,6 +132,24 @@ class RelatorioComDicionarioTest(unittest.TestCase):
     def _trocas(self, texto, voz="pt-BR-ThalitaMultilingualNeural"):
         return self._json.loads(self._ponte(texto, voz))["trocas"]
 
+    def test_revisao_mantem_ocorrencia_e_mostra_so_a_fala_final(self):
+        falas = self._json.dumps(["Oi.", "😀 Eram 3 homens."])
+        resposta = self._ponte("Oi.\n😀 Eram trêsX homens.", "pocket-pt-x", falas)
+        self.assertEqual(self._json.loads(resposta)["trocas"], [
+            {"linha": 1, "inicio": 7, "antes": "trêsX", "depois": "três"},
+        ])
+
+    def test_revisao_inclui_ponto_da_abreviacao_mas_nao_o_de_fim_de_frase(self):
+        from text_normalizer import comparar_textos
+        trocas = comparar_textos("Dr. Silva chegou ontem.", "Doutor Silva chegou hoje.", linha=0)
+        self.assertEqual([t["antes"] for t in trocas], ["Dr.", "ontem"])
+
+    def test_revisao_preserva_pontuacao_interna_da_expressao(self):
+        from text_normalizer import comparar_textos
+        troca, = comparar_textos("Vi «A,  B» hoje.", "Vi ambos hoje.", linha=0)
+        self.assertEqual(troca["antes"], "A,  B")
+        self.assertEqual(troca["inicio"], 4)
+
     def test_entrada_do_dicionario_aparece_como_troca(self):
         self._pron.configurar(self._json.dumps([{"word": "coso", "spoken": "cozo"}]))
         self.assertEqual(

@@ -1454,7 +1454,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     </plurals>
     <string name="conferir_trocas_botao">Conferir como o texto será falado</string>
     <string name="conferir_trocas_titulo">Como o texto será falado</string>
-    <string name="conferir_trocas_explicacao">Veja o que muda antes de converter. Esta tela só mostra; nada é alterado.</string>
+    <string name="conferir_trocas_explicacao">Toque em uma alteração para ouvir a frase e ajustar a pronúncia. Ao salvar, a correção vale para a leitura guiada e a geração do audiobook.</string>
     <string name="conferir_trocas_carregando">Conferindo o texto…</string>
     <string name="conferir_trocas_vazio">O texto será lido como está, sem mudanças.</string>
     <string name="conferir_trocas_erro">Não foi possível conferir o texto. Tente de novo.</string>

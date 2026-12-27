@@ -40,6 +40,7 @@ internal class OuvirNoFluxo(
     private val tocar: (String) -> Unit,
     val aoMostrar: (AlertDialog) -> Unit,
     val frase: String? = null,
+    val revisao: Boolean = false,
 ) : (String) -> Unit {
     override fun invoke(texto: String) = tocar(texto)
 }
@@ -165,6 +166,10 @@ object PronunciationDialog {
             val fluxo = onOuvir as? OuvirNoFluxo
             fluxo?.frase?.let { frase ->
                 addView(TextView(activity).apply { text = frase })
+                if (fluxo.revisao) {
+                    campoPalavra.isEnabled = false
+                    return@let
+                }
                 addView(linkDoDialogo(activity, R.string.pron_listen_sentence, R.color.color_primary).apply {
                     setOnClickListener {
                         val previa = previaNaFrase(
@@ -216,7 +221,16 @@ object PronunciationDialog {
         botaoRemover.setOnClickListener { gravar(palavra.trim(), "") }
         if (onOuvir != null) {
             dialogo.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val texto = campoFalada.text.toString().trim().ifEmpty { campoPalavra.text.toString().trim() }
+                val falada = campoFalada.text.toString().trim()
+                val texto = if (onOuvir is OuvirNoFluxo && onOuvir.revisao) {
+                    previaDaRevisao(
+                        onOuvir.frase.orEmpty(), PronunciationEntry(palavra, falada), escopo,
+                        dicionarioDoEscopo(activity, caminhoDoLivro, EscopoPronuncia.TODOS),
+                        dicionarioDoEscopo(activity, caminhoDoLivro, EscopoPronuncia.LIVRO)
+                    )
+                } else {
+                    falada.ifEmpty { campoPalavra.text.toString().trim() }
+                }
                 if (texto.isNotEmpty()) onOuvir(texto)
             }
         }

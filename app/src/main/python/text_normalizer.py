@@ -1705,7 +1705,7 @@ def _sem_pontuacao_bordas(palavras: List[str]) -> List[str]:
     return [p for p in (w.strip(_PONTUACAO_BORDAS) for w in palavras) if p]
 
 
-def comparar_textos(antes: str, depois: str) -> List[dict]:
+def comparar_textos(antes: str, depois: str, *, linha=None) -> List[dict]:
     """Trocas entre duas versões de um mesmo trecho, por palavra (difflib), no formato
     `{"antes", "depois"}`. Usado pelo relatório para comparar o texto original com o texto após o
     dicionário de pronúncia e, depois, com a normalização. Texto igual ou vazio devolve `[]`.
@@ -1716,6 +1716,8 @@ def comparar_textos(antes: str, depois: str) -> List[dict]:
     palavras_antes = _INVISIVEIS.sub("", antes).split()
     palavras_depois = depois.split()
     casador = difflib.SequenceMatcher(None, palavras_antes, palavras_depois, autojunk=False)
+    # Na revisão, o editor precisa do trecho literal (inclusive vírgulas internas) e da ocorrência.
+    tokens = [m for m in re.finditer(r"\S+", antes) if _INVISIVEIS.sub("", m.group())] if linha is not None else []
     trocas: List[dict] = []
     for i1, i2, j1, j2 in _grupos_alterados(casador.get_opcodes()):
         ini_a, fim_a, ini_b, fim_b = i1, i2, j1, j2
@@ -1726,10 +1728,20 @@ def comparar_textos(antes: str, depois: str) -> List[dict]:
         trecho_depois = _sem_pontuacao_bordas(palavras_depois[ini_b:fim_b])
         if trecho_antes == trecho_depois:
             continue  # só mudou pontuação
-        trocas.append({
+        troca = {
             "antes": " ".join(trecho_antes),
             "depois": " ".join(trecho_depois),
-        })
+        }
+        if tokens and ini_a < fim_a:
+            inicio = tokens[ini_a].start()
+            bruto = antes[inicio:tokens[fim_a - 1].end()]
+            original = bruto.strip(_PONTUACAO_BORDAS + " \t") or bruto
+            # O ponto consumido na expansão de "Dr." faz parte da chave. Mantê-lo fora
+            # da correção deixaria uma pausa de fim de frase antes do nome.
+            if ini_b < fim_b and bruto.endswith(original + ".") and not palavras_depois[fim_b - 1].endswith("."):
+                original += "."
+            troca.update(linha=linha, inicio=inicio + bruto.index(original), antes=original)
+        trocas.append(troca)
     return trocas
 
 

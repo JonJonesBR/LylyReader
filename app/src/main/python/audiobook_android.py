@@ -176,7 +176,8 @@ def _contexto_do_idioma(texto: str):
     return com_idioma_do_livro(idioma) if idioma else contextlib.nullcontext()
 
 
-def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo: str = "padrao") -> dict:
+def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo: str = "padrao",
+                     aplicar_pronuncias: bool = True) -> dict:
     """
     Sintetiza uma frase curta com a voz selecionada para preview (~5s).
     Chame sempre de uma thread de background.
@@ -218,7 +219,7 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo:
         # O idioma do texto da amostra vale só para esta síntese (não o da leitura guiada).
         with _contexto_do_idioma(texto):
             ok = loop.run_until_complete(
-                converter_tts_auto(texto, voz, saida, velocidade)
+                converter_tts_auto(texto, voz, saida, velocidade, aplicar_pronuncias=aplicar_pronuncias)
             )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}
@@ -1530,7 +1531,7 @@ def processar_texto_sync(
         loop.close()
 
 
-def relatorio_normalizacao_json(texto: str, voz: str) -> str:
+def relatorio_normalizacao_json(texto: str, voz: str, falas_json=None) -> str:
     """Relatório de conferência (antes → depois) da normalização que a síntese faria com esta voz.
 
     Usa o mesmo idioma e as mesmas flags de tts.converter_tts_auto e aplica antes o dicionário de
@@ -1538,27 +1539,28 @@ def relatorio_normalizacao_json(texto: str, voz: str) -> str:
     """
     import json
     import pronunciation_dict
-    from text_normalizer import comparar_textos, relatorio_trocas
+    from text_normalizer import comparar_textos, normalizar
     from tts import idioma_da_fala, numeros_soltos_para_voz
     try:
         with _contexto_do_idioma(texto):
             idioma = idioma_da_fala(voz)
         trocas = []
-        for linha in (texto or "").split("\n"):
+        falas = json.loads(falas_json) if falas_json is not None else None
+        for indice, linha in enumerate((texto or "").split("\n")):
             if not linha.strip():
                 continue
-            # 1) Dicionário de pronúncia: original → após o dicionário (é o que será falado antes da normalização).
-            falado = pronunciation_dict.aplicar(linha)
-            trocas.extend(comparar_textos(linha, falado))
-            # 2) Normalizador sobre o texto já com o dicionário, como a síntese faz.
-            trocas.extend(relatorio_trocas(
+            # A revisão recebe as falas com o dicionário do livro já aplicado pelo Kotlin.
+            # Compara direto com o original para nunca oferecer uma grafia intermediária para edição.
+            falado = falas[indice] if falas is not None else pronunciation_dict.aplicar(linha)
+            final = normalizar(
                 falado,
                 idioma=idioma,
                 # Mesmas flags de tts.converter_tts_auto: Pocket e Supertonic leem números soltos por extenso e
                 # Pocket/Piper não podem receber travessão no início do trecho.
                 numeros_soltos=numeros_soltos_para_voz(voz),
                 sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
-            ))
+            )
+            trocas.extend(comparar_textos(linha, final, linha=indice if falas is not None else None))
         return json.dumps({"ok": True, "trocas": trocas}, ensure_ascii=False)
     except Exception as e:
         return json.dumps({"ok": False, "erro": str(e), "trocas": []}, ensure_ascii=False)
