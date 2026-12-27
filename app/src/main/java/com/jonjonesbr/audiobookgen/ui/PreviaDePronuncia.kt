@@ -14,8 +14,8 @@ internal fun fraseDaPronuncia(paragrafo: String, palavra: String, inicio: Int? =
     val oracao = DivisorDeOracoes.dividirEmOracoes(paragrafo).firstOrNull {
         if (posicao == null) busca.contemCorrespondencia(it.texto)
         else posicao >= it.charsAcumulados && posicao + palavra.length <= it.charsAcumulados + it.texto.length
-    } ?: return null
-    return DivisorDeOracoes.partirLongas(listOf(oracao), LIMITE_PREVIA_PRONUNCIA).firstOrNull {
+    }
+    return DivisorDeOracoes.partirLongas(listOfNotNull(oracao), LIMITE_PREVIA_PRONUNCIA).firstOrNull {
         val proximo = posicao == null || posicao in it.charsAcumulados until it.charsAcumulados + it.texto.length
         proximo && it.texto.length <= LIMITE_PREVIA_PRONUNCIA && it.texto != palavra &&
             busca.contemCorrespondencia(it.texto)
