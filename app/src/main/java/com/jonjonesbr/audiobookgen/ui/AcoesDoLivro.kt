@@ -49,26 +49,26 @@ object AcoesDoLivro {
      * Toca o audiobook pronto [mp3] (continua de onde parou nele). A leitura guiada aberta é encerrada: um player por vez.
      * Com [abrirTexto], abre o leitor sem leitura guiada, com o texto acompanhando o áudio.
      */
-    fun ouvirAudiobookPronto(activity: AppCompatActivity, livro: LivroBiblioteca, mp3: String, abrirTexto: Boolean) {
+    suspend fun ouvirAudiobookPronto(
+        activity: AppCompatActivity, livro: LivroBiblioteca, mp3: String, abrirTexto: Boolean
+    ) {
         val manager = GuidedPlaybackBridge.manager
-        val comandos = manager?.comandosDeReproducao
+        val comandos = manager?.comandosSemAvancoAutomatico
         val caminho = BibliotecaStore.arquivoDo(activity, livro).absolutePath
         val ponto = manager?.posicaoGuiada(caminho)
-        activity.lifecycleScope.launch {
-            val ms = ponto?.tempoNaBiblioteca(activity, mp3)
-            if (manager !== GuidedPlaybackBridge.manager || comandos != manager?.comandosDeReproducao ||
-                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            ) return@launch
-            manager?.stop()
-            val servico = Intent(activity, AudioPlayerService::class.java).apply {
-                action = AudioPlayerService.ACTION_INICIAR
-                putExtra(AudioPlayerService.EXTRA_CAMINHO, mp3)
-                putExtra(AudioPlayerService.EXTRA_NOME, livro.titulo)
-                ms?.let { putExtra(AudioPlayerService.EXTRA_POSICAO_MS, it) }
-            }
-            androidx.core.content.ContextCompat.startForegroundService(activity, servico)
-            if (abrirTexto) abrirNoLeitor(activity, livro, continuar = false)
+        val ms = ponto?.tempoNaBiblioteca(activity, mp3)
+        if (manager !== GuidedPlaybackBridge.manager || comandos != manager?.comandosSemAvancoAutomatico ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) return
+        manager?.stop()
+        val servico = Intent(activity, AudioPlayerService::class.java).apply {
+            action = AudioPlayerService.ACTION_INICIAR
+            putExtra(AudioPlayerService.EXTRA_CAMINHO, mp3)
+            putExtra(AudioPlayerService.EXTRA_NOME, livro.titulo)
+            ms?.let { putExtra(AudioPlayerService.EXTRA_POSICAO_MS, it) }
         }
+        androidx.core.content.ContextCompat.startForegroundService(activity, servico)
+        if (abrirTexto) abrirNoLeitor(activity, livro, continuar = false)
     }
 
     fun abrirNoLeitor(

@@ -892,6 +892,7 @@ class GuidedPlayerManager(
         index: Int, automatico: Boolean, saltoDeCapitulo: Boolean = false, inicioFrase: Int = 0
     ) {
         comandosDeReproducao++
+        if (automatico) avancosAutomaticos++
         // Já liberado (ex.: leitor antigo ainda na pilha depois de outro livro tocar): o escopo cancelado
         // nunca rodaria o playJob e a barra ficaria presa em "carregando".
         if (!coroutineScope.isActive) return
@@ -1324,6 +1325,10 @@ class GuidedPlayerManager(
      */
     var comandosDeReproducao: Long = 0L
         private set
+
+    // A virada de parágrafo enquanto as marcas são lidas não deve cancelar a troca solicitada.
+    private var avancosAutomaticos = 0L
+    internal val comandosSemAvancoAutomatico: Long get() = comandosDeReproducao - avancosAutomaticos
 
     fun pause() {
         comandosDeReproducao++

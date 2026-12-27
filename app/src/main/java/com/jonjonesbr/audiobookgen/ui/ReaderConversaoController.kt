@@ -343,7 +343,7 @@ class ReaderConversaoController(
             caminhoTela = caminhoArquivo
         ) { callbacks.obterParagrafoAtual() }
         val narrando = guiada?.posicaoGuiada(caminhoArquivo)
-        val comandos = guiada?.comandosDeReproducao
+        val comandos = guiada?.comandosSemAvancoAutomatico
         val nome = File(mp3).nameWithoutExtension
         // O cálculo (âncoras do MP3, lidas do disco) sai da main. A guiada só para depois dele: se a Activity
         // for destruída no meio, a corrotina é cancelada e nenhuma das duas coisas acontece.
@@ -351,7 +351,7 @@ class ReaderConversaoController(
             val posicao = paragrafoPartida?.let {
                 viewModel.posicaoParaOuvir(mp3, it, narrando)
             }
-            if (guiada?.comandosDeReproducao != comandos) return@launch
+            if (guiada?.comandosSemAvancoAutomatico != comandos) return@launch
             // Se a pessoa saiu do app durante o cálculo, não se inicia o serviço em segundo plano (Android 12+
             // lança exceção); a guiada segue como estava.
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch

@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Estado do painel de capítulos guardado na troca de configuração (rb-18). [primeiroCapitulo] é o índice, na lista
@@ -204,17 +206,20 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         String, com.jonjonesbr.audiobookgen.domain.TextoExtraido, List<Pair<Long, Int>>
     >? = null
 
+    // A sincronização da tela e a troca de modo podem pedir o índice do livro ao mesmo tempo.
+    private val calculoDasAncoras = Mutex()
+
     private suspend fun ancorasDoAudiobook(
         mp3: String,
         texto: com.jonjonesbr.audiobookgen.domain.TextoExtraido,
-    ): List<Pair<Long, Int>> {
-        ancorasCache?.let { (m, t, a) -> if (m == mp3 && t === texto) return a }
+    ): List<Pair<Long, Int>> = calculoDasAncoras.withLock {
+        ancorasCache?.let { (m, t, a) -> if (m == mp3 && t === texto) return@withLock a }
         val ancoras = withContext(Dispatchers.Default) {
             val trechos = com.jonjonesbr.audiobookgen.data.SincroniaAudioStore.carregar(getApplication(), mp3)
             com.jonjonesbr.audiobookgen.domain.ancorasDeSincronia(trechos, texto)
         }
         ancorasCache = Triple(mp3, texto, ancoras)
-        return ancoras
+        ancoras
     }
 
     internal suspend fun posicaoParaOuvir(mp3: String, indice: Int, guiada: PosicaoGuiada?): Long? {
@@ -227,11 +232,11 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     /** Só o arquivo vinculado pode determinar a frase, mesmo quando dois livros têm o mesmo título. */
     internal suspend fun pontoDoAudioAtual(): PontoDeNarracao? {
         val audio = PlayerStateHolder.state.value
-        if (!audio.isVisible || audio.duration <= 0 || audio.erroMensagem != null) return null
+        val disponivel = audio.isVisible && audio.duration > 0 && audio.erroMensagem == null
         val texto = textoEfetivo()
         val mp3 = com.jonjonesbr.audiobookgen.data.LinkedBookStore.mp3Vinculado(getApplication(), caminhoArquivoAtual)
-        if (texto == null || mp3 != audio.caminho) return null
-        val ancoras = ancorasDoAudiobook(mp3, texto)
+        if (!disponivel || texto == null || mp3 != audio.caminho) return null
+        val ancoras = ancorasDoAudiobook(audio.caminho, texto)
         return withContext(Dispatchers.Default) { fraseNoAudiobook(audio, texto, ancoras) }
     }
 

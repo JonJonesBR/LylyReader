@@ -227,8 +227,9 @@ internal fun fraseNoAudiobook(
     if (i < 0 || ms !in 0L until audio.duration.toLong()) return null
     val alvo = caractereNaAncora(ms, ancoras, i, audio.duration.toLong(), texto)
     val indice = ultimoAntes(texto.paragrafos.size) { texto.paragrafos[it].charOffset <= alvo }
-    val paragrafo = texto.paragrafos.getOrNull(indice) ?: return null
-    return PontoDeNarracao(indice, inicioDaFrase(paragrafo.texto, alvo.toInt() - paragrafo.charOffset))
+    return texto.paragrafos.getOrNull(indice)?.let { paragrafo ->
+        PontoDeNarracao(indice, inicioDaFrase(paragrafo.texto, alvo.toInt() - paragrafo.charOffset))
+    }
 }
 
 /**
