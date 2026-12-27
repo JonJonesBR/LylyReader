@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatDelegate
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.CoresApp
 import java.util.WeakHashMap
 
 /**
@@ -44,6 +46,7 @@ object ThemePrefs {
     /** Chamar como PRIMEIRA linha do `onCreate` de cada Activity (antes de `super.onCreate`): põe o tema Papel, se for o escolhido. */
     fun aplicarNaActivity(activity: Activity) {
         if (load(activity) == PAPEL) activity.setTheme(R.style.AppTheme_Papel)
+        activity.theme.aplicarTons(AppPrefs(activity).coresApp)
     }
 
     /**
@@ -51,16 +54,17 @@ object ThemePrefs {
      * (o `recreate()` da tela atual não alcança as que estão na pilha).
      */
     fun instalar(app: Application) {
-        val modoAoCriar = WeakHashMap<Activity, Int>()
+        fun atual(ctx: Context) = load(ctx) to AppPrefs(ctx).coresApp
+        val modoAoCriar = WeakHashMap<Activity, Pair<Int, CoresApp>>()
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                modoAoCriar[activity] = load(activity)
+                modoAoCriar[activity] = atual(activity)
             }
 
             override fun onActivityResumed(activity: Activity) {
                 val criadaCom = modoAoCriar[activity] ?: return
-                if (criadaCom != load(activity)) {
-                    modoAoCriar[activity] = load(activity)
+                if (criadaCom != atual(activity)) {
+                    modoAoCriar[activity] = atual(activity)
                     activity.recreate()
                 }
             }

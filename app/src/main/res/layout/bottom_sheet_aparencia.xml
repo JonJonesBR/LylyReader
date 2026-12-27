@@ -234,6 +234,13 @@
             android:gravity="center_vertical"/>
     </HorizontalScrollView>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCoresLeitura"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/cores_editor"/>
+
     <!-- Tipografia (fonte) -->
     <TextView
         android:layout_width="wrap_content"

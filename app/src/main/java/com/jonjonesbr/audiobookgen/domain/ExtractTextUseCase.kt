@@ -73,6 +73,7 @@ data class ReaderUiState(
     // Rolagem horizontal (paginada) como alternativa ao scroll vertical contínuo.
     val rolagemHorizontal: Boolean = false,
     // Cor do destaque da leitura guiada (0 = padrão do tema; 0xFFRRGGBB = escolhida pelo usuário).
+    val coresLeitura: CoresLeitura = CoresLeitura(),
     val corDestaque: Int = COR_DESTAQUE_PADRAO
 ) {
     /** A tipografia que o adapter do texto recebe; o que mudar aqui repinta os parágrafos. */
@@ -81,6 +82,7 @@ data class ReaderUiState(
             fonte = fonte,
             espacoLetras = espacoLetras,
             espacoParagrafos = espacoParagrafos,
+            coresLeitura = coresLeitura,
             corDestaque = corDestaque
         )
 }

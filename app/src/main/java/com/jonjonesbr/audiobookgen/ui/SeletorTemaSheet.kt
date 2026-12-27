@@ -66,6 +66,10 @@ object SeletorTemaSheet {
             }
             lista.addView(linha)
         }
+        raiz.findViewById<View>(R.id.btnCoresApp).setOnClickListener {
+            folha.dismiss()
+            EditorCoresApp(activity).abrir()
+        }
         folha.setContentView(raiz)
         folha.expandirEmPaisagem()
         folha.manterAcimaDaBarraDeNavegacao(raiz)

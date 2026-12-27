@@ -49,6 +49,7 @@ class ReaderTelaController(
     // Uma dica por abertura do leitor.
     private var dicaTentada = false
     private var margemNivelAplicado = -1
+    private var papelAplicado: Int? = null
     private var temaAplicado: TemaLeitura? = null
     // Última contagem mostrada na barra de seleção: o aplicarStatus roda ~20x/s e um setText repetido pede layout.
     private var selecionadosNaBarra = -1
@@ -230,10 +231,12 @@ class ReaderTelaController(
      * Os dois blocos são independentes: sem `return` antecipado, senão o tema pularia a margem.
      */
     fun aplicarTemaEMargem(state: ReaderUiState) {
-        if (temaAplicado != state.tema) {
+        val papel = state.coresLeitura.cores[com.jonjonesbr.audiobookgen.domain.Camada.PAPEL]
+        if (temaAplicado != state.tema || papelAplicado != papel) {
+            papelAplicado = papel
             temaAplicado = state.tema
             val paleta = paletaDoLeitor(state.tema)
-            views.readerRoot.setBackgroundColor(paleta.fundo)
+            views.readerRoot.setBackgroundColor(papel ?: paleta.fundo)
             activity.aplicarPaletaNasBarrasDoLeitor(paleta)
         }
         // Margem horizontal da lista de parágrafos (0=estreita, 1=média, 2=larga).

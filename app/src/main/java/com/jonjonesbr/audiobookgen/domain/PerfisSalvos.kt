@@ -7,6 +7,7 @@ internal fun ReaderUiState.salvarAparencia(): String = JSONObject()
     .put("tamanho", tamanhoFonte.toDouble()).put("linhas", espacamento.toDouble())
     .put("letras", espacoLetras).put("paragrafos", espacoParagrafos)
     .put("margem", margemNivel).put("alinhamento", alinhamento.name)
+    .put("cores", coresLeitura.json())
     .put("corDestaque", corDestaque).toString()
 
 /** Restaura só a aparência, sem substituir conteúdo, seleção ou progresso. */
@@ -21,6 +22,7 @@ internal fun ReaderUiState.comAparencia(json: String): ReaderUiState {
         espacoParagrafos = dados.getInt("paragrafos"),
         margemNivel = dados.getInt("margem"),
         alinhamento = AlinhamentoTexto.valueOf(dados.getString("alinhamento")),
+        coresLeitura = CoresLeitura.ler(dados.optJSONObject("cores")),
         corDestaque = normalizarCorDestaque(dados.optInt("corDestaque", COR_DESTAQUE_PADRAO))
     )
 }
