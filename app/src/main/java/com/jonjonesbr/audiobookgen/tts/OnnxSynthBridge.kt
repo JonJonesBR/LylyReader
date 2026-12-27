@@ -25,7 +25,15 @@ object OnnxSynthBridge {
         val ctx = appContext ?: return null
         return engine ?: OnnxTtsEngine(ctx).also { engine = it }
     }
-    @JvmStatic fun synthesize(text: String, voiceId: String, outPath: String): Boolean {
+    @JvmStatic fun synthesize(text: String, voiceId: String, outPath: String): Boolean =
+        sintetizar(text, voiceId, outPath, null)
+
+    @JvmStatic
+    fun synthesizeWithSettings(text: String, voiceId: String, outPath: String, passos: Int): Boolean =
+        sintetizar(text, voiceId, outPath, AjustesSintese(passos))
+
+    @Suppress("ReturnCount")
+    private fun sintetizar(text: String, voiceId: String, outPath: String, ajustes: AjustesSintese?): Boolean {
         sinteseParaTestes?.let { hook ->
             return try {
                 val destino = File(outPath)
@@ -40,8 +48,8 @@ object OnnxSynthBridge {
         val eng = engine() ?: return false
         return try {
             val speed = com.jonjonesbr.audiobookgen.data.AppPrefs(ctx).ritmo
-            TtsChunkCache.synthesizeSync(ctx, voiceId, speed, text, File(outPath)) { temporary ->
-                eng.synthesizeSync(text, voiceId, temporary)
+            TtsChunkCache.synthesizeSync(ctx, voiceId, speed, text, File(outPath), ajustes) { temporary ->
+                eng.synthesizeSync(text, voiceId, temporary, ajustes?.passos)
             }.also { if (!it) Log.w(TAG, "Síntese ONNX falhou para voz=$voiceId") }
         } catch (t: Throwable) {
             Log.e(TAG, "Erro na síntese ($voiceId): " + t.message, t)

@@ -45,7 +45,8 @@ class SupertonicSynthService : Service() {
             voiceId: String,
             outPath: String,
             paraReproducao: Boolean,
-            ritmo: Int
+            ritmo: Int,
+            passos: Int
         ): String {
             val cancelarVigia = vigiarSintese(this@SupertonicSynthService)
             modelo.iniciar()
@@ -53,7 +54,7 @@ class SupertonicSynthService : Service() {
             try {
                 val out = File(outPath)
                 val result = runBlocking(ElementoDePrioridadeDeSintese()) {
-                    engine.synthesize(text, voiceId, out, ritmo)
+                    engine.synthesize(text, voiceId, out, ritmo, passos)
                 }
                 return when {
                     result.isFailure -> result.exceptionOrNull()?.message ?: "falha desconhecida na síntese"

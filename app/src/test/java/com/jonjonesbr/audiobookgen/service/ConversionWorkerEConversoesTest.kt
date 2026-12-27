@@ -89,6 +89,7 @@ class ConversionWorkerEConversoesTest {
                     ConversionWorker.KEY_ESTILO to "padrao",
                     ConversionWorker.KEY_SAIDA to saida.absolutePath,
                     ConversionWorker.KEY_MOTOR to "auto",
+                    ConversionWorker.KEY_REINICIAR_JOB to "continuar",
                     ConversionWorker.KEY_FILA_ITEM_ID to itemId,
                     ConversionWorker.KEY_RUN_TOKEN_ENTRADA to runToken,
                 )
@@ -163,6 +164,7 @@ class ConversionWorkerEConversoesTest {
                 motor = any(),
                 chaveGemini = any(),
                 etiquetas = any(),
+                reiniciarJob = "continuar",
                 onProgress = any(),
             )
         } answers {

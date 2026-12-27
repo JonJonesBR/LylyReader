@@ -37,14 +37,16 @@ object PocketProcessClient : ClienteDeProcessoIsolado {
         vinculoOcioso.desconectarAgoraSeOcioso(appContext)
     }
 
-    suspend fun synthesize(context: Context, text: String, voiceId: String, output: File): String? {
+    suspend fun synthesize(
+        context: Context, text: String, voiceId: String, output: File, ajustes: AjustesSintese? = null
+    ): String? {
         val appContext = context.applicationContext
         vinculoOcioso.iniciar()
         ProcessosDeSintese.aoAtivar(this, appContext)
         return try {
             val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(appContext)
-            val passos = prefs.pocketPassos
-            val temperatura = prefs.pocketExpressividade / DECIMOS
+            val passos = ajustes?.passos ?: prefs.pocketPassos
+            val temperatura = (ajustes?.expressividade ?: prefs.pocketExpressividade) / DECIMOS
             val threads = PocketThreads.para(Runtime.getRuntime().availableProcessors(), prefs.pocketMaisRapido)
             val inicio = System.currentTimeMillis()
             val svc = ensureBound(appContext) ?: return "não foi possível conectar ao processo Pocket"

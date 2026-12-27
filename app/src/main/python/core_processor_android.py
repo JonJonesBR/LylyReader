@@ -325,6 +325,21 @@ def _assinatura_ajustes(vozes) -> Optional[str]:
         return None
     return "|".join(partes)
 
+def _parametros_de_sintese(assinatura):
+    """Lê apenas configurações que os motores atuais conseguem reproduzir."""
+    parametros = {}
+    for parte in (assinatura or "").split("|"):
+        st = re.fullmatch(r"st=([2-9]|1[0-9]|20);folga=0", parte)
+        pk = re.fullmatch(r"pk=([1-9]|1[0-9]|20);t=([1-9]|10)", parte)
+        if st and "onnx" not in parametros:
+            parametros["onnx"] = (int(st[1]),)
+        elif pk and "pocket" not in parametros:
+            parametros["pocket"] = (int(pk[1]), int(pk[2]))
+        else:
+            return {}
+    return parametros
+
+
 def _retomada_compativel(salva: Optional[str], atual: Optional[str]) -> bool:
     """Retomada só se os ajustes batem. Checkpoint antigo (sem assinatura) ou ponte indisponível não bloqueia."""
     if salva is None or atual is None:
@@ -906,6 +921,7 @@ async def _processar_nucleo(
     metricas: Optional[MetricasConversao] = None,
     etiquetas: Optional[dict] = None,
     zerar_cancelamento: bool = True,
+    reiniciar_job: str = "",
     caminho_epub_capa: Optional[str] = None,  # EPUB de onde tirar a capa do MP3 (None = capa gerada)
 ) -> dict:
     """Converte o livro e registra tempos. Com zerar_cancelamento=False, mantém o pedido da extração."""
@@ -1038,10 +1054,17 @@ async def _processar_nucleo(
     job_directory = _job_dir(jh)
     os.makedirs(job_directory, exist_ok=True)
 
-    # Ajustes de Supertonic/Pocket ficam fora do hash: retomada com ajustes diferentes descarta o job antes de ler.
+    # Por padrão preserva a voz original até em uma retomada automática do WorkManager.
     ajustes_atual = _assinatura_ajustes(set(chunk_voices))
     checkpoint = _ler_checkpoint(jh)
     ajustes_salvos = _carregar_ajustes(jh, checkpoint)
+    originais = _parametros_de_sintese(ajustes_salvos)
+    # A escolha de recomeçar só vale para o checkpoint mostrado, nunca para o progresso do novo áudio.
+    if (reiniciar_job and originais and _carregar_progresso(jh, checkpoint)
+            and reiniciar_job != f"{jh}:{ajustes_salvos}"
+            and (ajustes_atual is None or originais.keys() == _parametros_de_sintese(ajustes_atual).keys())):
+        ajustes_atual = ajustes_salvos
+    parametros = _parametros_de_sintese(ajustes_atual)
     if not _retomada_compativel(ajustes_salvos, ajustes_atual):
         logger.warning(f"Job {jh}: ajustes de voz mudaram desde o checkpoint; a conversão recomeça do zero.")
         _limpar_job(jh)
@@ -1176,7 +1199,11 @@ async def _processar_nucleo(
                     else tom
                 )
                 try:
-                    ok = await converter_tts_auto(texto_envio, chunk_voices[idx], temp_files[idx], vel_bloco, tom_bloco)
+                    ajustes = parametros.get(motor_da_voz(chunk_voices[idx]))
+                    opcoes = {"ajustes": ajustes} if ajustes else {}
+                    ok = await converter_tts_auto(
+                        texto_envio, chunk_voices[idx], temp_files[idx], vel_bloco, tom_bloco, **opcoes
+                    )
                     if ok and perfil_bloco and not eh_edge_bloco:
                         await asyncio.to_thread(aplicar_perfil_wav_pcm16, temp_files[idx], perfil_bloco)
                 except ErroDeChave as e:
@@ -1600,6 +1627,7 @@ async def processar(
     speaker_map_path: Optional[str] = None,
     etiquetas: Optional[dict] = None,
     zerar_cancelamento: bool = True,
+    reiniciar_job: str = "",
     caminho_epub_capa: Optional[str] = None,
 ) -> dict:
     """
@@ -1628,7 +1656,7 @@ async def processar(
             resultado = await _processar_nucleo(
                 texto, voz, velocidade, tom, estilo, titulo, saida_mp3, progress_cb,
                 capitulos_info, blacklist, speaker_map_path, metricas=metricas,
-                etiquetas=etiquetas, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
+                etiquetas=etiquetas, reiniciar_job=reiniciar_job, zerar_cancelamento=zerar_cancelamento, caminho_epub_capa=caminho_epub_capa,
             )
     finally:
         # Fim da conversão (sucesso, erro ou pausa): a prévia só vale durante a geração.
@@ -1659,6 +1687,7 @@ async def processar_arquivo(
     progress_cb: Optional[ProgressCallback] = None,
     blacklist: Optional[str] = "[]",
     etiquetas: Optional[dict] = None,
+    reiniciar_job: str = "",
 ) -> dict:
     """
     Wrapper de alto nível: extrai texto do arquivo e chama processar().
@@ -1752,7 +1781,7 @@ async def processar_arquivo(
         progress_cb=cb_final,
         capitulos_info=capitulos_info_final,
         blacklist=blacklist,
-        etiquetas=etiquetas,
+        etiquetas=etiquetas, reiniciar_job=reiniciar_job,
         zerar_cancelamento=False,
         # A capa do MP3 sai do próprio EPUB quando ele tem uma (antes era sempre a capa gerada).
         caminho_epub_capa=caminho_arquivo if ext == ".epub" else None,

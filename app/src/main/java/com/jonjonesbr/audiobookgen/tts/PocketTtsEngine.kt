@@ -13,7 +13,9 @@ class PocketTtsEngine(private val context: Context) {
 
     fun ultimoErro(): String? = lastError
 
-    suspend fun synthesize(texto: String, voiceId: String, output: File): Result<File> =
+    suspend fun synthesize(
+        texto: String, voiceId: String, output: File, ajustes: AjustesSintese? = null
+    ): Result<File> =
         withContext(Dispatchers.IO) {
             // Reticências e pontuação repetida viram pontuação que o modelo lê (antes saía um som sem sentido).
             val text = TextoPocket.normalizar(texto)
@@ -38,7 +40,7 @@ class PocketTtsEngine(private val context: Context) {
                 }
             }
             val inicioNs = System.nanoTime()
-            val error = PocketProcessClient.synthesize(context, text, voiceId, output)
+            val error = PocketProcessClient.synthesize(context, text, voiceId, output, ajustes)
             DiagnosticoSintese.registrar(
                 context, "pocket.chamada",
                 "voz" to voiceId, "chars" to text.length, "ms" to (System.nanoTime() - inicioNs) / NS_POR_MS,
