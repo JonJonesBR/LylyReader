@@ -88,6 +88,16 @@ internal class PreviaFalaElenco(private val activity: AppCompatActivity) {
         }
     }
 
+    /** A frase já inclui o rascunho e as demais pronúncias do livro. */
+    fun alternarPronuncia(pedido: PedidoDePreviaDoInicio, texto: String, aoMudar: (Boolean) -> Unit) {
+        iniciar("pronuncia", { aoMudar(false) }) { arquivos ->
+            aoMudar(true)
+            if (!autorizar(listOf(pedido))) return@iniciar
+            val caminho = gerar(pedido, texto, arquivos, aplicarPronuncias = false) ?: return@iniciar
+            tocarArquivo(caminho, null)
+        }
+    }
+
     fun alternarDialogo(base: PedidoDePreviaDoInicio, falas: List<FalaDoDialogo>, exibir: (String?) -> Unit) {
         iniciar(ID_DIALOGO, { exibir(null) }) { arquivos ->
             val pedidos = falas.map {
@@ -158,7 +168,8 @@ internal class PreviaFalaElenco(private val activity: AppCompatActivity) {
     private suspend fun gerar(
         pedido: PedidoDePreviaDoInicio,
         texto: String,
-        arquivos: ArquivosDaPrevia
+        arquivos: ArquivosDaPrevia,
+        aplicarPronuncias: Boolean = true
     ): String? {
         if (PythonEngineUseCase.conversaoAtiva()) {
             erro(activity.getString(R.string.previa_inicio_conversao))
@@ -176,7 +187,8 @@ internal class PreviaFalaElenco(private val activity: AppCompatActivity) {
             comparar = true,
             estilo = pedido.estilo,
             recusarComConversao = true,
-            aoGerarTemporario = arquivos::registrarPython
+            aoGerarTemporario = arquivos::registrarPython,
+            aplicarPronuncias = aplicarPronuncias
         )
         currentCoroutineContext().ensureActive()
         return when (resultado) {

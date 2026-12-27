@@ -189,6 +189,24 @@ class AcoesDoParagrafoTest {
     }
 
     @Test
+    fun revisaoOuveFraseOriginalEDepoisORascunhoSemGravarAoCancelar() = comLeitor { scenario, livro, _ ->
+        scenario.onActivity { a ->
+            val ouvidos = mutableListOf<String>()
+            val fluxo = OuvirNoFluxo({ ouvidos.add(it) }, {}, "A chuva caiu.", revisao = true)
+            PronunciationDialog.show(a, "chuva", livro.absolutePath, onOuvir = fluxo)
+            val dialogo = dialogoAberto()
+            val views = (requireNotNull(dialogo.window).decorView as ViewGroup).descendants
+            val ouvir = dialogo.getButton(DialogInterface.BUTTON_NEUTRAL)
+            ouvir.performClick()
+            views.filterIsInstance<EditText>().last().setText("xuva")
+            ouvir.performClick()
+            assertEquals(listOf("A chuva caiu.", "A xuva caiu."), ouvidos)
+            dialogo.cancel()
+            assertNull(PronunciationDialog.dicionarioEfetivo(a, livro.absolutePath).find("chuva"))
+        }
+    }
+
+    @Test
     fun botaoDoDialogoDePalavrasAbreODicionario() = comLeitor { scenario, _, controlador ->
         tocar(scenario, controlador, 4, R.id.itemParagrafoPronuncia)
         lateinit var palavras: AlertDialog

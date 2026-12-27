@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -190,7 +191,8 @@ class PythonEngineUseCase(private val context: Context) {
         chaveGemini: String,
         texto: String = "",
         estilo: String = "padrao",
-        aoGerarTemporario: ((String) -> Unit)? = null
+        aoGerarTemporario: ((String) -> Unit)? = null,
+        aplicarPronuncias: Boolean = true
     ): PreviewResult = withContext(Dispatchers.IO) {
         SynthesisWakeLock.acquire(context)
         try {
@@ -203,7 +205,7 @@ class PythonEngineUseCase(private val context: Context) {
             mod.callAttr("set_motor", motor)
             mod.callAttr("set_gemini_keys", chaveGemini)
             
-            val res = mod.callAttr("preview_voz_sync", voz, velocidade, texto, estilo)
+            val res = mod.callAttr("preview_voz_sync", voz, velocidade, texto, estilo, aplicarPronuncias)
             val ok = res.callAttr("get", "ok")?.toBoolean() ?: false
             
             if (ok) {
@@ -539,39 +541,44 @@ class PythonEngineUseCase(private val context: Context) {
 
     /**
      * Relatório de conferência (antes → depois) da normalização que a síntese faria com esta voz. Não
-     * sintetiza nada. Processa em lotes de parágrafos. Em falha devolve lista vazia (e registra no log).
-     * O dicionário de pronúncia é o que estiver sincronizado no Python (ver sincronizarDicionario).
+     * sintetiza nada. A revisão usa uma cópia do dicionário, sem depender do livro em conversão no Python.
      */
-    suspend fun relatorioDeTrocas(texto: String, voz: String): List<TrocaNormalizador> = withContext(Dispatchers.IO) {
+    suspend fun relatorioDeTrocas(
+        texto: String,
+        voz: String,
+        dicionario: PronunciationDictionary
+    ): List<TrocaNormalizador> = withContext(Dispatchers.IO) {
         try {
-            if (!inicializarMotorSeNecessario()) return@withContext emptyList()
+            check(inicializarMotorSeNecessario())
             val mod = Python.getInstance().getModule("audiobook_android")
-            texto.lines()
+            texto.lineSequence()
                 .filter { it.isNotBlank() }
                 .chunked(PARAGRAFOS_POR_LOTE_RELATORIO)
                 .flatMap { lote ->
-                    val json = mod.callAttr("relatorio_normalizacao_json", lote.joinToString("\n"), voz).toString()
-                    trocasDoRelatorio(json)
-                }
+                    ensureActive()
+                    val falas = JSONArray(lote.map(dicionario::apply))
+                    val json = mod.callAttr(
+                        "relatorio_normalizacao_json", lote.joinToString("\n"), voz, falas.toString()
+                    )
+                    trocasDoRelatorio(json.toString(), lote)
+                }.toList()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao gerar relatório de trocas: ${e.message}")
             CrashLogWriter.log(e, "relatorioDeTrocas")
-            emptyList()
+            throw e
         }
     }
 
-    private fun trocasDoRelatorio(json: String): List<TrocaNormalizador> {
+    private fun trocasDoRelatorio(json: String, lote: List<String>): List<TrocaNormalizador> {
         val obj = JSONObject(json)
-        if (!obj.optBoolean("ok", false)) {
-            Log.e(TAG, "Relatório de trocas falhou: ${obj.optString("erro")}")
-            return emptyList()
-        }
-        val arr = obj.optJSONArray("trocas") ?: return emptyList()
+        check(obj.optBoolean("ok", false))
+        val arr = obj.getJSONArray("trocas")
         return (0 until arr.length()).map { i ->
             val item = arr.getJSONObject(i)
-            TrocaNormalizador(item.getString("antes"), item.getString("depois"))
+            val exemplo = ExemploTroca(lote[item.getInt("linha")], item.getInt("inicio"))
+            TrocaNormalizador(item.getString("antes"), item.getString("depois"), exemplo)
         }
     }
 }

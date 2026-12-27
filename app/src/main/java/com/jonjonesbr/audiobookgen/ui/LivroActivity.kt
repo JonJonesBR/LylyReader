@@ -372,10 +372,6 @@ class LivroActivity : BasePlayerActivity() {
         vista.findViewById<View>(R.id.btnGerarAvancadas).setOnClickListener {
             avancadas.visibility = if (avancadas.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        vista.findViewById<View>(R.id.btnGerarConferir).setOnClickListener {
-            // Usa a voz que o painel mostra agora (a deste livro, ou a global se ele não tem voz própria).
-            ConferirTrocasDialog.show(this, caminho(), vozDoLivro().first)
-        }
         vista.findViewById<View>(R.id.btnGerarPasta).setOnClickListener { seletorPasta.launch(null) }
         val (vozAtual, motorAtual) = vozDoLivro()
         val spinnerEstilo = vista.findViewById<android.widget.Spinner>(R.id.spinnerGerarEstilo)
@@ -387,6 +383,11 @@ class LivroActivity : BasePlayerActivity() {
         fun estiloEscolhido(): String? = if (usaEstilo) estilosDeNarracao[spinnerEstilo.selectedItemPosition] else null
 
         ligarPreviaDoInicio(vista) { ritmoDaPosicao(seek.progress) to (estiloEscolhido() ?: "padrao") }
+        vista.findViewById<View>(R.id.btnGerarConferir).setOnClickListener {
+            previaDoInicio.invalidar()
+            val pedido = pedidoDePrevia(ritmoDaPosicao(seek.progress), estiloEscolhido() ?: "padrao")
+            ConferirTrocasDialog(this, pedido).mostrar()
+        }
         vista.findViewById<View>(R.id.btnGerarAgora).setOnClickListener {
             val ritmo = ritmoDaPosicao(seek.progress)
             appPrefs.ritmo = ritmo

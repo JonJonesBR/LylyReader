@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen
 
 import com.jonjonesbr.audiobookgen.domain.AgrupadorDeTrocas
+import com.jonjonesbr.audiobookgen.domain.ExemploTroca
 import com.jonjonesbr.audiobookgen.domain.TrocaAgrupada
 import com.jonjonesbr.audiobookgen.domain.TrocaNormalizador
 import com.jonjonesbr.audiobookgen.domain.formatarLinhaTroca
@@ -9,6 +10,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgrupadorDeTrocasTest {
+    @Test
+    fun preservaPrimeiraOcorrenciaMesmoComEmojiAntesDaPalavra() {
+        val primeira = ExemploTroca("😀 Eram 3 homens.", 7)
+        val outra = ExemploTroca("3 vezes.", 0)
+        val trocas = listOf(primeira, outra).map { TrocaNormalizador("3", "três", it) }
+        val grupo = AgrupadorDeTrocas.agrupar(trocas, 1).single()
+        assertEquals(2, grupo.contagem)
+        assertEquals(primeira, grupo.exemplo)
+        assertEquals("3 homens.", primeira.paragrafo.substring(primeira.inicio))
+    }
+
 
     private fun troca(antes: String, depois: String) = TrocaNormalizador(antes, depois)
 

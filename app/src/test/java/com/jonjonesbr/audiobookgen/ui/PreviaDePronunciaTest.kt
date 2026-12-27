@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.EscopoPronuncia
 import com.jonjonesbr.audiobookgen.domain.PronunciationDictionary
 import com.jonjonesbr.audiobookgen.domain.PronunciationEntry
 import org.junit.Assert.assertEquals
@@ -8,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviaDePronunciaTest {
+    @Test
+    fun revisaoSimulaRemocaoPrioridadeDoLivroERascunhoSemSalvar() {
+        val global = PronunciationDictionary.EMPTY.with(PronunciationEntry("Ana", "Âna"))
+        val livro = PronunciationDictionary.EMPTY.with(PronunciationEntry("Ana", "Aná"))
+        fun ouvir(falada: String, escopo: EscopoPronuncia) =
+            previaDaRevisao("Ana veio.", PronunciationEntry("Ana", falada), escopo, global, livro)
+        assertEquals("Âna veio.", ouvir("", EscopoPronuncia.LIVRO))
+        assertEquals("Aná veio.", ouvir("Anna", EscopoPronuncia.TODOS))
+        assertEquals("Anna veio.", ouvir("Anna", EscopoPronuncia.LIVRO))
+        assertEquals("Aná", livro.apply("Ana"))
+    }
+
     @Test
     fun usaOcorrenciaMarcadaOuPrimeiraPalavraInteira() {
         val texto = "Anabela veio. Bela chegou! A Dra. Bela saiu?"

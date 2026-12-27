@@ -1,10 +1,28 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import com.jonjonesbr.audiobookgen.domain.EscopoPronuncia
 import com.jonjonesbr.audiobookgen.domain.PronunciationDictionary
 import com.jonjonesbr.audiobookgen.domain.PronunciationEntry
 import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 
 private const val LIMITE_PREVIA_PRONUNCIA = 300
+
+/** Simula salvar ou remover a regra no escopo escolhido, inclusive a precedência do livro sobre o global. */
+internal fun previaDaRevisao(
+    frase: String,
+    entrada: PronunciationEntry,
+    escopo: EscopoPronuncia,
+    global: PronunciationDictionary,
+    livro: PronunciationDictionary
+): String {
+    fun editar(base: PronunciationDictionary) =
+        if (entrada.spoken.isBlank()) base.without(entrada.word) else base.with(entrada)
+    val efetivo = when (escopo) {
+        EscopoPronuncia.LIVRO -> PronunciationDictionary.mesclar(global, editar(livro))
+        EscopoPronuncia.TODOS -> PronunciationDictionary.mesclar(editar(global), livro)
+    }
+    return efetivo.apply(frase)
+}
 
 /** A seleção usa a ocorrência marcada. Na lista de palavras do parágrafo vale a primeira ocorrência. */
 internal fun fraseDaPronuncia(paragrafo: String, palavra: String, inicio: Int? = null): String? {
