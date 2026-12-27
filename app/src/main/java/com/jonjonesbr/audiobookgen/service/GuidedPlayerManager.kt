@@ -949,8 +949,8 @@ class GuidedPlayerManager(
         // Re-initialize engine in case of engine preferences change
         initializeEngine()
 
-        // Cancela o prefetch anterior para não competir por CPU/lock ONNX durante a síntese atual.
-        prefetchParagrafos.cancelar()
+        // O avanço automático pode aproveitar o Edge ainda em andamento. Saltos nunca esperam.
+        if (!automatico) prefetchParagrafos.cancelar()
         reproducaoPorOracoes.cancelarPendentes()
         // Prioridade absoluta ao salto manual do usuário: encerra imediatamente antecipações de outros índices.
         if (!automatico) {
@@ -971,6 +971,7 @@ class GuidedPlayerManager(
             try {
                 val paragrafoAtual = paragraphs[index]
                 if (tipoEfetivoDe(paragrafoAtual) == TipoParagrafo.SEPARADOR) {
+                    prefetchParagrafos.cancelar()
                     val pausaSeparador = PausasNaturais.pausaDeSeparador(
                         speedVal * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
                     )
@@ -987,6 +988,7 @@ class GuidedPlayerManager(
                 val paragraphText = trechoInicial.texto
                 val voicePlan = trechoInicial.falas
                 if (voicePlan != null) {
+                    prefetchParagrafos.cancelar()
                     if (usaPipelineDeOracoes(motorEfetivoNarrador)) {
                         antecipacao.prepararParaTocar(index, vozNarrador, ritmo)
                     }
@@ -1009,6 +1011,9 @@ class GuidedPlayerManager(
                 val ehVozDePersonagem = vozPersonagem != null || perfilPersonagem != null
                 val voz = vozPersonagem ?: vozNarrador
                 val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motorNarrador)
+                if (automatico) {
+                    prefetchParagrafos.concluirNaVirada(index, motorEfetivo, voz, ritmo, paragraphText)
+                }
                 val synthesizer = com.jonjonesbr.audiobookgen.tts.TtsSynthesizer.para(
                     motorEfetivo, context, pythonUseCase, caminhoArquivo
                 ) { getOnnxEngine() }
