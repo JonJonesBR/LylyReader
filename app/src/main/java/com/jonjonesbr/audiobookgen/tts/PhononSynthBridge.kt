@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.os.Looper
 import android.util.Log
+import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import java.io.File
 
@@ -31,8 +32,11 @@ object PhononSynthBridge {
         val context = appContext ?: return false
         if (PhononVozes.spec(voiceId) == null) return false
         return try {
-            kotlinx.coroutines.runBlocking {
-                PhononTtsEngine(context).synthesize(text, voiceId, File(outPath)).isSuccess
+            val ritmo = AppPrefs(context).ritmo
+            TtsChunkCache.synthesizeSync(context, voiceId, ritmo, text, File(outPath)) { temporary ->
+                kotlinx.coroutines.runBlocking {
+                    PhononTtsEngine(context).synthesize(text, voiceId, temporary).isSuccess
+                }
             }.also { if (!it) Log.w(TAG, "Phonon synthesis failed for voice=$voiceId") }
         } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
             Log.e(TAG, "Phonon synthesis error ($voiceId): ${error.message}", error)
