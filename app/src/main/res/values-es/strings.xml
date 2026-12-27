@@ -91,6 +91,8 @@
     <string name="pron_hint_spoken">Cómo se pronuncia</string>
     <string name="pron_save">Guardar</string>
     <string name="pron_listen">Escuchar</string>
+    <string name="pron_listen_sentence">Escuchar en la frase</string>
+    <string name="pron_not_in_sentence">Esta palabra no aparece en la frase.</string>
     <string name="pron_saved">Pronunciación guardada.</string>
     <string name="pron_removed">Pronunciación eliminada.</string>
     <string name="pron_manage_title">Diccionario de pronunciación</string>

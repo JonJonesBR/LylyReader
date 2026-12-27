@@ -28,7 +28,7 @@ internal data class AcoesDaSelecaoDeTexto(
     val gerarAudio: (String) -> Unit,
     val selecionarVarios: (Int) -> Unit,
     val destacar: (Int, Int, Int) -> Unit,
-    val pronuncia: (String) -> Unit,
+    val pronuncia: (Int, TrechoSelecionado) -> Unit,
     val definir: (String) -> Unit,
     val excluirOcorrencias: (String) -> Unit,
     // Recebem o menu que abriu ou fechou: o adapter sabe qual seleção está aberta (rb-38).
@@ -212,7 +212,7 @@ internal fun AcoesDaSelecaoDeTexto.acaoDaBarra(
     return when (acao) {
         AcaoDaBarraDeSelecao.GERAR_AUDIO -> if (comTexto) ({ gerarAudio(texto) }) else null
         AcaoDaBarraDeSelecao.DESTACAR -> if (comParagrafo) ({ destacar(pos, trecho.inicio, trecho.fim) }) else null
-        AcaoDaBarraDeSelecao.PRONUNCIA -> if (comTexto) ({ pronuncia(texto) }) else null
+        AcaoDaBarraDeSelecao.PRONUNCIA -> if (comTexto) ({ pronuncia(pos, trecho) }) else null
         AcaoDaBarraDeSelecao.VARIOS_PARAGRAFOS -> if (comParagrafo) ({ selecionarVarios(pos) }) else null
         AcaoDaBarraDeSelecao.DEFINIR -> if (comTexto) ({ definir(texto) }) else null
         AcaoDaBarraDeSelecao.COMPARAR_VOZES -> if (comTexto) ({ compararVozes(texto) }) else null

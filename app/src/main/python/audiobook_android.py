@@ -243,6 +243,7 @@ def sintetizar_paragrafo_sync(
     motor: str = "edge",
     chave_gemini: str = "",
     request_id: str = "",
+    previa_pronuncia: bool = False,
 ) -> dict:
     """
     Sintetiza um parágrafo de texto de forma síncrona.
@@ -258,6 +259,7 @@ def sintetizar_paragrafo_sync(
     from velocidade_motores import migrar_voz_kokoro_removida
 
     saida = os.path.join(_cfg.TEMP_DIR, f"paragrafo_{uuid.uuid4().hex[:8]}.mp3")
+    opcoes = {"aplicar_pronuncias": False} if previa_pronuncia else {}
     saida_palavras = f"{saida}.words.json"
     voz_efetiva = migrar_voz_kokoro_removida(voz)
     eh_edge_guiada = motor == "edge" and motor_da_voz(voz_efetiva) == "edge"
@@ -277,7 +279,7 @@ def sintetizar_paragrafo_sync(
         async def _sintetizar_edge():
             try:
                 with com_palavras_edge(palavras):
-                    ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom)
+                    ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
                 if not ok_edge:
                     _limpar_saida_edge()
                 return ok_edge
@@ -315,7 +317,7 @@ def sintetizar_paragrafo_sync(
     asyncio.set_event_loop(loop)
     try:
         ok = loop.run_until_complete(
-            converter_tts_auto(texto, voz, saida, velocidade, tom)
+            converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
         )
         if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
             return {"ok": True, "caminho": saida}

@@ -65,6 +65,15 @@ class PontesForaDoLoopTest(unittest.TestCase):
     def _saida(self) -> str:
         return str(Path(self._tmp.name) / "bloco.mp3")
 
+    def test_previa_nao_reaplica_dicionario_salvo(self):
+        with mock.patch.object(tts._pronuncias, "aplicar", side_effect=lambda texto: texto) as aplicar:
+            asyncio.run(tts.converter_tts_auto(
+                "A chuva caiu.", "android::pacote::voz", self._saida(), aplicar_pronuncias=False
+            ))
+            aplicar.assert_not_called()
+            asyncio.run(tts.converter_tts_auto("A chuva caiu.", "android::pacote::voz", self._saida()))
+            aplicar.assert_called_once_with("A chuva caiu.")
+
     def test_ponte_android_roda_em_thread_de_worker_e_loop_segue_batendo(self):
         async def cenario():
             batidas = 0

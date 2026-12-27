@@ -56,7 +56,7 @@ class ParagrafoAdapter(
     // T3.5 — destacar um trecho selecionado do parágrafo (posição, início, fim em char offset)
     private val onDestacarTrecho: (Int, Int, Int) -> Unit,
     // Dicionário de pronúncia — palavra selecionada
-    private val onDefinirPronuncia: (String) -> Unit = {},
+    private val onDefinirPronuncia: (String, String?) -> Unit = { _, _ -> },
     // "Gerar áudio" do trecho marcado no menu da seleção (rb-30)
     private val onGerarAudioDoTrecho: (String) -> Unit = {},
     // "Comparar vozes" com o trecho marcado (só com áudio)
@@ -126,7 +126,12 @@ class ParagrafoAdapter(
             ).show()
         },
         destacar = onDestacarTrecho,
-        pronuncia = onDefinirPronuncia,
+        pronuncia = { pos, trecho ->
+            val frase = paragrafos.getOrNull(pos)?.let {
+                fraseDaPronuncia(it.texto, trecho.texto, trecho.inicio)
+            }
+            onDefinirPronuncia(trecho.texto, frase)
+        },
         definir = { activity.definirPalavra(it) },
         excluirOcorrencias = { trecho ->
             viewModel.excluirOcorrencias(trecho)

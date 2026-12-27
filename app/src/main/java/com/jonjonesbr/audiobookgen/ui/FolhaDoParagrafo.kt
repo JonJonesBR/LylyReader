@@ -43,7 +43,7 @@ class FolhaDoParagrafo(
         val ouvirDaqui: (indice: Int) -> Unit,
         val marcacoes: () -> AcoesDeMarcacao,
         val abrirPronuncia: () -> Unit,
-        val abrirPronunciaDaPalavra: (palavra: String) -> Unit,
+        val abrirPronunciaDaPalavra: (palavra: String, frase: String?) -> Unit,
     )
 
     private var folha: BottomSheetDialog? = null
@@ -121,7 +121,9 @@ class FolhaDoParagrafo(
         val dialogo = criarDialogoDePalavras(
             activity,
             palavras,
-            aoEscolher = { palavra -> seAindaVale { callbacks.abrirPronunciaDaPalavra(palavra) } },
+            aoEscolher = { palavra ->
+                seAindaVale { callbacks.abrirPronunciaDaPalavra(palavra, fraseDaPronuncia(paragrafo, palavra)) }
+            },
             aoAbrirDicionario = { seAindaVale { callbacks.abrirPronuncia() } },
         )
         fecharSeMudar(dialogo, texto)

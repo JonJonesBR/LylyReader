@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Um capítulo com timestamps (ms) no MP3 final, usado para navegação anterior/próximo (T4.4). */
 data class CapituloAudio(val titulo: String, val inicioMs: Long, val fimMs: Long)
 
+class MotorParagrafoPython(val motor: String, val chaveGemini: String, val previaPronuncia: Boolean)
+
 sealed class ProcessamentoResult {
     data class Success(
         val caminho: String,
@@ -469,9 +471,10 @@ class PythonEngineUseCase(private val context: Context) {
         texto: String,
         voz: String,
         velocidade: String,
-        motor: String,
-        chaveGemini: String
+        configuracao: MotorParagrafoPython
     ): SinteseResult = withContext(Dispatchers.IO) {
+        val motor = configuracao.motor
+        val chaveGemini = configuracao.chaveGemini
         SynthesisWakeLock.acquire(context)
         val requestId = if (motor == "edge") UUID.randomUUID().toString() else ""
         try {
@@ -486,11 +489,14 @@ class PythonEngineUseCase(private val context: Context) {
                 ) {
                     mod.callAttr(
                         "sintetizar_paragrafo_sync",
-                        texto, voz, velocidade, "+0Hz", motor, chaveGemini, requestId
+                        texto, voz, velocidade, "+0Hz", motor, chaveGemini, requestId, configuracao.previaPronuncia
                     )
                 }
             } else {
-                mod.callAttr("sintetizar_paragrafo_sync", texto, voz, velocidade, "+0Hz", motor, chaveGemini)
+                mod.callAttr(
+                    "sintetizar_paragrafo_sync",
+                    texto, voz, velocidade, "+0Hz", motor, chaveGemini, requestId, configuracao.previaPronuncia
+                )
             } ?: return@withContext SinteseResult.Error(context.getString(R.string.python_payload_vazio))
             coroutineContext.ensureActive()
             val ok = res.callAttr("get", "ok")?.toBoolean() ?: false

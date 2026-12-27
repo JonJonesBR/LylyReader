@@ -59,7 +59,7 @@ class ReaderRetornoController(
             ouvirDaqui = { indice -> trocarModo(indice) },
             marcacoes = { callbacks.marcacoes() },
             abrirPronuncia = { callbacks.onAbrirPronuncia() },
-            abrirPronunciaDaPalavra = { callbacks.onAbrirPronunciaDaPalavra(it) },
+            abrirPronunciaDaPalavra = callbacks.onAbrirPronunciaDaPalavra,
         ),
     )
 
@@ -121,7 +121,7 @@ class ReaderRetornoController(
         val primeiroVisivel: () -> Int?,
         val total: () -> Int,
         val onAbrirPronuncia: () -> Unit,
-        val onAbrirPronunciaDaPalavra: (palavra: String) -> Unit = {},
+        val onAbrirPronunciaDaPalavra: (palavra: String, frase: String?) -> Unit = { _, _ -> },
         val onAbrirAparencia: () -> Unit,
         val onAbrirSleepTimer: () -> Unit,
         /** Clona uma voz para este livro; a voz pronta vai para o [aoEscolherVoz] do painel "Voz e velocidade". */
