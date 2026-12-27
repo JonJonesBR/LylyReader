@@ -110,6 +110,7 @@ class GuidedPlayerManager(
     
     private var playerEngine: AudioPlayerEngine? = null
     private var paragraphs: List<Paragrafo> = emptyList()
+    internal val paragrafosDaNarracao: List<Paragrafo> get() = paragraphs
     @Volatile private var palavrasDoTrecho: List<PalavraSincronizada> = emptyList()
     
     private var currentIndex = -1
@@ -542,6 +543,11 @@ class GuidedPlayerManager(
     private var oracaoCharsInicio = 0
     private var oracaoChars = 0
     private var paragrafoChars = 1
+    private var trechoInicial = InicioDeFrase("", 0, null)
+    private var palavraNaPausa: Int? = null
+
+    internal val caractereNarrado: Int?
+        get() = palavraNaPausa ?: _state.value.palavraAtual?.first
     private val antecipacao: AntecipacaoDeOracoes = AntecipacaoDeOracoes(
         context,
         coroutineScope,
@@ -729,10 +735,11 @@ class GuidedPlayerManager(
         } else {
             null
         }
-        val pctFinal = pct.coerceIn(0f, 1f)
+        val pctFinal = trechoInicial.progresso(pct).coerceIn(0f, 1f)
+        val palavraNoLivro = trechoInicial.palavra(palavra)
         _state.update {
-            if (it.progressPct == pctFinal && it.palavraAtual == palavra) it
-            else it.copy(progressPct = pctFinal, palavraAtual = palavra)
+            if (it.progressPct == pctFinal && it.palavraAtual == palavraNoLivro) it
+            else it.copy(progressPct = pctFinal, palavraAtual = palavraNoLivro)
         }
     }
 
@@ -875,13 +882,15 @@ class GuidedPlayerManager(
         }
     }
 
-    fun play(index: Int, saltoDeCapitulo: Boolean = false) {
-        iniciarParagrafo(index, automatico = false, saltoDeCapitulo = saltoDeCapitulo)
+    fun play(index: Int, saltoDeCapitulo: Boolean = false, inicioFrase: Int = 0) {
+        iniciarParagrafo(index, automatico = false, saltoDeCapitulo = saltoDeCapitulo, inicioFrase = inicioFrase)
     }
 
     // Fluxo sequencial existente: configuração, síntese, reprodução e publicação de erro.
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
-    private fun iniciarParagrafo(index: Int, automatico: Boolean, saltoDeCapitulo: Boolean = false) {
+    private fun iniciarParagrafo(
+        index: Int, automatico: Boolean, saltoDeCapitulo: Boolean = false, inicioFrase: Int = 0
+    ) {
         comandosDeReproducao++
         // Já liberado (ex.: leitor antigo ainda na pilha depois de outro livro tocar): o escopo cancelado
         // nunca rodaria o playJob e a barra ficaria presa em "carregando".
@@ -893,6 +902,7 @@ class GuidedPlayerManager(
         fila.cancelarTroca()
         currentIndex = index
         textoAncora = paragraphs[index].texto
+        palavraNaPausa = null
         playJob?.cancel()
         pausaDaLeitura.limpar()
         trechoFalhou = false
@@ -959,7 +969,6 @@ class GuidedPlayerManager(
 
             try {
                 val paragrafoAtual = paragraphs[index]
-                val paragraphText = paragrafoAtual.texto
                 if (tipoEfetivoDe(paragrafoAtual) == TipoParagrafo.SEPARADOR) {
                     val pausaSeparador = PausasNaturais.pausaDeSeparador(
                         speedVal * speedMultiplier, fator = appPrefs.estiloDeRitmo.fator
@@ -971,7 +980,11 @@ class GuidedPlayerManager(
                     if (currentIndex == index) onPlaybackCompleted()
                     return@launch
                 }
-                val voicePlan = reproducaoPorFalantes.planoMultiVoz(index, vozNarrador)
+                trechoInicial = iniciarNaFrase(
+                    paragrafoAtual.texto, inicioFrase, reproducaoPorFalantes.planoMultiVoz(index, vozNarrador)
+                )
+                val paragraphText = trechoInicial.texto
+                val voicePlan = trechoInicial.falas
                 if (voicePlan != null) {
                     if (usaPipelineDeOracoes(motorEfetivoNarrador)) {
                         antecipacao.prepararParaTocar(index, vozNarrador, ritmo)
@@ -1322,6 +1335,7 @@ class GuidedPlayerManager(
             !trechoFalhou && playerEngine?.isPlaying() == true
         }
         if (!iniciou) return
+        palavraNaPausa = _state.value.palavraAtual?.first
         stopProgressPolling()
         playerEngine?.pause()
         publicarTrecho(tocando = false)
@@ -1351,6 +1365,7 @@ class GuidedPlayerManager(
             return
         }
         if (currentIndex >= 0 && currentIndex < paragraphs.size) {
+            palavraNaPausa = null
             val retomarPlayer = pausaDaLeitura.retomarPlayer()
             if (retomarPlayer) playerEngine?.resume()
             publicarTrecho(tocando = retomarPlayer)

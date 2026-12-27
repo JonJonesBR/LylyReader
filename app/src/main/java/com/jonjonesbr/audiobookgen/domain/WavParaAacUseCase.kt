@@ -122,7 +122,7 @@ private fun u32(bytes: ByteArray, deslocamento: Int): Long =
     u16(bytes, deslocamento).toLong() or (u16(bytes, deslocamento + 2).toLong() shl 16)
 
 @Suppress("TooGenericExceptionCaught", "SwallowedException") // MediaMetadataRetriever lança tipos variados
-private fun duracaoAacMs(arquivo: File): Long? {
+internal fun duracaoDoArquivoMs(arquivo: File): Long? {
     val leitor = MediaMetadataRetriever()
     return try {
         leitor.setDataSource(arquivo.absolutePath)
@@ -161,7 +161,7 @@ suspend fun comprimirWavParaAac(arquivo: File): Boolean = withContext(Dispatcher
             )
         }
         check(tmp.isFile && tmp.length() > 0 && tmp.length() < arquivo.length()) { "Arquivo comprimido invalido" }
-        check(duracaoConfere(cabecalho.duracaoMs(), duracaoAacMs(tmp))) { "Duracao do AAC diferente do WAV" }
+        check(duracaoConfere(cabecalho.duracaoMs(), duracaoDoArquivoMs(tmp))) { "Duracao do AAC diferente do WAV" }
         Files.move(tmp.toPath(), arquivo.toPath(), StandardCopyOption.REPLACE_EXISTING)
         true
     } catch (e: CancellationException) {

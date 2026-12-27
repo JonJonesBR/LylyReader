@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.domain.HistoricoDeTrechos
+import com.jonjonesbr.audiobookgen.domain.PontoDeNarracao
+import com.jonjonesbr.audiobookgen.domain.fraseNoAudiobook
 
 import com.jonjonesbr.audiobookgen.domain.comAparencia
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
@@ -215,14 +217,22 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         return ancoras
     }
 
-    /**
-     * Posição (ms) em que o audiobook [mp3] começa o parágrafo [indiceParagrafo] do texto na tela, pelas âncoras
-     * gravadas na conversão. Null sem texto ou sem âncoras (o áudio então volta à posição salva).
-     */
-    suspend fun posicaoDoParagrafoNoAudiobook(mp3: String, indiceParagrafo: Int): Long? {
+    internal suspend fun posicaoParaOuvir(mp3: String, indice: Int, guiada: PosicaoGuiada?): Long? {
         val texto = textoEfetivo() ?: return null
         val ancoras = ancorasDoAudiobook(mp3, texto)
-        return com.jonjonesbr.audiobookgen.domain.posicaoNoAudiobook(indiceParagrafo, texto, ancoras)
+        return if (guiada != null) guiada.tempoNoAudio(mp3, texto, ancoras)
+        else com.jonjonesbr.audiobookgen.domain.posicaoNoAudiobook(indice, texto, ancoras)
+    }
+
+    /** Só o arquivo vinculado pode determinar a frase, mesmo quando dois livros têm o mesmo título. */
+    internal suspend fun pontoDoAudioAtual(): PontoDeNarracao? {
+        val audio = PlayerStateHolder.state.value
+        if (!audio.isVisible || audio.duration <= 0 || audio.erroMensagem != null) return null
+        val texto = textoEfetivo()
+        val mp3 = com.jonjonesbr.audiobookgen.data.LinkedBookStore.mp3Vinculado(getApplication(), caminhoArquivoAtual)
+        if (texto == null || mp3 != audio.caminho) return null
+        val ancoras = ancorasDoAudiobook(mp3, texto)
+        return withContext(Dispatchers.Default) { fraseNoAudiobook(audio, texto, ancoras) }
     }
 
     private fun iniciarSync() {

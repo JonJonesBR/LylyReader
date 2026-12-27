@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import com.jonjonesbr.audiobookgen.util.DivisorDeOracoes
 import java.text.Normalizer
 
 /** Início de um trecho no MP3 gerado e o começo do texto dele (gravados pela conversão, ver core_processor_android). */
@@ -162,7 +163,10 @@ fun paragrafoNoAudiobook(
     val paragrafos = texto.paragrafos
     if (paragrafos.isEmpty() || duracaoMs <= 0L) return -1
     val i = ultimoAntes(ancoras.size) { ancoras[it].first <= posicaoMs }
-    if (i >= 0) return paragrafoNaAncora(posicaoMs, ancoras, i, duracaoMs, texto)
+    if (i >= 0) {
+        val alvo = caractereNaAncora(posicaoMs, ancoras, i, duracaoMs, texto)
+        return ultimoAntes(paragrafos.size) { paragrafos[it].charOffset <= alvo }.coerceAtLeast(0)
+    }
     val capitulos = texto.capitulos
     if (capitulosAudio.size > 1 && capitulosAudio.size == capitulos.size) {
         val i = capitulosAudio.indexOfLast { it.inicioMs <= posicaoMs }.coerceAtLeast(0)
@@ -186,26 +190,45 @@ fun paragrafoNoAudiobook(
 }
 
 /**
- * Parágrafo que contém o caractere estimado para [posicaoMs], entre a âncora [i] e a seguinte (ou o fim do áudio e do
+ * Caractere estimado para [posicaoMs], entre a âncora [i] e a seguinte (ou o fim do áudio e do
  * texto), pela proporção do tempo. Se a seguinte não estiver depois no tempo, fica no caractere da atual.
  */
-private fun paragrafoNaAncora(
+private fun caractereNaAncora(
     posicaoMs: Long,
     ancoras: List<Pair<Long, Int>>,
     i: Int,
     duracaoMs: Long,
     texto: TextoExtraido,
-): Int {
+): Double {
     val (inicioMs, inicioChar) = ancoras[i]
     val (fimMs, fimChar) = ancoras.getOrNull(i + 1) ?: (duracaoMs to texto.totalChars)
-    val caractere = if (fimMs <= inicioMs) {
+    return if (fimMs <= inicioMs) {
         inicioChar.toDouble()
     } else {
         val dentro = ((posicaoMs - inicioMs).toDouble() / (fimMs - inicioMs)).coerceIn(0.0, 1.0)
         inicioChar + dentro * (fimChar - inicioChar)
     }
-    val paragrafos = texto.paragrafos
-    return ultimoAntes(paragrafos.size) { paragrafos[it].charOffset <= caractere }.coerceAtLeast(0)
+}
+
+internal data class PontoDeNarracao(val indice: Int, val inicio: Int = 0)
+
+/** A divisão é a mesma da guiada, antes de juntar frases curtas para a síntese. */
+internal fun inicioDaFrase(texto: String, caractere: Int): Int =
+    DivisorDeOracoes.dividirEmOracoes(texto).lastOrNull { it.charsAcumulados <= caractere }?.charsAcumulados ?: 0
+
+/** Sem marca anterior confiável, deixa o leitor usar a posição habitual. */
+internal fun fraseNoAudiobook(
+    audio: PlayerState,
+    texto: TextoExtraido,
+    ancoras: List<Pair<Long, Int>>,
+): PontoDeNarracao? {
+    val ms = audio.currentPosition.toLong()
+    val i = ultimoAntes(ancoras.size) { ancoras[it].first <= ms }
+    if (i < 0 || ms !in 0L until audio.duration.toLong()) return null
+    val alvo = caractereNaAncora(ms, ancoras, i, audio.duration.toLong(), texto)
+    val indice = ultimoAntes(texto.paragrafos.size) { texto.paragrafos[it].charOffset <= alvo }
+    val paragrafo = texto.paragrafos.getOrNull(indice) ?: return null
+    return PontoDeNarracao(indice, inicioDaFrase(paragrafo.texto, alvo.toInt() - paragrafo.charOffset))
 }
 
 /**
@@ -214,15 +237,27 @@ private fun paragrafoNaAncora(
  * (o áudio começa ali); depois da última, o tempo dela. Sem âncoras ou com parágrafo inexistente, devolve null.
  */
 fun posicaoNoAudiobook(indiceParagrafo: Int, texto: TextoExtraido, ancoras: List<Pair<Long, Int>>): Long? {
-    val paragrafo = texto.paragrafos.getOrNull(indiceParagrafo)
+    return posicaoDaFrase(PontoDeNarracao(indiceParagrafo), texto, ancoras)
+}
+
+/** Usa a duração só se a frase estiver no último bloco, onde falta a marca seguinte. */
+internal fun posicaoDaFrase(
+    ponto: PontoDeNarracao,
+    texto: TextoExtraido,
+    ancoras: List<Pair<Long, Int>>,
+    duracao: () -> Long? = { null },
+): Long? {
+    val paragrafo = texto.paragrafos.getOrNull(ponto.indice)
     if (paragrafo == null || ancoras.isEmpty()) return null
-    val alvo = paragrafo.charOffset
+    val alvo = paragrafo.charOffset + ponto.inicio
     val i = ultimoAntes(ancoras.size) { ancoras[it].second <= alvo }
     return when {
         i < 0 -> 0L
         alvo == ancoras[i].second -> ancoras[i].first
-        i + 1 >= ancoras.size -> ancoras[i].first
-        else -> entreDuasAncoras(alvo, ancoras[i], ancoras[i + 1])
+        i + 1 < ancoras.size -> entreDuasAncoras(alvo, ancoras[i], ancoras[i + 1])
+        else -> duracao()?.takeIf { it > ancoras[i].first && alvo < texto.totalChars }?.let {
+            entreDuasAncoras(alvo, ancoras[i], it to texto.totalChars).coerceAtMost(it - 1)
+        } ?: ancoras[i].first
     }
 }
 

@@ -245,4 +245,39 @@ class SincroniaAudiobookTest {
             assertEquals("parágrafo $i", i, paragrafoNoAudiobook(posicao, 20_000L, emptyList(), t, ancoras))
         }
     }
+
+    @Test
+    fun marcaExataDaSegundaFraseEmOutroParagrafo() {
+        val t = livro("Abertura", "Chegou cedo.  O Dr. João sorriu. Depois saiu.")
+        val inicio = t.paragrafos[1].texto.indexOf("O Dr.")
+        val marcas = listOf(0L to 0, 900L to caractereEm(t, 1, "O Dr."))
+        val ponto = PontoDeNarracao(1, inicio)
+        assertEquals(900L, posicaoDaFrase(ponto, t, marcas) { error("Não precisa da duração") })
+        assertEquals(ponto, fraseNoAudiobook(PlayerState(currentPosition = 900, duration = 4000), t, marcas))
+        assertEquals(inicio, inicioDaFrase(t.paragrafos[1].texto, t.paragrafos[1].texto.indexOf("João")))
+    }
+
+    @Test
+    fun trocaNosDoisSentidosEntreMarcasENoUltimoTrecho() {
+        val t = livro("Uma frase. Outra frase! E a última?", "Fim do livro.")
+        val ponto = PontoDeNarracao(0, "Uma frase. ".length)
+        val primeira = listOf(0L to 0)
+        for (marcas in listOf(primeira, primeira + (6000L to caractereEm(t, 1)))) {
+            val ms = requireNotNull(posicaoDaFrase(ponto, t, marcas) { 9000L })
+            val audio = PlayerState(currentPosition = ms.toInt() + 100, duration = 9000)
+            assertEquals(ponto, fraseNoAudiobook(audio, t, marcas))
+        }
+        assertEquals(0L, posicaoDaFrase(ponto, t, primeira) { null })
+    }
+
+    @Test
+    fun semMarcasAntesDaPrimeiraOuComAudioEncerradoNaoForcaUmaFrase() {
+        val t = livro("Começo do texto. Fim.")
+        val audio = PlayerState(currentPosition = 100, duration = 500)
+        val marcas = listOf(200L to 0)
+        assertEquals(null, fraseNoAudiobook(audio, t, emptyList()))
+        assertEquals(null, fraseNoAudiobook(audio, t, marcas))
+        assertEquals(null, fraseNoAudiobook(audio.copy(currentPosition = 500), t, marcas))
+        assertEquals(null, posicaoDaFrase(PontoDeNarracao(0, 17), t, emptyList()))
+    }
 }
