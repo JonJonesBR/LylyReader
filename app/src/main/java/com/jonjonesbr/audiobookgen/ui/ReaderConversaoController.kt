@@ -328,7 +328,7 @@ class ReaderConversaoController(
     /**
      * Abre o audiobook já convertido deste livro (vínculo criado em [baixarLivroCompleto],
      * via [com.jonjonesbr.audiobookgen.data.LinkedBookStore]) — ponte de UI entre leitura e
-     * escuta (Fase 5, item 2). Começa do parágrafo da guiada (se ela tocava este livro) ou do
+     * escuta (Fase 5, item 2). Começa da frase da guiada (se ela tocava este livro) ou do
      * visível, pelas âncoras de sincronia; sem âncoras, retoma da posição salva.
      */
     fun ouvirAudiobookDesteLivro() {
@@ -342,11 +342,16 @@ class ReaderConversaoController(
             caminhoGuiada = guiada?.caminhoArquivo,
             caminhoTela = caminhoArquivo
         ) { callbacks.obterParagrafoAtual() }
+        val narrando = guiada?.posicaoGuiada(caminhoArquivo)
+        val comandos = guiada?.comandosSemAvancoAutomatico
         val nome = File(mp3).nameWithoutExtension
         // O cálculo (âncoras do MP3, lidas do disco) sai da main. A guiada só para depois dele: se a Activity
         // for destruída no meio, a corrotina é cancelada e nenhuma das duas coisas acontece.
         activity.lifecycleScope.launch {
-            val posicao = paragrafoPartida?.let { viewModel.posicaoDoParagrafoNoAudiobook(mp3, it) }
+            val posicao = paragrafoPartida?.let {
+                viewModel.posicaoParaOuvir(mp3, it, narrando)
+            }
+            if (guiada?.comandosSemAvancoAutomatico != comandos) return@launch
             // Se a pessoa saiu do app durante o cálculo, não se inicia o serviço em segundo plano (Android 12+
             // lança exceção); a guiada segue como estava.
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch

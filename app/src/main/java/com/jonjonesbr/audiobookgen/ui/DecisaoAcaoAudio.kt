@@ -133,7 +133,7 @@ internal fun alternarGuiadaOuAbrir(
     }
 }
 
-internal fun despacharAcaoAudioContinuar(
+internal suspend fun despacharAcaoAudioContinuar(
     activity: AppCompatActivity,
     livro: LivroBiblioteca,
     estadoAudio: EstadoAudioDoLivro,

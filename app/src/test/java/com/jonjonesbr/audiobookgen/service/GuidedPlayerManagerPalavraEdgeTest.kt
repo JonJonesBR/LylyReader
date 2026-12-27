@@ -285,4 +285,26 @@ class GuidedPlayerManagerPalavraEdgeTest {
 
         assertNull(manager.state.value.palavraAtual)
     }
+
+    @Test
+    fun retomadaSintetizaSoORestanteEMantemAPalavraNoTextoOriginalMesmoAoPausar() {
+        val antes = "O começo já passou. "
+        val resto = "Olá mundo."
+        val audio = tempAudioComPalavras(
+            "edge-frase-",
+            """[{"inicio_ms":100,"fim_ms":300,"texto":"Olá"}]"""
+        )
+        val synthesizer = mockk<TtsSynthesizer>(relaxed = true)
+        coEvery { synthesizer.synthesize(resto, any(), 100) } returns audio.absolutePath
+        every { TtsSynthesizer.para("edge", any(), any(), any(), any()) } returns synthesizer
+        val manager = createManager("edge", "pt-BR-ThalitaMultilingualNeural")
+        manager.setParagraphs(listOf(Paragrafo(antes + resto, 0, 0)))
+        posAtualMs.set(150)
+        manager.play(0, inicioFrase = antes.length)
+        aguardar { manager.state.value.palavraAtual != null }
+        assertEquals("Olá", (antes + resto).substring(manager.state.value.palavraAtual!!))
+        manager.pause()
+        assertEquals(antes.length, manager.caractereNarrado)
+        assertEquals((antes.length + 0.15f * resto.length) / (antes + resto).length, manager.progressoDoNarrado, 0.001f)
+    }
 }

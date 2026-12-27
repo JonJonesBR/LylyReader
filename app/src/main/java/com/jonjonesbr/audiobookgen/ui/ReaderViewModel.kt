@@ -1,6 +1,8 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.domain.HistoricoDeTrechos
+import com.jonjonesbr.audiobookgen.domain.PontoDeNarracao
+import com.jonjonesbr.audiobookgen.domain.fraseNoAudiobook
 
 import com.jonjonesbr.audiobookgen.domain.comAparencia
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Estado do painel de capítulos guardado na troca de configuração (rb-18). [primeiroCapitulo] é o índice, na lista
@@ -202,27 +206,38 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         String, com.jonjonesbr.audiobookgen.domain.TextoExtraido, List<Pair<Long, Int>>
     >? = null
 
+    // A sincronização da tela e a troca de modo podem pedir o índice do livro ao mesmo tempo.
+    private val calculoDasAncoras = Mutex()
+
     private suspend fun ancorasDoAudiobook(
         mp3: String,
         texto: com.jonjonesbr.audiobookgen.domain.TextoExtraido,
-    ): List<Pair<Long, Int>> {
-        ancorasCache?.let { (m, t, a) -> if (m == mp3 && t === texto) return a }
+    ): List<Pair<Long, Int>> = calculoDasAncoras.withLock {
+        ancorasCache?.let { (m, t, a) -> if (m == mp3 && t === texto) return@withLock a }
         val ancoras = withContext(Dispatchers.Default) {
             val trechos = com.jonjonesbr.audiobookgen.data.SincroniaAudioStore.carregar(getApplication(), mp3)
             com.jonjonesbr.audiobookgen.domain.ancorasDeSincronia(trechos, texto)
         }
         ancorasCache = Triple(mp3, texto, ancoras)
-        return ancoras
+        ancoras
     }
 
-    /**
-     * Posição (ms) em que o audiobook [mp3] começa o parágrafo [indiceParagrafo] do texto na tela, pelas âncoras
-     * gravadas na conversão. Null sem texto ou sem âncoras (o áudio então volta à posição salva).
-     */
-    suspend fun posicaoDoParagrafoNoAudiobook(mp3: String, indiceParagrafo: Int): Long? {
+    internal suspend fun posicaoParaOuvir(mp3: String, indice: Int, guiada: PosicaoGuiada?): Long? {
         val texto = textoEfetivo() ?: return null
         val ancoras = ancorasDoAudiobook(mp3, texto)
-        return com.jonjonesbr.audiobookgen.domain.posicaoNoAudiobook(indiceParagrafo, texto, ancoras)
+        return if (guiada != null) guiada.tempoNoAudio(mp3, texto, ancoras)
+        else com.jonjonesbr.audiobookgen.domain.posicaoNoAudiobook(indice, texto, ancoras)
+    }
+
+    /** Só o arquivo vinculado pode determinar a frase, mesmo quando dois livros têm o mesmo título. */
+    internal suspend fun pontoDoAudioAtual(): PontoDeNarracao? {
+        val audio = PlayerStateHolder.state.value
+        val disponivel = audio.isVisible && audio.duration > 0 && audio.erroMensagem == null
+        val texto = textoEfetivo()
+        val mp3 = com.jonjonesbr.audiobookgen.data.LinkedBookStore.mp3Vinculado(getApplication(), caminhoArquivoAtual)
+        if (!disponivel || texto == null || mp3 != audio.caminho) return null
+        val ancoras = ancorasDoAudiobook(audio.caminho, texto)
+        return withContext(Dispatchers.Default) { fraseNoAudiobook(audio, texto, ancoras) }
     }
 
     private fun iniciarSync() {

@@ -887,11 +887,11 @@ class ReaderActivity : BasePlayerActivity() {
             controlador.mostrarDialogPontoInicioLeituraGuiada()
         }
 
-        // "Continuar lendo": inicia a guiada direto na posição salva (sem diálogo).
         if (decisao.continuar) {
             continuarGuiadaTriggered = true
+            val explicito = intent.hasExtra(EXTRA_INICIO_EXPLICITO) || intent.hasExtra(EXTRA_FILA_SEQUENCIA)
             val inicio = intent.inicioDaNarracao(texto) { appPrefs.posicaoLeitura(caminhoArquivo, -1) }
-            recyclerView.post { controlador.playGuidedFrom(inicio) }
+            recyclerView.post { controlador.continuarDoAudio(inicio, exigirMesmoParagrafo = explicito) }
         }
     }
 

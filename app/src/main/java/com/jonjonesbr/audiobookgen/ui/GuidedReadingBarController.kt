@@ -132,7 +132,7 @@ class GuidedReadingBarController(
     fun onParagrafoToque(indice: Int) {
         val state = viewModel.uiState.value
         if (state.selecaoInicio == null && !state.modoEdicao && !state.mostrandoAlteracoes) {
-            playGuidedFrom(indice)
+            continuarDoAudio(indice, exigirMesmoParagrafo = true)
         } else {
             viewModel.onParagrafoToque(indice)
         }
@@ -178,7 +178,29 @@ class GuidedReadingBarController(
         lm.scrollToPositionWithOffset(indice, margem)
     }
 
+    private var trocaPendente: kotlinx.coroutines.Job? = null
+
+    /** Um toque em outro parágrafo sempre prevalece sobre a posição do audiobook. */
+    fun continuarDoAudio(indice: Int, exigirMesmoParagrafo: Boolean) {
+        trocaPendente?.cancel()
+        val comandos = guidedPlayerManager.comandosDeReproducao
+        val caminho = com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho
+        trocaPendente = activity.lifecycleScope.launch {
+            val ponto = viewModel.pontoDoAudioAtual()?.takeIf { !exigirMesmoParagrafo || it.indice == indice }
+            if (guidedPlayerManager.comandosDeReproducao != comandos ||
+                com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho != caminho ||
+                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) return@launch
+            tocarDesde(ponto?.indice ?: indice, false, ponto?.inicio ?: 0)
+        }
+    }
+
     fun playGuidedFrom(indice: Int, saltoDeCapitulo: Boolean = false) {
+        trocaPendente?.cancel()
+        tocarDesde(indice, saltoDeCapitulo, 0)
+    }
+
+    private fun tocarDesde(indice: Int, saltoDeCapitulo: Boolean, inicioFrase: Int) {
         callbacks.fecharPlayerService()
         desligarRolagemManual()
         // rb-65: o toque ou o capítulo pode cair no parágrafo que já está sendo narrado; então a lista pode subir até
@@ -191,7 +213,7 @@ class GuidedReadingBarController(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && recyclerView.isInTouchMode) {
             (recyclerView.findFocus() as? TextView)?.takeIf { !it.hasSelection() }?.clearFocus()
         }
-        guidedPlayerManager.play(indice, saltoDeCapitulo)
+        guidedPlayerManager.play(indice, saltoDeCapitulo, inicioFrase)
     }
 
     fun obterIndiceInicioLeitura(): Int {
