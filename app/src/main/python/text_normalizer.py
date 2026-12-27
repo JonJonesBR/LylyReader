@@ -241,6 +241,9 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     t = t.replace("\uf0fe", "").replace("\ufffe", "")
     t = _INVISIVEIS.sub("", t)
     t = re.sub(r"[\u2122\u00a9\u00ae]", "", t)  # marca/copyright: o motor leria o símbolo
+    if lang == "pt" and ("º" in t or "°" in t):
+        # "30ºC" é temperatura. Unifica a grafia antes de ler "º" como ordinal e "°" como ângulo.
+        t = re.sub(r"(?<=\d)[ \t]*(?:º|°[ \t]*)([CcFf])\b", r"°\1", t)
     if "°" in t:
         t = re.sub(r"(?<=\d)\s?\u00b0(?![CcFf])", " graus", t)  # 360° → 360 graus
     t = t.replace("\u201c", '"').replace("\u201d", '"')
@@ -894,13 +897,13 @@ def _expandir_valores_pt(texto: str) -> str:
         mi = int(m.group(2)) if m.group(2) else 0
         if h > 24 or mi > 59:
             return m.group(0)
-        nome_h = {1: "uma", 2: "duas"}.get(h) or _numero_extenso(h)
+        nome_h = _numero_extenso(h, fem=True)
         partes = [nome_h + (" hora" if h == 1 else " horas")]
         if mi:
             partes.append("e " + _numero_extenso(mi) + (" minuto" if mi == 1 else " minutos"))
         return " ".join(partes)
 
-    texto = re.sub(r"(?<![\w:])(\d{1,2})h(\d{2})?(?![\w])", _hora, texto)
+    texto = re.sub(r"(?<![\w:])(\d{1,2})h(?:(\d{2})(?:[ \t]*min)?)?(?!\w)", _hora, texto)
     texto = re.sub(r"(?<![\w:.,])(\d{1,2}):(\d{2})(?!\d|[\w:.,]\d)", _hora, texto)
 
     # Placar (3x1) e intervalo de anos (1990-2000), antes de unidades e números avulsos
@@ -914,9 +917,6 @@ def _expandir_valores_pt(texto: str) -> str:
         lambda m: re.sub(r"[ \u00a0\u202f]", "", m.group(0)),
         texto,
     )
-
-    # Negativos: -5 → menos 5 (só depois de espaço/abre-parêntese, para não atingir intervalos 10-20)
-    texto = re.sub(r"(?<![\w\d])(?<=[\s(])-(?=\d)", "menos ", texto)
 
     # Porcentagem: 50% → cinquenta por cento
     texto = re.sub(
@@ -1630,6 +1630,10 @@ def normalizar(
     # 1. Sanitização básica
     lang = idioma.lower()[:2]
     t = _sanitizar(t, lang)
+    if lang == "pt" and ("-" in t or "−" in t):
+        # Preserve o sinal antes de limpar travessões, inclusive no início da fala.
+        # O sinal precisa estar junto do número e não pode separar um intervalo (10-20).
+        t = re.sub(r"(?<![^\s(\[{])[-−](?=\d)", "menos ", t)
     if sem_travessoes:
         t = _remover_travessoes(t)
         t = _parenteses_por_pausa(t)

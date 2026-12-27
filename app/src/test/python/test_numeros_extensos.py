@@ -33,6 +33,28 @@ class NumerosPtTest(unittest.TestCase):
         self.assertEqual(pt("Volto à 1h."), "Volto à uma hora.")
         self.assertEqual(pt("Às 2h15."), "Às duas horas e quinze minutos.")
 
+    def test_horas_e_minutos_concordam_com_a_unidade(self):
+        self.assertEqual(pt("Às 21h01min."), "Às vinte e uma horas e um minuto.")
+        self.assertEqual(pt("Às 22:22."), "Às vinte e duas horas e vinte e dois minutos.")
+        self.assertEqual(normalizar("Às 21h30 e às 22h."), "Às vinte e uma horas e trinta minutos e às vinte e duas horas.")
+
+    def test_temperaturas_e_negativos_antes_da_limpeza_de_dialogos(self):
+        casos = {
+            "−5 °C.": "menos cinco graus celsius.",
+            "-1ºF.": "menos um grau fahrenheit.",
+            "Fez −2,5 ºC.": "Fez menos dois vírgula cinco graus celsius.",
+            "Fez 30ºC.": "Fez trinta graus celsius.",
+            "Chegou a 32° F.": "Chegou a trinta e dois graus fahrenheit.",
+            "Queda de −3%.": "Queda de menos três por cento.",
+            "O 1º capítulo.": "O primeiro capítulo.",
+            "Turma do 2º C.": "Turma do segundo C.",
+        }
+        for entrada, esperado in casos.items():
+            for numeros in (False, True):
+                for travessoes in (False, True):
+                    with self.subTest(entrada=entrada, numeros=numeros, travessoes=travessoes):
+                        self.assertEqual(normalizar(entrada, "pt-BR", numeros, travessoes), esperado)
+
     def test_romanos_depois_de_seculo(self):
         self.assertEqual(pt("No século XXI."), "No século vinte e um.")
         self.assertEqual(pt("Tomo IV."), "Tomo quatro.")
