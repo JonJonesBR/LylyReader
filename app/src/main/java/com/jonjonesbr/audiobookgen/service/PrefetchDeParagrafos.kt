@@ -10,18 +10,23 @@ import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,13 +47,16 @@ internal data class PrefetchedAudio(
 @Suppress("TooManyFunctions")
 internal class PrefetchDeParagrafos(
     private val coroutineScope: CoroutineScope,
-    private val callbacks: Callbacks
+    private val callbacks: Callbacks,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private companion object {
         const val TAG = "PrefetchDeParagrafos"
         // Motores TTS Android de terceiros costumam ser mais frágeis sob rajada de chamadas
         // consecutivas — uma pausa entre elas dá folga a eles.
         const val PAUSA_ENTRE_PREFETCH_ANDROID_MS = 300L
+        // Limita a espera na virada, preservando a saída pelo início rápido em rede lenta.
+        const val ESPERA_EDGE_MS = 450L
         const val NS_POR_MS = 1_000_000L
         const val MS_POR_SEGUNDO = 1_000f
         const val PESO_RTF_ANTERIOR = 0.7f
@@ -76,6 +84,14 @@ internal class PrefetchDeParagrafos(
         val synthesizer: TtsSynthesizer
     )
 
+    private data class SinteseEdge(
+        val voz: String,
+        val ritmo: Int,
+        val texto: String,
+        val tarefa: Job
+    )
+
+    private val emAndamento = ConcurrentHashMap<Int, SinteseEdge>()
     private val mutex = Mutex()
     private var job: Job? = null
     @Volatile private var rtfMedido: Float? = null
@@ -133,6 +149,18 @@ internal class PrefetchDeParagrafos(
         }
     }
 
+    /** Na virada automática, espera só o item já iniciado. Nunca aguarda a janela inteira. */
+    suspend fun concluirNaVirada(index: Int, motor: String, voz: String, ritmo: Int, texto: String) {
+        val janela = job ?: return
+        val item = emAndamento[index]
+        if (motor == MotorTts.EDGE.id && item != null && item.tarefa.isActive) {
+            if (item.voz == voz && item.ritmo == ritmo && item.texto == texto) {
+                withTimeoutOrNull(ESPERA_EDGE_MS) { item.tarefa.join() }
+            }
+        }
+        if (janela === job) cancelar()
+    }
+
     fun cancelar() {
         job?.cancel()
         job = null
@@ -175,7 +203,7 @@ internal class PrefetchDeParagrafos(
         range: IntRange,
         ctx: ContextoPrefetch
     ) {
-        withContext(Dispatchers.IO) {
+        withContext(dispatcher) {
             if (ctx.motorEfetivo == MotorTts.EDGE.id) {
                 val limiteLocal = Semaphore(PythonTtsSynthesizer.CONCORRENCIA_EDGE_GUIADA)
                 coroutineScope {
@@ -219,12 +247,36 @@ internal class PrefetchDeParagrafos(
         val textHash = paragraphText.hashCode()
         if (buscar(prefetchIndex, vozAlvo, ctx.ritmo, textHash) != null) return
 
+        if (ctx.motorEfetivo == MotorTts.EDGE.id) {
+            val item = SinteseEdge(vozAlvo, ctx.ritmo, paragraphText, currentCoroutineContext().job)
+            emAndamento[prefetchIndex] = item
+            try {
+                sintetizarERegistrar(prefetchIndex, paragraphText, vozAlvo, ctx)
+            } finally {
+                emAndamento.remove(prefetchIndex, item)
+            }
+        } else {
+            sintetizarERegistrar(prefetchIndex, paragraphText, vozAlvo, ctx)
+        }
+    }
+
+    private suspend fun sintetizarERegistrar(
+        prefetchIndex: Int,
+        paragraphText: String,
+        vozAlvo: String,
+        ctx: ContextoPrefetch
+    ) {
         Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
         val inicioNs = System.nanoTime()
         val path = ctx.synthesizer.synthesize(paragraphText, vozAlvo, ctx.ritmo)
+        val contexto = currentCoroutineContext()
+        if (!contexto.isActive) {
+            path?.let(::apagarTemporarioSeElegivel)
+            contexto.ensureActive()
+        }
         if (path != null) {
             atualizarRtf(paragraphText.length, inicioNs)
-            registrar(prefetchIndex, PrefetchedAudio(path, vozAlvo, ctx.ritmo, textHash))
+            registrar(prefetchIndex, PrefetchedAudio(path, vozAlvo, ctx.ritmo, paragraphText.hashCode()))
             Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
         } else {
             val motivo = ctx.synthesizer.ultimoErro() ?: "motivo desconhecido"
