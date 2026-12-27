@@ -5,7 +5,9 @@ import org.json.JSONObject
 import java.io.File
 
 /** Identifica exatamente a versão do áudio que o usuário pode autorizar a substituir. */
-internal fun ajustesAlterados(context: Context, job: String?): String? {
+internal data class MudancaDeAjustes(val chave: String, val compativel: Boolean)
+
+internal fun ajustesAlterados(context: Context, job: String?): MudancaDeAjustes? {
     if (job == null || !Regex("[0-9a-f]{16}").matches(job)) return null
     val arquivo = File(context.filesDir, "temp/job_$job/progress.json")
     val salvos = runCatching {
@@ -20,5 +22,8 @@ internal fun ajustesAlterados(context: Context, job: String?): String? {
             else -> parte
         }
     }
-    return "$job:$salvos".takeIf { salvos != atuais }
+    val st = "st=([2-9]|1[0-9]|20);folga=0"
+    val pk = "pk=([1-9]|1[0-9]|20);t=([1-9]|10)"
+    val compativel = Regex("($st|$pk|$st[|]$pk)").matches(salvos)
+    return MudancaDeAjustes("$job:$salvos", compativel).takeIf { salvos != atuais }
 }

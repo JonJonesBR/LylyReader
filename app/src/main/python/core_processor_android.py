@@ -1060,7 +1060,8 @@ async def _processar_nucleo(
     ajustes_salvos = _carregar_ajustes(jh, checkpoint)
     originais = _parametros_de_sintese(ajustes_salvos)
     # A escolha de recomeçar só vale para o checkpoint mostrado, nunca para o progresso do novo áudio.
-    if (originais and reiniciar_job != f"{jh}:{ajustes_salvos}"
+    if (reiniciar_job and originais and _carregar_progresso(jh, checkpoint)
+            and reiniciar_job != f"{jh}:{ajustes_salvos}"
             and (ajustes_atual is None or originais.keys() == _parametros_de_sintese(ajustes_atual).keys())):
         ajustes_atual = ajustes_salvos
     parametros = _parametros_de_sintese(ajustes_atual)

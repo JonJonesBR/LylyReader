@@ -510,7 +510,7 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
      */
     @Suppress("LongMethod")
     fun retomarConversaoPausada(
-        reiniciarJob: String = "",
+        reiniciarJob: String = "continuar",
         aoFalhar: (RetomadaFalha) -> Unit = {},
         aoAceitar: () -> Unit = {}
     ) {

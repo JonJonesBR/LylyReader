@@ -359,18 +359,21 @@ class ConversoesActivity : AppCompatActivity() {
                 retomar()
             } else if (!isFinishing && !isDestroyed) {
                 findViewById<Button>(R.id.btnConvContinuar).isEnabled = true
+                val compativel = alterados.compativel
                 AlertDialog.Builder(this@ConversoesActivity)
                     .setTitle(R.string.conv_ajustes_mudaram)
-                    .setMessage(R.string.conv_ajustes_opcoes)
-                    .setPositiveButton(R.string.conv_ajustes_manter) { _, _ -> retomar() }
-                    .setNeutralButton(R.string.conv_ajustes_reiniciar) { _, _ -> retomar(alterados) }
+                    .setMessage(if (compativel) R.string.conv_ajustes_opcoes else R.string.conv_ajustes_antigos)
+                    .apply {
+                        if (compativel) setPositiveButton(R.string.conv_ajustes_manter) { _, _ -> retomar() }
+                    }
+                    .setNeutralButton(R.string.conv_ajustes_reiniciar) { _, _ -> retomar(alterados.chave) }
                     .setNegativeButton(R.string.btn_cancelar, null)
                     .exibir()
             }
         }
     }
 
-    private fun retomar(reiniciarJob: String = "") {
+    private fun retomar(reiniciarJob: String = "continuar") {
         findViewById<Button>(R.id.btnConvContinuar).isEnabled = false
         viewModel.retomarConversaoPausada(
             reiniciarJob = reiniciarJob,

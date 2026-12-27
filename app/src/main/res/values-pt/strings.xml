@@ -1343,6 +1343,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="conv_pausada_arquivo_ausente">O arquivo de origem não existe mais. Descarte esta conversão pausada e comece de novo.</string>
     <string name="conv_ajustes_mudaram">Os ajustes de voz mudaram</string>
     <string name="conv_ajustes_opcoes">Continue com os ajustes originais para aproveitar o áudio pronto ou recomece do zero com os novos ajustes. As preferências do app serão mantidas.</string>
+    <string name="conv_ajustes_antigos">Esta versão não reproduz os ajustes antigos. Recomeçar apaga o áudio pronto. Cancele para mantê-lo pausado.</string>
     <string name="conv_ajustes_manter">Continuar</string>
     <string name="conv_ajustes_reiniciar">Recomeçar</string>
     <string name="conv_pausada_falha_retomar">Não foi possível retomar a conversão. Ela continua pausada.</string>

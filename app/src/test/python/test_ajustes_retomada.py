@@ -138,7 +138,7 @@ class RetomadaComAjustesTest(unittest.TestCase):
         with open(os.path.join(self.job, "progress.json"), "w") as f:
             json.dump(dados, f)
 
-    def _rodar(self, converter, reiniciar_job=""):
+    def _rodar(self, converter, reiniciar_job="continuar"):
         with mock.patch.object(core, "converter_tts_auto", converter):
             return asyncio.run(core.processar("Frase curta de teste.", VOZ, reiniciar_job=reiniciar_job,
                                               saida_mp3=os.path.join(self.pasta, "saida.mp3")))

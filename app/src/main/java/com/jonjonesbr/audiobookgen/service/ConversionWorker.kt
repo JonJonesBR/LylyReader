@@ -515,6 +515,8 @@ class ConversionWorker(
         if (devePausar()) return pausar(notif, arquivo, ultimoPct.get(), runToken)
         // Etiquetas do MP3 (título e autor do livro). O título interno (nome do arquivo de entrada) não muda.
         val etiquetas = metadados?.etiquetas(nomeDaConversao ?: TextosDeNotificacao.tituloDoArquivo(arquivo))
+        val retomada = inputData.getString(KEY_REINICIAR_JOB)
+            ?: if (runAttemptCount > 0) "continuar" else ""
         val result = if (speakerMapPath != null && textoComMapa != null) {
             engine.processarTexto(
                 texto = textoComMapa,
@@ -527,7 +529,7 @@ class ConversionWorker(
                 chaveGemini = chaveGemini,
                 speakerMapPath = speakerMapPath,
                 etiquetas = etiquetas,
-                reiniciarJob = inputData.getString(KEY_REINICIAR_JOB).orEmpty(),
+                reiniciarJob = retomada,
                 onProgress = onProgress
             )
         } else {
@@ -540,7 +542,7 @@ class ConversionWorker(
                 motor = motor,
                 chaveGemini = chaveGemini,
                 etiquetas = etiquetas,
-                reiniciarJob = inputData.getString(KEY_REINICIAR_JOB).orEmpty(),
+                reiniciarJob = retomada,
                 onProgress = onProgress
             )
         }
