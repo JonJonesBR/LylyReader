@@ -36,15 +36,17 @@ data class SpeakerAttributionResult(
         val paragraph = paragraphs.firstOrNull { it.paragraphIndex == paragraphIndex } ?: return emptyList()
         val speakersById = speakers.associateBy { it.id }
         return paragraph.segments.map { segment ->
-            val speaker = speakersById[segment.speakerId]
-            VoiceAssignedSegment(
-                text = segment.text,
-                voiceId = speaker?.voiceId?.takeIf(String::isNotBlank) ?: narratorVoiceId,
-                voiceProfile = speaker?.voiceProfile?.takeIf { it.ativo }
-            )
+            segment.comVoz(speakersById[segment.speakerId], narratorVoiceId)
         }
     }
 }
+
+internal fun SpeakerSegment.comVoz(speaker: DetectedSpeaker?, narratorVoiceId: String) =
+    VoiceAssignedSegment(
+        text = text,
+        voiceId = speaker?.voiceId?.takeIf(String::isNotBlank) ?: narratorVoiceId,
+        voiceProfile = speaker?.voiceProfile?.takeIf { it.ativo }
+    )
 
 /**
  * Atribuição local de falas. Fase 1 reconhece quem fala por nome, papel ("o velho") ou pronome

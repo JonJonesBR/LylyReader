@@ -189,7 +189,8 @@ class PythonEngineUseCase(private val context: Context) {
         motor: String,
         chaveGemini: String,
         texto: String = "",
-        estilo: String = "padrao"
+        estilo: String = "padrao",
+        aoGerarTemporario: ((String) -> Unit)? = null
     ): PreviewResult = withContext(Dispatchers.IO) {
         SynthesisWakeLock.acquire(context)
         try {
@@ -207,6 +208,7 @@ class PythonEngineUseCase(private val context: Context) {
             
             if (ok) {
                 val caminho = res.callAttr("get", "caminho")?.toString() ?: ""
+                aoGerarTemporario?.invoke(caminho)
                 PreviewResult.Success(caminho)
             } else {
                 val erroRaw = res.callAttr("get", "erro")?.toString() ?: "Erro desconhecido"

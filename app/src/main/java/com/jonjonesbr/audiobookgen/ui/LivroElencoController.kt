@@ -41,7 +41,8 @@ import kotlinx.coroutines.withContext
 internal class LivroElencoController(
     private val activity: AppCompatActivity,
     private val appPrefs: AppPrefs,
-    private val obterVozEMotor: () -> Pair<String, String>
+    private val obterVozEMotor: () -> Pair<String, String>,
+    private val obterPrevia: () -> PedidoDePreviaDoInicio
 ) {
     private val sheet = ElencoDoLivroSheet(activity)
     private val downloadFlow by lazy { VoiceDownloadFlow(activity) }
@@ -131,16 +132,13 @@ internal class LivroElencoController(
         dados: DadosElencoLivro,
         aoAlterar: (() -> Unit)?
     ) {
-        val (vozNarrador, motorSalvo) = obterVozEMotor()
-        val motorNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
         val ativo = appPrefs.vozesPersonagensAtivas(dados.caminho)
         sheet.mostrar(
             config = ElencoSheetConfig(
                 result = dados.result,
                 generos = dados.generos,
                 vozesAtivas = ativo,
-                narratorVoiceId = vozNarrador,
-                narratorEngine = motorNarrador,
+                previa = obterPrevia(),
                 rotuloBotaoSecundario = activity.getString(R.string.elenco_abrir_no_leitor)
             ),
             callbacks = ElencoSheetCallbacks(

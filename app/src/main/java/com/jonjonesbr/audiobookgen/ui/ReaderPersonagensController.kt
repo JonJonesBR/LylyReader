@@ -28,6 +28,7 @@ import com.jonjonesbr.audiobookgen.domain.VozEPerfilSugerido
 import com.jonjonesbr.audiobookgen.domain.comPerfisVoz
 import com.jonjonesbr.audiobookgen.domain.comVozes
 import com.jonjonesbr.audiobookgen.domain.primeiraFalaDoPersonagem
+import com.jonjonesbr.audiobookgen.service.AjustesDoLivro
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineCache
 import com.jonjonesbr.audiobookgen.tts.AndroidVoiceId
@@ -35,12 +36,12 @@ import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.mensagemDeErro
 import com.jonjonesbr.audiobookgen.util.mostrarErro
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Personagens (falantes) do leitor: análise local por livro, vozes por personagem, sugestão de
@@ -182,14 +183,14 @@ class ReaderPersonagensController(
         val (vozNarrador, motorSalvo) = guidedPlayerManager?.vozEMotorDoLivro()
             ?: (appPrefs.vozSelecionada.orEmpty() to appPrefs.motorTts)
         val motorNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
+        val ajustes = AjustesDoLivro.resolver(activity, caminhoArquivo, vozNarrador.ifBlank { null }, motorNarrador)
         val vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
         elencoSheet.mostrar(
             config = ElencoSheetConfig(
                 result = result,
                 generos = speakerGenders,
                 vozesAtivas = vozesAtivas,
-                narratorVoiceId = vozNarrador,
-                narratorEngine = motorNarrador
+                previa = PedidoDePreviaDoInicio(caminhoArquivo, ajustes.voz, motorNarrador, ajustes.ritmo, "padrao")
             ),
             callbacks = ElencoSheetCallbacks(
                 onAlternarAtivo = { novoAtivo ->

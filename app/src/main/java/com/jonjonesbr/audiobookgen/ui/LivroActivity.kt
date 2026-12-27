@@ -92,7 +92,13 @@ class LivroActivity : BasePlayerActivity() {
     ).paraLivro { caminho() }
 
     private val previaDoInicio: PreviaDoInicioController by lazy { PreviaDoInicioController(this, audiobookViewModel) }
-    private val elencoController: LivroElencoController by lazy { LivroElencoController(this, appPrefs, ::vozDoLivro) }
+    private var pedidoDoPainel: (() -> PedidoDePreviaDoInicio)? = null
+    private val elencoController by lazy {
+        LivroElencoController(this, appPrefs, ::vozDoLivro) {
+            previaDoInicio.invalidar()
+            pedidoDoPainel?.invoke() ?: pedidoDePrevia(null, "padrao")
+        }
+    }
     private val avisoDeEspaco = AvisoDeEspaco(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -402,16 +408,23 @@ class LivroActivity : BasePlayerActivity() {
             previaDoInicio.invalidar()
             seletorDeVoz.abrirSeletorVozes()
         }
-        previaDoInicio.ligar(vista) {
-            val (voz, motor) = vozDoLivro()
+        val pedido = {
             val (ritmo, estilo) = ritmoEEstilo()
-            val ajustes = audiobookViewModel.ajustesDoLivro(caminho(), voz, motor, ritmo)
-            val motorEfetivo = VoiceCatalog.effectiveEngine(ajustes.voz, ajustes.motor)
-            PedidoDePreviaDoInicio(caminho(), ajustes.voz, motorEfetivo, ajustes.ritmo, estilo)
+            pedidoDePrevia(ritmo, estilo)
         }
+        pedidoDoPainel = pedido
+        previaDoInicio.ligar(vista, pedido)
+    }
+
+    private fun pedidoDePrevia(ritmo: Int?, estilo: String): PedidoDePreviaDoInicio {
+        val (voz, motor) = vozDoLivro()
+        val ajustes = audiobookViewModel.ajustesDoLivro(caminho(), voz, motor, ritmo)
+        val motorEfetivo = VoiceCatalog.effectiveEngine(ajustes.voz, ajustes.motor)
+        return PedidoDePreviaDoInicio(caminho(), ajustes.voz, motorEfetivo, ajustes.ritmo, estilo)
     }
 
     private fun aoFecharPainel(fecharTela: Boolean) {
+        pedidoDoPainel = null
         previaDoInicio.invalidar()
         painelVozNome = null; painelVozDetalhe = null; painelPasta = null; painelTempo = null
         painelLivroInteiro = null

@@ -35,13 +35,14 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /** Motores que falam no Kotlin e recebem o texto já com o dicionário; os do Python aplicam o dicionário sozinhos. */
-private val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "android", "elevenlabs")
+internal val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "android", "elevenlabs")
 
 /** "Ouvir trecho do início" do painel "Gerar audiobook". Não salva preferência nem enfileira nada. */
 class PreviaDoInicioController(
     private val activity: AppCompatActivity,
     private val viewModel: AudiobookViewModel
 ) {
+    private val verificacao = VerificacaoDaPrevia(activity)
     private var previa: PreviaDoInicio? = null
     private val pythonEngine by lazy { PythonEngineUseCase(activity.applicationContext) }
     private val amostraVoz by lazy { AmostraVozUseCase(activity.application, pythonEngine) }
@@ -113,8 +114,8 @@ class PreviaDoInicioController(
         }
 
     private fun portas() = PortasDaPrevia(
-        impedimento = ::impedimento,
-        confirmarEnvio = ::confirmarEnvio,
+        impedimento = { verificacao.impedimento(it, motorParaTestes != null) },
+        confirmarEnvio = { verificacao.confirmarEnvio(listOf(it)) },
         gerar = motorParaTestes ?: ::gerar,
         tocar = { viewModel.iniciarPreview(it) },
         parar = { viewModel.pararPreview() },
@@ -122,48 +123,6 @@ class PreviaDoInicioController(
         tocandoAgora = { viewModel.previewEmCursoAgora() },
         mensagemDeFalha = activity.getString(R.string.status_amostra_falha)
     )
-
-    private suspend fun impedimento(pedido: PedidoDePreviaDoInicio): String? {
-        // Com motor falso não há pacote a conferir.
-        val pacotePronto = motorParaTestes != null || withContext(Dispatchers.IO) {
-            VoiceCatalog.modeloProntoParaVoz(pedido.voz, activity.applicationContext)
-        }
-        val semChave = (pedido.motor == "gemini" && SecurePreferences.getGeminiKeys(activity).isBlank()) ||
-            (pedido.motor == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank())
-        val motivo = when {
-            PythonEngineUseCase.conversaoAtiva() -> R.string.previa_inicio_conversao
-            semChave -> R.string.previa_inicio_sem_chave
-            !pacotePronto -> R.string.previa_inicio_sem_pacote
-            previaExigeRede(pedido.motor, pedido.voz, vozesAndroid(pedido)) && !NetworkStatus.isOnline(activity) ->
-                R.string.previa_inicio_sem_conexao
-            else -> null
-        }
-        return motivo?.let(activity::getString)
-    }
-
-    private suspend fun vozesAndroid(pedido: PedidoDePreviaDoInicio): List<VoiceOption> =
-        if (pedido.motor == "android") {
-            val pacote = AndroidVoiceId.decode(pedido.voz)?.first
-            AndroidTtsEngineCache.listVoices(activity.applicationContext, pacote)
-        } else {
-            emptyList()
-        }
-
-    private suspend fun confirmarEnvio(pedido: PedidoDePreviaDoInicio): Boolean {
-        if (!previaUsaRede(pedido.motor, pedido.voz, vozesAndroid(pedido))) return true
-        return suspendCancellableCoroutine { continuacao ->
-            val dialogo = MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.previa_inicio_envio_titulo)
-                .setMessage(R.string.previa_inicio_envio_corpo)
-                .setPositiveButton(R.string.previa_inicio_enviar) { _, _ ->
-                    if (continuacao.isActive) continuacao.resume(true)
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .setOnDismissListener { if (continuacao.isActive) continuacao.resume(false) }
-                .show()
-            continuacao.invokeOnCancellation { dialogo.dismiss() }
-        }
-    }
 
     private suspend fun gerar(pedido: PedidoDePreviaDoInicio): ResultadoAmostra {
         val app = activity.applicationContext
@@ -202,5 +161,50 @@ class PreviaDoInicioController(
         /** Motor falso dos testes instrumentados (sem rede nem modelos); nulo no app. */
         @VisibleForTesting
         @Volatile internal var motorParaTestes: (suspend (PedidoDePreviaDoInicio) -> ResultadoAmostra)? = null
+    }
+}
+
+/** Confere todas as vozes antes de enviar qualquer fala e pede autorização uma vez por trecho. */
+internal class VerificacaoDaPrevia(private val activity: AppCompatActivity) {
+    suspend fun impedimento(pedido: PedidoDePreviaDoInicio, teste: Boolean = false): String? {
+        // Com motor falso não há pacote a conferir.
+        val pacotePronto = teste || withContext(Dispatchers.IO) {
+            VoiceCatalog.modeloProntoParaVoz(pedido.voz, activity.applicationContext)
+        }
+        val semChave = (pedido.motor == "gemini" && SecurePreferences.getGeminiKeys(activity).isBlank()) ||
+            (pedido.motor == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank())
+        val motivo = when {
+            PythonEngineUseCase.conversaoAtiva() -> R.string.previa_inicio_conversao
+            semChave -> R.string.previa_inicio_sem_chave
+            !pacotePronto -> R.string.previa_inicio_sem_pacote
+            previaExigeRede(pedido.motor, pedido.voz, vozesAndroid(pedido)) && !NetworkStatus.isOnline(activity) ->
+                R.string.previa_inicio_sem_conexao
+            else -> null
+        }
+        return motivo?.let(activity::getString)
+    }
+
+    private suspend fun vozesAndroid(pedido: PedidoDePreviaDoInicio): List<VoiceOption> =
+        if (pedido.motor == "android") {
+            val pacote = AndroidVoiceId.decode(pedido.voz)?.first
+            AndroidTtsEngineCache.listVoices(activity.applicationContext, pacote)
+        } else {
+            emptyList()
+        }
+
+    suspend fun confirmarEnvio(pedidos: List<PedidoDePreviaDoInicio>): Boolean {
+        if (pedidos.none { previaUsaRede(it.motor, it.voz, vozesAndroid(it)) }) return true
+        return suspendCancellableCoroutine { continuacao ->
+            val dialogo = MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.previa_inicio_envio_titulo)
+                .setMessage(R.string.previa_inicio_envio_corpo)
+                .setPositiveButton(R.string.previa_inicio_enviar) { _, _ ->
+                    if (continuacao.isActive) continuacao.resume(true)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener { if (continuacao.isActive) continuacao.resume(false) }
+                .show()
+            continuacao.invokeOnCancellation { dialogo.dismiss() }
+        }
     }
 }

@@ -659,6 +659,8 @@
     <string name="elenco_switch_ativo_desc">Desactiva para escuchar solo al narrador sin perder el elenco</string>
     <string name="elenco_montar_auto">Armar elenco automático (mismo motor)</string>
     <string name="elenco_aviso_multi_motor">Hay voces de distintos motores en el elenco: usa más RAM y tarda más. Prefiere voces del mismo motor.</string>
+    <string name="elenco_ouvir_dialogo">Escuchar diálogo del libro</string>
+    <string name="elenco_parar_dialogo">Detener diálogo · %1$s</string>
     <string name="elenco_ouvir_fala">Escuchar previa del diálogo</string>
     <string name="elenco_fala_meta">%1$d líneas · %2$s</string>
     <string name="elenco_carregando">Analizando personajes del libro…</string>
