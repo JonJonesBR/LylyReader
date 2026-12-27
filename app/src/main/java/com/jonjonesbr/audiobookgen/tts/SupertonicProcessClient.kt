@@ -50,6 +50,7 @@ object SupertonicProcessClient : ClienteDeProcessoIsolado {
     }
 
     /** Sintetiza no processo isolado. Retorna `null` em sucesso, ou o motivo da falha. */
+    @Suppress("LongParameterList")
     suspend fun synthesize(
         context: Context,
         text: String,

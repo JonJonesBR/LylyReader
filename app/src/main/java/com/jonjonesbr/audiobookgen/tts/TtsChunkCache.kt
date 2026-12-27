@@ -113,6 +113,9 @@ object TtsChunkCache {
     internal fun revisaoComModeloElevenLabs(base: String, voice: String, speedPct: Int): String =
         if (voice.startsWith("elevenlabs-")) "elevenlabs-" + ElevenLabsTtsEngine.modeloPara(speedPct) else base
 
+    private fun expressividade(ajustes: AjustesSintese?, prefs: AppPrefs?): Int =
+        ajustes?.expressividade ?: prefs?.pocketExpressividade ?: AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
+
     private fun revisaoComOpcoes(context: Context, voice: String, texto: String, ajustes: AjustesSintese?): String {
         val base = revisaoModelo(voice, texto) {
             runCatching { SupertonicAssetManager.isV1Ready(context) }.getOrDefault(false)
@@ -131,12 +134,8 @@ object TtsChunkCache {
         }
         val comPassos = revisaoComPassos(base, voice, passos)
         val comExpressividade = if (pocket) {
-            val decimos = ajustes?.expressividade ?: prefs?.pocketExpressividade
-                ?: AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
-            revisaoComExpressividade(comPassos, voice, decimos)
-        } else {
-            comPassos
-        }
+            revisaoComExpressividade(comPassos, voice, expressividade(ajustes, prefs))
+        } else comPassos
         return if ("::" in voice) {
             revisaoComVariacaoVits(comExpressividade, voice, prefs?.vitsVariacao ?: VariacaoVits.PADRAO)
         } else {

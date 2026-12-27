@@ -8,9 +8,9 @@ import java.io.File
 internal data class MudancaDeAjustes(val chave: String, val compativel: Boolean)
 
 internal fun ajustesAlterados(context: Context, job: String?): MudancaDeAjustes? {
-    if (job == null || !Regex("[0-9a-f]{16}").matches(job)) return null
-    val arquivo = File(context.filesDir, "temp/job_$job/progress.json")
     val salvos = runCatching {
+        require(job != null && Regex("[0-9a-f]{16}").matches(job))
+        val arquivo = File(context.filesDir, "temp/job_$job/progress.json")
         val dados = JSONObject(arquivo.readText())
         dados.optString("ajustes").takeIf { (dados.optJSONArray("completed")?.length() ?: 0) > 0 }
     }.getOrNull() ?: return null
