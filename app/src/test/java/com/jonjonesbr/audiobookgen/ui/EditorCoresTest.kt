@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.ui
 
 import android.app.Application
 import android.graphics.Color
+import android.os.Looper
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import android.widget.EditText
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
@@ -66,6 +68,7 @@ class EditorCoresTest {
         assertFalse(aplicou)
         val dialogo = ShadowDialog.getLatestDialog() as AlertDialog
         dialogo.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue(aplicou)
     }
 
@@ -98,7 +101,9 @@ class EditorCoresTest {
         campo.setText("1234")
         assertFalse(aceitar.isEnabled)
         campo.setText("#123456")
+        assertTrue(aceitar.isEnabled)
         aceitar.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0x43123456, resultado)
     }
 }
