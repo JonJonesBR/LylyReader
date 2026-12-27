@@ -138,16 +138,30 @@ class RetomadaComAjustesTest(unittest.TestCase):
         with open(os.path.join(self.job, "progress.json"), "w") as f:
             json.dump(dados, f)
 
-    def _rodar(self, converter):
+    def _rodar(self, converter, reiniciar_job=""):
         with mock.patch.object(core, "converter_tts_auto", converter):
-            return asyncio.run(core.processar("Frase curta de teste.", VOZ,
+            return asyncio.run(core.processar("Frase curta de teste.", VOZ, reiniciar_job=reiniciar_job,
                                               saida_mp3=os.path.join(self.pasta, "saida.mp3")))
 
-    def test_ajustes_diferentes_limpam_o_job_e_reconvertem(self):
+    def test_retomada_preserva_bloco_e_parametros_originais(self):
+        self._checkpoint("st=4;folga=0")
+        with mock.patch.object(core, "_assinatura_ajustes", lambda _v: "st=8;folga=0"):
+            resultado = self._rodar(mock.AsyncMock(side_effect=AssertionError("reconverteu bloco pronto")))
+        self.assertTrue(resultado.get("ok"), resultado)
+        self.assertEqual("st=4;folga=0", self.salvos[-1])
+
+    def test_parametros_do_elenco(self):
+        self.assertEqual({"onnx": (18,), "pocket": (10, 7)},
+                         core._parametros_de_sintese("st=18;folga=0|pk=10;t=7"))
+        for invalida in ("pk=10;t=90", "st=8;folga=1", "st=200;folga=0", None):
+            self.assertEqual({}, core._parametros_de_sintese(invalida))
+
+    def test_reinicio_autorizado_limpa_o_job_e_reconverte(self):
         self._checkpoint("st=4;folga=0")
         existia = {}
 
         async def converter(texto, voz, arquivo, *_a, **_k):
+            existia["ajustes"] = _k.get("ajustes")
             existia["part"] = os.path.exists(os.path.join(self.job, "part_0.mp3"))
             existia["lote"] = os.path.exists(os.path.join(self.job, "batch_0.mp3"))
             gravar(arquivo, mp3_falso(3000))
@@ -155,8 +169,9 @@ class RetomadaComAjustesTest(unittest.TestCase):
 
         with mock.patch.object(core, "_assinatura_ajustes", lambda _v: "st=8;folga=0"), \
                 self.assertLogs(core.logger, level="WARNING"):
-            resultado = self._rodar(converter)
+            resultado = self._rodar(converter, JH + ":st=4;folga=0")
         self.assertTrue(resultado.get("ok"), resultado)
+        self.assertEqual((8,), existia["ajustes"])
         self.assertFalse(existia["part"])
         self.assertFalse(existia["lote"])
         self.assertIn("st=8;folga=0", self.salvos)

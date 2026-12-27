@@ -102,8 +102,9 @@ object TtsChunkCache {
         context: Context,
         voice: String,
         texto: String,
-        speedPct: Int = RITMO_NORMAL
-    ): String = revisaoComModeloElevenLabs(revisaoComOpcoes(context, voice, texto), voice, speedPct)
+        speedPct: Int = RITMO_NORMAL,
+        ajustes: AjustesSintese? = null
+    ): String = revisaoComModeloElevenLabs(revisaoComOpcoes(context, voice, texto, ajustes), voice, speedPct)
 
     /**
      * ElevenLabs: o áudio leva o nome do modelo que vai gerá-lo (v3 no ritmo normal, v2 nos outros ou depois de
@@ -112,7 +113,7 @@ object TtsChunkCache {
     internal fun revisaoComModeloElevenLabs(base: String, voice: String, speedPct: Int): String =
         if (voice.startsWith("elevenlabs-")) "elevenlabs-" + ElevenLabsTtsEngine.modeloPara(speedPct) else base
 
-    private fun revisaoComOpcoes(context: Context, voice: String, texto: String): String {
+    private fun revisaoComOpcoes(context: Context, voice: String, texto: String, ajustes: AjustesSintese?): String {
         val base = revisaoModelo(voice, texto) {
             runCatching { SupertonicAssetManager.isV1Ready(context) }.getOrDefault(false)
         }
@@ -122,13 +123,16 @@ object TtsChunkCache {
         val prefs = runCatching { AppPrefs(context) }.getOrNull()
         val passos = when {
             prefs == null -> 0
-            pocket -> prefs.pocketPassos
-            supertonic -> com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos(voice, prefs.supertonicSteps)
+            pocket -> ajustes?.passos ?: prefs.pocketPassos
+            supertonic -> com.jonjonesbr.audiobookgen.domain.passosSupertonicEfetivos(
+                voice, ajustes?.passos ?: prefs.supertonicSteps
+            )
             else -> 0
         }
         val comPassos = revisaoComPassos(base, voice, passos)
         val comExpressividade = if (pocket) {
-            val decimos = prefs?.pocketExpressividade ?: AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
+            val decimos = ajustes?.expressividade ?: prefs?.pocketExpressividade
+                ?: AppPrefs.POCKET_EXPRESSIVIDADE_PADRAO
             revisaoComExpressividade(comPassos, voice, decimos)
         } else {
             comPassos
@@ -213,17 +217,20 @@ object TtsChunkCache {
      * de outro chamador não derruba a leitura que esperava o mesmo trecho. Se outro chamador já tiver assumido
      * a chave nessa nova tentativa, espera por ele, sem tentar de novo. Não há laço: no máximo duas tentativas.
      */
+    @Suppress("LongParameterList")
     suspend fun getOrSynthesize(
         context: Context,
         voice: String,
         speedPct: Int,
         text: String,
         acabamento: AcabamentoAudio.Modo = AcabamentoAudio.Modo.NENHUM,
+        ajustes: AjustesSintese? = null,
         synthesize: suspend (File) -> Boolean
     ): File? = obterOuSintetizar(
-        context, voice, speedPct, text, acabamento, podeRetentar = true, synthesize = synthesize
+        context, voice, speedPct, text, acabamento, podeRetentar = true, ajustes = ajustes, synthesize = synthesize
     )
 
+    @Suppress("LongParameterList", "ReturnCount")
     private suspend fun obterOuSintetizar(
         context: Context,
         voice: String,
@@ -231,10 +238,11 @@ object TtsChunkCache {
         text: String,
         acabamento: AcabamentoAudio.Modo,
         podeRetentar: Boolean,
+        ajustes: AjustesSintese? = null,
         synthesize: suspend (File) -> Boolean
     ): File? {
         // O acabamento muda o arquivo guardado (bordas e volume): não reaproveita o áudio cru, nem o contrário.
-        val revisao = revisaoModelo(context, voice, text, speedPct) + acabamento.sufixo
+        val revisao = revisaoModelo(context, voice, text, speedPct, ajustes) + acabamento.sufixo
         val target = file(context, voice, speedPct, text, revisao)
         if (arquivoValido(target)) {
             target.setLastModified(System.currentTimeMillis())  // uso recente: entra por último na fila de limpeza
@@ -249,7 +257,8 @@ object TtsChunkCache {
             // Produtor sem resultado com quem espera ainda ativo: tenta uma vez como produtor (ver KDoc).
             if (publicado != null || !podeRetentar || !currentCoroutineContext().isActive) return publicado
             return obterOuSintetizar(
-                context, voice, speedPct, text, acabamento, podeRetentar = false, synthesize = synthesize
+                context, voice, speedPct, text, acabamento, podeRetentar = false,
+                ajustes = ajustes, synthesize = synthesize
             )
         }
 
@@ -290,16 +299,18 @@ object TtsChunkCache {
     }
 
     /** Adaptador síncrono para Chaquopy; copia o áudio validado ao arquivo temporário do job. */
+    @Suppress("LongParameterList")
     fun synthesizeSync(
         context: Context,
         voice: String,
         speedPct: Int,
         text: String,
         output: File,
+        ajustes: AjustesSintese? = null,
         synthesize: (File) -> Boolean
     ): Boolean = runBlocking {
         val acabamento = AcabamentoAudio.modoNaConversao(context)
-        val cached = getOrSynthesize(context, voice, speedPct, text, acabamento) { temporary ->
+        val cached = getOrSynthesize(context, voice, speedPct, text, acabamento, ajustes) { temporary ->
             synthesize(temporary)
         } ?: return@runBlocking false
         cached.copyTo(output, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)

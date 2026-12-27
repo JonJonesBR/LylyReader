@@ -89,7 +89,8 @@ class OnnxTtsEngine(
         texto: String,
         voiceId: String,
         outputFile: File,
-        ritmo: Int? = null
+        ritmo: Int? = null,
+        passos: Int? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         Log.d(TAG, "synthesize() called: voice=$voiceId, chars=${texto.length}, output=$outputFile")
 
@@ -106,12 +107,12 @@ class OnnxTtsEngine(
         // :supertonic, um crash mata só o processo filho e o app principal recebe uma falha limpa.
         val isIsolatableVoice = voiceId.startsWith("supertonic-")
         if (isIsolatableVoice && allowIsolatedProcessDelegation) {
-            return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile, ritmo)
+            return@withContext sintetizarViaProcessoIsoladoComRetry(texto, voiceId, outputFile, ritmo, passos)
         }
 
         try {
             val inicioChamadaNs = System.nanoTime()
-            val prefs    = com.jonjonesbr.audiobookgen.data.AppPrefs(context)
+            val prefs = AppPrefs(context)
             val speedPct = ritmo ?: prefs.ritmo
             val speed    = speedPct / 100.0f
 
@@ -132,7 +133,9 @@ class OnnxTtsEngine(
                 val result = when {
                     // Supertonic via native backend C++/Rust (JNI)
                     voiceId.startsWith("supertonic-") -> {
-                        val r = sintetizarSupertonicSemPularPalavras(chunk, voiceId, speed, versaoModelo)
+                        val r = sintetizarSupertonicSemPularPalavras(
+                            chunk, voiceId, speed, versaoModelo, passos ?: prefs.supertonicSteps
+                        )
                         Log.d(TAG, "Supertonic result: ${r?.size?.toString() ?: "null"} bytes")
                         r
                     }
@@ -186,10 +189,11 @@ class OnnxTtsEngine(
         texto: String,
         voiceId: String,
         outputFile: File,
-        ritmo: Int? = null
+        ritmo: Int? = null,
+        passos: Int? = null
     ): Result<File> {
         for (tentativa in 1..MAX_TENTATIVAS_PROCESSO_ISOLADO) {
-            val erro = SupertonicProcessClient.synthesize(context, texto, voiceId, outputFile, ritmo)
+            val erro = SupertonicProcessClient.synthesize(context, texto, voiceId, outputFile, ritmo, passos)
             if (erro == null && outputFile.exists() && outputFile.length() >= TAMANHO_MIN_ARQUIVO_VALIDO) {
                 Log.i(TAG, "Síntese (processo isolado) OK: ${outputFile.length()} bytes")
                 return Result.success(outputFile)
@@ -205,9 +209,9 @@ class OnnxTtsEngine(
         error("unreachable: loop sempre retorna na última tentativa")
     }
 
-    fun synthesizeSync(texto: String, voiceId: String, outputFile: File): Boolean =
+    fun synthesizeSync(texto: String, voiceId: String, outputFile: File, passos: Int? = null): Boolean =
         kotlinx.coroutines.runBlocking {
-            synthesize(texto, voiceId, outputFile).isSuccess
+            synthesize(texto, voiceId, outputFile, passos = passos).isSuccess
         }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -223,19 +227,20 @@ class OnnxTtsEngine(
         texto: String,
         voiceId: String,
         speed: Float,
-        version: String
+        version: String,
+        passos: Int
     ): ByteArray? {
         val tipico = RitmoDaVoz.tipico(voiceId)
         val tipicoLiquido = RitmoDaVoz.tipicoLiquido(voiceId)
         val inicioNs = System.nanoTime()
-        val inicial = synthesizeSupertonicNative(texto, voiceId, speed, version) ?: return null
+        val inicial = synthesizeSupertonicNative(texto, voiceId, speed, version, passos) ?: return null
         val primeiraMs = (System.nanoTime() - inicioNs) / NS_POR_MS
         val primeiroRitmo = TrechosSupertonic.ritmo(texto, inicial.segundosPcm16(SUPERTONIC_SR), speed)
         val pausa = (SUPERTONIC_SR * PAUSA_ENTRE_METADES_S).toInt()
         val recuperacao = RecuperacaoSupertonic(
             SUPERTONIC_SR, pausa, tipico, ehVozSupertonicV3(voiceId), tipicoLiquido
         ) { parte, v ->
-            synthesizeSupertonicNative(parte, voiceId, v, version)
+            synthesizeSupertonicNative(parte, voiceId, v, version, passos)
         }
         val resultado = recuperacao.verificar(texto, inicial, speed)
         val audio = resultado.audio
@@ -258,7 +263,7 @@ class OnnxTtsEngine(
             val borda = AnaliseDeBorda.analisar(audio, SUPERTONIC_SR)
             DiagnosticoSintese.registrar(
                 context, "supertonic.trecho",
-                "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, AppPrefs(context).supertonicSteps),
+                "voz" to voiceId, "passos" to passosSupertonicEfetivos(voiceId, passos),
                 "chars" to texto.length, "letras" to TrechosSupertonic.letras(texto),
                 "vel" to speed, "audio_s" to segundos,
                 "ritmo1" to primeiroRitmo, "ritmoFim" to ritmoFinal,
@@ -282,7 +287,9 @@ class OnnxTtsEngine(
             pronto
         }
 
-    private fun synthesizeSupertonicNative(texto: String, voiceId: String, speed: Float, version: String): ByteArray? {
+    private fun synthesizeSupertonicNative(
+        texto: String, voiceId: String, speed: Float, version: String, passos: Int
+    ): ByteArray? {
         lastChunkErrorReason = null
 
         val onnxDir = File(context.filesDir, "$version/onnx")
@@ -337,7 +344,7 @@ class OnnxTtsEngine(
             // Configurável pelo usuário (Configurações): menos passos = mais rápido, menos qualidade.
             val supertonicSteps = passosSupertonicEfetivos(
                 voiceId,
-                com.jonjonesbr.audiobookgen.data.AppPrefs(context).supertonicSteps
+                passos
             ).coerceIn(1, com.jonjonesbr.audiobookgen.data.AppPrefs.SUPERTONIC_STEPS_MAX)
 
             val voz = VozNativa(modelPath, styleFile, idiomaNativoSupertonic(voiceId, texto, version), supertonicSteps)

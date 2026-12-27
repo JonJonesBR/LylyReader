@@ -24,6 +24,7 @@ import androidx.work.WorkManager
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.ConversaoPausadaStore
+import com.jonjonesbr.audiobookgen.data.ajustesAlterados
 import com.jonjonesbr.audiobookgen.data.QueueItem
 import com.jonjonesbr.audiobookgen.data.QueueStatus
 import com.jonjonesbr.audiobookgen.data.nomeNormalizadoParaDedupe
@@ -350,7 +351,29 @@ class ConversoesActivity : AppCompatActivity() {
     private fun continuarPausada() {
         // Desabilita no clique (o ViewModel também ignora duplo toque); a volta reabilita.
         findViewById<Button>(R.id.btnConvContinuar).isEnabled = false
+        lifecycleScope.launch {
+            val alterados = withContext(Dispatchers.IO) {
+                ajustesAlterados(applicationContext, ConversaoPausadaStore.carregar(applicationContext)?.job)
+            }
+            if (alterados == null) {
+                retomar()
+            } else if (!isFinishing && !isDestroyed) {
+                findViewById<Button>(R.id.btnConvContinuar).isEnabled = true
+                AlertDialog.Builder(this@ConversoesActivity)
+                    .setTitle(R.string.conv_ajustes_mudaram)
+                    .setMessage(R.string.conv_ajustes_opcoes)
+                    .setPositiveButton(R.string.conv_ajustes_manter) { _, _ -> retomar() }
+                    .setNeutralButton(R.string.conv_ajustes_reiniciar) { _, _ -> retomar(alterados) }
+                    .setNegativeButton(R.string.btn_cancelar, null)
+                    .exibir()
+            }
+        }
+    }
+
+    private fun retomar(reiniciarJob: String = "") {
+        findViewById<Button>(R.id.btnConvContinuar).isEnabled = false
         viewModel.retomarConversaoPausada(
+            reiniciarJob = reiniciarJob,
             aoFalhar = { falha ->
                 findViewById<Button>(R.id.btnConvContinuar).isEnabled = true
                 val mensagem = when (falha) {

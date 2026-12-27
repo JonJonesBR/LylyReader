@@ -1340,6 +1340,10 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="conv_pausada_bloqueia">Resume or discard the paused conversion first.</string>
     <string name="conv_retomar">Resume</string>
     <string name="conv_pausada_arquivo_ausente">The source file is gone. Discard this paused conversion and start again.</string>
+    <string name="conv_ajustes_mudaram">Voice settings changed</string>
+    <string name="conv_ajustes_opcoes">Continue with the original settings to keep the audio already generated, or start over with the new settings. Your app preferences will stay the same.</string>
+    <string name="conv_ajustes_manter">Continue</string>
+    <string name="conv_ajustes_reiniciar">Start over</string>
     <string name="conv_pausada_falha_retomar">Could not resume the conversion. It stays paused.</string>
     <string name="conv_pausada_falha_salvar">Could not save the paused conversion.</string>
     <string name="conv_vazio_titulo">No conversion in progress</string>

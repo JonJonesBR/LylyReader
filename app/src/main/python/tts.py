@@ -1307,7 +1307,7 @@ def motor_da_voz(voz: str) -> str:
 
 async def converter_tts_auto(
     texto: str, voz: str, arquivo_saida: str,
-    velocidade: str = "+0%", tom: str = "+0Hz", *, aplicar_pronuncias: bool = True
+    velocidade: str = "+0%", tom: str = "+0Hz", *, aplicar_pronuncias: bool = True, ajustes=()
 ) -> bool:
     """Dispatcher Edge/Gemini/ONNX conforme a voz selecionada (Auto-Routing)."""
     # Garante o diretório-pai do arquivo de saída (job dir pode ter sumido entre rodadas).
@@ -1353,7 +1353,8 @@ async def converter_tts_auto(
         # e roda o Supertonic no processo isolado. Escreve um WAV.
         try:
             from com.jonjonesbr.audiobookgen.tts import OnnxSynthBridge
-            ok = bool(await asyncio.to_thread(OnnxSynthBridge.synthesize, texto, voz, arquivo_saida))
+            sintetizar = OnnxSynthBridge.synthesizeWithSettings if ajustes else OnnxSynthBridge.synthesize
+            ok = bool(await asyncio.to_thread(sintetizar, texto, voz, arquivo_saida, *ajustes))
             if not ok:
                 logger.warning(
                     f"[TTS] Motor ONNX (Kotlin) falhou para voz '{voz}'. "
@@ -1386,7 +1387,8 @@ async def converter_tts_auto(
         # leitura guiada, sem carregar os pesos ONNX pelo Chaquopy/Python.
         try:
             from com.jonjonesbr.audiobookgen.tts import PocketSynthBridge
-            ok = bool(await asyncio.to_thread(PocketSynthBridge.synthesize, texto, voz, arquivo_saida))
+            sintetizar = PocketSynthBridge.synthesizeWithSettings if ajustes else PocketSynthBridge.synthesize
+            ok = bool(await asyncio.to_thread(sintetizar, texto, voz, arquivo_saida, *ajustes))
             if not ok:
                 logger.warning(
                     f"[TTS] Pocket TTS falhou para '{voz}'. "

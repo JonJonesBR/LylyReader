@@ -82,6 +82,7 @@ class ConversionWorker(
         const val KEY_RUN_TOKEN_ENTRADA = "run_token_entrada"
         const val KEY_LIVRO_ORIGEM = "livro_origem"
         /** Caminho do livro dono do texto, para somar o dicionário de pronúncia dele ao global (ausente = usa [KEY_LIVRO_ORIGEM]). */
+        const val KEY_REINICIAR_JOB = "reiniciar_job"
         const val KEY_LIVRO_DICIONARIO = "livro_dicionario"
         const val KEY_SPEAKER_MAP_PATH = "speaker_map_path"
         /** Tom/agudos do perfil de áudio do livro (opcionais); ausentes = ajustes globais. */
@@ -526,6 +527,7 @@ class ConversionWorker(
                 chaveGemini = chaveGemini,
                 speakerMapPath = speakerMapPath,
                 etiquetas = etiquetas,
+                reiniciarJob = inputData.getString(KEY_REINICIAR_JOB).orEmpty(),
                 onProgress = onProgress
             )
         } else {
@@ -538,6 +540,7 @@ class ConversionWorker(
                 motor = motor,
                 chaveGemini = chaveGemini,
                 etiquetas = etiquetas,
+                reiniciarJob = inputData.getString(KEY_REINICIAR_JOB).orEmpty(),
                 onProgress = onProgress
             )
         }

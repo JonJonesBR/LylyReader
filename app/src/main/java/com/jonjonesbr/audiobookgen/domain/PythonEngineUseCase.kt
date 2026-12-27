@@ -235,6 +235,7 @@ class PythonEngineUseCase(private val context: Context) {
         motor: String,
         chaveGemini: String,
         etiquetas: EtiquetasDoMp3? = null,
+        reiniciarJob: String = "",
         onProgress: (Int, String) -> Unit
     ): ProcessamentoResult = withContext(Dispatchers.IO) {
         kotlinx.coroutines.yield() // CancellationException se o usuário cancelou
@@ -263,7 +264,7 @@ class PythonEngineUseCase(private val context: Context) {
             val resultado = mod.callAttr(
                 "processar_arquivo_sync",
                 arquivo, voz, velocidade, "+0Hz", estilo, saida, callbackBridge, jsonStr,
-                etiquetas?.titulo.orEmpty(), etiquetas?.autor.orEmpty(), etiquetas?.album.orEmpty()
+                etiquetas?.titulo.orEmpty(), etiquetas?.autor.orEmpty(), etiquetas?.album.orEmpty(), reiniciarJob
             )
 
             if (resultado == null) {
@@ -321,6 +322,7 @@ class PythonEngineUseCase(private val context: Context) {
         chaveGemini: String,
         speakerMapPath: String? = null,
         etiquetas: EtiquetasDoMp3? = null,
+        reiniciarJob: String = "",
         onProgress: (Int, String) -> Unit
     ): ProcessamentoResult = withContext(Dispatchers.IO) {
         kotlinx.coroutines.yield()
@@ -347,7 +349,7 @@ class PythonEngineUseCase(private val context: Context) {
                 callbackBridge,
                 blacklist,
                 speakerMapPath.orEmpty(),
-                etiquetas?.titulo.orEmpty(), etiquetas?.autor.orEmpty(), etiquetas?.album.orEmpty()
+                etiquetas?.titulo.orEmpty(), etiquetas?.autor.orEmpty(), etiquetas?.album.orEmpty(), reiniciarJob
             ) ?: return@withContext ProcessamentoResult.Error(context.getString(R.string.python_payload_incompleto))
             val ok = resultado.callAttr("get", "ok")?.toBoolean() ?: false
             if (ok) {

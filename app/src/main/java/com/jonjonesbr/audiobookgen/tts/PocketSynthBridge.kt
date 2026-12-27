@@ -25,7 +25,16 @@ object PocketSynthBridge {
     }
 
     @JvmStatic
-    fun synthesize(text: String, voiceId: String, outPath: String): Boolean {
+    fun synthesize(text: String, voiceId: String, outPath: String): Boolean =
+        sintetizar(text, voiceId, outPath, null)
+
+    @JvmStatic
+    fun synthesizeWithSettings(text: String, voiceId: String, outPath: String,
+                               passos: Int, expressividade: Int): Boolean =
+        sintetizar(text, voiceId, outPath, AjustesSintese(passos, expressividade))
+
+    @Suppress("ReturnCount")
+    private fun sintetizar(text: String, voiceId: String, outPath: String, ajustes: AjustesSintese?): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             // A síntese usa runBlocking em PocketTtsEngine: chamar na main thread trava o app.
             CrashLogWriter.log(
@@ -39,9 +48,9 @@ object PocketSynthBridge {
         if (PocketTtsModelManager.specForVoice(voiceId) == null) return false
         return try {
             val speed = com.jonjonesbr.audiobookgen.data.AppPrefs(context).ritmo
-            TtsChunkCache.synthesizeSync(context, voiceId, speed, text, File(outPath)) { temporary ->
+            TtsChunkCache.synthesizeSync(context, voiceId, speed, text, File(outPath), ajustes) { temporary ->
                 kotlinx.coroutines.runBlocking {
-                    PocketTtsEngine(context).synthesize(text, voiceId, temporary).isSuccess
+                    PocketTtsEngine(context).synthesize(text, voiceId, temporary, ajustes).isSuccess
                 }
             }.also { if (!it) Log.w(TAG, "Pocket synthesis failed for voice=$voiceId") }
         } catch (error: Throwable) {

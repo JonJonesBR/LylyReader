@@ -1398,6 +1398,7 @@ def processar_arquivo_sync(
     titulo_etiqueta: str       = "",
     autor_etiqueta: str        = "",
     album_etiqueta: str        = "",
+    reiniciar_job: str         = "",
 ) -> dict:
     """
     Versão SÍNCRONA de processar_arquivo() - bloqueia a thread atual.
@@ -1446,7 +1447,7 @@ def processar_arquivo_sync(
                 saida_mp3=saida_mp3,
                 progress_cb=_cb,
                 blacklist=blacklist,
-                etiquetas=etiquetas,
+                etiquetas=etiquetas, reiniciar_job=reiniciar_job,
             )
         )
         if result is None:
@@ -1475,6 +1476,7 @@ def processar_texto_sync(
     titulo_etiqueta: str       = "",
     autor_etiqueta: str        = "",
     album_etiqueta: str        = "",
+    reiniciar_job: str         = "",
 ) -> dict:
     """
     Igual a processar_arquivo_sync mas recebe texto diretamente.
@@ -1513,7 +1515,7 @@ def processar_texto_sync(
                 progress_cb=_cb,
                 blacklist=blacklist,
                 speaker_map_path=speaker_map_path or None,
-                etiquetas=etiquetas,
+                etiquetas=etiquetas, reiniciar_job=reiniciar_job,
             )
         )
         if result is None:

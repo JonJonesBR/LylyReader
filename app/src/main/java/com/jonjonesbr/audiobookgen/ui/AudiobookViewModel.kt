@@ -508,7 +508,9 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
      * [aoAceitar] roda depois que o trabalho foi enfileirado e o job saiu do disco. Chamadas repetidas enquanto uma
      * retomada está em curso (duplo toque) são ignoradas.
      */
+    @Suppress("LongMethod")
     fun retomarConversaoPausada(
+        reiniciarJob: String = "",
         aoFalhar: (RetomadaFalha) -> Unit = {},
         aoAceitar: () -> Unit = {}
     ) {
@@ -549,10 +551,11 @@ class AudiobookViewModel(application: Application) : AndroidViewModel(applicatio
                         progressoNome = null
                     )
                 }
-                val request = OneTimeWorkRequestBuilder<ConversionWorker>()
-                    .setInputData(pausada.data)
-                    .build()
+                val request: androidx.work.OneTimeWorkRequest
                 try {
+                    val dados = androidx.work.Data.Builder().putAll(pausada.data)
+                        .putString(ConversionWorker.KEY_REINICIAR_JOB, reiniciarJob).build()
+                    request = OneTimeWorkRequestBuilder<ConversionWorker>().setInputData(dados).build()
                     WorkManager.getInstance(app)
                         .enqueueUniqueWork(ConversionWorker.WORK_NAME, ExistingWorkPolicy.REPLACE, request)
                 } catch (e: kotlinx.coroutines.CancellationException) {
