@@ -23,11 +23,19 @@ internal fun GuidedPlayerManager.posicaoGuiada(caminho: String): PosicaoGuiada? 
     return PosicaoGuiada(paragrafos, indice, caractere)
 }
 
+/** Enquanto o áudio carrega, o progresso zerado ainda não identifica uma frase. */
+internal fun GuidedPlayerManager.fraseParaRepetir(caminho: String): PontoDeNarracao? {
+    if (!state.value.isPlaying && !estaPausado) return null
+    return posicaoGuiada(caminho)?.frase()
+}
+
 internal class PosicaoGuiada(
     private val paragrafos: List<Paragrafo>,
     private val indice: Int,
     private val caractere: Int,
 ) {
+    fun frase() = PontoDeNarracao(indice, inicioDaFrase(paragrafos[indice].texto, caractere))
+
     /** Fora do leitor não há cache de sincronia. Usa o mesmo texto já carregado pela guiada. */
     suspend fun tempoNaBiblioteca(context: Context, mp3: String): Long? = withContext(Dispatchers.IO) {
         val fim = paragrafos.last()
@@ -40,7 +48,6 @@ internal class PosicaoGuiada(
         withContext(Dispatchers.IO) {
             val original = paragrafos[indice].texto
             if (ancoras.isEmpty() || texto.paragrafos.getOrNull(indice)?.texto != original) return@withContext null
-            val ponto = PontoDeNarracao(indice, inicioDaFrase(original, caractere))
-            posicaoDaFrase(ponto, texto, ancoras) { duracaoDoArquivoMs(File(mp3)) }
+            posicaoDaFrase(frase(), texto, ancoras) { duracaoDoArquivoMs(File(mp3)) }
         }
 }

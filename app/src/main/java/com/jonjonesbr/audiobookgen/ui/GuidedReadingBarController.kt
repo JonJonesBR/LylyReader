@@ -19,6 +19,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -266,6 +268,25 @@ class GuidedReadingBarController(
             .exibir()
     }
 
+    private fun configurarAnterior() {
+        views.btnGuidedPrev.setOnClickListener {
+            desligarRolagemManual()
+            guidedPlayerManager.previous()
+        }
+        views.btnGuidedPrev.setOnLongClickListener {
+            guidedPlayerManager.fraseParaRepetir(callbacks.obterCaminhoArquivo())?.let { ponto ->
+                trocaPendente?.cancel()
+                tocarDesde(ponto.indice, saltoDeCapitulo = false, inicioFrase = ponto.inicio)
+            }
+            true
+        }
+        ViewCompat.replaceAccessibilityAction(
+            views.btnGuidedPrev,
+            AccessibilityActionCompat.ACTION_LONG_CLICK,
+            activity.getString(R.string.guided_repeat_sentence)
+        ) { view, _ -> view.performLongClick() }
+    }
+
     fun configurarGuidedPlayerBotoes() {
         // "Voltar à narração" dentro do painel (rb-26b, passo 4): mesma ação do chip, que segue ligado na Activity.
         activity.findViewById<View>(R.id.btnGuidedVoltarNarracao).setOnClickListener { voltarAoAcompanhamento() }
@@ -288,10 +309,7 @@ class GuidedReadingBarController(
                 ).show()
             }
         }
-        views.btnGuidedPrev.setOnClickListener {
-            desligarRolagemManual()
-            guidedPlayerManager.previous()
-        }
+        configurarAnterior()
         views.btnGuidedPlayPause.setOnClickListener {
             val state = guidedPlayerManager.state.value
             // Preparando a narração (antes do primeiro som): não há o que pausar nem retomar. Quem pausou durante o
