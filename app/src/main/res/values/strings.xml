@@ -662,6 +662,8 @@
     <string name="elenco_switch_ativo_desc">Turn off to listen with narrator only without losing the cast</string>
     <string name="elenco_montar_auto">Auto-cast (same engine)</string>
     <string name="elenco_aviso_multi_motor">Voices from different engines are mixed: this uses more RAM and takes longer. Prefer voices from the same engine.</string>
+    <string name="elenco_ouvir_dialogo">Listen to a dialogue from the book</string>
+    <string name="elenco_parar_dialogo">Stop dialogue · %1$s</string>
     <string name="elenco_ouvir_fala">Preview character line</string>
     <string name="elenco_fala_meta">%1$d lines · %2$s</string>
     <string name="elenco_carregando">Analyzing book characters…</string>
