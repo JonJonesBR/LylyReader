@@ -96,6 +96,8 @@ class NormalizacaoRapidaTest {
     fun casosComplexosCaemNoPython() {
         val exigirSempre = listOf(
             "Ele tem 42 anos.",
+            "Use ½ xícara.",
+            "Reserve ⅔ da massa.",
             "Dr. Silva chegou cedo.",
             "O Sr. João saiu.",
             "Tudo etc. acabou.",
