@@ -397,12 +397,13 @@ class BuscaLivrosPainel(
                 if (jaEstava && abrir != null) abrir(noAcervo) else aoGuardar(livro, noAcervo)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: PdfWikisource.SemTexto) {
+                Toast.makeText(activity, R.string.livros_pdf_sem_texto, Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Log.w(TAG, "Falha ao baixar livro", e)
-                val motivo = if (e is PdfWikisource.SemTexto) R.string.livros_pdf_sem_texto else mensagemDeErro(e)
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.livros_erro_download, activity.getString(motivo)),
+                    activity.getString(R.string.livros_erro_download, activity.getString(mensagemDeErro(e))),
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
