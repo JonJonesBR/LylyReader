@@ -975,7 +975,10 @@ async def converter_tts_bloco(
 
     async with _config.get_semaforo("edge"):
         engine_key = f"edge:{velocidade}:{tom}"
+        palavras_coletor = _PALAVRAS_EDGE_ATUAIS.get()
         if CACHE.copy_to(texto, voz, engine_key, arquivo_saida):
+            if palavras_coletor is not None:
+                palavras_coletor[:] = CACHE.get_words(texto, voz, engine_key, arquivo_saida)
             _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
             _mark_voice_valid(voz, velocidade, tom)
             return True
@@ -1033,7 +1036,6 @@ async def converter_tts_bloco(
                     return True
             usar_ipv4 = _edge_usar_ipv4()
             fronteiras: list = []
-            palavras_coletor = _PALAVRAS_EDGE_ATUAIS.get()
             palavras_tentativa: Optional[list] = [] if palavras_coletor is not None else None
             token_fronteiras = None
             token_palavras = None
@@ -1074,12 +1076,15 @@ async def converter_tts_bloco(
                 if _finalizar_audio_edge(
                     arquivo_saida, part_mp3 if offset_chars > 0 else None, try_mp3
                 ):
+                    # Numa retomada, os tempos da tentativa só cobrem o fim do áudio.
+                    marcas = palavras_tentativa if offset_chars == 0 else None
+                    if palavras_coletor is not None and marcas:
+                        palavras_coletor[:] = marcas
                     try:
-                        CACHE.put_from_file(texto, voz, engine_key, arquivo_saida)
+                        if CACHE.put_from_file(texto, voz, engine_key, arquivo_saida) and marcas:
+                            CACHE.put_words(texto, voz, engine_key, arquivo_saida, marcas)
                     except Exception:
                         pass
-                    if palavras_coletor is not None and palavras_tentativa and offset_chars == 0:
-                        palavras_coletor[:] = palavras_tentativa
                     _limpar_parciais_edge(part_mp3, part_meta, try_mp3)
                     if usar_ipv4:
                         _diagnostico_edge["sucessos_ipv4"] += 1

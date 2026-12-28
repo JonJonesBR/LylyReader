@@ -32,6 +32,32 @@ class AudioCacheTest(unittest.TestCase):
         self.assertTrue(self.cache.copy_to("Olá mundo", "voz-1", "edge:+0%:+0Hz", destino))
         self.assertEqual(payload, destino.read_bytes())
 
+    def test_marcas_so_valem_para_o_audio_original_e_seguem_a_limpeza(self):
+        chave = ("Oi", "voz", "edge:+0%:+0Hz")
+        audio = Path(self.tmp.name) / "trecho.mp3"
+        audio.write_bytes(b"a" * 1024)
+        marcas = [{"inicio_ms": 0, "fim_ms": 150, "texto": "Oi"}]
+        self.assertTrue(self.cache.put_from_file(*chave, audio))
+        self.assertTrue(self.cache.put_words(*chave, audio, marcas))
+        self.assertEqual(marcas, self.cache.get_words(*chave, audio))
+        self.assertEqual([], self.cache.get_words("Oi", "outra", chave[2], audio))
+
+        audio.write_bytes(b"b" * 1024)
+        self.assertTrue(self.cache.put_from_file(*chave, audio))
+        self.assertEqual([], self.cache.get_words(*chave, audio))
+        with mock.patch("audio_cache.time.time", return_value=time.time() + 10):
+            self.cache.clear_all()
+        self.assertEqual([], list(self.cache.DIR.iterdir()))
+
+    def test_marcas_corrompidas_nao_impedem_reuso_do_audio(self):
+        chave = ("Oi", "voz", "edge:+0%:+0Hz")
+        audio = Path(self.tmp.name) / "trecho.mp3"
+        self.assertTrue(self.cache.put(*chave, b"a" * 1024))
+        self.cache._path(*chave).with_suffix(".words.bin").write_bytes(b"{")
+        self.assertTrue(self.cache.copy_to(*chave, audio))
+        self.assertEqual([], self.cache.get_words(*chave, audio))
+        self.assertEqual(b"a" * 1024, audio.read_bytes())
+
     def test_put_from_file_rejeita_arquivo_pequeno_ou_ausente(self):
         pequeno = Path(self.tmp.name) / "curto.mp3"
         pequeno.write_bytes(b"abc")
