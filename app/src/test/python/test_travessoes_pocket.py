@@ -23,6 +23,29 @@ class TravessoesPocketTest(unittest.TestCase):
         self.assertEqual(self._pt("— Não sei — disse Maria."), "Não sei, disse Maria.")
         self.assertEqual(self._pt("— Vamos embora — disse ele — agora."), "Vamos embora, disse ele, agora.")
 
+    def test_fala_pontuada_dispensa_virgula_antes_do_narrador(self):
+        casos = {
+            "— O quê?! — perguntou ele.": "O quê?! perguntou ele.",
+            "— Olá! — disse ela.": "Olá! disse ela.",
+            "– Já vai? – perguntou Ana.": "Já vai? perguntou Ana.",
+            "— Talvez… — murmurou.": "Talvez… murmurou.",
+            "— Sim. — Respondeu Ana.": "Sim. Respondeu Ana.",
+            "“Pare!” — gritou Ana.": '"Pare!" gritou Ana.',
+            "- Agora? - perguntou ele.": "Agora? perguntou ele.",
+        }
+        for entrada, esperado in casos.items():
+            with self.subTest(entrada=entrada):
+                self.assertEqual(self._pt(entrada), esperado)
+
+    def test_pontuacao_e_aspas_ficam_juntas_com_ou_sem_travessoes(self):
+        for remover in (True, False):
+            self.assertEqual(
+                normalizar("Ela disse:“Sério?!” Depois saiu.", "pt-BR", sem_travessoes=remover),
+                'Ela disse: "Sério?!" Depois saiu.',
+            )
+        self.assertEqual(normalizar("— Como!? — perguntou ela."), "— Como!? — perguntou ela.")
+        self.assertEqual(self._pt("Sério?!Então vamos!"), "Sério?! Então vamos!")
+
     def test_travessao_no_meio_da_frase_vira_pausa(self):
         self.assertEqual(self._pt("Ele chegou — cansado — e dormiu."), "Ele chegou, cansado, e dormiu.")
 

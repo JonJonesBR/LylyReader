@@ -25,7 +25,7 @@ class NormalizacaoRapidaTest {
             NormalizacaoRapida.tentarNormalizar("“Bom dia”, disse ela.", semTravessoes = false)
         )
         assertEquals(
-            "\"Bom dia! \" exclamou ela.",
+            "\"Bom dia!\" exclamou ela.",
             NormalizacaoRapida.tentarNormalizar("“Bom dia!” exclamou ela.", semTravessoes = false)
         )
         assertEquals(
@@ -53,7 +53,7 @@ class NormalizacaoRapidaTest {
             NormalizacaoRapida.tentarNormalizar("— Olá — disse ela.", semTravessoes = true)
         )
         assertEquals(
-            "Olá! , disse ela.",
+            "Olá! disse ela.",
             NormalizacaoRapida.tentarNormalizar("— Olá! — disse ela.", semTravessoes = true)
         )
         assertEquals(
@@ -63,6 +63,26 @@ class NormalizacaoRapidaTest {
         assertEquals(
             "O sol nasceu, e o vento parou.",
             NormalizacaoRapida.tentarNormalizar("O sol nasceu — e o vento parou.", semTravessoes = true)
+        )
+    }
+
+    @Test
+    fun pontuacaoDaFalaFicaJuntaSemVirgulaExtra() {
+        assertEquals(
+            "O quê?! perguntou ele.",
+            NormalizacaoRapida.tentarNormalizar("— O quê?! — perguntou ele.", semTravessoes = true)
+        )
+        assertEquals(
+            "\"Pare!\" gritou Ana.",
+            NormalizacaoRapida.tentarNormalizar("“Pare!” — gritou Ana.", semTravessoes = true)
+        )
+        assertEquals(
+            "Ela disse: \"Sério?!\" Depois saiu.",
+            NormalizacaoRapida.tentarNormalizar("Ela disse:“Sério?!” Depois saiu.", semTravessoes = false)
+        )
+        assertEquals(
+            "Sério?! Então vamos!",
+            NormalizacaoRapida.tentarNormalizar("Sério?!Então vamos!", semTravessoes = true)
         )
     }
 
