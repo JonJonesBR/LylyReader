@@ -42,7 +42,7 @@ private data class AnalisePalavra(
     val suspeita: Boolean
 )
 
-private const val SIMBOLOS_PYTHON = "&@+=#%$§ºª°™©®_/*~^|<>…–―‒−•·▪◦"
+private const val SIMBOLOS_PYTHON = "&@+=#%$§ºª°™©®_/*~^|<>…–―‒−•·▪◦¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
 private const val PARENTESES = "()[]{}"
 private const val ROMANOS_UNITARIOS = "IVXLCDM"
 private const val TRAVESSAO = '\u2014'

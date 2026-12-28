@@ -731,7 +731,7 @@ def _medida_por_extenso(numero: str, abrev: str) -> str:
 # Maiores primeiro ("km/h" antes de "km"). Só o "g" diferencia maiúscula.
 _PADROES_MEDIDAS = tuple(
     (abrev, re.compile(
-        rf"(?<![\w./,])({_NUMERO_DE_MEDIDA})\s*{re.escape(abrev)}(?![\w²³])",
+        rf"(?<![\w./⁄,])({_NUMERO_DE_MEDIDA})\s*{re.escape(abrev)}(?![\w²³])",
         flags=0 if abrev == "g" else re.IGNORECASE,
     ))
     for abrev in sorted(_MEDIDAS_PT, key=len, reverse=True)
@@ -775,14 +775,34 @@ _ANTES_AMBIGUO = frozenset("em de do da dos das no na desde até a ao".split())
 _DEPOIS_DE_FRACAO = re.compile(
     r"\s+(?:d[aeo]s?\s+[^\W\d]|(?:x[íi]cara|colher|copo|litro|quilo|metro|hora|dose|dúzia|garrafa|taça|pacote|limão)\w*\b)"
 )
-_MEDIDA_DE_FRACAO = r"(?:\s?(km|kg|cm|ml|m²|m³|g|l|m)(?![\w²³/]))?"
-_FRACAO = re.compile(r"(?<![\w.,/])(?<!\d\s)(\d{1,2})/(\d{1,2})" + _MEDIDA_DE_FRACAO + r"(?![\w/]|[.,]\d)")
-_FRACAO_MISTA = re.compile(r"(?<![\w.,/])(\d{1,2}) 1/2(?![\w/]|[.,]\d)")
+# NFKC só no símbolo: aplicado ao texto todo, também transformaria "m²" em "m2".
+_FRACAO_UNICODE = re.compile(r"[¼½¾⅐-⅞]")
+
+
+def _separar_fracao(m) -> str:
+    espaco = " " if m.start() and m.string[m.start() - 1].isdecimal() else ""
+    return espaco + unicodedata.normalize("NFKC", m.group())
+
+
+# Só deslocar o nome de uma medida reconhecida. Em "1 1/2 de leite", "de" fica no lugar.
+_MEDIDAS_FRACAO = {k: _MEDIDAS_PT[k] for k in "km kg cm mm mg ml min m² m³ g l m".split()}
+_MEDIDAS_FRACAO["h"] = ("hora", "horas")
+_ABREV_FRACAO = "|".join(_MEDIDAS_FRACAO)
+for _nome in "hora minuto ano dia semana mês xícara colher copo litro quilo metro garrafa dose taça dúzia".split():
+    _plural = {"colher": "colheres", "mês": "meses"}.get(_nome, _nome + "s")
+    _MEDIDAS_FRACAO[_nome] = _MEDIDAS_FRACAO[_plural] = (_nome, _plural)
+
+_NOME_MEDIDA = "|".join(_MEDIDAS_FRACAO)
+_FRACAO = re.compile(
+    r"(?<![\w.,/⁄])(?:(?P<inteiro>\d{1,2}) (?P<e>e )?)?"
+    r"(?P<n>\d{1,2})(?P<barra>[/⁄])(?P<d>\d{1,2})"
+    rf"(?:(?P<abrev>{_ABREV_FRACAO})|[ \t](?P<nome>{_NOME_MEDIDA}))?(?![\w/⁄]|[.,]\d)"
+)
 
 
 # "dias 1/2 e 2/3": a segunda da dupla segue a primeira, que não se sabe se é data
 _DEPOIS_DE_OUTRA_BARRA = re.compile(r"\d/\d{1,2}\s+(?:e|ou|a)\s+$")
-_MEIA_EM_MEIA_HORA = re.compile(r"\b1/2 em 1/2 hora\b")
+_MEIA_EM_MEIA_HORA = re.compile(r"\b1[/⁄]2 em 1[/⁄]2 hora\b")
 
 
 def _palavra_antes(texto: str, pos: int) -> str:
@@ -791,17 +811,23 @@ def _palavra_antes(texto: str, pos: int) -> str:
 
 
 def _eh_fracao(m) -> bool:
-    if not (2 <= int(m.group(2)) <= 10 and 1 <= int(m.group(1)) < int(m.group(2))):
+    if not (1 <= int(m["n"]) < int(m["d"]) <= 10):
         return False
+    if m["barra"] == "⁄":
+        return True  # Barra de fração tipográfica, sem ambiguidade com datas.
+    if m.start() >= 2 and m.string[m.start() - 2].isdecimal() and m.string[m.start() - 1].isspace():
+        return False  # Preserva sequências numéricas ambíguas com barra comum.
+    if m["inteiro"]:
+        return not m["e"] or bool(m["nome"] or m["abrev"])
     antes = _palavra_antes(m.string, m.start())
     if antes in _ANTES_DE_DATA_OU_NOTA:
         return False
     ambiguo = antes in _ANTES_AMBIGUO or _DEPOIS_DE_OUTRA_BARRA.search(m.string[max(0, m.start() - 12):m.start()])
-    return not ambiguo or bool(m.group(3)) or _DEPOIS_DE_FRACAO.match(m.string, m.end()) is not None
+    return not ambiguo or bool(m["nome"] or m["abrev"]) or _DEPOIS_DE_FRACAO.match(m.string, m.end()) is not None
 
 
 # "1/2 e 1/4 de xícara": a medida só vem na última fração, e a primeira concorda com ela
-_OUTRA_FRACAO = re.compile(r"(?:\s*,|\s+(?:e|ou|a))\s+(?:\d{1,2}\s+)?\d{1,2}/\d{1,2}(?:\s+de)?(?=\s)")
+_OUTRA_FRACAO = re.compile(r"(?:\s*,|\s+(?:e|ou|a))\s+(?:\d{1,2}\s+)?\d{1,2}[/⁄]\d{1,2}(?:\s+de)?(?=\s)")
 
 
 def _medida_feminina(m) -> bool:
@@ -813,19 +839,26 @@ def _fracao(m) -> str:
     """'1/2 xícara' → 'meia xícara'; '3/4' → 'três quartos'; '1/2 kg' → 'meio quilo'; '3/4 l' → 'três quartos de litro'."""
     if not _eh_fracao(m):
         return m.group(0)
-    n, d = int(m.group(1)), int(m.group(2))
-    medida = _MEDIDAS_PT[m.group(3)][0] if m.group(3) else ""
+    n, d = int(m["n"]), int(m["d"])
+    inteiro = int(m["inteiro"]) if m["inteiro"] else None
+    unidade = m["nome"] or m["abrev"]
+    medida = ""
+    if unidade:
+        singular, plural = _MEDIDAS_FRACAO[unidade]
+        medida = plural if inteiro and inteiro > 1 else singular
+    fem = _concorda_feminino(medida) if medida else _medida_feminina(m)
     if d == 2:
-        meio = "meia" if not medida and _medida_feminina(m) else "meio"
-        return f"{meio} {medida}".strip()
-    fracao = _numero_extenso(n) + " " + _FRACOES_PT[d] + ("" if n == 1 else "s")
-    return f"{fracao} de {medida}" if medida else fracao
-
-
-def _fracao_mista(m) -> str:
-    """'1 1/2 xícara' → 'uma e meia xícara'; '2 1/2 litros' → 'dois e meio litros'."""
-    fem = _medida_feminina(m)
-    return _numero_extenso(int(m.group(1)), fem=fem) + (" e meia" if fem else " e meio")
+        parte = "meia" if fem else "meio"
+    else:
+        parte = _numero_extenso(n) + " " + _FRACOES_PT[d] + ("" if n == 1 else "s")
+    if inteiro is not None:
+        inicio = _numero_extenso(inteiro, fem=fem)
+        if medida:
+            inicio += " " + medida
+        return f"{inicio} e {parte}"
+    if medida:
+        return f"{parte} {medida}" if d == 2 else f"{parte} de {medida}"
+    return parte
 
 
 # Intervalo de anos: só 1000 a 2100 em ordem crescente; telefone e CEP têm outros tamanhos. Com moeda antes, é preço.
@@ -875,6 +908,8 @@ def _intervalo_de_anos(m) -> str:
 def _expandir_numeros_pt(texto: str) -> str:
     """Expande números, ordinais, porcentagens, moedas, datas, unidades."""
 
+    # Antes de procurar dígitos e unidades: "½" não é decimal e "1⁄2 kg" não são dois quilos.
+    texto = _FRACAO_UNICODE.sub(_separar_fracao, texto)
     # As seções podem ter romanos mesmo sem nenhum dígito decimal.
     if _DIGITO.search(texto):
         texto = _expandir_valores_pt(texto)
@@ -908,7 +943,7 @@ def _expandir_valores_pt(texto: str) -> str:
             partes.append("e " + _numero_extenso(mi) + (" minuto" if mi == 1 else " minutos"))
         return " ".join(partes)
 
-    texto = re.sub(r"(?<![\w:])(\d{1,2})h(?:(\d{2})(?:[ \t]*min)?)?(?!\w)", _hora, texto)
+    texto = re.sub(r"(?<![\w:/⁄])(\d{1,2})h(?:(\d{2})(?:[ \t]*min)?)?(?!\w)", _hora, texto)
     texto = re.sub(r"(?<![\w:.,])(\d{1,2}):(\d{2})(?!\d|[\w:.,]\d)", _hora, texto)
 
     # Placar (3x1) e intervalo de anos (1990-2000), antes de unidades e números avulsos
@@ -943,10 +978,10 @@ def _expandir_valores_pt(texto: str) -> str:
 
     texto = re.sub(r"\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/(\d{4})\b", _data_pt, texto)
 
-    # Frações depois das datas: "1/2 xícara" → "meia xícara"; "1 1/2" primeiro, senão lê "1/2" sozinho
-    texto = _MEIA_EM_MEIA_HORA.sub("meia em meia hora", texto)
-    texto = _FRACAO_MISTA.sub(_fracao_mista, texto)
-    texto = _FRACAO.sub(_fracao, texto)
+    # Frações depois das datas para preservar "1/2/2026".
+    if "/" in texto or "⁄" in texto:
+        texto = _MEIA_EM_MEIA_HORA.sub("meia em meia hora", texto)
+        texto = _FRACAO.sub(_fracao, texto)
 
     # Capítulo N, página N, apartamento N → por extenso; "páginas 10-15" e "capítulos 3 a 5" leem os dois números
     texto = re.sub(

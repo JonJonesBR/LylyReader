@@ -213,7 +213,35 @@ class FracoesTest(unittest.TestCase):
         self.assertEqual(normalizar("Divida 2/3 do total.", "pt-BR"), "Divida dois terços do total.")
 
     def test_inteiro_com_fracao_simples(self):
-        self.assertEqual(normalizar("Coloque 1 1/2 xícara.", "pt-BR"), "Coloque uma e meia xícara.")
+        self.assertEqual(normalizar("Coloque 1 1/2 xícara.", "pt-BR"), "Coloque uma xícara e meia.")
+
+    def test_fracoes_tipograficas_e_mistas_na_narracao(self):
+        casos = {
+            "Frações: ¼ ½ ¾.": "Frações: um quarto meio três quartos.",
+            "De ½ em ½ hora.": "De meia em meia hora.",
+            "Espere 1½ hora.": "Espere uma hora e meia.",
+            "Use ½ xícara de leite.": "Use meia xícara de leite.",
+            "Faltam ¾ de hora.": "Faltam três quartos de hora.",
+            "Corte ¼ do bolo.": "Corte um quarto do bolo.",
+            "Reserve ⅔ da massa.": "Reserve dois terços da massa.",
+            "Caminhou 2½ km.": "Caminhou dois quilômetros e meio.",
+            "Pesava 1½kg.": "Pesava um quilo e meio.",
+            "Use 1 e 1/2 colher de sal.": "Use uma colher e meia de sal.",
+            "Use 1½ xícaras.": "Use uma xícara e meia.",
+            "Use ¾ xícara.": "Use três quartos de xícara.",
+            "Espere 2½ h.": "Espere duas horas e meia.",
+            "Reduziu de ½ para ¼.": "Reduziu de meio para um quarto.",
+            "Bebeu 1¼ litro.": "Bebeu um litro e um quarto.",
+            "Cobriu 1⁄2 m².": "Cobriu meio metro quadrado.",
+        }
+        for entrada, esperado in casos.items():
+            for soltos in (False, True):
+                with self.subTest(entrada=entrada, soltos=soltos):
+                    self.assertEqual(normalizar(entrada, "pt-BR", soltos, soltos), esperado)
+
+    def test_fracoes_tipograficas_so_em_portugues(self):
+        for idioma in ("en", "es"):
+            self.assertEqual(normalizar("½ kg.", idioma), "½ kg.")
 
     def test_fracao_com_medida_e_depois_de_preposicao(self):
         casos = {
@@ -221,7 +249,7 @@ class FracoesTest(unittest.TestCase):
             "Bebeu 3/4 l de leite.": "Bebeu três quartos de litro de leite.",
             "Mistura de 1/2 xícara.": "Mistura de meia xícara.",
             "Em 3/4 dos casos.": "Em três quartos dos casos.",
-            "Leve 2 1/2 litros.": "Leve dois e meio litros.",
+            "Leve 2 1/2 litros.": "Leve dois litros e meio.",
             "Pôs 1/2 colher de sal.": "Pôs meia colher de sal.",
             "Cobriu 3/4 m².": "Cobriu três quartos de metro quadrado.",
             "De 1/2 em 1/2 hora.": "De meia em meia hora.",

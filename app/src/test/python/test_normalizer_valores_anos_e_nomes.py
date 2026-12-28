@@ -66,7 +66,7 @@ class FracaoComMedidaNoFimTest(_Casos):
     def test_primeira_fracao_concorda_com_a_medida(self):
         self._conferir({
             "Misture 1/2 e 1/4 de xícara": "Misture meia e um quarto de xícara",
-            "Use 1/2 ou 3/4 xícara": "Use meia ou três quartos xícara",
+            "Use 1/2 ou 3/4 xícara": "Use meia ou três quartos de xícara",
             "Misture 1/2 e 1/4 de litro": "Misture meio e um quarto de litro",
             "1/2 e 1/4 kg": "meio e um quarto de quilo",
         })
