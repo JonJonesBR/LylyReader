@@ -7,6 +7,7 @@ config_android.init() reaponta CACHE.DIR para context.cacheDir após inicializar
 """
 
 import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -20,6 +21,7 @@ class AudioCache:
     # NÃO usa Path.home() nem /tmp pois o Android bloqueia ambos
     DIR = Path("/data/local/tmp/audio_chunks_placeholder")
     MIN_SIZE = 200
+    MAX_WORDS_BYTES = 1024 * 1024
     MAX_AGE_DAYS = 7
     MAX_BYTES = 256 * 1024 * 1024
     TRIM_EVERY_WRITES = 64
@@ -93,14 +95,19 @@ class AudioCache:
         if not data or len(data) < self.MIN_SIZE:
             return False
         self._ensure_dir()
+        if not self._write_atomic(self._path(text, voice, engine), data):
+            return False
+        self._maybe_trim()
+        return True
+
+    @staticmethod
+    def _write_atomic(destino: Path, data: bytes) -> bool:
         temporario = None
         try:
-            destino = self._path(text, voice, engine)
             with tempfile.NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
                 temporario = Path(arquivo.name)
                 arquivo.write(data)
             os.replace(temporario, destino)
-            self._maybe_trim()
             return True
         except OSError:
             if temporario is not None:
@@ -109,6 +116,45 @@ class AudioCache:
                 except OSError:
                     pass
             return False
+
+    @staticmethod
+    def _audio_digest(path) -> str:
+        # A mesma chave pode receber outro MP3 enquanto a guiada lê o anterior.
+        digest = hashlib.sha256()
+        with open(path, "rb") as audio:
+            for bloco in iter(lambda: audio.read(65536), b""):
+                digest.update(bloco)
+        return digest.hexdigest()
+
+    def put_words(self, text, voice, engine, audio_path, words) -> bool:
+        # Também termina em .bin para participar do teto, expiração e limpeza dos dois caches.
+        destino = self._path(text, voice, engine).with_suffix(".words.bin")
+        try:
+            data = json.dumps([self._audio_digest(audio_path), words], ensure_ascii=False).encode()
+            return len(data) <= self.MAX_WORDS_BYTES and self._write_atomic(destino, data)
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def get_words(self, text, voice, engine, audio_path) -> list:
+        path = self._path(text, voice, engine).with_suffix(".words.bin")
+        try:
+            with path.open("rb") as arquivo:
+                if os.fstat(arquivo.fileno()).st_size > self.MAX_WORDS_BYTES:
+                    return []
+                digest, words = json.load(arquivo)
+            if not isinstance(words, list) or digest != self._audio_digest(audio_path):
+                return []
+            if not all(
+                isinstance(w, dict) and isinstance(w.get("texto"), str)
+                and type(w.get("inicio_ms")) is int and type(w.get("fim_ms")) is int
+                and 0 <= w["inicio_ms"] <= w["fim_ms"]
+                for w in words
+            ):
+                return []
+            os.utime(path, None)
+            return words
+        except (OSError, ValueError, TypeError, RecursionError):
+            return []
 
     def put_from_file(self, text: str, voice: str, engine: str, src_path) -> bool:
         """Publica no cache a partir de um arquivo existente sem ler o conteúdo todo em RAM."""

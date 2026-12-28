@@ -64,7 +64,7 @@ class EdgeWordBoundaryTest(unittest.TestCase):
         ) = self._estado_anterior
         self._tmp.cleanup()
 
-    def test_guiada_edge_pede_word_boundary_e_grava_sidecar_em_ms(self):
+    def test_guiada_edge_preserva_word_boundary_em_ms_ao_reler_do_cache(self):
         kwargs_vistos = []
 
         class _CommunicatePalavras:
@@ -78,8 +78,6 @@ class EdgeWordBoundaryTest(unittest.TestCase):
                 yield {"type": "audio", "data": mp3_falso(2500, semente=1)}
 
         with mock.patch.object(tts.edge_tts, "Communicate", _CommunicatePalavras), \
-                mock.patch.object(tts.CACHE, "get", return_value=None), \
-                mock.patch.object(tts.CACHE, "put"), \
                 mock.patch.object(cfg, "wait_for_tts_slot", new=mock.AsyncMock()):
             res = aa.sintetizar_paragrafo_sync(
                 "Olá mundo.",
@@ -88,7 +86,21 @@ class EdgeWordBoundaryTest(unittest.TestCase):
                 request_id="req-wb-1",
             )
 
-        self.assertTrue(res.get("ok"), res)
+            self.assertTrue(res.get("ok"), res)
+            # Só o cache persiste entre as duas leituras.
+            audio = Path(res["caminho"])
+            original = audio.read_bytes()
+            audio.unlink()
+            Path(str(audio) + ".words.json").unlink()
+            releitura = aa.sintetizar_paragrafo_sync(
+                "Olá mundo.",
+                "pt-BR-ThalitaMultilingualNeural",
+                motor="edge",
+                request_id="req-wb-2",
+            )
+
+        self.assertTrue(releitura.get("ok"), releitura)
+        self.assertEqual(original, Path(releitura["caminho"]).read_bytes())
         self.assertEqual(1, len(kwargs_vistos))
         self.assertEqual("WordBoundary", kwargs_vistos[0].get("boundary"))
 
@@ -98,7 +110,8 @@ class EdgeWordBoundaryTest(unittest.TestCase):
         ]
         self.assertEqual(esperadas, res.get("palavras"))
 
-        sidecar = Path(res["caminho"] + ".words.json")
+        self.assertEqual(esperadas, releitura.get("palavras"))
+        sidecar = Path(releitura["caminho"] + ".words.json")
         self.assertTrue(sidecar.exists())
         self.assertEqual(esperadas, json.loads(sidecar.read_text(encoding="utf-8")))
 
