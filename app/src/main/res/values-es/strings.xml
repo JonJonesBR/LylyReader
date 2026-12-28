@@ -1122,6 +1122,10 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="livros_fonte_gutenberg">Gutenberg</string>
     <string name="livros_fonte_wikisource">Wikisource</string>
     <string name="livros_digite_busca">Escribe un título o autor para buscar en Wikisource.</string>
+    <string name="livros_ver_edicoes">Ver ediciones</string>
+    <string name="livros_sem_edicoes">Este índice no tiene ediciones disponibles para leer en la app.</string>
+    <string name="livros_pdf_texto">PDF de %1$s · Solo se guarda el texto reconocido, que puede contener errores.</string>
+    <string name="livros_pdf_sem_texto">No hay suficiente texto en este escaneo. Prueba otra edición.</string>
     <string name="livros_aviso_wikisource">Textos de Wikisource (wikisource.org), en dominio público o con licencias libres; revisa la página de cada obra. Los EPUB los genera la herramienta ws-export de Wikimedia.</string>
     <string name="livros_fonte_archive">Internet Archive</string>
     <string name="livros_aviso_archive">Libros del Internet Archive (archive.org) publicados hasta 1928 y marcados como dominio público por quien los subió. La app no verifica esa marca: las reglas de derechos de autor de tu país pueden ser distintas.</string>

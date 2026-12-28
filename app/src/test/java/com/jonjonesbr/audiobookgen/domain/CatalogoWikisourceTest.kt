@@ -7,8 +7,8 @@ import org.junit.Test
 
 class CatalogoWikisourceTest {
 
-    private val resposta = """{"batchcomplete":"","continue":{"sroffset":20,"continue":"-||"},
-"query":{"searchinfo":{"totalhits":161},"search":[
+    private val resposta = """{"batchcomplete":"","continue":{"gsroffset":20,"continue":"-||"},
+"query":{"searchinfo":{"totalhits":161},"pages":[
 {"ns":0,"title":"Dom Casmurro","pageid":5030},
 {"ns":0,"title":"Dom Casmurro/I","pageid":5772},
 {"ns":0,"title":"A Caridade (Machado de Assis)","pageid":127765}]}}"""
@@ -31,7 +31,7 @@ class CatalogoWikisourceTest {
 
     @Test
     fun `ultima pagina nao tem proximo`() {
-        val r = CatalogoWikisource.interpretar("""{"query":{"search":[]}}""", IdiomaBusca.PT)
+        val r = CatalogoWikisource.interpretar("""{"query":{"pages":[]}}""", IdiomaBusca.PT)
         assertTrue(r.livros.isEmpty())
         assertNull(r.proximoInicio)
     }
@@ -58,7 +58,7 @@ class CatalogoWikisourceTest {
     fun `url de busca usa o site do idioma e so a pagina principal`() {
         val url = CatalogoWikisource.urlBusca("dom casmurro", IdiomaBusca.EN, 20)
         assertTrue(url.startsWith("https://en.wikisource.org/w/api.php?"))
-        assertTrue("srsearch=dom+casmurro" in url && "srnamespace=0" in url && "sroffset=20" in url)
+        assertTrue("gsrsearch=dom+casmurro" in url && "gsrnamespace=0" in url && "gsroffset=20" in url)
     }
 
     @Test
