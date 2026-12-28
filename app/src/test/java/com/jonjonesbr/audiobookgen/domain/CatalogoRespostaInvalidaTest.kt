@@ -42,7 +42,7 @@ class CatalogoRespostaInvalidaTest {
 
     @Test
     fun wikisourceJsonTruncadoFalha() {
-        val truncado = """{"query":{"search":[{"title":"Dom Casm"""
+        val truncado = """{"query":{"pages":[{"title":"Dom Casm"""
         assertThrows(Exception::class.java) { CatalogoWikisource.interpretar(truncado, IdiomaBusca.PT) }
     }
 
@@ -56,7 +56,7 @@ class CatalogoRespostaInvalidaTest {
 
     @Test
     fun wikisourceIgnoraTitulosEmBrancoSemDerrubarAsOutras() {
-        val json = """{"query":{"search":[{"title":"   "},{"title":"Dom Casmurro"}]}}"""
+        val json = """{"query":{"pages":[{"title":"   "},{"title":"Dom Casmurro"}]}}"""
 
         val resultado = CatalogoWikisource.interpretar(json, IdiomaBusca.PT)
 

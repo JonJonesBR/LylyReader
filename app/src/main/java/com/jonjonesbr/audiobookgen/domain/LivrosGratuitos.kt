@@ -8,7 +8,7 @@ enum class FonteLivros { GUTENBERG, WIKISOURCE, ARCHIVE }
 /** Filtros de idioma da busca (null = todos; o Wikisource precisa de um idioma específico). */
 enum class IdiomaBusca(val codigo: String?) { TODOS(null), PT("pt"), EN("en"), ES("es") }
 
-/** Um livro/obra encontrado numa fonte. [urlEpub] é o EPUB; no Internet Archive é o `metadata` do item (o arquivo é escolhido ao baixar). */
+/** [urlEpub] aponta para o EPUB, os metadados do Archive ou a digitalização escolhida no Wikisource. */
 data class LivroEncontrado(
     /** Identificador estável dentro da fonte (vira nome de pasta no cache). */
     val chave: String,
@@ -19,10 +19,15 @@ data class LivroEncontrado(
     /** Ano de publicação, quando a fonte informa. */
     val ano: String? = null,
     /** Miniatura da capa, quando a fonte oferece (o Wikisource não). */
-    val capaUrl: String? = null
+    val capaUrl: String? = null,
+    val indiceWikisource: Boolean = false,
+    /** Tamanho da digitalização antes de extrair o texto. Só baixar por escolha explícita. */
+    val bytesPdf: Long? = null
 ) {
     /** Nome do arquivo = título legível (é o que o app mostra como nome do livro). */
-    val nomeArquivo: String get() = nomeSeguro(titulo) + ".epub"
+    val nomeArquivo: String get() = nomeSeguro(titulo) + if (bytesPdf == null) ".epub" else ".txt"
+
+    val permiteBaixarEmLote: Boolean get() = !indiceWikisource && bytesPdf == null
 
     private fun nomeSeguro(texto: String): String =
         texto.replace(Regex("""[\/:*?"<>|\u0000-\u001F]"""), " ")

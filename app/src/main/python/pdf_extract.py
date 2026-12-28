@@ -61,6 +61,31 @@ _MIN_LINHAS_PARA_COLUNAS = 10
 _FRACAO_LINHAS_COM_VAO = 0.3  # parte das linhas com vão no meio para a página ser tratada como duas colunas
 
 
+def salvar_texto_wikisource(caminho, destino, tarefa=None) -> bool:
+    """Extrai a camada de texto da digitalização sem carregar o PDF inteiro em memória."""
+    from pypdf import PdfReader
+
+    with open(caminho, "rb") as entrada:
+        leitor = PdfReader(entrada)
+        paginas = []
+        for pagina in leitor.pages:
+            if tarefa is not None and not tarefa.isActive():
+                return False
+            paginas.extend(texto_das_paginas([pagina]))
+
+    # Algumas digitalizações têm texto só na capa ou na introdução.
+    com_texto = sum(sum(c.isalpha() for c in texto) >= 40 for texto in paginas)
+    if com_texto * 5 < len(paginas):
+        return False
+    paragrafos = paragrafos_do_pdf(paginas)
+    if not paragrafos:
+        return False
+    with open(destino, "w", encoding="utf-8") as saida:
+        for paragrafo in paragrafos:
+            saida.write(paragrafo["texto"] + "\n\n")
+    return True
+
+
 def texto_das_paginas(paginas) -> list[str]:
     """Texto de cada página do pypdf. Modo layout (preserva recuo e colunas), salvo em página de duas colunas,
     que vai para o modo padrão (no layout as colunas viram uma linha só). Se o layout lançar ou vier vazio,

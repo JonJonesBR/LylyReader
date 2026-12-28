@@ -4,6 +4,7 @@ import android.content.Context
 import com.jonjonesbr.audiobookgen.domain.CatalogoArchive
 import com.jonjonesbr.audiobookgen.domain.CatalogoGutenberg
 import com.jonjonesbr.audiobookgen.domain.CatalogoWikisource
+import com.jonjonesbr.audiobookgen.domain.EdicoesWikisource
 import com.jonjonesbr.audiobookgen.domain.FonteLivros
 import com.jonjonesbr.audiobookgen.domain.IdiomaBusca
 import com.jonjonesbr.audiobookgen.domain.LivroEncontrado
@@ -49,6 +50,10 @@ object LivrosClient {
                 }
             }
         }
+
+    suspend fun edicoes(indice: LivroEncontrado): List<LivroEncontrado> = withContext(Dispatchers.IO) {
+        EdicoesWikisource.consultar(indice) { obter(it) }
+    }
 
     private fun obter(url: String, limite: Long = MAX_RESPOSTA_BYTES): String {
         val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
@@ -96,6 +101,8 @@ object LivrosClient {
         withContext(Dispatchers.IO) {
             if (livro.chave.startsWith("archive-")) return@withContext baixarDoArchive(context, livro, aoProgredir)
             val destino = File(pasta(context, livro), livro.nomeArquivo)
+            require(!livro.indiceWikisource)
+            if (livro.bytesPdf != null) return@withContext PdfWikisource.baixar(context, livro, destino, aoProgredir)
             if (ehEpubValido(destino)) return@withContext destino
             SupertonicAssetManager.downloadFileWithResume(livro.urlEpub, destino, USER_AGENT) { aoProgredir(it) }
             if (!ehEpubValido(destino)) {

@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import android.text.format.Formatter
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -24,6 +25,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.LivrosClient
+import com.jonjonesbr.audiobookgen.data.PdfWikisource
 import com.jonjonesbr.audiobookgen.domain.FonteLivros
 import com.jonjonesbr.audiobookgen.domain.IdiomaBusca
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
@@ -38,7 +40,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
+
+private const val CEM_POR_CENTO = 100
 
 /**
  * Busca de livros em domínio público / licença livre (Projeto Gutenberg, Wikisource e Internet Archive), sobre o
@@ -118,7 +123,7 @@ class BuscaLivrosPainel(
     }
 
     /** Dá para pôr "Baixar todos" na lista: há resultados e não há um "Baixar todos" já rodando. */
-    fun podeBaixarTodos(): Boolean = livros.isNotEmpty() && !baixandoTodos
+    fun podeBaixarTodos(): Boolean = !baixandoTodos && livros.any { it.permiteBaixarEmLote }
 
     /** Idioma: Todos, Português, English ou Español. Como o rótulo do acervo, abre uma escolha. */
     private fun escolherIdioma() {
@@ -227,7 +232,7 @@ class BuscaLivrosPainel(
             try {
                 val r = LivrosClient.buscar(fonte, etBusca.text.toString(), idiomaAtual, inicio)
                 val primeiroNovo = livros.size
-                livros += r.livros
+                livros += r.livros.filterNot { novo -> livros.any { it.chave == novo.chave } }
                 proximoInicio = r.proximoInicio
                 // Com a lista vazia, o rodapé é o único item e a rolagem fica presa a ele: os livros entram acima
                 // e a tela abria já no fim. Busca nova começa no primeiro livro; "Mais resultados", no primeiro novo.
@@ -276,16 +281,17 @@ class BuscaLivrosPainel(
         pbBusca.visibility = View.GONE
         activity.lifecycleScope.launch {
             try {
-                while (proximoInicio != null && livros.size < limiteBaixar) {
+                while (proximoInicio != null && livros.count { it.permiteBaixarEmLote } < limiteBaixar) {
                     status(activity.getString(R.string.livros_carregando_todos, livros.size))
                     val r = LivrosClient.buscar(
                         fonteAtual, etBusca.text.toString(), idiomaAtual, proximoInicio
                     )
-                    livros += r.livros
+                    livros += r.livros.filterNot { novo -> livros.any { it.chave == novo.chave } }
                     proximoInicio = r.proximoInicio
                 }
                 adapter.submitList(livros.toList())
-                val entraram = DownloadCentral.baixarLivros(activity.applicationContext, livros.take(limiteBaixar))
+                val lote = livros.filter { it.permiteBaixarEmLote }.take(limiteBaixar)
+                val entraram = DownloadCentral.baixarLivros(activity.applicationContext, lote)
                 status("")
                 val aviso = if (entraram > 0) {
                     activity.getString(R.string.livros_na_fila, entraram)
@@ -328,13 +334,48 @@ class BuscaLivrosPainel(
     private suspend fun guardarNaBiblioteca(livro: LivroEncontrado): LivroBiblioteca {
         val ctx = activity.applicationContext
         BibliotecaStore.porChaveOrigem(ctx, livro.chave)?.let { return it }
-        val baixado = LivrosClient.baixar(ctx, livro)
+        val baixado = baixarArquivo(livro)
         val noAcervo = BibliotecaStore.importarArquivo(
             ctx, baixado, baixado.name, origemDaChave(livro.chave), livro.chave,
             tituloPreferido = livro.titulo, autorPreferido = livro.autor
         )
         withContext(Dispatchers.IO) { baixado.parentFile?.deleteRecursively() }
         return noAcervo
+    }
+
+    private suspend fun baixarArquivo(livro: LivroEncontrado): File {
+        val ctx = activity.applicationContext
+        val total = livro.bytesPdf ?: return LivrosClient.baixar(ctx, livro)
+        var lidos = 0L
+        var percentual = -1
+        return LivrosClient.baixar(ctx, livro) { bytes ->
+            lidos += bytes
+            val atual = (lidos * CEM_POR_CENTO / total).toInt()
+            if (atual != percentual) {
+                percentual = atual
+                raiz.post { adapter.progresso(livro.chave, atual) }
+            }
+        }
+    }
+
+    private suspend fun mostrarEdicoes(indice: LivroEncontrado) {
+        val edicoes = LivrosClient.edicoes(indice)
+        val posicao = livros.indexOfFirst { it === indice }
+        if (posicao < 0) return // A busca mudou enquanto o índice era consultado.
+        if (edicoes.isEmpty()) {
+            status(activity.getString(R.string.livros_sem_edicoes))
+            return
+        }
+        livros.removeAt(posicao)
+        val chaves = edicoes.map { it.chave }.toSet()
+        livros.removeAll { it.chave in chaves }
+        val inicio = posicao.coerceAtMost(livros.size)
+        livros.addAll(inicio, edicoes)
+        adapter.submitList(livros.toList()) {
+            (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(inicio, 0)
+        }
+        status("")
+        marcarJaBaixados()
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -344,6 +385,10 @@ class BuscaLivrosPainel(
         adapter.marcarBaixando(livro.chave)
         activity.lifecycleScope.launch {
             try {
+                if (livro.indiceWikisource) {
+                    mostrarEdicoes(livro)
+                    return@launch
+                }
                 // "Abrir" é o rótulo de quem já está na lista de baixados: a ação segue o mesmo conjunto.
                 val jaEstava = livro.chave in adapter.baixadosAtuais()
                 val noAcervo = guardarNaBiblioteca(livro)
@@ -354,9 +399,10 @@ class BuscaLivrosPainel(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Falha ao baixar livro", e)
+                val motivo = if (e is PdfWikisource.SemTexto) R.string.livros_pdf_sem_texto else mensagemDeErro(e)
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.livros_erro_download, activity.getString(mensagemDeErro(e))),
+                    activity.getString(R.string.livros_erro_download, activity.getString(motivo)),
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
@@ -380,6 +426,7 @@ private class LivrosAdapter(
 ) : ListAdapter<LivroEncontrado, LivrosAdapter.VH>(DIFF) {
 
     private var emDownload: String? = null
+    private var percentual: Int? = null
     private var baixados: Set<String> = emptySet()
 
     fun definirBaixados(chaves: Set<String>) {
@@ -393,8 +440,16 @@ private class LivrosAdapter(
     fun baixadosAtuais(): Set<String> = baixados
 
     fun marcarBaixando(id: String?) {
+        percentual = null
         emDownload = id
         notifyItemRangeChanged(0, itemCount)
+    }
+
+    fun progresso(chave: String, valor: Int) {
+        if (emDownload != chave) return
+        percentual = valor
+        val posicao = currentList.indexOfFirst { it.chave == chave }
+        if (posicao >= 0) notifyItemChanged(posicao)
     }
 
     class VH(view: View) : RecyclerView.ViewHolder(view) {
@@ -420,12 +475,32 @@ private class LivrosAdapter(
             rotuloJaBaixado = ctx.getString(R.string.livros_ja_baixado),
             idiomaDoApp = Locale.getDefault()
         )
-        holder.botao.setText(if (jaBaixado) R.string.livros_usar else R.string.livros_baixar_usar)
+        holder.botao.setText(
+            when {
+                livro.indiceWikisource -> R.string.livros_ver_edicoes
+                jaBaixado -> R.string.livros_usar
+                else -> R.string.livros_baixar_usar
+            }
+        )
         carregarCapa(holder, livro)
         val esteBaixando = emDownload == livro.chave
-        holder.barra.visibility = if (esteBaixando) View.VISIBLE else View.GONE
+        if (livro.bytesPdf != null && !jaBaixado) {
+            val tamanho = Formatter.formatFileSize(ctx, livro.bytesPdf)
+            holder.detalhe.text = ctx.getString(R.string.livros_pdf_texto, tamanho)
+        }
+        atualizarProgresso(holder, esteBaixando)
         holder.botao.isEnabled = emDownload == null
         holder.botao.setOnClickListener { onBaixar(livro) }
+    }
+
+    private fun atualizarProgresso(holder: VH, esteBaixando: Boolean) {
+        val porcentagem = percentual?.takeIf { esteBaixando }
+        holder.barra.isIndeterminate = porcentagem == null || porcentagem >= CEM_POR_CENTO
+        if (porcentagem != null) {
+            holder.barra.progress = porcentagem
+            if (porcentagem >= CEM_POR_CENTO) holder.detalhe.setText(R.string.conv_etapa_extraindo)
+        }
+        holder.barra.visibility = if (esteBaixando) View.VISIBLE else View.GONE
     }
 
     /** A marca na view evita pôr a capa de outro livro quando a linha é reaproveitada na rolagem. */
