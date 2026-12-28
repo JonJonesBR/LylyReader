@@ -794,7 +794,7 @@ for _nome in "hora minuto ano dia semana mês xícara colher copo litro quilo me
 
 _NOME_MEDIDA = "|".join(_MEDIDAS_FRACAO)
 _FRACAO = re.compile(
-    r"(?<![\w.,/⁄])(?<!\d\s)(?:(?P<inteiro>\d{1,2}) (?P<e>e )?)?"
+    r"(?<![\w.,/⁄])(?:(?P<inteiro>\d{1,2}) (?P<e>e )?)?"
     r"(?P<n>\d{1,2})(?P<barra>[/⁄])(?P<d>\d{1,2})"
     rf"(?:(?P<abrev>{_ABREV_FRACAO})|[ \t](?P<nome>{_NOME_MEDIDA}))?(?![\w/⁄]|[.,]\d)"
 )
@@ -815,6 +815,8 @@ def _eh_fracao(m) -> bool:
         return False
     if m["barra"] == "⁄":
         return True  # Barra de fração tipográfica, sem ambiguidade com datas.
+    if m.start() >= 2 and m.string[m.start() - 2].isdecimal() and m.string[m.start() - 1].isspace():
+        return False  # Preserva sequências numéricas ambíguas com barra comum.
     if m["inteiro"]:
         return not m["e"] or bool(m["nome"] or m["abrev"])
     antes = _palavra_antes(m.string, m.start())

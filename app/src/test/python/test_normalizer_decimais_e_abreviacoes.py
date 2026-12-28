@@ -217,6 +217,7 @@ class FracoesTest(unittest.TestCase):
 
     def test_fracoes_tipograficas_e_mistas_na_narracao(self):
         casos = {
+            "Frações: ¼ ½ ¾.": "Frações: um quarto meio três quartos.",
             "De ½ em ½ hora.": "De meia em meia hora.",
             "Espere 1½ hora.": "Espere uma hora e meia.",
             "Use ½ xícara de leite.": "Use meia xícara de leite.",
