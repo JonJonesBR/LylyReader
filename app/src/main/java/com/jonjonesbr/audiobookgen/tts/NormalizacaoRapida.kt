@@ -73,14 +73,17 @@ private val ABREVIACOES_COM_PONTO = setOf(
 )
 
 private val REGEX_ESPACO_ANTES_PONTUACAO = Regex("[ \\t]+([,.;:!?])")
-private val REGEX_PONTUACAO_FORTE_COLADA = Regex("([!?;:])(?=[^\\s])")
+// Mantém a pontuação junto das aspas finais e preserva "?!", como em text_normalizer.py.
+private const val SEM_FECHAMENTO = """(?![!?»›)\]]|["'](?!\w))"""
+private val REGEX_FALA_PONTUADA = Regex("""([.!?…]["'»›]*)[ \t]*—[ \t]*""")
+private val REGEX_PONTUACAO_FORTE_COLADA = Regex("""([;:]|[!?]$SEM_FECHAMENTO)(?=\S)""")
 private val REGEX_TRAVESSAO = Regex("[ \\t]*\\u2014[ \\t]*")
 private val REGEX_ESPACOS_HORIZONTAIS = Regex("[ \\t]{2,}")
 private val REGEX_TRAVESSAO_INICIO = Regex("^[ \\t]*\\u2014[ \\t]*")
 private val REGEX_TRAVESSAO_FIM = Regex("[ \\t]*\\u2014[ \\t]*$")
 private val REGEX_VIRGULAS_DUPLAS = Regex(",[ \\t]*,")
 private val REGEX_VIRGULA_ANTES_FIM = Regex(",[ \\t]*([.!?])")
-private val REGEX_PONTUACAO_COLADA = Regex("([,.;:!?])(?=[^\\s])")
+private val REGEX_PONTUACAO_COLADA = Regex("""([,;:]|[.!?]$SEM_FECHAMENTO)(?=\S)""")
 private val REGEX_ESPACOS = Regex("\\s+")
 
 private fun contemCaractereEspecial(texto: String, semTravessoes: Boolean): Boolean =
@@ -208,6 +211,7 @@ private fun removerTravessoesSimples(texto: String): String {
     if (TRAVESSAO in t) {
         t = REGEX_TRAVESSAO_INICIO.replace(t, "")
         t = REGEX_TRAVESSAO_FIM.replace(t, "")
+        t = REGEX_FALA_PONTUADA.replace(t, "$1 ")
         t = REGEX_TRAVESSAO.replace(t, ", ")
         t = REGEX_VIRGULAS_DUPLAS.replace(t, ",")
         t = REGEX_VIRGULA_ANTES_FIM.replace(t, "$1")

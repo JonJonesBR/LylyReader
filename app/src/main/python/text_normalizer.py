@@ -235,6 +235,11 @@ _MEIA_RISCA_DE_PAGINAS = re.compile(
 )
 
 
+# "Quê?!" e 'Pare!"' terminam a fala juntos. Depois de dois-pontos, as aspas abrem a fala.
+# Mesma regra no caminho rápido de NormalizacaoRapida.kt.
+_SEM_FECHAMENTO = r"""(?![!?»›)\]]|["'](?!\w))"""
+
+
 def _sanitizar(texto: str, lang: str = "pt") -> str:
     """Remove ruído de extração de documentos e troca link e e-mail por uma palavra (a tela os mostra)."""
     t = texto.replace("\u00a0", " ").replace("\u202f", " ")
@@ -259,8 +264,8 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     # Espaço depois de pontuação colada; horas "7:45" (dígito:dígito) ficam intactas.
     if re.search(r"[!?;:]", t):
         t = re.sub(
-            r"(?<!\d)([!?;:])(?=[^\s\n])|(?<=\d)([!?;:])(?=[^\s\n\d])",
-            lambda m: (m.group(1) or m.group(2)) + " ",
+            rf"([;:]|[!?]{_SEM_FECHAMENTO})(?=\S)(?!(?<=\d[!?;:])\d)",
+            r"\1 ",
             t,
         )
     # Em português, anos ("1990–2000") e páginas ou capítulos ("págs. 10–15") viram hífen, que a leitura de intervalo
@@ -1411,7 +1416,7 @@ def _normalizar_pontuacao(texto: str) -> str:
     """Garante espaçamento consistente ao redor de pontuação."""
     texto = re.sub(r"\s+([,.;:!?])", r"\1", texto)
     # Entre dígitos o ponto ou a vírgula é parte do número ("2,5 milhões", "1.234"): não separar.
-    texto = re.sub(r"([,.;:!?])(?=[^\s])(?!(?<=\d[.,:])\d)", r"\1 ", texto)
+    texto = re.sub(rf"([,;:]|[.!?]{_SEM_FECHAMENTO})(?=\S)(?!(?<=\d[.,:])\d)", r"\1 ", texto)
     texto = re.sub(r"\s+", " ", texto)
     return texto.strip()
 
@@ -1572,6 +1577,8 @@ def _remover_travessoes(texto: str) -> str:
     texto = re.sub(r"(?m)^[ \t]*[—–―‒−][ \t]*", "", texto)          # marcador de fala no início da linha
     texto = re.sub(r"(?<=\d)[ \t]*[—–―‒−][ \t]*(?=\d)", " a ", texto)  # intervalos numéricos
     texto = re.sub(r"[ \t]*[—–―‒−][ \t]*$", "", texto, flags=re.MULTILINE)  # travessão sobrando no fim
+    # A pontuação da fala já marca a pausa antes de "disse ela".
+    texto = re.sub(r"""([.!?…]["'»›]*)(?:[ \t]*[—–―‒−][ \t]*|[ \t]+-[ \t]+)""", r"\1 ", texto)
     texto = re.sub(r"[ \t]*[—–―‒−][ \t]*", ", ", texto)              # travessão no meio → pausa
     texto = re.sub(r"([:;,])[ \t]+-[ \t]", r"\1 ", texto)         # ': - fala' → ': fala'
     texto = re.sub(r"[ \t]-[ \t]", ", ", texto)                   # hífen usado como travessão
