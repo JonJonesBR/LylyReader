@@ -90,18 +90,7 @@ class AjustesMotorController(
     fun configurar() {
         // Motor TTS
         radioGroupMotor.setOnCheckedChangeListener { _, checkedId ->
-            val motor = when (checkedId) {
-                R.id.radioGemini     -> "gemini"
-                R.id.radioOnnx       -> "onnx"
-                R.id.radioKokoro     -> "kokoro"
-                R.id.radioPocket     -> "pocket"
-                R.id.radioPhonon     -> "phonon"
-                R.id.radioMoss       -> "moss"
-                R.id.radioAndroidTts -> "android"
-                R.id.radioElevenLabs -> "elevenlabs"
-                R.id.radioOpenAi     -> "openai"
-                else                 -> "edge"
-            }
+            val motor = RADIO_PARA_MOTOR[checkedId] ?: "edge"
             layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
             layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
             layoutOpenAiConfig.visibility = if (motor == "openai") View.VISIBLE else View.GONE
@@ -110,14 +99,16 @@ class AjustesMotorController(
         }
 
         // Chave Gemini
-        btnSalvarChave.setOnClickListener { salvarChaveGemini() }
+        btnSalvarChave.setOnClickListener { salvarChave(etGeminiKey, ::salvarGeminiKey) }
         etGeminiKey.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) btnSalvarChave.performClick()
             false
         }
 
         // Chave ElevenLabs
-        btnSalvarChaveElevenLabs.setOnClickListener { salvarChaveElevenLabs() }
+        btnSalvarChaveElevenLabs.setOnClickListener {
+            salvarChave(etElevenLabsKey) { SecurePreferences.setElevenLabsKey(activity, it) }
+        }
         etElevenLabsKey.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) btnSalvarChaveElevenLabs.performClick()
             false
@@ -221,28 +212,9 @@ class AjustesMotorController(
         return resultado
     }
 
-    // ElevenLabs não passa pelo Python (chamada HTTP direta em Kotlin), então não precisa
-    // de sincronizarConfiguracoes — a chave é lida direto de SecurePreferences na hora da síntese.
-    private fun salvarElevenLabsKey(chave: String): SecurePreferences.SaveResult =
-        SecurePreferences.setElevenLabsKey(activity, chave)
-
-    /** Extraído de [configurar] pra manter dentro do limite de linhas do detekt. */
-    private fun salvarChaveGemini() {
-        val chave = etGeminiKey.text.toString().trim()
-        when (salvarGeminiKey(chave)) {
-            SecurePreferences.SaveResult.SECURE -> Toast.makeText(
-                activity,
-                if (chave.isNotBlank()) R.string.toast_key_saved else R.string.toast_key_removed,
-                Toast.LENGTH_SHORT
-            ).show()
-            SecurePreferences.SaveResult.FAILED -> activity.mostrarErro(R.string.toast_key_secure_save_failed)
-        }
-    }
-
-    /** Extraído de [configurar] pra manter dentro do limite de linhas do detekt. */
-    private fun salvarChaveElevenLabs() {
-        val chave = etElevenLabsKey.text.toString().trim()
-        when (salvarElevenLabsKey(chave)) {
+    private fun salvarChave(campo: EditText, salvar: (String) -> SecurePreferences.SaveResult) {
+        val chave = campo.text.toString().trim()
+        when (salvar(chave)) {
             SecurePreferences.SaveResult.SECURE -> Toast.makeText(
                 activity,
                 if (chave.isNotBlank()) R.string.toast_key_saved else R.string.toast_key_removed,
@@ -280,5 +252,19 @@ class AjustesMotorController(
             R.string.toast_openai_config_removed
         }
         Toast.makeText(activity, toastRes, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private val RADIO_PARA_MOTOR: Map<Int, String> = mapOf(
+            R.id.radioGemini to "gemini",
+            R.id.radioOnnx to "onnx",
+            R.id.radioKokoro to "kokoro",
+            R.id.radioPocket to "pocket",
+            R.id.radioPhonon to "phonon",
+            R.id.radioMoss to "moss",
+            R.id.radioAndroidTts to "android",
+            R.id.radioElevenLabs to "elevenlabs",
+            R.id.radioOpenAi to "openai",
+        )
     }
 }

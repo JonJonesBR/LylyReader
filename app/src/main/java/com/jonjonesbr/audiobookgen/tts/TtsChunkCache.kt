@@ -118,13 +118,34 @@ object TtsChunkCache {
     }
 
     private fun revisaoComOpcoesOpenAi(base: String, context: Context, voice: String): String {
-        if (!voice.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ)) return base
-        val prefs = runCatching { AppPrefs(context) }.getOrNull() ?: return base
-        return OpenAiCompatibleTtsEngine.revisaoCache(
-            prefs.openAiTtsUrl,
-            prefs.openAiTtsModel,
-            prefs.openAiTtsInstructions
-        )
+        val prefs = if (voice.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ)) {
+            runCatching { AppPrefs(context) }.getOrNull()
+        } else {
+            null
+        }
+        return if (prefs == null) {
+            base
+        } else {
+            revisaoComOpcoesOpenAi(
+                revisaoAtual = base,
+                voiceId = voice,
+                baseUrl = prefs.openAiTtsUrl,
+                modelo = prefs.openAiTtsModel,
+                instrucoes = prefs.openAiTtsInstructions
+            )
+        }
+    }
+
+    internal fun revisaoComOpcoesOpenAi(
+        revisaoAtual: String,
+        voiceId: String,
+        baseUrl: String,
+        modelo: String,
+        instrucoes: String
+    ): String = if (voiceId.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ)) {
+        OpenAiCompatibleTtsEngine.revisaoCache(baseUrl, modelo, instrucoes)
+    } else {
+        revisaoAtual
     }
 
     /**
