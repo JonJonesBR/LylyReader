@@ -145,16 +145,16 @@ class OpenAiCompatibleTtsEngineTest {
 
     @Test
     fun `catalogo de vozes OpenAI usa personalizadas quando preenchidas e restaura padroes`() {
-        val padroes = VoiceCatalog.forEngine(MotorTts.OPENAI)
+        val padroes = VoiceCatalog.forEngine("openai")
         assertTrue(padroes.any { it.id == "openai-alloy" })
 
         VoiceCatalog.atualizarVozesOpenAi("pf_dora, pm_alex")
-        val personalizadas = VoiceCatalog.forEngine(MotorTts.OPENAI)
+        val personalizadas = VoiceCatalog.forEngine("openai")
         assertEquals(listOf("openai-pf_dora", "openai-pm_alex"), personalizadas.map { it.id })
         assertEquals("openai", VoiceCatalog.effectiveEngine("openai-pf_dora", "edge"))
 
         VoiceCatalog.atualizarVozesOpenAi("")
-        assertEquals(padroes.size, VoiceCatalog.forEngine(MotorTts.OPENAI).size)
+        assertEquals(padroes.size, VoiceCatalog.forEngine("openai").size)
     }
 
     @Test
