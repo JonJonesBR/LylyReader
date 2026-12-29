@@ -680,6 +680,17 @@
     <string name="elenco_fala_meta">%1$d líneas · %2$s</string>
     <string name="elenco_carregando">Analizando personajes del libro…</string>
     <string name="elenco_abrir_no_leitor">Editar diálogos en el lector</string>
+    <string name="elenco_preset_exportar">Exportar JSON</string>
+    <string name="elenco_preset_importar">Importar JSON</string>
+    <string name="elenco_preset_vazio">Asigna al menos una voz o ajuste de personaje antes de exportar.</string>
+    <string name="elenco_preset_exportado">Preset de reparto exportado.</string>
+    <string name="elenco_preset_erro_exportar">No se pudo exportar el preset de reparto.</string>
+    <string name="elenco_preset_grande">El archivo de preset es demasiado grande para importar.</string>
+    <string name="elenco_preset_invalido">Archivo de preset de reparto no válido o incompatible.</string>
+    <string name="elenco_preset_importado">Preset aplicado a %1$d personaje(s).</string>
+    <string name="elenco_preset_sem_correspondencia">Ningún personaje del preset coincidió con este libro.</string>
+    <string name="elenco_preset_aviso_vozes_titulo">Se omitieron algunas voces</string>
+    <string name="elenco_preset_aviso_vozes_msg">Aplicado a %1$d personaje(s). Las siguientes voces no están disponibles en este dispositivo y se omitieron:\n\n%2$s</string>
     <string name="elenco_personalizar_voz">Personalizar timbre y entonación</string>
     <string name="elenco_personalizar_titulo">Voz de %1$s</string>
     <string name="elenco_personalizar_desc">Ajusta el tono, el ritmo y los agudos para diferenciar a este personaje aunque comparta una voz base.</string>

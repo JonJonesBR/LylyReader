@@ -42,7 +42,9 @@ internal data class ElencoSheetCallbacks(
     val onAutoElenco: () -> Unit,
     val onClicarPersonagem: (DetectedSpeaker) -> Unit,
     val onAnalisarIa: (() -> Unit)? = null,
-    val onBotaoSecundario: (() -> Unit)? = null
+    val onBotaoSecundario: (() -> Unit)? = null,
+    val onExportarPreset: (() -> Unit)? = null,
+    val onImportarPreset: (() -> Unit)? = null
 )
 
 /**
@@ -86,6 +88,7 @@ internal class ElencoDoLivroSheet(private val activity: AppCompatActivity) {
 
         vincularCabecalho(vista, config, callbacks, folha)
         vincularBotoesAcao(vista, config, callbacks, folha)
+        vincularBotoesPreset(vista, callbacks, folha)
         vincularLista(vista, config, callbacks, folha)
         if (config.vozesAtivas) vincularDialogo(vista, config)
 
@@ -165,6 +168,31 @@ internal class ElencoDoLivroSheet(private val activity: AppCompatActivity) {
         btnSecundario.setOnClickListener {
             folha.dismiss()
             callbacks.onBotaoSecundario?.invoke()
+        }
+    }
+
+    private fun vincularBotoesPreset(
+        vista: View,
+        callbacks: ElencoSheetCallbacks,
+        folha: BottomSheetDialog
+    ) {
+        val linha = vista.findViewById<View>(R.id.layoutElencoPresets)
+        val btnExportar = vista.findViewById<Button>(R.id.btnElencoExportarPreset)
+        val btnImportar = vista.findViewById<Button>(R.id.btnElencoImportarPreset)
+        val espaco = vista.findViewById<View>(R.id.spElencoPresets)
+        val temExportar = callbacks.onExportarPreset != null
+        val temImportar = callbacks.onImportarPreset != null
+        linha.visibility = if (temExportar || temImportar) View.VISIBLE else View.GONE
+        btnExportar.visibility = if (temExportar) View.VISIBLE else View.GONE
+        btnImportar.visibility = if (temImportar) View.VISIBLE else View.GONE
+        espaco.visibility = if (temExportar && temImportar) View.VISIBLE else View.GONE
+        btnExportar.setOnClickListener {
+            folha.dismiss()
+            callbacks.onExportarPreset?.invoke()
+        }
+        btnImportar.setOnClickListener {
+            folha.dismiss()
+            callbacks.onImportarPreset?.invoke()
         }
     }
 

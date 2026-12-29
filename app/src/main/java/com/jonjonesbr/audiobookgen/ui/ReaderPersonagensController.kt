@@ -202,7 +202,26 @@ class ReaderPersonagensController(
                 onAutoElenco = { sugerirVozesPersonagens(result) },
                 onClicarPersonagem = { personagem -> mostrarOpcoesVozPersonagem(result, personagem) },
                 onAnalisarIa = { confirmarAnaliseComIa() },
-                onBotaoSecundario = { mostrarPronunciaDosNomes(result) }
+                onBotaoSecundario = { mostrarPronunciaDosNomes(result) },
+                onExportarPreset = {
+                    val nomeBase = java.io.File(caminhoArquivo).nameWithoutExtension
+                    ElencoPresetTransfer.exportar(activity, result.speakers, nomeBase)
+                },
+                onImportarPreset = {
+                    ElencoPresetTransfer.importar(
+                        activity = activity,
+                        speakersAtuais = result.speakers,
+                        vozesBase = { vozesDisponiveisParaPersonagens(activity, vozNarrador, motorNarrador) },
+                        vozPronta = { vozProntaParaUso(activity, it) },
+                        aoAplicar = { resultado ->
+                            val alteracoes = com.jonjonesbr.audiobookgen.domain.PresetElencoJson
+                                .alteracoesAplicadas(result.speakers, resultado.speakersAtualizados)
+                            if (alteracoes.isNotEmpty()) {
+                                aplicarVozesPersonagens(result, alteracoes, exibirToast = false)
+                            }
+                        }
+                    )
+                }
             )
         )
     }
@@ -671,7 +690,8 @@ class ReaderPersonagensController(
     /** Salva de uma vez as vozes e perfis de timbre de vários personagens (null = narrador). */
     private fun aplicarVozesPersonagens(
         result: SpeakerAttributionResult,
-        alteracoes: Map<String, VozEPerfilSugerido?>
+        alteracoes: Map<String, VozEPerfilSugerido?>,
+        exibirToast: Boolean = true
     ) {
         val updated = aplicarAlteracoesDeElenco(result, alteracoes)
         val paragraphs = speakerAnalysisParagraphs ?: return
@@ -687,7 +707,7 @@ class ReaderPersonagensController(
         }
         speakerAttribution = updated
         guidedPlayerManager?.takeIf { it.caminhoArquivo == caminhoArquivo }?.setSpeakerAttribution(updated)
-        Toast.makeText(activity, R.string.character_voice_saved, Toast.LENGTH_SHORT).show()
+        if (exibirToast) Toast.makeText(activity, R.string.character_voice_saved, Toast.LENGTH_SHORT).show()
         mostrarListaVozesPersonagens(updated)
     }
 }
