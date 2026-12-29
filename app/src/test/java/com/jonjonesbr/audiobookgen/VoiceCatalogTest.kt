@@ -161,6 +161,13 @@ class VoiceCatalogTest {
         assertEquals("phonon-40m", VoiceCatalog.pacotesRegistrados().first().id)
     }
 
+    @Test fun vozesMossEmPortuguesDoBrasilCompartilhamUmPacote() {
+        val vozes = VoiceCatalog.forVoiceSelection().filter { it.engine == "moss" }
+        assertEquals(listOf("moss-ptbr-1", "moss-ptbr-2"), vozes.map { it.id })
+        assertTrue(vozes.all { it.language == "pt-BR" })
+        assertTrue(vozes.all { VoiceCatalog.modelRootId(it.id) == "moss-ptbr" })
+    }
+
     @Test fun generoDesconhecidoMostraSomenteIdioma() {
         val voice = VoiceOption("piper", "Voz", "pt-BR", false, "kokoro", generoConhecido = false)
         assertEquals("pt-BR", voice.metaLabel("multilíngue", "masculina", "feminina"))
