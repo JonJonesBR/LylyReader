@@ -45,6 +45,12 @@ object TtsErrorMapper {
                 R.string.erro_tts_elevenlabs_recusada
             "elevenlabs" in r && ("key" in r || "api" in r || "chave" in r) ->
                 R.string.erro_tts_elevenlabs_invalida
+            ("401" in r || "403" in r || "unauthorized" in r || "forbidden" in r) && "openai" in r ->
+                R.string.erro_tts_openai_recusada
+            "openai" in r && "http apenas rede local" in r ->
+                R.string.erro_tts_openai_http_publico
+            "openai" in r && "url" in r ->
+                R.string.erro_tts_openai_url_invalida
             "voz" in r && ("indisponivel" in r || "indisponível" in r) ->
                 R.string.erro_tts_voz_temporariamente_indisponivel
             "invalid voice" in r || "voice not found" in r ->

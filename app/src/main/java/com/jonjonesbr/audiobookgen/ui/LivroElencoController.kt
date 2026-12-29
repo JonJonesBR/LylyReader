@@ -360,5 +360,7 @@ private suspend fun listarVozesParaElenco(
 private fun vozProntaParaElenco(activity: AppCompatActivity, voz: VoiceOption): Boolean = when (voz.engine) {
     "gemini" -> SecurePreferences.getGeminiKeys(activity).isNotBlank()
     "elevenlabs" -> !SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()
+    "openai" -> com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
+        .estaConfigurado(com.jonjonesbr.audiobookgen.data.AppPrefs(activity).openAiTtsUrl)
     else -> VoiceCatalog.modeloProntoParaVoz(voz.id, activity)
 }

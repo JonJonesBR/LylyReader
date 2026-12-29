@@ -606,13 +606,17 @@ class LivroActivity : BasePlayerActivity() {
     private fun aoEscolherVoz(voz: VoiceOption) {
         appPrefs.registrarEvento(com.jonjonesbr.audiobookgen.domain.EventoAprendizado.VOZ_DO_LIVRO_TROCADA.id)
         gravarVozDoLivro(voz)
-        val precisaChave = (voz.engine == "gemini" && SecurePreferences.getGeminiKeys(this).isNullOrBlank()) ||
-            (voz.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(this).isNullOrBlank())
-        if (precisaChave) {
-            startActivity(
-                Intent(this, SettingsActivity::class.java)
-                    .putExtra(if (voz.engine == "gemini") "focar_chave_gemini" else "focar_chave_elevenlabs", true)
-            )
+        val extraFoco = when {
+            voz.engine == "gemini" && SecurePreferences.getGeminiKeys(this).isNullOrBlank() -> "focar_chave_gemini"
+            voz.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(this).isNullOrBlank() ->
+                "focar_chave_elevenlabs"
+            voz.engine == "openai" &&
+                !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
+                "focar_config_openai"
+            else -> null
+        }
+        if (extraFoco != null) {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra(extraFoco, true))
         }
     }
 
@@ -637,8 +641,16 @@ class LivroActivity : BasePlayerActivity() {
     /** Amostra da lista de vozes: a linha acompanha a fase até a prévia acabar, parar ou o teto (rb-29). */
     private fun ouvirAmostra(voz: VoiceOption, aoMudar: (FaseDaAmostra) -> Unit) {
         audiobookViewModel.pararPreview()
-        if (voz.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(this).isNullOrBlank()) {
-            Toast.makeText(this, R.string.toast_elevenlabs_configure_key, Toast.LENGTH_LONG).show()
+        val avisoConfig = when {
+            voz.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(this).isNullOrBlank() ->
+                R.string.toast_elevenlabs_configure_key
+            voz.engine == "openai" &&
+                !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
+                R.string.toast_openai_configure
+            else -> null
+        }
+        if (avisoConfig != null) {
+            Toast.makeText(this, avisoConfig, Toast.LENGTH_LONG).show()
             aoMudar(FaseDaAmostra.PARADA)
             return
         }

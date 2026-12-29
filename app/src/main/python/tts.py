@@ -1275,6 +1275,20 @@ def _motivo_eh_chave_elevenlabs(motivo: str) -> bool:
     return "http 401" in m or "http 403" in m or "chave elevenlabs ausente" in m
 
 
+def _motivo_eh_config_openai(motivo: str) -> bool:
+    """Motivo da ponte OpenAI-compatível que indica erro permanente de configuração ou chave."""
+    m = (motivo or "").lower()
+    if "quota" in m:
+        return False
+    return (
+        "http 401" in m
+        or "http 403" in m
+        or "url ausente" in m
+        or "url invalida" in m
+        or "http apenas rede local" in m
+    )
+
+
 def numeros_soltos_para_voz(voz: str) -> bool:
     """Vozes que precisam dos números soltos por extenso: o tokenizador do Pocket não lê dígitos e o
     Supertonic lê mal ("99", "500"). A leitura guiada já faz o mesmo (TtsSynthesizer.kt), então o
@@ -1291,6 +1305,8 @@ def motor_da_voz(voz: str) -> str:
         return "onnx"
     if voz.startswith("elevenlabs-"):
         return "elevenlabs"
+    if voz.startswith("openai-"):
+        return "openai"
     if voz.startswith("pocket-"):
         return "pocket"
     if voz.startswith("moss-ptbr-"):
@@ -1457,6 +1473,27 @@ async def converter_tts_auto(
             raise
         except Exception as e:
             logger.error(f"Erro na síntese ElevenLabs via ponte Kotlin: {e}")
+            return False
+
+    if motor == "openai":
+        try:
+            from com.jonjonesbr.audiobookgen.tts import OpenAiCompatibleSynthBridge
+            ok = bool(await asyncio.to_thread(OpenAiCompatibleSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                motivo = OpenAiCompatibleSynthBridge.ultimoMotivo() or "motivo desconhecido"
+                logger.warning(
+                    f"[TTS] Motor OpenAI-compatível (Kotlin) falhou para voz '{voz}': {motivo}"
+                )
+                if _motivo_eh_config_openai(motivo):
+                    raise ErroDeChave(
+                        f"OpenAI TTS: configuração ou chave recusada ({motivo[:200]}). "
+                        "Revise a URL e a chave nas configurações."
+                    )
+            return ok
+        except ErroDeChave:
+            raise
+        except Exception as e:
+            logger.error(f"Erro na síntese OpenAI-compatível via ponte Kotlin: {e}")
             return False
 
     if motor == "gemini":

@@ -45,7 +45,8 @@ object AppPrefsBackup {
             put("timbre_agudos_db", appPrefs.suavizarAgudosDb)
             put("timbre_tom_falas", appPrefs.tomNasFalasMeiosTons)
             put("gemini_modelo_analise", appPrefs.geminiModeloAnalise)
-            // Destino de IA (ia_provedor, ia_personalizada_url, ia_personalizada_modelo) fica só neste aparelho.
+            // Destino de IA (ia_provedor, ia_personalizada_url, ia_personalizada_modelo) e de TTS
+            // personalizado (openai_tts_url/model/voices/instructions) ficam só neste aparelho.
             put("pronuncias_json", appPrefs.pronunciasJson)
             // pasta_destino fica de fora: é uma permissão de pasta (SAF) que só vale neste aparelho e nesta instalação.
             put("guided_speed_mult", appPrefs.guidedSpeedMult.toDouble())

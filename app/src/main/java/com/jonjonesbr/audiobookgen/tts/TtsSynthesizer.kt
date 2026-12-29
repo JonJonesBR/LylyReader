@@ -88,6 +88,7 @@ interface TtsSynthesizer {
                 MotorTts.MOSS -> MossTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
+                MotorTts.OPENAI -> OpenAiCompatibleTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(
                     pythonUseCase,
                     MotorParagrafoPython(motorEfetivo, SecurePreferences.getGeminiKeys(context), previaPronuncia)
@@ -431,6 +432,43 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         } else {
             ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
             Log.e(TAG, "ElevenLabs synthesis error: ${ultimoErro}")
+            null
+        }
+    }
+}
+
+/** Síntese via endpoint compatível com OpenAI (`/v1/audio/speech`), com cache compartilhado. */
+class OpenAiCompatibleTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    companion object {
+        private const val TAG = "OpenAiTtsSynthesizer"
+    }
+    private val engine = OpenAiCompatibleTtsEngine()
+    @Volatile private var ultimoErro: String? = null
+
+    override fun ultimoErro(): String? = ultimoErro
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var mensagemErro: String? = null
+        val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
+        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
+            val prefs = com.jonjonesbr.audiobookgen.data.AppPrefs(context)
+            val config = OpenAiTtsConfig(
+                baseUrl = prefs.openAiTtsUrl,
+                apiKey = SecurePreferences.getOpenAiTtsKey(context),
+                model = prefs.openAiTtsModel,
+                instructions = prefs.openAiTtsInstructions
+            )
+            engine.synthesizeSync(textoFalado, voz, config, ritmo, temporary).fold(
+                onSuccess = { true },
+                onFailure = { erro -> mensagemErro = erro.message; false }
+            )
+        }
+        return if (cached != null) {
+            ultimoErro = null
+            cached.absolutePath
+        } else {
+            ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
+            Log.e(TAG, "OpenAI-compatible synthesis error: $ultimoErro")
             null
         }
     }

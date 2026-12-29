@@ -830,5 +830,7 @@ private suspend fun vozesDisponiveisParaPersonagens(
 private fun vozProntaParaUso(context: android.content.Context, voz: VoiceOption): Boolean = when (voz.engine) {
     "gemini" -> SecurePreferences.getGeminiKeys(context).isNotBlank()
     "elevenlabs" -> !SecurePreferences.getElevenLabsKey(context).isNullOrBlank()
+    "openai" -> com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
+        .estaConfigurado(com.jonjonesbr.audiobookgen.data.AppPrefs(context).openAiTtsUrl)
     else -> VoiceCatalog.modeloProntoParaVoz(voz.id, context)
 }

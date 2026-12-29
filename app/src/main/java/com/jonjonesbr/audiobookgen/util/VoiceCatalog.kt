@@ -219,6 +219,52 @@ object VoiceCatalog {
         )
     }
 
+    // Motor compatível com OpenAI (/v1/audio/speech): vozes padrão da OpenAI (gpt-4o-mini-tts / tts-1).
+    // Se o usuário informar vozes personalizadas em Ajustes (ex.: servidor local na rede),
+    // elas substituem a lista padrão para não poluir o seletor.
+    private val openAiDefaultVoices = listOf(
+        Triple("alloy", "Alloy", false),
+        Triple("ash", "Ash", true),
+        Triple("ballad", "Ballad", true),
+        Triple("coral", "Coral", false),
+        Triple("echo", "Echo", true),
+        Triple("fable", "Fable", false),
+        Triple("nova", "Nova", false),
+        Triple("onyx", "Onyx", true),
+        Triple("sage", "Sage", false),
+        Triple("shimmer", "Shimmer", false),
+        Triple("verse", "Verse", true)
+    ).map { (id, nome, masculina) ->
+        VoiceOption(
+            "${com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.PREFIXO_VOZ}$id",
+            nome,
+            "multilingual",
+            masculina,
+            "openai"
+        )
+    }
+
+    @Volatile
+    private var openAiCustomVoices: List<VoiceOption> = emptyList()
+
+    /** Atualiza as vozes personalizadas do motor compatível com OpenAI (vazio volta às vozes padrão). */
+    fun atualizarVozesOpenAi(raw: String) {
+        val nomes = com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.parseVozesPersonalizadas(raw)
+        openAiCustomVoices = nomes.map { nome ->
+            VoiceOption(
+                id = "${com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.PREFIXO_VOZ}$nome",
+                name = nome,
+                language = "multilingual",
+                isMale = false,
+                engine = "openai",
+                generoConhecido = false
+            )
+        }
+    }
+
+    private fun openAiVoices(): List<VoiceOption> =
+        openAiCustomVoices.ifEmpty { openAiDefaultVoices }
+
     // ──────────────────────────────────────────────────────────────────────────
     //  Pacotes de download locais (RN-3 / T2.1): UM download habilita N vozes.
     //  Registro é copy-on-write — a Parte B (BYOM) registra pacotes em runtime via
@@ -824,12 +870,13 @@ object VoiceCatalog {
         MotorTts.EDGE -> edgeVoices
         MotorTts.GEMINI -> geminiVoices
         MotorTts.ELEVENLABS -> elevenLabsVoices
+        MotorTts.OPENAI -> openAiVoices()
         else -> vozesDosPacotes(engine).ifEmpty { edgeVoices }
     }
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("phonon", "moss", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs")
+        listOf("phonon", "moss", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs", "openai")
             .flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
@@ -887,6 +934,8 @@ object VoiceCatalog {
         return edgeVoices.firstOrNull { it.id == id }
             ?: geminiVoices.firstOrNull { it.id == id }
             ?: elevenLabsVoices.firstOrNull { it.id == id }
+            ?: openAiVoices().firstOrNull { it.id == id }
+            ?: openAiDefaultVoices.firstOrNull { it.id == id }
             ?: locais.porVoz[id]?.vozes?.firstOrNull { it.id == id }
     }
 
@@ -910,6 +959,7 @@ object VoiceCatalog {
             voiceId.startsWith("phonon-") -> "phonon"
             voiceId.startsWith("moss-ptbr-") -> "moss"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"
+            voiceId.startsWith("openai-") -> "openai"
             else -> fallbackMotor
         }
     }

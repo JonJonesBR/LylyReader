@@ -1419,6 +1419,33 @@
                             android:textColor="@color/color_on_surface_dim"
                             android:textSize="12sp"/>
 
+                        <RadioButton
+                            android:id="@+id/radioOpenAi"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:text="@string/aj_motor_nome_openai"
+                            android:textColor="@color/color_on_surface"
+                            android:textSize="15sp"
+                            android:buttonTint="?attr/colorPrimary"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:text="@string/aj_selo_openai_servidor"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="12sp"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:text="@string/aj_motor_desc_openai"
+                            android:textColor="@color/color_on_surface_dim"
+                            android:textSize="12sp"/>
+
                     </RadioGroup>
 
                     <LinearLayout
@@ -1500,6 +1527,140 @@
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
                             android:text="@string/btn_salvar_chave"
+                            android:textColor="?attr/colorOnPrimary"
+                            android:textSize="13sp"
+                            android:backgroundTint="?attr/colorPrimary"/>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutOpenAiConfig"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="16dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_openai_url"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etOpenAiUrl"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:hint="@string/hint_openai_url"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:inputType="textUri"
+                            android:fontFamily="monospace"
+                            android:layout_marginBottom="10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_openai_key"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etOpenAiKey"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:hint="@string/hint_openai_key"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:inputType="textPassword"
+                            android:fontFamily="monospace"
+                            android:layout_marginBottom="10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_openai_model"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etOpenAiModel"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:hint="@string/hint_openai_model"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:inputType="textNoSuggestions"
+                            android:fontFamily="monospace"
+                            android:layout_marginBottom="10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_openai_voices"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etOpenAiVoices"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:hint="@string/hint_openai_voices"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:inputType="textNoSuggestions"
+                            android:fontFamily="monospace"
+                            android:layout_marginBottom="10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_openai_instructions"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etOpenAiInstructions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/hint_openai_instructions"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:padding="12dp"
+                            android:inputType="textCapSentences|textMultiLine"
+                            android:maxLines="3"
+                            android:layout_marginBottom="10dp"/>
+
+                        <Button
+                            android:id="@+id/btnSalvarOpenAiConfig"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/btn_salvar_openai_config"
                             android:textColor="?attr/colorOnPrimary"
                             android:textSize="13sp"
                             android:backgroundTint="?attr/colorPrimary"/>

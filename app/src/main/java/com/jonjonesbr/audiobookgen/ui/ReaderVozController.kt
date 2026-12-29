@@ -188,22 +188,18 @@ class ReaderVozController(
         appPrefs.motorTts = voice.engine
         guidedPlayerManager?.registrarVozEscolhida(voice.id, voice.engine)
 
-        if (voice.engine == "gemini") {
-            val chave = SecurePreferences.getGeminiKeys(activity)
-            if (chave.isNullOrBlank()) {
-                val intent = Intent(activity, SettingsActivity::class.java).apply {
-                    putExtra("focar_chave_gemini", true)
-                }
-                activity.startActivity(intent)
-            }
+        val extraFoco = when {
+            voice.engine == "gemini" && SecurePreferences.getGeminiKeys(activity).isNullOrBlank() ->
+                "focar_chave_gemini"
+            voice.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank() ->
+                "focar_chave_elevenlabs"
+            voice.engine == "openai" &&
+                !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
+                "focar_config_openai"
+            else -> null
         }
-        if (voice.engine == "elevenlabs" &&
-            SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()
-        ) {
-            val intent = Intent(activity, SettingsActivity::class.java).apply {
-                putExtra("focar_chave_elevenlabs", true)
-            }
-            activity.startActivity(intent)
+        if (extraFoco != null) {
+            activity.startActivity(Intent(activity, SettingsActivity::class.java).putExtra(extraFoco, true))
         }
 
         // Troca de voz refaz o trecho atual sem sair do modo manual: não é um pedido de ponto da narração.
@@ -236,15 +232,17 @@ class ReaderVozController(
      * segura.
      */
     fun ouvirAmostra(voice: VoiceOption, aoMudar: (FaseDaAmostra) -> Unit) {
-        if (voice.engine == "elevenlabs" &&
-            SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()
-        ) {
+        val avisoConfig = when {
+            voice.engine == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank() ->
+                R.string.toast_elevenlabs_configure_key
+            voice.engine == "openai" &&
+                !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
+                R.string.toast_openai_configure
+            else -> null
+        }
+        if (avisoConfig != null) {
             audiobookViewModel.pararPreview()
-            Toast.makeText(
-                activity,
-                R.string.toast_elevenlabs_configure_key,
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(activity, avisoConfig, Toast.LENGTH_LONG).show()
             aoMudar(FaseDaAmostra.PARADA)
             return
         }

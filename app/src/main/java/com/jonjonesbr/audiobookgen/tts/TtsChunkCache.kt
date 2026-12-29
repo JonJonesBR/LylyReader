@@ -77,6 +77,7 @@ object TtsChunkCache {
         voice.startsWith("mms-por::") -> "mms-tts-por-v1"
         voice.startsWith("android::") -> "android-engine"
         voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID_RESERVA
+        voice.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ) -> "openai-default"
         voice.contains("::") -> "byom-" + voice.substringBefore("::")
         else -> "python-" + voice.substringBefore('-')
     }
@@ -110,7 +111,42 @@ object TtsChunkCache {
         texto: String,
         speedPct: Int = RITMO_NORMAL,
         ajustes: AjustesSintese? = null
-    ): String = revisaoComModeloElevenLabs(revisaoComOpcoes(context, voice, texto, ajustes), voice, speedPct)
+    ): String {
+        val base = revisaoComOpcoes(context, voice, texto, ajustes)
+        val comOpenAi = revisaoComOpcoesOpenAi(base, context, voice)
+        return revisaoComModeloElevenLabs(comOpenAi, voice, speedPct)
+    }
+
+    private fun revisaoComOpcoesOpenAi(base: String, context: Context, voice: String): String {
+        val prefs = if (voice.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ)) {
+            runCatching { AppPrefs(context) }.getOrNull()
+        } else {
+            null
+        }
+        return if (prefs == null) {
+            base
+        } else {
+            revisaoComOpcoesOpenAi(
+                revisaoAtual = base,
+                voiceId = voice,
+                baseUrl = prefs.openAiTtsUrl,
+                modelo = prefs.openAiTtsModel,
+                instrucoes = prefs.openAiTtsInstructions
+            )
+        }
+    }
+
+    internal fun revisaoComOpcoesOpenAi(
+        revisaoAtual: String,
+        voiceId: String,
+        baseUrl: String,
+        modelo: String,
+        instrucoes: String
+    ): String = if (voiceId.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ)) {
+        OpenAiCompatibleTtsEngine.revisaoCache(baseUrl, modelo, instrucoes)
+    } else {
+        revisaoAtual
+    }
 
     /**
      * ElevenLabs: o áudio leva o nome do modelo que vai gerá-lo (v3 no ritmo normal, v2 nos outros ou depois de

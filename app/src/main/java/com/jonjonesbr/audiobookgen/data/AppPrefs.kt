@@ -280,6 +280,23 @@ class AppPrefs(context: Context) {
         get() = p.getString("ia_personalizada_modelo", "") ?: ""
         set(v) = p.edit().putString("ia_personalizada_modelo", v.trim()).apply()
 
+    /** Motor TTS compatível com OpenAI (`/v1/audio/speech`); fica fora do backup por segurança. */
+    var openAiTtsUrl: String
+        get() = p.getString("openai_tts_url", "") ?: ""
+        set(v) = p.edit().putString("openai_tts_url", v.trim()).apply()
+
+    var openAiTtsModel: String
+        get() = p.getString("openai_tts_model", "") ?: ""
+        set(v) = p.edit().putString("openai_tts_model", v.trim()).apply()
+
+    var openAiTtsVoices: String
+        get() = p.getString("openai_tts_voices", "") ?: ""
+        set(v) = p.edit().putString("openai_tts_voices", v.trim()).apply()
+
+    var openAiTtsInstructions: String
+        get() = p.getString("openai_tts_instructions", "") ?: ""
+        set(v) = p.edit().putString("openai_tts_instructions", v.trim()).apply()
+
     var supertonicSteps: Int
         get() {
             // Migrações de uma vez só. Quem nunca mexeu no valor (gravado com um dos padrões antigos) passa para o
