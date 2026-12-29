@@ -26,10 +26,10 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 ## Highlights
 
 - **Audiobooks from any book:** import a file, or search free public-domain books (Project Gutenberg, Wikisource, Internet Archive) without leaving the app.
-- **Neural voices, online and offline:** Edge, Gemini and ElevenLabs online; Supertonic, Kokoro, Piper and Pocket offline, on the device.
+- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee/Kokoro, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
 - **Guided reading:** the text follows the narration sentence by sentence, keeps playing in the background, and resumes where you stopped.
 - **Conversion queue:** convert several books in a row, and the queue keeps going with the app closed.
-- **Per-book voice:** each book keeps its own voice, speed and tone, and you can give characters their own voices.
+- **Per-book voice and cast presets:** each book keeps its own voice, speed and tone, you can assign voices and timbre profiles to characters, and export/import lightweight JSON cast presets.
 - **Free and private:** no account, no ads, no tracking. Your books and API keys stay on your device.
 
 ## Features
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 - Convert a whole book, a chapter or a selected excerpt, with cover art and chapter marks.
 - The **Conversions** screen shows what is being generated, with the queue and the result. You can pause a conversion and continue it later, and very long ones pause by themselves before Android would stop them.
 - If a conversion fails, the next book in the queue starts automatically.
-- Books with character voices use them in queue and library conversions too, not only in guided reading.
+- Books with character voices use them in queue and library conversions too, not only in guided reading, and you can export or import lightweight JSON cast presets (voice references plus pitch/treble/speed adjustments, without model weights).
 - **Check how the text will be spoken:** before converting, see what changes (numbers, abbreviations, acronyms and your pronunciation entries) for the selected voice.
 - Each book keeps its voice, speed and tone; you can preview voices before a long conversion.
 - Voice previews ship inside the app: short samples of the Supertonic, Kokoro and Piper voices play without downloading the voice pack.
@@ -61,11 +61,11 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 - Chapter skipping from the notification, Bluetooth controls, wearables and **Android Auto**.
 
 ### Voices and settings
-- A first-run voice picker that filters by language (Portuguese, English, Spanish or all) and downloads in the background, with pause and resume.
+- Voice picker with language and category filters, background downloads (pause/resume), and real measured pace labels (*real-time*, *moderate pace*, *slow on this device*) for local engines once measured on your phone.
 - Interface and content in **Portuguese, English and Spanish**.
 - Light, Dark and System theme; configurable speech speed, pauses, bitrate and output folder.
 - Built-in log viewer for troubleshooting.
-- Voice cloning (Pocket TTS): record or import a short sample of your own voice. A step-by-step guide helps you download Kyutai's free official file with your own Hugging Face account, and the app prepares it on the phone.
+- Voice cloning (Pocket TTS and MOSS Nano PT-BR): record or import a short sample of your own voice locally on the device. For Pocket TTS, a step-by-step guide helps you download Kyutai's free official file with your own Hugging Face account.
 
 ## Voices
 
@@ -83,16 +83,23 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 | Italiano | Giuseppe |
 | Korean | Hyunsu |
 
-Online voices come from Microsoft Edge TTS. Gemini and ElevenLabs voices use your own API key.
+Online voices come from Microsoft Edge TTS (no key needed). You can also connect your own API key (BYOK) or local server:
+- **Google Gemini** and **ElevenLabs** (BYOK).
+- **Azure Speech** (BYOK): configurable region and key with curated Neural voices in PT-BR, PT-PT, EN and ES.
+- **OpenAI-Compatible (`/v1/audio/speech`)**: works with OpenAI (`gpt-4o-mini-tts` with optional style instructions) or self-hosted LAN servers (such as Kokoro-FastAPI or Speaches) over local HTTP/HTTPS.
 
-**Downloadable offline packages:**
+**Downloadable offline packages and device voices:**
 
 | Engine | Language(s) | Notes |
 |---|---|---|
-| Supertonic | Multilingual (EN, PT, ES, FR, KO and more) | Neural voices, the default offline engine |
-| Kokoro (Sherpa-ONNX) | English (US and UK), Portuguese (Santa) | Varied English voices |
-| Pocket TTS 3.3 | Português do Brasil, English, Español | Fixed public presets. Optional voice cloning: the app guides you, step by step, to download Kyutai's official file with your own Hugging Face account (no login inside the app) |
-| Piper | Português (Cadu, Edresson, Faber, Jeff, Dii, Miro), English (Norman, LJSpeech), Español (Claude) | License varies per voice; Dii and Miro are CC BY-NC-SA |
+| Supertonic (V2 / V3) | Multilingual (V2: EN, PT, ES, FR, KO; V3: 31 languages) | Default offline engine; V3 supports importing custom JSON voice styles |
+| MOSS Nano PT-BR | Português do Brasil | Native C++/NEON engine with 4 native voices, Iasmin pack and local voice cloning |
+| Pocket TTS 3.3 | Português do Brasil, English, Español | Fixed public presets plus optional on-device voice cloning |
+| Phonon | Português do Brasil, English, Español | Lightweight offline neural voices |
+| Paradee-8M / Kokoro (Sherpa-ONNX) | Português do Brasil, English (US/UK), Español | Compact Paradee-8M packs (~9–17 MB) and Sherpa-ONNX/Kokoro |
+| Tiny-Voca & KittenTTS 2 | Português do Brasil (Tiny-Voca), English (KittenTTS 2 Pico/Nano) | Ultra-lightweight models for fast synthesis on CPU |
+| Piper | Português (Helena, Cadu, Edresson, Faber, Jeff, Dii, Miro), English (Norman, LJSpeech), Español (Claude) | License varies per voice; Dii and Miro are CC BY-NC-SA |
+| Android System TTS | Depends on installed engine | Zero extra storage; works with voices installed on the device (Google TTS, Vocalizer, etc.) |
 
 Each offline package keeps its own license. Check [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) before redistributing a model.
 
@@ -103,11 +110,11 @@ LylyReader stands on the work of many open-source projects and communities. The 
 ## Security And Privacy
 
 - No account and no analytics. Books, progress and statistics stay on the device.
-- Offline voices read everything on the device. With an online voice (Edge, Gemini, ElevenLabs) or an AI feature (Gemini, OpenRouter), the text being read is sent to the service you chose, under that service's own privacy policy.
+- Offline voices read everything on the device. With an online voice (Edge, Gemini, ElevenLabs, Azure Speech, OpenAI-Compatible) or an AI feature (Gemini, OpenRouter), the text being read is sent to the service or server you chose, under that service's own privacy policy. Plain HTTP on the OpenAI-Compatible engine is restricted to private LAN/localhost addresses.
 - Once a day, the app checks the project's GitHub releases page to tell you about a new version. You can turn this off in Settings › About LylyReader.
 - Before installing an update, the app checks the APK size and SHA-256 against the values on GitHub. If the checksum is missing or does not match, installation stops.
 - Voice cloning needs no login in the app: you sign in only in your browser, and your voice sample stays on the device.
-- API keys (Gemini, ElevenLabs, OpenRouter) are stored in the device's encrypted storage and are never sent to this project.
+- API keys (Gemini, ElevenLabs, Azure Speech, OpenAI-Compatible, OpenRouter) are stored in the device's encrypted storage and are never sent to this project.
 - Real API keys are not committed to the repository.
 - The repository has a GitHub Actions hygiene workflow that blocks common leaked-secret patterns.
 - Generated audio, imported books, cache files, release keys and local signing files are ignored by Git.
@@ -118,7 +125,7 @@ The app combines a native Kotlin interface with an embedded Python engine:
 
 - Kotlin handles the Android UI, lifecycle, file intents, playback, notifications, the queue and the settings.
 - Python runs inside the APK through Chaquopy and handles parsing, text normalization, TTS orchestration, the audio cache and metadata.
-- Offline voices run on ONNX Runtime (Supertonic, Kokoro, Pocket) and on Piper.
+- Offline voices run on ONNX Runtime, Sherpa-ONNX, Piper, and native Rust/C++ (NEON) runtimes for Supertonic, Pocket TTS and MOSS Nano.
 
 Main folders:
 
