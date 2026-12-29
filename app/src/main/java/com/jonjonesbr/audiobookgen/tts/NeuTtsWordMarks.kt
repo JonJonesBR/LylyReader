@@ -65,13 +65,17 @@ internal object NeuTtsWordMarks {
     private fun encontrarPontoDeCorte(texto: String, inicio: Int, fimMaximo: Int): Int {
         var corteEspaco = -1
         for (i in fimMaximo downTo inicio + 1) {
-            val anterior = texto[i - 1]
-            if (anterior == '\n' || (anterior in ".!?" && (i == texto.length || texto[i].isWhitespace()))) {
-                return i
-            }
-            if (corteEspaco < 0 && anterior.isWhitespace()) corteEspaco = i
+            if (ehFimDeFrase(texto, i)) return i
+            if (corteEspaco < 0 && texto[i - 1].isWhitespace()) corteEspaco = i
         }
         return if (corteEspaco > inicio) corteEspaco else fimMaximo
+    }
+
+    private fun ehFimDeFrase(texto: String, pos: Int): Boolean {
+        val anterior = texto[pos - 1]
+        if (anterior == '\n') return true
+        val fimOuEspaco = pos == texto.length || texto[pos].isWhitespace()
+        return anterior in ".!?" && fimOuEspaco
     }
 
     private fun anexarEscapadoJson(sb: StringBuilder, valor: String) {

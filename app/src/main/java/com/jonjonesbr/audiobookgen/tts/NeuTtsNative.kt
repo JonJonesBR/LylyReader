@@ -165,10 +165,11 @@ internal class NeuTtsNative(
         if (status != STATUS_OK) {
             val detalhe = runCatching { lib.neutts_last_error() }.getOrNull().orEmpty()
             val sufixo = if (detalhe.isNotBlank()) ": $detalhe" else ""
-            throw IllegalStateException("NeuTTS $operacao falhou (status=$status)$sufixo")
+            error("NeuTTS $operacao falhou (status=$status)$sufixo")
         }
     }
 
+    @Suppress("VariableNaming")
     @Structure.FieldOrder("n_threads", "data_dir", "neural_engine", "telemetry", "reserved")
     class Options : Structure() {
         @JvmField var n_threads: Int = 0

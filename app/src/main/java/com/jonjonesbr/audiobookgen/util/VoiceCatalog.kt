@@ -1014,6 +1014,20 @@ object VoiceCatalog {
             ?: locais.porVoz[id]?.vozes?.firstOrNull { it.id == id }
     }
 
+    private val PREFIXOS_MOTOR = listOf(
+        "supertonic-" to "onnx",
+        "kokoro-" to "kokoro",
+        "tinyvoca-" to "kokoro",
+        "kitten-" to "kokoro",
+        "pocket-" to "pocket",
+        "phonon-" to "phonon",
+        "moss-ptbr-" to "moss",
+        "neutts-" to "neutts",
+        "elevenlabs-" to "elevenlabs",
+        "openai-" to "openai",
+        "azure-" to "azure",
+    )
+
     /**
      * Resolve o motor que realmente vai sintetizar [voiceId], que pode divergir do motor salvo
      * em preferências ([fallbackMotor]). Vozes de pacote local resolvem pelo PACOTE (BYOM e
@@ -1024,21 +1038,8 @@ object VoiceCatalog {
         // exatos do pré-T2.1 — equivalência ESTRITA também para ids de prefixo fora do
         // catálogo (ex.: voz supertonic salva em prefs de versão antiga com voz removida).
         pacoteDaVoz(voiceId)?.let { return it.engine }
-        return when {
-            com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId) -> "android"
-            voiceId.startsWith("supertonic-") -> "onnx"
-            voiceId.startsWith("kokoro-") -> "kokoro"
-            voiceId.startsWith("tinyvoca-") -> "kokoro"
-            voiceId.startsWith("kitten-") -> "kokoro"
-            voiceId.startsWith("pocket-") -> "pocket"
-            voiceId.startsWith("phonon-") -> "phonon"
-            voiceId.startsWith("moss-ptbr-") -> "moss"
-            voiceId.startsWith("neutts-") -> "neutts"
-            voiceId.startsWith("elevenlabs-") -> "elevenlabs"
-            voiceId.startsWith("openai-") -> "openai"
-            voiceId.startsWith("azure-") -> "azure"
-            else -> fallbackMotor
-        }
+        if (com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId)) return "android"
+        return PREFIXOS_MOTOR.firstOrNull { (prefixo, _) -> voiceId.startsWith(prefixo) }?.second ?: fallbackMotor
     }
 
     /** Retorna a raiz do modelo/pacote que a voz compartilha (ex.: kokoro-pf-dora → "paradee-ptbr"). */

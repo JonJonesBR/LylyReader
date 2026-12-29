@@ -121,7 +121,7 @@ object NeuTtsCustomVoices {
             languageTag = languageTag,
             createdAt = System.currentTimeMillis(),
         )
-        synchronized(this) { save(context, list(context) + voice) }
+        synchronized(this) { salvarIndiceNeuTts(context, list(context) + voice) }
         return ResultadoCriacao(voice, resultado.avisosBitmask)
     }
 
@@ -161,29 +161,30 @@ object NeuTtsCustomVoices {
 
     @Synchronized
     fun rename(context: Context, id: String, name: String) {
-        save(context, list(context).map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it })
+        val atualizadas = list(context).map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it }
+        salvarIndiceNeuTts(context, atualizadas)
     }
 
     @Synchronized
     fun remove(context: Context, id: String) {
         if (!isCustom(id)) return
         File(dir(context), "$id.mtv").delete()
-        save(context, list(context).filterNot { it.id == id })
+        salvarIndiceNeuTts(context, list(context).filterNot { it.id == id })
     }
+}
 
-    private fun save(context: Context, voices: List<Voice>) {
-        val json = JSONArray()
-        voices.forEach {
-            json.put(
-                JSONObject()
-                    .put("id", it.id)
-                    .put("name", it.name)
-                    .put("transcript", it.transcript)
-                    .put("languageTag", it.languageTag)
-                    .put("created", it.createdAt)
-            )
-        }
-        dir(context).mkdirs()
-        File(dir(context), "index.json").writeText(json.toString(), Charsets.UTF_8)
+private fun salvarIndiceNeuTts(context: Context, voices: List<NeuTtsCustomVoices.Voice>) {
+    val json = JSONArray()
+    voices.forEach {
+        json.put(
+            JSONObject()
+                .put("id", it.id)
+                .put("name", it.name)
+                .put("transcript", it.transcript)
+                .put("languageTag", it.languageTag)
+                .put("created", it.createdAt)
+        )
     }
+    NeuTtsCustomVoices.dir(context).mkdirs()
+    File(NeuTtsCustomVoices.dir(context), "index.json").writeText(json.toString(), Charsets.UTF_8)
 }

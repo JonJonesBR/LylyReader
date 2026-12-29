@@ -8,7 +8,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
@@ -23,7 +22,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,7 +46,6 @@ import com.jonjonesbr.audiobookgen.tts.MossCustomVoiceCatalog
 import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
 import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoiceCatalog
 import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices
-import com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager
 import com.jonjonesbr.audiobookgen.tts.VoiceReferenceAudio
 import com.jonjonesbr.audiobookgen.util.TextoComMarcacao
 import com.jonjonesbr.audiobookgen.util.TipoTrecho
@@ -64,7 +61,6 @@ import java.io.File
 /** Meta de duração da gravação guiada: a barra de progresso chega cheia aqui (a gravação vai até 30 s). */
 private const val META_GRAVACAO_S = 15
 private const val META_GRAVACAO_NEUTTS_S = 8
-private const val LINHAS_TRANSCRICAO = 3
 
 /** Escala da barra de progresso da gravação: décimos de segundo. */
 private const val ESCALA_BARRA_GRAVACAO = 10
@@ -90,6 +86,9 @@ class CloneVoiceFlow(
 
     private val handler = Handler(Looper.getMainLooper())
     private val dialogos = DialogosAbertos(activity)
+    private val neuTtsHelper by lazy {
+        NeuTtsCloneHelper(activity, dialogos, ::rascunho, aoMudar, ::concluirCriacao)
+    }
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
     private var gravador: VoiceReferenceAudio.Gravador? = null
     private var dialogoGravacao: AlertDialog? = null
@@ -496,84 +495,46 @@ class CloneVoiceFlow(
             avisarCurto(minimo)
             return
         }
-        val nome = EditText(activity).apply {
-            hint = activity.getString(R.string.clone_name_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            setSingleLine()
+        val resResumo = when (motor) {
+            MotorClonagem.MOSS -> R.string.clone_audio_ok_moss
+            MotorClonagem.NEUTTS -> R.string.clone_audio_ok_neutts
+            MotorClonagem.POCKET -> R.string.clone_audio_ok
         }
-        val idiomas = listOf("pt-BR" to R.string.clone_lang_pt, "en-US" to R.string.clone_lang_en, "es-ES" to R.string.clone_lang_es)
-        val grupo: RadioGroup? = if (idiomaFixo != null) null else RadioGroup(activity).apply {
-            orientation = RadioGroup.VERTICAL
-            val padrao = idiomaPadrao()
-            idiomas.forEachIndexed { _, (tag, res) ->
-                addView(RadioButton(activity).apply { id = View.generateViewId(); setText(res); this.tag = tag; isChecked = tag == padrao })
-            }
+        val transcricaoInicial = when {
+            !neutts -> null
+            gravadoComGuia -> textoLimpoDoGuia(activity, recursoDoTextoGuia(idiomaFixo ?: idiomaPadrao()))
+            else -> ""
         }
-        val campoTranscricao: EditText? = if (!neutts) null else EditText(activity).apply {
-            hint = activity.getString(R.string.clone_neutts_transcript_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            minLines = LINHAS_TRANSCRICAO
-            if (gravadoComGuia) {
-                setText(textoLimpoDoGuia(recursoDoTextoGuia(idiomaFixo ?: idiomaPadrao())))
-            }
-        }
-        val conteudo = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(TextView(activity).apply {
-                val res = when (motor) {
-                    MotorClonagem.MOSS -> R.string.clone_audio_ok_moss
-                    MotorClonagem.NEUTTS -> R.string.clone_audio_ok_neutts
-                    MotorClonagem.POCKET -> R.string.clone_audio_ok
-                }
-                text = activity.getString(res, segundos)
-                textSize = 13f
-            })
-            addView(nome)
-            if (campoTranscricao != null) {
-                addView(TextView(activity).apply {
-                    setText(R.string.clone_neutts_transcript_label)
-                    setPadding(0, dp(12), 0, 0)
-                })
-                addView(campoTranscricao)
-            }
-            if (grupo != null) {
-                addView(TextView(activity).apply { setText(R.string.clone_lang_label); setPadding(0, dp(12), 0, 0) })
-                addView(grupo)
-            }
-        }
+        val form = montarFormularioCaptura(
+            activity,
+            DadosCaptura(resResumo, segundos, idiomaFixo, idiomaPadrao(), transcricaoInicial),
+        )
         // Cancelar, voltar ou tocar fora apaga a gravação. "Criar" a usa logo depois, então não pode apagar nesse caso.
         var criando = false
-        val viewDialogo: View = if (neutts) {
-            android.widget.ScrollView(activity).apply { addView(conteudo) }
-        } else {
-            conteudo
-        }
         val dialogo = AlertDialog.Builder(activity)
             .setTitle(R.string.clone_name_title)
-            .setView(viewDialogo)
+            .setView(form.view)
             .setPositiveButton(R.string.clone_create, null)
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener { if (!criando) rascunho().delete() }
             .exibir()
         dialogo.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             val tag = idiomaFixo
-                ?: grupo?.let { g -> g.findViewById<RadioButton>(g.checkedRadioButtonId)?.tag as? String }
+                ?: form.grupo?.let { g -> g.findViewById<RadioButton>(g.checkedRadioButtonId)?.tag as? String }
                 ?: "pt-BR"
             if (neutts) {
-                val transcricao = campoTranscricao?.text?.toString()?.trim().orEmpty()
+                val transcricao = form.transcricao?.text?.toString()?.trim().orEmpty()
                 if (transcricao.isEmpty()) {
                     toast(R.string.clone_neutts_transcript_required)
                     return@setOnClickListener
                 }
                 criando = true
                 dialogo.dismiss()
-                criarNeuTts(nome.text.toString(), tag, transcricao)
+                neuTtsHelper.criar(form.nome.text.toString(), tag, transcricao, ::comAguarde)
             } else {
                 criando = true
                 dialogo.dismiss()
-                criar(nome.text.toString(), tag)
+                criar(form.nome.text.toString(), tag)
             }
         }
     }
@@ -584,81 +545,7 @@ class CloneVoiceFlow(
 
     // ── Passo 4: criar a voz e baixar o que falta ────────────────────────────
 
-    private fun prepararNeuTts(aoPronto: () -> Unit) {
-        NeuTtsSetupDialog.mostrar(
-            activity = activity,
-            incluirEncoder = true,
-            aoProntoParaBaixar = { baixarNeuTtsComEncoder(aoPronto) },
-            aoImportarPronto = aoPronto,
-        )
-    }
-
-    private fun baixarNeuTtsComEncoder(aoPronto: () -> Unit) {
-        val barra = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val texto = TextView(activity).apply { setText(R.string.clone_downloading) }
-        val conteudo = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), 0)
-            addView(texto)
-            addView(barra)
-        }
-        val dialogo = AlertDialog.Builder(activity).setTitle(R.string.clone_downloading_title)
-            .setView(conteudo).setCancelable(false).exibir()
-        activity.lifecycleScope.launch {
-            val erro = try {
-                runCatching {
-                    val appCtx = activity.applicationContext
-                    val progresso: (Float) -> Unit = { pct ->
-                        activity.runOnUiThread { barra.progress = (pct * 100).toInt().coerceIn(0, 100) }
-                    }
-                    if (!NeuTtsModelManager.isModeloBasePronto(appCtx)) {
-                        NeuTtsModelManager.download(appCtx, incluirEncoder = true, progresso = progresso)
-                    } else {
-                        NeuTtsModelManager.downloadEncoder(appCtx, progresso = progresso)
-                    }
-                }.onFailure { if (it is CancellationException) throw it }.exceptionOrNull()
-            } finally {
-                dialogo.dismiss()
-            }
-            if (erro == null) {
-                aoPronto()
-            } else {
-                Log.w("CloneVoiceFlow", "Falha ao baixar NeuTTS/encoder", erro)
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.clone_download_failed, activity.getString(mensagemDeErro(erro))),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
-    private fun criarNeuTts(nome: String, idioma: String, transcricao: String) {
-        activity.lifecycleScope.launch {
-            val resultado = comAguarde(R.string.clone_aguarde_criando) {
-                runCatching { NeuTtsCustomVoices.create(activity, nome, transcricao, idioma, rascunho()) }
-            }
-            rascunho().delete()
-            val criado = resultado.getOrNull()
-            if (criado == null) {
-                Log.w("CloneVoiceFlow", "Falha ao criar voz NeuTTS", resultado.exceptionOrNull())
-                toast(R.string.clone_audio_failed)
-                return@launch
-            }
-            withContext(Dispatchers.IO) { NeuTtsCustomVoiceCatalog.registrarTodas(activity) }
-            aoMudar()
-            val avisos = NeuTtsCustomVoices.descreverAvisos(criado.avisosBitmask)
-            if (avisos.isNotEmpty()) {
-                AlertDialog.Builder(activity)
-                    .setTitle(R.string.clone_quality_title)
-                    .setMessage(avisos.joinToString("\n") { "• $it" })
-                    .setPositiveButton(android.R.string.ok) { _, _ -> concluirCriacao(criado.voice.id) }
-                    .exibir()
-            } else {
-                concluirCriacao(criado.voice.id)
-            }
-        }
-    }
+    private fun prepararNeuTts(aoPronto: () -> Unit) = neuTtsHelper.preparar(aoPronto)
 
     private fun criar(nome: String, idioma: String) {
         activity.lifecycleScope.launch {
@@ -693,27 +580,18 @@ class CloneVoiceFlow(
             concluirCriacao(voiceId)
             return
         }
-        val barra = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val texto = TextView(activity).apply { setText(R.string.clone_downloading) }
-        val conteudo = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), 0)
-            addView(texto)
-            addView(barra)
-        }
-        val dialogo = AlertDialog.Builder(activity).setTitle(R.string.clone_downloading_title)
-            .setView(conteudo).setCancelable(false).exibir()
+        val ui = criarDialogoProgressoDownload(activity, dialogos)
         activity.lifecycleScope.launch {
             val erro = try {
                 runCatching {
                     com.jonjonesbr.audiobookgen.service.DownloadCentral.baixarEAguardar(
                         activity.applicationContext, pacote.id
                     ) { nomeItem, pct, _, _ ->
-                        activity.runOnUiThread { barra.progress = (pct * 100).toInt(); texto.text = nomeItem }
+                        activity.runOnUiThread { ui.barra.progress = (pct * 100).toInt(); ui.texto.text = nomeItem }
                     }
                 }.onFailure { if (it is CancellationException) throw it }.exceptionOrNull()
             } finally {
-                dialogo.dismiss()
+                ui.dialogo.dismiss()
             }
             withContext(Dispatchers.IO) {
                 if (moss) MossCustomVoiceCatalog.registrarTodas(activity)
@@ -748,17 +626,12 @@ class CloneVoiceFlow(
     // ── Gestão ───────────────────────────────────────────────────────────────
 
     fun gerenciar() {
-        val pocket = PocketCustomVoices.list(activity)
-        val mossVoices = MossCustomVoices.list(activity)
-        val neuTtsVoices = NeuTtsCustomVoices.list(activity)
-        val all = pocket.map { Triple(it.name, it.languageTag, it.id) } +
-            mossVoices.map { Triple(it.name, "pt-BR · MOSS", it.id) } +
-            neuTtsVoices.map { Triple(it.name, "${it.languageTag} · NeuTTS", it.id) }
+        val all = listarVozesClonadas(activity)
         val construtor = AlertDialog.Builder(activity)
             .setTitle(R.string.clone_manage_title)
             .setPositiveButton(R.string.clone_new) { _, _ -> iniciar() }
             .setNegativeButton(R.string.pron_close, null)
-        construtor.setNeutralButton(R.string.clone_prep_manage) { _, _ -> assistente.mostrar() }
+            .setNeutralButton(R.string.clone_prep_manage) { _, _ -> assistente.mostrar() }
         if (all.isEmpty()) {
             construtor.setMessage(R.string.clone_manage_empty)
         } else {
@@ -770,11 +643,10 @@ class CloneVoiceFlow(
     }
 
     private fun opcoesDaVoz(id: String, nome: String) {
+        val itens = arrayOf(activity.getString(R.string.clone_rename), activity.getString(R.string.clone_delete))
         AlertDialog.Builder(activity)
             .setTitle(nome)
-            .setItems(arrayOf(activity.getString(R.string.clone_rename), activity.getString(R.string.clone_delete))) { _, qual ->
-                if (qual == 0) renomear(id, nome) else apagar(id, nome)
-            }
+            .setItems(itens) { _, qual -> if (qual == 0) renomear(id, nome) else apagar(id, nome) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> gerenciar() }
             .exibir()
     }
@@ -785,25 +657,15 @@ class CloneVoiceFlow(
      */
     fun renomear(id: String, nome: String, aoConcluir: () -> Unit = { gerenciar() }) {
         val campo = EditText(activity).apply { setText(nome); setSingleLine() }
-        val moldura = LinearLayout(activity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(campo, LinearLayout.LayoutParams(-1, -2)) }
+        val moldura = LinearLayout(activity).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(campo, LinearLayout.LayoutParams(-1, -2))
+        }
         AlertDialog.Builder(activity)
             .setTitle(R.string.clone_rename)
             .setView(moldura)
             .setPositiveButton(R.string.pron_save) { _, _ ->
-                val novoNome = campo.text.toString()
-                val ehMoss = MossCustomVoices.isCustom(id)
-                val ehNeuTts = NeuTtsCustomVoices.isCustom(id)
-                when {
-                    ehMoss -> MossCustomVoices.rename(activity, id, novoNome)
-                    ehNeuTts -> NeuTtsCustomVoices.rename(activity, id, novoNome)
-                    else -> PocketCustomVoices.rename(activity, id, novoNome)
-                }
-                VoiceCatalog.removerPacoteLocal(id)
-                when {
-                    ehMoss -> MossCustomVoiceCatalog.registrarTodas(activity)
-                    ehNeuTts -> NeuTtsCustomVoiceCatalog.registrarTodas(activity)
-                    else -> PocketCustomVoiceCatalog.registrarTodas(activity)
-                }
+                renomearVozClonada(activity, id, campo.text.toString())
                 aoMudar()
                 aoConcluir()
             }
@@ -816,12 +678,7 @@ class CloneVoiceFlow(
             .setTitle(R.string.clone_delete)
             .setMessage(activity.getString(R.string.clone_delete_message, nome))
             .setPositiveButton(R.string.clone_delete) { _, _ ->
-                when {
-                    MossCustomVoices.isCustom(id) -> MossCustomVoices.remove(activity, id)
-                    NeuTtsCustomVoices.isCustom(id) -> NeuTtsCustomVoices.remove(activity, id)
-                    else -> PocketCustomVoices.remove(activity, id)
-                }
-                VoiceCatalog.removerPacoteLocal(id)
+                apagarVozClonada(activity, id)
                 aoMudar()
                 gerenciar()
             }
@@ -829,45 +686,67 @@ class CloneVoiceFlow(
             .exibir()
     }
 
-    // ── Texto-guia e cores ───────────────────────────────────────────────────
+    private fun montarTextoGuia(recurso: Int): CharSequence = montarTextoGuia(activity, recurso)
+}
 
-    /** Texto falado do guia, sem dicas de entonação, para pré-preencher a transcrição do NeuTTS. */
-    private fun textoLimpoDoGuia(recurso: Int): String =
-        TextoComMarcacao.analisar(activity.getString(recurso))
-            .filter { it.tipo != TipoTrecho.DICA }
-            .joinToString("") { it.texto }
-            .replace(Regex("\\s+"), " ")
-            .trim()
+private fun listarVozesClonadas(activity: AppCompatActivity): List<Triple<String, String, String>> =
+    PocketCustomVoices.list(activity).map { Triple(it.name, it.languageTag, it.id) } +
+        MossCustomVoices.list(activity).map { Triple(it.name, "pt-BR · MOSS", it.id) } +
+        NeuTtsCustomVoices.list(activity).map { Triple(it.name, "${it.languageTag} · NeuTTS", it.id) }
 
-    /** Negrito e dica de entonação são só realce: o texto continua inteiro e legível sem eles. */
-    private fun montarTextoGuia(recurso: Int): CharSequence {
-        val texto = SpannableStringBuilder()
-        val corDica = corSecundaria()
-        for (trecho in TextoComMarcacao.analisar(activity.getString(recurso))) {
-            val inicio = texto.length
-            texto.append(trecho.texto)
-            val fim = texto.length
-            if (trecho.tipo == TipoTrecho.NEGRITO) {
-                texto.setSpan(StyleSpan(Typeface.BOLD), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            } else if (trecho.tipo == TipoTrecho.DICA) {
-                texto.setSpan(StyleSpan(Typeface.ITALIC), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                texto.setSpan(ForegroundColorSpan(corDica), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+private fun renomearVozClonada(activity: AppCompatActivity, id: String, novoNome: String) {
+    val ehMoss = MossCustomVoices.isCustom(id)
+    val ehNeuTts = NeuTtsCustomVoices.isCustom(id)
+    when {
+        ehMoss -> MossCustomVoices.rename(activity, id, novoNome)
+        ehNeuTts -> NeuTtsCustomVoices.rename(activity, id, novoNome)
+        else -> PocketCustomVoices.rename(activity, id, novoNome)
+    }
+    VoiceCatalog.removerPacoteLocal(id)
+    when {
+        ehMoss -> MossCustomVoiceCatalog.registrarTodas(activity)
+        ehNeuTts -> NeuTtsCustomVoiceCatalog.registrarTodas(activity)
+        else -> PocketCustomVoiceCatalog.registrarTodas(activity)
+    }
+}
+
+private fun apagarVozClonada(activity: AppCompatActivity, id: String) {
+    when {
+        MossCustomVoices.isCustom(id) -> MossCustomVoices.remove(activity, id)
+        NeuTtsCustomVoices.isCustom(id) -> NeuTtsCustomVoices.remove(activity, id)
+        else -> PocketCustomVoices.remove(activity, id)
+    }
+    VoiceCatalog.removerPacoteLocal(id)
+}
+
+/** Negrito e dica de entonação são só realce: o texto continua inteiro e legível sem eles. */
+private fun montarTextoGuia(activity: AppCompatActivity, recurso: Int): CharSequence {
+    val texto = SpannableStringBuilder()
+    val corDica = corSecundaria(activity)
+    for (trecho in TextoComMarcacao.analisar(activity.getString(recurso))) {
+        val inicio = texto.length
+        texto.append(trecho.texto)
+        val fim = texto.length
+        if (trecho.tipo == TipoTrecho.NEGRITO) {
+            texto.setSpan(StyleSpan(Typeface.BOLD), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        } else if (trecho.tipo == TipoTrecho.DICA) {
+            texto.setSpan(StyleSpan(Typeface.ITALIC), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            texto.setSpan(ForegroundColorSpan(corDica), inicio, fim, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        return texto
     }
+    return texto
+}
 
-    private fun corSecundaria(): Int {
-        val valor = TypedValue()
-        activity.theme.resolveAttribute(android.R.attr.textColorSecondary, valor, true)
-        return if (valor.resourceId != 0) ContextCompat.getColor(activity, valor.resourceId) else valor.data
-    }
+private fun corSecundaria(activity: AppCompatActivity): Int {
+    val valor = TypedValue()
+    activity.theme.resolveAttribute(android.R.attr.textColorSecondary, valor, true)
+    return if (valor.resourceId != 0) ContextCompat.getColor(activity, valor.resourceId) else valor.data
+}
 
-    private fun corDaFaixa(faixa: Faixa): Int = when (faixa) {
-        Faixa.INSUFICIENTE -> "#EF6C00".toColorInt()
-        Faixa.OK -> "#9CCC65".toColorInt()
-        Faixa.OTIMO -> "#43A047".toColorInt()
-    }
+private fun corDaFaixa(faixa: Faixa): Int = when (faixa) {
+    Faixa.INSUFICIENTE -> "#EF6C00".toColorInt()
+    Faixa.OK -> "#9CCC65".toColorInt()
+    Faixa.OTIMO -> "#43A047".toColorInt()
 }
 
 private fun recursoDoTextoGuia(tag: String): Int = when (tag) {

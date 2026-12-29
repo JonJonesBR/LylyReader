@@ -337,32 +337,17 @@ object TtsChunkCache {
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING
             )
-            val sidecarTemp = NeuTtsWordMarks.sidecarDe(temporary)
-            val sidecarTarget = NeuTtsWordMarks.sidecarDe(target)
-            if (sidecarTemp.isFile) {
-                runCatching {
-                    Files.move(
-                        sidecarTemp.toPath(),
-                        sidecarTarget.toPath(),
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING
-                    )
-                }.onFailure { sidecarTemp.delete() }
-            }
+            moverSidecarPalavras(temporary, target)
             temporary = null
             if (arquivoValido(target)) {
                 published = target
                 aparaSeNecessario(context, emSegundoPlano = true)
                 return target
             }
-            target.delete()
-            sidecarTarget.delete()
+            apagarComSidecar(target)
             return null
         } finally {
-            temporary?.let { tmp ->
-                tmp.delete()
-                NeuTtsWordMarks.sidecarDe(tmp).delete()
-            }
+            temporary?.let(::apagarComSidecar)
             sintetizacoesEmAndamento.remove(key, pending)
             pending.complete(published)
         }
@@ -477,4 +462,23 @@ object TtsChunkCache {
             ?.forEach { if (it.delete()) n++ }
         return n
     }
+}
+
+private fun moverSidecarPalavras(origem: File, destino: File) {
+    val sidecarTemp = NeuTtsWordMarks.sidecarDe(origem)
+    if (!sidecarTemp.isFile) return
+    val sidecarDestino = NeuTtsWordMarks.sidecarDe(destino)
+    runCatching {
+        Files.move(
+            sidecarTemp.toPath(),
+            sidecarDestino.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING
+        )
+    }.onFailure { sidecarTemp.delete() }
+}
+
+private fun apagarComSidecar(arquivo: File) {
+    arquivo.delete()
+    NeuTtsWordMarks.sidecarDe(arquivo).delete()
 }

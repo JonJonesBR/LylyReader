@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
@@ -23,8 +24,6 @@ class NeuTtsSynthService : Service() {
     private var idleRelease: Runnable? = null
 
     private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
-
-    private data class VozResolvida(val caminhoMtv: String, val transcricao: String, val idioma: String)
 
     private val binder = object : INeuTtsSynthService.Stub() {
         override fun synthesize(
@@ -90,7 +89,7 @@ class NeuTtsSynthService : Service() {
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
         cancelarIdleRelease()
-        val voz = resolverVoz(voiceId)
+        val voz = resolverVozNeuTts(this, voiceId)
         if (modelo == null && !NeuTtsModelManager.isModeloBasePronto(this)) {
             throw ErroDeSinteseNeuTts("o pacote NeuTTS Mini 1 não está instalado")
         }
@@ -104,51 +103,14 @@ class NeuTtsSynthService : Service() {
         val motorAtivo = garantirModelo()
         motorAtivo.openVoice(voz.caminhoMtv, voz.transcricao, voz.idioma)
         val marcas = mutableListOf<MarcaPalavraEdge>()
-        val gerouAudio = gravarBlocos(motorAtivo, voz.idioma, text, output, marcas)
+        val gerouAudio = gravarBlocosNeuTts(motorAtivo, voz.idioma, text, output, marcas)
         if (!gerouAudio) {
             output.delete()
             NeuTtsWordMarks.sidecarDe(output).delete()
             throw ErroDeSinteseNeuTts("o NeuTTS não gerou áudio válido")
         }
-        conferirSaida(output)
+        conferirSaidaNeuTts(output)
         NeuTtsWordMarks.gravarSidecar(output, marcas)
-    }
-
-    private fun gravarBlocos(
-        motorAtivo: NeuTtsNative,
-        idioma: String,
-        text: String,
-        output: File,
-        marcas: MutableList<MarcaPalavraEdge>,
-    ): Boolean {
-        val blocos = NeuTtsWordMarks.fatiarParaStream(text)
-        var totalAmostras = 0L
-        return GravadorWavMono(output, NeuTtsVozes.SAMPLE_RATE).use { gravador ->
-            for (bloco in blocos) {
-                val deslocamentoMs = (totalAmostras * MS_POR_SEGUNDO) / NeuTtsVozes.SAMPLE_RATE
-                motorAtivo.synthesizeStream(
-                    text = bloco,
-                    language = idioma,
-                    seed = SEMENTE,
-                    onAudio = { pcm, quantidade ->
-                        gravador.escrever(pcm, quantidade)
-                        totalAmostras += quantidade
-                        true
-                    },
-                    onWord = { _, palavra, inicioS, fimS ->
-                        val inicioMs = deslocamentoMs + (inicioS * MS_POR_SEGUNDO).roundToLong()
-                        val fimMs = deslocamentoMs + (fimS * MS_POR_SEGUNDO).roundToLong()
-                        marcas += MarcaPalavraEdge(inicioMs.coerceAtLeast(0L), fimMs.coerceAtLeast(inicioMs), palavra)
-                    },
-                )
-            }
-            if (gravador.temAmostras) {
-                gravador.finalizar()
-                true
-            } else {
-                false
-            }
-        }
     }
 
     @Suppress("ThrowsCount")
@@ -181,21 +143,6 @@ class NeuTtsSynthService : Service() {
         )
     }
 
-    @Suppress("ThrowsCount")
-    private fun resolverVoz(voiceId: String): VozResolvida {
-        val fixa = NeuTtsVozes.spec(voiceId)
-        if (fixa != null) {
-            val arquivo = NeuTtsModelManager.arquivoVozFixa(this, fixa)
-            if (!arquivo.isFile) throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
-            return VozResolvida(arquivo.absolutePath, fixa.transcript, fixa.idioma)
-        }
-        val clonada = NeuTtsCustomVoices.find(this, voiceId)
-            ?: throw ErroDeSinteseNeuTts("voz NeuTTS não reconhecida: $voiceId")
-        val arquivo = NeuTtsCustomVoices.file(this, clonada.id)
-            ?: throw ErroDeSinteseNeuTts("perfil clonado não encontrado: ${clonada.name}")
-        return VozResolvida(arquivo.absolutePath, clonada.transcript, clonada.codigoIdioma)
-    }
-
     private fun garantirModelo(): NeuTtsNative {
         modelo?.let { return it }
         val dataDir = NeuTtsModelManager.garantirDataDir(this)?.absolutePath
@@ -206,14 +153,6 @@ class NeuTtsSynthService : Service() {
         )
         modelo = novo
         return novo
-    }
-
-    private fun conferirSaida(output: File) {
-        if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
-            output.delete()
-            NeuTtsWordMarks.sidecarDe(output).delete()
-            throw ErroDeSinteseNeuTts("WAV NeuTTS inválido (size=${output.length()})")
-        }
     }
 
     private fun cancelarIdleRelease() {
@@ -242,12 +181,75 @@ class NeuTtsSynthService : Service() {
         const val PREFIXO_AVISO = "WARN:"
         const val PREFIXO_ERRO = "ERR:"
         private const val TAG = "NeuTtsSynthService"
-        private const val MIN_AUDIO_BYTES = 500L
-        private const val SEMENTE = 42L
         private const val SILENCIO_MS = 400
-        private const val MS_POR_SEGUNDO = 1_000L
         private const val MENSAGEM_ERRO_GENERICO = "erro na síntese NeuTTS"
         private const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
+    }
+}
+
+private const val MIN_AUDIO_BYTES = 500L
+private const val SEMENTE = 42L
+private const val MS_POR_SEGUNDO = 1_000L
+
+private data class VozResolvidaNeuTts(val caminhoMtv: String, val transcricao: String, val idioma: String)
+
+private fun gravarBlocosNeuTts(
+    motorAtivo: NeuTtsNative,
+    idioma: String,
+    text: String,
+    output: File,
+    marcas: MutableList<MarcaPalavraEdge>,
+): Boolean {
+    val blocos = NeuTtsWordMarks.fatiarParaStream(text)
+    var totalAmostras = 0L
+    return GravadorWavMono(output, NeuTtsVozes.SAMPLE_RATE).use { gravador ->
+        for (bloco in blocos) {
+            val deslocamentoMs = (totalAmostras * MS_POR_SEGUNDO) / NeuTtsVozes.SAMPLE_RATE
+            motorAtivo.synthesizeStream(
+                text = bloco,
+                language = idioma,
+                seed = SEMENTE,
+                onAudio = { pcm, quantidade ->
+                    gravador.escrever(pcm, quantidade)
+                    totalAmostras += quantidade
+                    true
+                },
+                onWord = { _, palavra, inicioS, fimS ->
+                    val inicioMs = deslocamentoMs + (inicioS * MS_POR_SEGUNDO).roundToLong()
+                    val fimMs = deslocamentoMs + (fimS * MS_POR_SEGUNDO).roundToLong()
+                    marcas += MarcaPalavraEdge(inicioMs.coerceAtLeast(0L), fimMs.coerceAtLeast(inicioMs), palavra)
+                },
+            )
+        }
+        if (gravador.temAmostras) {
+            gravador.finalizar()
+            true
+        } else {
+            false
+        }
+    }
+}
+
+@Suppress("ThrowsCount")
+private fun resolverVozNeuTts(context: Context, voiceId: String): VozResolvidaNeuTts {
+    val fixa = NeuTtsVozes.spec(voiceId)
+    if (fixa != null) {
+        val arquivo = NeuTtsModelManager.arquivoVozFixa(context, fixa)
+        if (!arquivo.isFile) throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
+        return VozResolvidaNeuTts(arquivo.absolutePath, fixa.transcript, fixa.idioma)
+    }
+    val clonada = NeuTtsCustomVoices.find(context, voiceId)
+        ?: throw ErroDeSinteseNeuTts("voz NeuTTS não reconhecida: $voiceId")
+    val arquivo = NeuTtsCustomVoices.file(context, clonada.id)
+        ?: throw ErroDeSinteseNeuTts("perfil clonado não encontrado: ${clonada.name}")
+    return VozResolvidaNeuTts(arquivo.absolutePath, clonada.transcript, clonada.codigoIdioma)
+}
+
+private fun conferirSaidaNeuTts(output: File) {
+    if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
+        output.delete()
+        NeuTtsWordMarks.sidecarDe(output).delete()
+        throw ErroDeSinteseNeuTts("WAV NeuTTS inválido (size=${output.length()})")
     }
 }
 

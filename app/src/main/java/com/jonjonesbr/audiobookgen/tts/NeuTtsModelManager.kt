@@ -24,7 +24,6 @@ internal object NeuTtsModelManager {
     private const val SUBDIR_DADOS = "neutts/data"
     private const val ASSET_DADOS = "neutts-data"
     private const val MARCA_DADOS = ".neutts-data-v1"
-    private const val BUFFER_BYTES = 16 * 1024
     private const val TETO_PROGRESSO_IMPORTACAO = 0.9f
 
     enum class TipoErroHf {
@@ -200,9 +199,7 @@ internal object NeuTtsModelManager {
     private fun importarUmArquivo(ctx: Context, uri: Uri, nome: String) {
         val destino = File(pastaDoModelo(ctx), nome)
         val temp = File(pastaDoModelo(ctx), "$nome.import")
-        ctx.contentResolver.openInputStream(uri)?.use { entrada ->
-            FileOutputStream(temp).use { saida -> entrada.copyTo(saida, BUFFER_BYTES) }
-        } ?: throw IOException("Não foi possível ler o arquivo selecionado: $nome")
+        copiarUriParaTemp(ctx, uri, nome, temp)
         if (nome.endsWith(".gguf") && !NeuTtsDownloader.validarCabecalhoGguf(temp)) {
             temp.delete()
             throw IOException("Arquivo $nome não é um modelo GGUF válido.")
@@ -262,4 +259,12 @@ internal object NeuTtsModelManager {
         NeuTtsDownloader.baixarComTokenERetomada(url, destino, token) {}
         return NeuTtsDownloader.parseSha256Sums(destino.readText(Charsets.UTF_8))
     }
+}
+
+private const val IMPORT_BUFFER_BYTES = 16 * 1024
+
+private fun copiarUriParaTemp(ctx: Context, uri: Uri, nome: String, temp: File) {
+    ctx.contentResolver.openInputStream(uri)?.use { entrada ->
+        FileOutputStream(temp).use { saida -> entrada.copyTo(saida, IMPORT_BUFFER_BYTES) }
+    } ?: throw IOException("Não foi possível ler o arquivo selecionado: $nome")
 }

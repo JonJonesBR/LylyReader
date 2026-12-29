@@ -8,9 +8,23 @@ import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+
+private const val BUFFER_BYTES = 16 * 1024
+private const val TIMEOUT_CONEXAO_MS = 20_000
+private const val TIMEOUT_LEITURA_MS = 60_000
+private const val HTTP_MOVED_PERM = 301
+private const val HTTP_FOUND = 302
+private const val HTTP_SEE_OTHER = 303
+private const val HTTP_TEMP_REDIRECT = 307
+private const val HTTP_PERM_REDIRECT = 308
+private const val MAX_REDIRECIONAMENTOS = 5
+private val CODIGOS_REDIRECIONAMENTO = setOf(
+    HTTP_MOVED_PERM, HTTP_FOUND, HTTP_SEE_OTHER, HTTP_TEMP_REDIRECT, HTTP_PERM_REDIRECT,
+)
 
 /**
  * Transporte HTTP autenticado no Hugging Face (com remoção do token em redirecionamentos para CDN)
@@ -20,25 +34,13 @@ internal object NeuTtsDownloader {
     private const val TAG = "NeuTtsDownloader"
     private const val SUFIXO_PARCIAL = ".part"
     private const val MIN_BYTES_GGUF = 1_000_000L
-    private const val BUFFER_BYTES = 16 * 1024
-    private const val TIMEOUT_CONEXAO_MS = 20_000
-    private const val TIMEOUT_LEITURA_MS = 60_000
     private const val HTTP_OK = 200
     private const val HTTP_PARTIAL = 206
-    private const val HTTP_MOVED_PERM = 301
-    private const val HTTP_FOUND = 302
-    private const val HTTP_SEE_OTHER = 303
-    private const val HTTP_TEMP_REDIRECT = 307
-    private const val HTTP_PERM_REDIRECT = 308
     private const val HTTP_UNAUTHORIZED = 401
     private const val HTTP_FORBIDDEN = 403
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
-    private const val MAX_REDIRECIONAMENTOS = 5
     private const val MAGIC_GGUF = "GGUF"
     private const val TAMANHO_SHA256_HEX = 64
-    private val CODIGOS_REDIRECIONAMENTO = setOf(
-        HTTP_MOVED_PERM, HTTP_FOUND, HTTP_SEE_OTHER, HTTP_TEMP_REDIRECT, HTTP_PERM_REDIRECT,
-    )
 
     fun arquivoGgufValido(arquivo: File): Boolean =
         arquivo.isFile && arquivo.length() >= MIN_BYTES_GGUF && validarCabecalhoGguf(arquivo)
@@ -155,51 +157,53 @@ internal object NeuTtsDownloader {
             }
         }
     }
+}
 
-    private fun gravarResposta(
-        conn: HttpURLConnection,
-        parcial: File,
-        retomar: Boolean,
-        offset: Long,
-        onBytes: (Int) -> Unit,
-    ) {
-        RandomAccessFile(parcial, "rw").use { raf ->
-            if (retomar) raf.seek(offset) else raf.setLength(0L)
-            conn.inputStream.use { entrada ->
-                val buf = ByteArray(BUFFER_BYTES)
-                while (true) {
-                    val n = entrada.read(buf)
-                    if (n <= 0) break
-                    raf.write(buf, 0, n)
-                    onBytes(n)
-                }
+private fun gravarResposta(
+    conn: HttpURLConnection,
+    parcial: File,
+    retomar: Boolean,
+    offset: Long,
+    onBytes: (Int) -> Unit,
+) {
+    RandomAccessFile(parcial, "rw").use { raf ->
+        if (retomar) raf.seek(offset) else raf.setLength(0L)
+        conn.inputStream.use { entrada -> copiarStreamParaRaf(entrada, raf, onBytes) }
+    }
+}
+
+private fun copiarStreamParaRaf(entrada: InputStream, raf: RandomAccessFile, onBytes: (Int) -> Unit) {
+    val buf = ByteArray(BUFFER_BYTES)
+    while (true) {
+        val n = entrada.read(buf)
+        if (n <= 0) break
+        raf.write(buf, 0, n)
+        onBytes(n)
+    }
+}
+
+private fun abrirConexaoComToken(urlInicial: String, token: String, offset: Long): HttpURLConnection {
+    var atual = urlInicial
+    repeat(MAX_REDIRECIONAMENTOS + 1) {
+        val url = URL(atual)
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = TIMEOUT_CONEXAO_MS
+            readTimeout = TIMEOUT_LEITURA_MS
+            // Só envia Bearer ao domínio do Hugging Face (não vaza token para URLs pré-assinadas do CDN).
+            if (url.host.endsWith("huggingface.co")) {
+                setRequestProperty("Authorization", "Bearer $token")
             }
+            if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+        }
+        if (conn.responseCode in CODIGOS_REDIRECIONAMENTO) {
+            val loc = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (loc.isNullOrBlank()) throw IOException("Redirecionamento sem destino ao baixar NeuTTS.")
+            atual = URL(url, loc).toString()
+        } else {
+            return conn
         }
     }
-
-    private fun abrirConexaoComToken(urlInicial: String, token: String, offset: Long): HttpURLConnection {
-        var atual = urlInicial
-        repeat(MAX_REDIRECIONAMENTOS + 1) {
-            val url = URL(atual)
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                connectTimeout = TIMEOUT_CONEXAO_MS
-                readTimeout = TIMEOUT_LEITURA_MS
-                // Só envia Bearer ao domínio do Hugging Face (não vaza token para URLs pré-assinadas do CDN).
-                if (url.host.endsWith("huggingface.co")) {
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-                if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
-            }
-            if (conn.responseCode in CODIGOS_REDIRECIONAMENTO) {
-                val loc = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (loc.isNullOrBlank()) throw IOException("Redirecionamento sem destino ao baixar NeuTTS.")
-                atual = URL(url, loc).toString()
-            } else {
-                return conn
-            }
-        }
-        throw IOException("Redirecionamentos demais ao baixar NeuTTS.")
-    }
+    throw IOException("Redirecionamentos demais ao baixar NeuTTS.")
 }
