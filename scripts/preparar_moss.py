@@ -1,11 +1,17 @@
-"""Gera o mapa de conversão (layout.txt) e os prompts fixos do MOSS (Python + onnx).
+"""Gera o mapa de conversão (layout.txt) do MOSS (Python + onnx).
 
 Uso: python scripts/preparar_moss.py DIRETORIO. Arquivos de entrada no Hugging Face:
 marcosremar2/moss-nano-ptbr-4voices @ 6e9a04bed84c8f061b7d345303dc2994322abc3e
-(pytorch_model.bin) e OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX @
-1a901c370ea95b087bb36ed0b6e227c51c9801ef (manifest e os três .onnx abaixo, usados
-apenas para preservar a ordem exata dos 194 tensores de layout.txt).
-A conversão de BF16 para INT8 por canal ocorre no aparelho ao instalar o pacote.
+(pytorch_model.bin; layout.txt também é idêntico para
+marcosremar2/moss-nano-ptbr-iasmin @ 2ad4f462a61d6bc6c9ae6421a12c34c4af382ba1) e
+OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX @ 1a901c370ea95b087bb36ed0b6e227c51c9801ef
+(os três .onnx abaixo, usados apenas para preservar a ordem exata dos 194 tensores
+de layout.txt). A conversão de BF16 para INT8 por canal ocorre no aparelho ao
+instalar o pacote.
+
+Nota sobre prompts.txt: usa o formato exato de finetuning/dataset.py (im_start=4,
+Language: pt, sem im_end=5) e 4 referências nativas PT-BR do CML-TTS (CC-BY-4.0)
+codificadas com moss_audio_tokenizer_encode.onnx.
 """
 import collections
 import hashlib

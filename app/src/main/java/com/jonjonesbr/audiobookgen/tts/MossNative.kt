@@ -43,12 +43,8 @@ internal class MossNative(private val modelDir: String) : AutoCloseable {
 
     fun synthesize(text: String, voice: String): FloatArray {
         check(handle != 0L)
-        val preset = when (voice) {
-            "moss-ptbr-1" -> 1
-            "moss-ptbr-2" -> 2
-            else -> 0
-        }
-        val path = if (preset == 0) {
+        val preset = MossVozes.spec(voice)?.preset ?: MossVozes.PRESET_CLONE
+        val path = if (preset == MossVozes.PRESET_CLONE) {
             require(MossCustomVoices.isCustom(voice) && '/' !in voice)
             val ref = File(File(modelDir).parentFile, "clones/$voice.pcm")
             require(ref.isFile) { "Referência MOSS ausente" }
