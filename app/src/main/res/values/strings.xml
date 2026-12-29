@@ -2099,4 +2099,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="openai_teste_ok_vozes">Connected · %1$d voices loaded (save to apply)</string>
     <string name="openai_teste_ok_modelos">Connected · %1$d models found</string>
     <string name="openai_teste_ok_simples">Connected successfully</string>
+    <string name="azure_uso_mensal">Estimated usage this month: %1$s / %2$s characters (%3$d%%)</string>
+    <string name="azure_uso_mensal_proximo">Near free tier limit this month: %1$s / %2$s characters (%3$d%%)</string>
+    <string name="azure_uso_mensal_limite">Monthly free tier reached: %1$s / %2$s characters (%3$d%%)</string>
+    <string name="btn_zerar_uso_azure">Reset</string>
+    <string name="toast_azure_uso_zerado">Monthly Azure counter reset.</string>
 </resources>

@@ -494,7 +494,10 @@ class AzureSpeechTtsSynthesizer(private val context: Context) : TtsSynthesizer {
                 region = com.jonjonesbr.audiobookgen.data.AppPrefs(context).azureSpeechRegion
             )
             engine.synthesizeSync(textoFalado, voz, config, ritmo, temporary).fold(
-                onSuccess = { true },
+                onSuccess = {
+                    com.jonjonesbr.audiobookgen.data.UsoAzureStore.registrar(context, textoFalado.length)
+                    true
+                },
                 onFailure = { erro -> mensagemErro = erro.message; false }
             )
         }

@@ -59,6 +59,7 @@ class AjustesMotorController(
     private val etAzureKey: EditText = activity.findViewById(R.id.etAzureKey)
     private val etAzureRegion: EditText = activity.findViewById(R.id.etAzureRegion)
     private val btnSalvarAzureConfig: Button = activity.findViewById(R.id.btnSalvarAzureConfig)
+    private val azureHelper = AjustesAzureHelper(activity)
     private val scroll: NestedScrollView = activity.findViewById(R.id.scrollSettings)
 
     /** Mostra o motor salvo, as chaves e os tamanhos dos downloads, sem gravar nada. */
@@ -81,6 +82,7 @@ class AjustesMotorController(
         layoutAzureConfig.visibility = if (motor == "azure") View.VISIBLE else View.GONE
         etAzureKey.setText(SecurePreferences.getAzureSpeechKey(activity))
         etAzureRegion.setText(appPrefs.azureSpeechRegion)
+        azureHelper.atualizar()
         atualizarMotorAtual(motor)
         carregarTamanhosDoMotor()
     }
@@ -93,6 +95,7 @@ class AjustesMotorController(
             layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
             layoutOpenAiConfig.visibility = if (motor == "openai") View.VISIBLE else View.GONE
             layoutAzureConfig.visibility = if (motor == "azure") View.VISIBLE else View.GONE
+            if (motor == "azure") azureHelper.atualizar()
             atualizarMotorAtual(motor)
             salvarMotor(motor)
         }
@@ -118,6 +121,7 @@ class AjustesMotorController(
         btnSalvarOpenAiConfig.setOnClickListener { salvarConfigOpenAi() }
 
         // Configuracao Azure Speech
+        azureHelper.configurar()
         btnSalvarAzureConfig.setOnClickListener { salvarConfigAzure() }
         etAzureRegion.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) btnSalvarAzureConfig.performClick()

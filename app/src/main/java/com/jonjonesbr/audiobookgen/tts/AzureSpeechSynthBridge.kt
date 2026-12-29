@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
+import com.jonjonesbr.audiobookgen.data.UsoAzureStore
 import com.jonjonesbr.audiobookgen.util.ocultarSegredos
 import java.io.File
 
@@ -44,6 +45,7 @@ object AzureSpeechSynthBridge {
         val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, texto, outFile) { destino ->
             engine.synthesizeSync(texto, voiceId, config, ritmo, destino).fold(
                 onSuccess = {
+                    UsoAzureStore.registrar(ctx, texto.length)
                     ultimoMotivoFalha = null
                     true
                 },

@@ -302,6 +302,16 @@ class AppPrefs(context: Context) {
         get() = p.getString("azure_speech_region", "") ?: ""
         set(v) = p.edit().putString("azure_speech_region", v.trim().lowercase(java.util.Locale.ROOT)).apply()
 
+    /** Mês (`yyyy-MM`) do contador local estimado de caracteres enviados ao Azure Speech. */
+    var azureUsoMes: String
+        get() = p.getString("azure_uso_mes", "") ?: ""
+        set(v) = p.edit().putString("azure_uso_mes", v.trim()).apply()
+
+    /** Total local estimado de caracteres enviados ao Azure Speech no mês de [azureUsoMes]. */
+    var azureUsoCaracteres: Long
+        get() = p.getLong("azure_uso_caracteres", 0L).coerceAtLeast(0L)
+        set(v) = p.edit().putLong("azure_uso_caracteres", v.coerceAtLeast(0L)).apply()
+
     var supertonicSteps: Int
         get() {
             // Migrações de uma vez só. Quem nunca mexeu no valor (gravado com um dos padrões antigos) passa para o

@@ -2106,4 +2106,9 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="openai_teste_ok_vozes">Conexão OK · %1$d vozes carregadas (salve para aplicar)</string>
     <string name="openai_teste_ok_modelos">Conexão OK · %1$d modelos encontrados</string>
     <string name="openai_teste_ok_simples">Conexão OK</string>
+    <string name="azure_uso_mensal">Uso estimado neste mês: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="azure_uso_mensal_proximo">Perto da cota grátis do mês: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="azure_uso_mensal_limite">Cota grátis mensal atingida: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="btn_zerar_uso_azure">Zerar</string>
+    <string name="toast_azure_uso_zerado">Contador mensal do Azure zerado.</string>
 </resources>
