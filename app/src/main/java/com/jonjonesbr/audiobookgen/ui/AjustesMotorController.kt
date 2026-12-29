@@ -54,6 +54,7 @@ class AjustesMotorController(
     private val etOpenAiVoices: EditText = activity.findViewById(R.id.etOpenAiVoices)
     private val etOpenAiInstructions: EditText = activity.findViewById(R.id.etOpenAiInstructions)
     private val btnSalvarOpenAiConfig: Button = activity.findViewById(R.id.btnSalvarOpenAiConfig)
+    private val openAiHelper = AjustesOpenAiHelper(activity, etOpenAiUrl, etOpenAiKey, etOpenAiModel, etOpenAiVoices)
     private val layoutAzureConfig: LinearLayout = activity.findViewById(R.id.layoutAzureConfig)
     private val etAzureKey: EditText = activity.findViewById(R.id.etAzureKey)
     private val etAzureRegion: EditText = activity.findViewById(R.id.etAzureRegion)
@@ -113,6 +114,7 @@ class AjustesMotorController(
         }
 
         // Configuracao OpenAI-Compativel
+        openAiHelper.configurar()
         btnSalvarOpenAiConfig.setOnClickListener { salvarConfigOpenAi() }
 
         // Configuracao Azure Speech

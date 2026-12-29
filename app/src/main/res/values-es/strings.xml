@@ -2086,4 +2086,11 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="erro_tts_azure_recusada">Azure Speech rechazó la clave o la región. Revísalas en Ajustes.</string>
     <string name="erro_tts_azure_regiao_invalida">Región de Azure Speech no válida. Usa un código como brazilsouth o eastus.</string>
     <string name="erro_tts_azure_invalida">Falta la clave de Azure Speech o no es válida. Revísala en Ajustes.</string>
+    <string name="btn_preset_openai_oficial">OpenAI</string>
+    <string name="btn_preset_openai_lan">Servidor LAN</string>
+    <string name="btn_testar_openai_config">Probar conexión y cargar voces</string>
+    <string name="openai_teste_em_andamento">Probando conexión…</string>
+    <string name="openai_teste_ok_vozes">Conexión correcta · %1$d voces cargadas (guarda para aplicar)</string>
+    <string name="openai_teste_ok_modelos">Conexión correcta · %1$d modelos encontrados</string>
+    <string name="openai_teste_ok_simples">Conexión correcta</string>
 </resources>
