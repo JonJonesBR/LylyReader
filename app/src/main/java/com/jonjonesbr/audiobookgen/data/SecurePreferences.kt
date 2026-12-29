@@ -21,6 +21,7 @@ object SecurePreferences {
     private const val AZURE_SPEECH_KEY = "azure_speech_key"
     private const val IA_PERSONALIZADA_KEY = "ia_personalizada_key"
     private const val HF_TOKEN_CLONAGEM = "hf_token_clonagem"
+    private const val HF_TOKEN_NEUTTS = "hf_token_neutts"
     /** Nas prefs comuns: o cofre teve de ser recriado e as chaves se perderam; a Biblioteca avisa uma vez. */
     private const val COFRE_RECRIADO = "cofre_chaves_recriado"
 
@@ -119,6 +120,12 @@ object SecurePreferences {
     fun apagarTokenHfLegado(context: Context) {
         setSecureValue(context, HF_TOKEN_CLONAGEM, "")
     }
+
+    /** Token de leitura do Hugging Face informado pelo usuário para baixar o NeuTTS Mini 1. */
+    fun getNeuTtsHfToken(context: Context): String = getSecureValue(context, HF_TOKEN_NEUTTS)
+
+    fun setNeuTtsHfToken(context: Context, value: String): SaveResult =
+        setSecureValue(context, HF_TOKEN_NEUTTS, value.trim())
 
     private fun getSecureValue(context: Context, prefKey: String): String {
         val secure = securePrefs(context)

@@ -36,7 +36,7 @@ import kotlin.coroutines.resume
 
 /** Motores que falam no Kotlin e recebem o texto já com o dicionário; os do Python aplicam o dicionário sozinhos. */
 internal val MOTORES_KOTLIN = setOf(
-    "onnx", "kokoro", "pocket", "phonon", "moss", "android", "elevenlabs", "openai", "azure"
+    "onnx", "kokoro", "pocket", "phonon", "moss", "neutts", "android", "elevenlabs", "openai", "azure"
 )
 
 /** "Ouvir trecho do início" do painel "Gerar audiobook". Não salva preferência nem enfileira nada. */

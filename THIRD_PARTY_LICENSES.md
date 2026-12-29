@@ -182,3 +182,23 @@ que importa.
   e o [codec da OpenMOSS](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX),
   ambos Apache-2.0. O app converte os pesos lineares de BF16 para INT8 localmente.
   O script `scripts/preparar_moss.py` reproduz os grafos e o mapa de pesos do APK.
+
+## NeuTTS Mini 1 (Neuphonic) — NeuTTS Open License 1.1
+
+- Runtime nativo (`libneutts.so`, compilado de https://github.com/neuphonic/neutts no commit
+  `dfd1c3c88297c190f69ca6b7f7b3431373a211fa` com telemetria desativada em tempo de compilação:
+  `NEUTTS_TELEMETRY_DEFAULT=-1` e `NEUTTS_TELEMETRY_URL=""`), dados de normalização (`neutts-data/`)
+  e vozes de referência `.mtv` (https://github.com/neuphonic/neutts) são licenciados sob a
+  **NeuTTS Open License 1.1** (cópia completa em `app/src/main/assets/licencas/NEUTTS-LICENSE.txt`,
+  avisos de terceiros do runtime em `app/src/main/assets/licencas/NEUTTS-THIRD-PARTY-NOTICES.md`).
+- O LylyReader concede uma permissão adicional sob a seção 7 da GPL-3.0 (`COPYING.EXCEPTION`,
+  espelhada em `app/src/main/assets/licencas/NEUTTS-EXCECAO-GPL.txt`) permitindo ligar e distribuir
+  o app junto com `libneutts.so` e `neutts-data/`.
+- Os pesos do modelo **NeuTTS Mini 1** (`neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf` e o
+  codificador opcional `neutts-voice-encoder-q8_0.gguf`) **não** são incluídos no repositório nem no
+  APK: cada usuário aceita os termos em https://huggingface.co/neuphonic/neutts-mini-1 e baixa os
+  arquivos com seu próprio token do Hugging Face ou os importa localmente.
+- A NeuTTS Open License 1.1 permite uso pessoal, de pesquisa e comercial gratuito para entidades com
+  receita/financiamento anual abaixo de US$ 1.000.000; acima desse limite, exige licença comercial da
+  Neuphonic. Quem redistribuir o app sem a integração NeuTTS pode remover a permissão adicional de
+  `COPYING.EXCEPTION`.

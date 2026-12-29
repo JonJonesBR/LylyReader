@@ -117,6 +117,9 @@ lint_output.txt
 /app/src/main/jniLibs/*/libonnxruntime_supertonic.so
 # libptts_ffi.so do Phonon TTS: compilada no CI por scripts/ci/build-phonon-ffi.sh (não versionada)
 /app/src/main/jniLibs/*/libptts_ffi.so
+# libneutts.so e dados de normalização do NeuTTS Mini 1: compilados no CI por scripts/ci/build-neutts.sh
+/app/src/main/jniLibs/*/libneutts.so
+/app/src/main/assets/neutts-data/
 
 # ─── Itens locais/sensíveis e material interno de desenvolvimento ────────────
 # (clone fixo deste repositório público usado como workspace principal —

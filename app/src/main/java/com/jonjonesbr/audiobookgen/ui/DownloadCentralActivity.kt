@@ -368,7 +368,22 @@ class DownloadCentralActivity : BasePlayerActivity() {
     private fun aoToquePrincipal(linha: LinhaDownload) {
         when (linha.estado) {
             EstadoDownload.NA_FILA, EstadoDownload.BAIXANDO -> DownloadCentral.pausar(linha.item.id)
-            EstadoDownload.NAO_BAIXADO, EstadoDownload.PAUSADO, EstadoDownload.ERRO -> baixar(listOf(linha.item.id))
+            EstadoDownload.NAO_BAIXADO, EstadoDownload.PAUSADO, EstadoDownload.ERRO -> {
+                val ehNeuTts = linha.item.id == com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.PACOTE_ID ||
+                    com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices.isCustom(linha.item.id)
+                val semTokenOuErro = com.jonjonesbr.audiobookgen.data.SecurePreferences
+                    .getNeuTtsHfToken(this).isBlank() || linha.estado == EstadoDownload.ERRO
+                if (ehNeuTts && semTokenOuErro) {
+                    NeuTtsSetupDialog.mostrar(
+                        activity = this,
+                        incluirEncoder = false,
+                        aoProntoParaBaixar = { baixar(listOf(linha.item.id)) },
+                        aoImportarPronto = { recarregarItens() },
+                    )
+                } else {
+                    baixar(listOf(linha.item.id))
+                }
+            }
             EstadoDownload.PRONTO -> Unit
         }
     }

@@ -269,9 +269,9 @@ class GuidedPlayerManager(
                 if (minhaGeracao == geracaoDeReproducao) {
                     modoOracoes = false
                     oracaoCompletada = null
+                    palavrasDoTrecho = emptyList()
                 }
             },
-            partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
             aoIniciarPrimeiraParte = { speedVal ->
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
@@ -403,6 +403,7 @@ class GuidedPlayerManager(
                 if (minhaGeracao == geracaoDeReproducao) {
                     modoOracoes = false
                     oracaoCompletada = null
+                    palavrasDoTrecho = emptyList()
                 }
             },
             partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
@@ -410,6 +411,10 @@ class GuidedPlayerManager(
                 agendarProximoComNarrador(ritmo)
             },
             reproduzirUnidade = { unidade, aoIniciar ->
+                val (_, motorAtual) = vozEMotorAtuais()
+                palavrasDoTrecho = carregarPalavrasEdge(
+                    motorAtual, unidade.arquivo, unidade.oracao.texto, unidade.oracao.charsAcumulados
+                )
                 oracaoCharsInicio = unidade.oracao.charsAcumulados
                 oracaoChars = unidade.oracao.texto.length
                 aguardarRetomada()
@@ -499,7 +504,8 @@ class GuidedPlayerManager(
     }
 
     private fun usaPipelineDeOracoes(engine: String): Boolean =
-        engine == "kokoro" || engine == "onnx" || engine == "pocket" || engine == "phonon" || engine == "moss"
+        engine == "kokoro" || engine == "onnx" || engine == "pocket" ||
+            engine == "phonon" || engine == "moss" || engine == "neutts"
 
     private val prefetchParagrafos: PrefetchDeParagrafos = PrefetchDeParagrafos(
         coroutineScope,

@@ -10,6 +10,7 @@ enum class MotorTts(val id: String) {
     KOKORO("kokoro"),
     POCKET("pocket"),
     PHONON("phonon"),
+    NEUTTS("neutts"),
     MOSS("moss"),
     ANDROID("android"),
     ELEVENLABS("elevenlabs"),

@@ -30,7 +30,7 @@ BIBLIOTECAS_COMUNS: frozenset[str] = frozenset(
 
 BIBLIOTECAS_POR_PERFIL: Mapping[str, frozenset[str]] = {
     "ui": BIBLIOTECAS_COMUNS,
-    "completo": BIBLIOTECAS_COMUNS | {"libptts_ffi.so"},
+    "completo": BIBLIOTECAS_COMUNS | {"libptts_ffi.so", "libneutts.so"},
 }
 
 ExecutorReadelf = Callable[[Path], str]

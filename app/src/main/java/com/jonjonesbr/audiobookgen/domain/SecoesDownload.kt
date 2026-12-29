@@ -9,7 +9,8 @@ enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIV
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
 enum class TipoPacote {
-    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO,
+    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, NEUTTS, MMS,
+    CLONADA, IMPORTADA, LIVRO, OUTRO,
 }
 
 /** Linha 1 (nome) e linha 2 (motor, descrição, idiomas e tamanho) de uma voz na aba Downloads. */
@@ -38,7 +39,8 @@ object SecoesDownload {
 
     fun tipo(id: String, ehLivro: Boolean, ehDoUsuario: Boolean): TipoPacote = when {
         ehLivro -> TipoPacote.LIVRO
-        id.startsWith("pocket-custom-") || id.startsWith("moss-ptbr-clone-") -> TipoPacote.CLONADA
+        id.startsWith("pocket-custom-") || id.startsWith("moss-ptbr-clone-") ||
+            id.startsWith("neutts-clone-") -> TipoPacote.CLONADA
         ehDoUsuario -> TipoPacote.IMPORTADA
         else -> tipoMotor(id)
     }
@@ -53,6 +55,7 @@ object SecoesDownload {
         id.startsWith("pocket-") -> TipoPacote.POCKET
         id.startsWith("phonon-") -> TipoPacote.PHONON
         id.startsWith("moss-") -> TipoPacote.MOSS
+        id.startsWith("neutts-") -> TipoPacote.NEUTTS
         id.startsWith("mms-") -> TipoPacote.MMS
         else -> TipoPacote.OUTRO
     }
@@ -78,6 +81,7 @@ object SecoesDownload {
         TipoPacote.POCKET -> "Pocket TTS"
         TipoPacote.PHONON -> "Phonon"
         TipoPacote.MOSS -> "MOSS Nano"
+        TipoPacote.NEUTTS -> "NeuTTS Mini 1"
         TipoPacote.MMS -> "MMS-TTS"
         TipoPacote.CLONADA, TipoPacote.IMPORTADA, TipoPacote.LIVRO, TipoPacote.OUTRO -> null
     }

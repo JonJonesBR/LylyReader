@@ -1,0 +1,23 @@
+Additional Permission under GNU GPL version 3 section 7
+
+Copyright (C) 2026 JonJonesBR
+
+If you modify this Program, or any covered work, by linking or combining it
+with the NeuTTS native runtime library ("libneutts.so", built from
+https://github.com/neuphonic/neutts) and its bundled language/normalizer data
+("neutts-data"), licensed under the NeuTTS Open License 1.1
+(https://github.com/neuphonic/neutts/blob/main/runtime/LICENSE), the licensors
+of this Program grant you additional permission to convey the resulting work.
+
+Corresponding Source for a non-source form of such a combination shall include
+the source code for the parts of LylyReader used, as well as the corresponding
+version of the NeuTTS runtime source or a clear reference to the pinned
+upstream commit used to build it, while the NeuTTS runtime, its third-party
+notices, and any NeuTTS Mini 1 model weights remain governed by the NeuTTS Open
+License 1.1 (free for non-commercial use and for commercial use by entities
+below USD 1,000,000 in annual revenue/funding; commercial use above that
+threshold requires a separate license from Neuphonic).
+
+If you redistribute a modified version of LylyReader without the NeuTTS
+integration, you may remove this additional permission in accordance with
+section 7 of the GNU General Public License version 3.

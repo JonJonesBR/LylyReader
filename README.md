@@ -205,7 +205,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 ```
 
-LylyReader is free software under the [GNU GPL v3 or later](LICENSE): anyone can use, study, modify and share it. Whoever distributes the app or a modified version must keep the same license and publish the source code. Versions published before this change remain available under MIT. Voice models and third-party libraries keep their own licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+LylyReader is free software under the [GNU GPL v3 or later](LICENSE) with a [section 7 linking exception](COPYING.EXCEPTION) for the NeuTTS native runtime (`libneutts.so`, NeuTTS Open License 1.1): anyone can use, study, modify and share it. Whoever distributes the app or a modified version must keep the same license and publish the source code. Versions published before this change remain available under MIT. Voice models and third-party libraries keep their own licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
 
 ### Name and logo
 

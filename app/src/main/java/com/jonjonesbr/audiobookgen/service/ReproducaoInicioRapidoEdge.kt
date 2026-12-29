@@ -50,7 +50,7 @@ internal suspend fun carregarPalavrasEdge(
     textoTrecho: String,
     deslocamentoBase: Int
 ): List<PalavraSincronizada> {
-    val marcas = if (motorEfetivo == MotorTts.EDGE.id) {
+    val marcas = if (motorEfetivo == MotorTts.EDGE.id || motorEfetivo == MotorTts.NEUTTS.id) {
         withContext(Dispatchers.IO) { MapeadorPalavraEdge.carregarSidecar(audioFile) }
     } else {
         emptyList()

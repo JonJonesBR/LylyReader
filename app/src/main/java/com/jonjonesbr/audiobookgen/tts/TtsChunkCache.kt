@@ -68,6 +68,7 @@ object TtsChunkCache {
         voice == "pocket-ptbr-rafael" -> "pocket-tts-3.3.0-per-language-tokenizers-v4-decoder-frame-by-frame-rafael-nofilter-pause500-nodash-v2-retry1-retic1-eosolha1-ini1"
         voice.startsWith("pocket-") -> "pocket-tts-3.3.0-per-language-tokenizers-v4-decoder-frame-by-frame-pause500-nodash-v2-retry1-retic1-eosolha1-ini1"
         voice.startsWith(PhononVozes.PREFIXO) -> PhononVozes.REVISAO_CACHE
+        voice.startsWith(NeuTtsVozes.PREFIXO) -> NeuTtsVozes.REVISAO_CACHE
         voice == MossVozes.PACOTE_IASMIN -> "moss-ptbr-iasmin-v2"
         voice.startsWith(MossVozes.PREFIXO) -> "moss-ptbr-4voices-ptrefs-v3"
         else -> revisaoOutrasVozes(voice)
@@ -276,6 +277,10 @@ object TtsChunkCache {
             if (bruto != null) {
                 bruto.copyTo(temporario, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
                 AcabamentoAudio.aplicar(temporario, acabamento, voice)
+                val sidecarBruto = NeuTtsWordMarks.sidecarDe(bruto)
+                if (acabamento == AcabamentoAudio.Modo.VOLUME && sidecarBruto.isFile) {
+                    sidecarBruto.copyTo(NeuTtsWordMarks.sidecarDe(temporario), overwrite = true)
+                }
             }
             bruto != null
         }
@@ -332,6 +337,18 @@ object TtsChunkCache {
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING
             )
+            val sidecarTemp = NeuTtsWordMarks.sidecarDe(temporary)
+            val sidecarTarget = NeuTtsWordMarks.sidecarDe(target)
+            if (sidecarTemp.isFile) {
+                runCatching {
+                    Files.move(
+                        sidecarTemp.toPath(),
+                        sidecarTarget.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }.onFailure { sidecarTemp.delete() }
+            }
             temporary = null
             if (arquivoValido(target)) {
                 published = target
@@ -339,9 +356,13 @@ object TtsChunkCache {
                 return target
             }
             target.delete()
+            sidecarTarget.delete()
             return null
         } finally {
-            temporary?.delete()
+            temporary?.let { tmp ->
+                tmp.delete()
+                NeuTtsWordMarks.sidecarDe(tmp).delete()
+            }
             sintetizacoesEmAndamento.remove(key, pending)
             pending.complete(published)
         }
@@ -401,7 +422,9 @@ object TtsChunkCache {
         return remover.count { item ->
             val arquivo = File(item.nome)
             // O player pode ter voltado a usar o trecho durante a varredura.
-            agora - arquivo.lastModified() >= CachePolicy.PROTEGER_RECENTES_MS && arquivo.delete()
+            val apagou = agora - arquivo.lastModified() >= CachePolicy.PROTEGER_RECENTES_MS && arquivo.delete()
+            if (apagou) NeuTtsWordMarks.sidecarDe(arquivo).delete()
+            apagou
         }
     }
 
@@ -447,7 +470,10 @@ object TtsChunkCache {
     fun clear(context: Context): Int {
         var n = 0
         dir(context)
-            .listFiles { f -> f.name.startsWith(PREFIX) || f.name.startsWith("tts_") && f.name.endsWith(".tmp") }
+            .listFiles { f ->
+                f.name.startsWith(PREFIX) ||
+                    (f.name.startsWith("tts_") && (f.name.endsWith(".tmp") || f.name.endsWith(".tmp.words.json")))
+            }
             ?.forEach { if (it.delete()) n++ }
         return n
     }

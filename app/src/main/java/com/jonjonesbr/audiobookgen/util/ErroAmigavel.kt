@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.util
 
 import androidx.annotation.StringRes
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
@@ -32,6 +33,11 @@ fun mensagemDeErro(t: Throwable): Int {
 private fun categoriaDeErro(t: Throwable): Int? {
     val mensagem = t.message.orEmpty()
     return when {
+        t is NeuTtsModelManager.ErroAcessoHuggingFace -> when (t.tipo) {
+            NeuTtsModelManager.TipoErroHf.SEM_TOKEN -> R.string.neutts_erro_sem_token
+            NeuTtsModelManager.TipoErroHf.TOKEN_INVALIDO -> R.string.neutts_erro_token_invalido
+            NeuTtsModelManager.TipoErroHf.TERMOS_NAO_ACEITOS -> R.string.neutts_erro_termos_nao_aceitos
+        }
         t is UnknownHostException || t is ConnectException ||
             t is SocketTimeoutException || t is SSLException ->
             R.string.erro_amigavel_sem_conexao
