@@ -24,14 +24,11 @@ class OpenAiCompatibleDiscoveryTest {
                     val leitor = BufferedReader(InputStreamReader(sock.getInputStream()))
                     val linha = leitor.readLine().orEmpty()
                     val caminho = linha.split(" ").getOrElse(1) { "/" }
-                    var auth: String? = null
-                    while (true) {
-                        val header = leitor.readLine() ?: break
-                        if (header.isEmpty()) break
-                        if (header.startsWith("Authorization:", ignoreCase = true)) {
-                            auth = header.substringAfter(":").trim()
-                        }
-                    }
+                    val auth = generateSequence { leitor.readLine() }
+                        .takeWhile { it.isNotEmpty() }
+                        .firstOrNull { it.startsWith("Authorization:", ignoreCase = true) }
+                        ?.substringAfter(":")
+                        ?.trim()
                     val (codigo, corpo) = responder(caminho, auth)
                     val bytes = corpo.toByteArray(Charsets.UTF_8)
                     val cabecalho = "HTTP/1.1 $codigo OK\r\n" +
