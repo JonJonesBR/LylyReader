@@ -87,6 +87,6 @@ class AzureSpeechTtsEngineTest {
         val chaveFicticia = "a".repeat(32)
         val limpo = ocultarSegredos("Ocp-Apim-Subscription-Key: $chaveFicticia")
         assertFalse(limpo.contains(chaveFicticia))
-        assertTrue(limpo.contains("[oculto]"))
+        assertEquals("Ocp-Apim-Subscription-Key: ***", limpo)
     }
 }
