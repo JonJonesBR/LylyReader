@@ -10,15 +10,15 @@ class MossNativeTest {
     @get:Rule val pasta = TemporaryFolder()
 
     @Test
-    fun `atualiza grafos do apk de tamanho igual sem substituir pesos`() {
+    fun `atualiza recursos do apk de tamanho igual sem substituir pesos`() {
         val pesos = pasta.newFile("weights.data").apply { writeText("pesos") }
-        val grafo = pasta.newFile("decode_step.onnx").apply { writeText("antigo") }
-        val codec = pasta.root.resolve("stream.onnx")
-        atualizarRecursoMoss(grafo, "atual!".toByteArray())
-        atualizarRecursoMoss(codec, "codec".toByteArray())
-        atualizarRecursoMoss(codec, "codec".toByteArray())
-        assertEquals("atual!", grafo.readText())
-        assertEquals("codec", codec.readText())
+        val layout = pasta.newFile("layout.txt").apply { writeText("antigo") }
+        val prompts = pasta.root.resolve("prompts.txt")
+        atualizarRecursoMoss(layout, "atual!".toByteArray())
+        atualizarRecursoMoss(prompts, "vozes".toByteArray())
+        atualizarRecursoMoss(prompts, "vozes".toByteArray())
+        assertEquals("atual!", layout.readText())
+        assertEquals("vozes", prompts.readText())
         assertEquals("pesos", pesos.readText())
         assertEquals(3, pasta.root.listFiles()?.size)
     }

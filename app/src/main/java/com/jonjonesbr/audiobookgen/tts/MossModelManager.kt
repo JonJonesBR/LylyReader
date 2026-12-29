@@ -35,9 +35,9 @@ internal object MossModelManager {
         Arquivo(CODEC, "moss_audio_tokenizer_encode.onnx", 815775L,
             "eadea4a645abdcf98714c7aead122ee2ce7da6e080f9f80b977cd1ca8e19473a"),
     )
-    private val recursos = listOf(
-        "decode_step.onnx", "layout.txt", "local_fixed_sampled_frame.onnx",
-        "prefill.onnx", "prompts.txt", "stream.onnx"
+    private val recursos = listOf("layout.txt", "prompts.txt")
+    private val recursosObsoletos = listOf(
+        "decode_step.onnx", "local_fixed_sampled_frame.onnx", "prefill.onnx", "stream.onnx"
     )
     val bytesDoPacote = arquivos.sumOf { it.bytes }
 
@@ -65,12 +65,13 @@ internal object MossModelManager {
         }
     }
 
-    // Os grafos vêm do APK. Atualiza também uma instalação anterior, sem baixar os pesos de novo.
+    // Os metadados vêm do APK. Atualiza instalações anteriores e limpa grafos obsoletos.
     fun prepararPasta(ctx: Context): File = pastaDoModelo(ctx).also { dir ->
         for (nome in recursos) {
             val dados = ctx.assets.open("moss/$nome").use { it.readBytes() }
             atualizarRecursoMoss(File(dir, nome), dados)
         }
+        for (nome in recursosObsoletos) File(dir, nome).delete()
     }
 
     private suspend fun instalar(ctx: Context, progresso: (Float) -> Unit) {
