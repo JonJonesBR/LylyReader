@@ -16,6 +16,11 @@ internal object MossJni {
 
 private const val LIMITE_MOSS = 150
 private const val PAUSA_MOSS = 60
+private const val FADE_EMENDA_MS = 4
+private const val PAUSA_FRASE_MS = 240
+private const val PAUSA_VIRGULA_MS = 120
+private const val PAUSA_CURTA_MS = 60
+private const val MS_POR_SEGUNDO = 1000
 
 /** Limita a duração de cada decodificação, preferindo cortar nas pausas naturais. */
 internal fun trechosMoss(text: String): List<String> {
@@ -37,6 +42,52 @@ internal fun trechosMoss(text: String): List<String> {
     return result
 }
 
+private fun pausaAposTrechoMs(trecho: String): Int {
+    val ultimo = trecho.trimEnd { it.isWhitespace() || it in "\"'”’»)]" }.lastOrNull()
+    return when (ultimo) {
+        '.', '!', '?', '…' -> PAUSA_FRASE_MS
+        ',', ';', ':' -> PAUSA_VIRGULA_MS
+        else -> PAUSA_CURTA_MS
+    }
+}
+
+/** Une trechos com rampa curta nas bordas internas e pausa proporcional à pontuação. */
+internal fun juntarTrechosMoss(
+    trechos: List<String>,
+    audios: List<FloatArray>,
+    sampleRate: Int = MossVozes.SAMPLE_RATE,
+): FloatArray {
+    require(trechos.size == audios.size)
+    if (audios.size <= 1) return audios.firstOrNull() ?: FloatArray(0)
+
+    val pausas = IntArray(audios.size - 1) { idx ->
+        (pausaAposTrechoMs(trechos[idx]) * sampleRate) / MS_POR_SEGUNDO
+    }
+    val output = FloatArray(audios.sumOf { it.size } + pausas.sum())
+    val fadeMax = (FADE_EMENDA_MS * sampleRate) / MS_POR_SEGUNDO
+
+    var pos = 0
+    for (idx in audios.indices) {
+        val parte = audios[idx]
+        parte.copyInto(output, pos)
+        val fade = minOf(fadeMax, parte.size / 2)
+        if (idx > 0 && fade > 0) {
+            for (i in 0 until fade) {
+                output[pos + i] *= i.toFloat() / fade
+            }
+        }
+        if (idx < audios.lastIndex && fade > 0) {
+            val fimInicio = pos + parte.size - fade
+            for (i in 0 until fade) {
+                output[fimInicio + i] *= (fade - 1 - i).toFloat() / fade
+            }
+        }
+        pos += parte.size
+        if (idx < pausas.size) pos += pausas[idx]
+    }
+    return output
+}
+
 /** Acesso serializado pelo serviço isolado. O arquivo de referência nunca sai do aparelho. */
 internal class MossNative(private val modelDir: String) : AutoCloseable {
     private var handle = MossJni.open(modelDir.toByteArray())
@@ -50,15 +101,9 @@ internal class MossNative(private val modelDir: String) : AutoCloseable {
             require(ref.isFile) { "Referência MOSS ausente" }
             ref.absolutePath
         } else ""
-        val parts = trechosMoss(text).map { MossJni.speak(handle, it.toByteArray(), preset, path.toByteArray()) }
-        if (parts.size == 1) return parts.single()
-        val output = FloatArray(parts.sumOf { it.size })
-        var start = 0
-        for (part in parts) {
-            part.copyInto(output, start)
-            start += part.size
-        }
-        return output
+        val trechos = trechosMoss(text)
+        val parts = trechos.map { MossJni.speak(handle, it.toByteArray(), preset, path.toByteArray()) }
+        return juntarTrechosMoss(trechos, parts)
     }
 
     override fun close() {

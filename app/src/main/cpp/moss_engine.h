@@ -4,6 +4,7 @@
 #include "moss_tts.h"
 #include <onnxruntime_cxx_api.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <future>
@@ -88,15 +89,46 @@ public:
 
     std::vector<float> finish() {
         flush();
-        if (mono.empty()) throw std::runtime_error("MOSS não gerou áudio");
-        // Filtra uma única vez a 48 kHz, sem criar bordas nas emendas dos blocos.
+        if (mono.size() < 2) throw std::runtime_error("MOSS não gerou áudio");
+        // Decimação 48 -> 24 kHz com FIR meia-banda Kaiser de 31 taps (beta = 6,5).
+        constexpr float c0 = 0.499968666f;
+        constexpr float taps[8] = {
+            +0.314086307f, -0.094039189f, +0.045270509f, -0.022882568f,
+            +0.010841148f, -0.004432291f, +0.001371382f, -0.000199631f,
+        };
         const int length = static_cast<int>(mono.size());
-        std::vector<float> pcm(length / 2);
+        const int outLen = length / 2;
+        std::vector<float> pcm(outLen);
         auto at = [&](int i) { return mono[std::clamp(i, 0, length - 1)]; };
-        for (int i = 0; i < length / 2; ++i) {
-            int j = i * 2;
-            pcm[i] = .5f * at(j) + .28125f * (at(j - 1) + at(j + 1))
-                     - .03125f * (at(j - 3) + at(j + 3));
+        double sum = 0.0;
+        for (int i = 0; i < outLen; ++i) {
+            const int j = i * 2;
+            float v = c0 * mono[j];
+            if (j >= 15 && j + 15 < length) {
+                for (int t = 0; t < 8; ++t) {
+                    const int off = 2 * t + 1;
+                    v += taps[t] * (mono[j - off] + mono[j + off]);
+                }
+            } else {
+                for (int t = 0; t < 8; ++t) {
+                    const int off = 2 * t + 1;
+                    v += taps[t] * (at(j - off) + at(j + off));
+                }
+            }
+            pcm[i] = v;
+            sum += v;
+        }
+        // Remove desvio DC e atenua picos acima de 0,98 sem alterar vozes já equilibradas.
+        const float dc = static_cast<float>(sum / outLen);
+        float peak = 0.f;
+        for (float& s : pcm) {
+            s -= dc;
+            float a = std::abs(s);
+            if (a > peak) peak = a;
+        }
+        if (peak > 0.98f) {
+            const float gain = 0.98f / peak;
+            for (float& s : pcm) s *= gain;
         }
         return pcm;
     }
@@ -199,7 +231,11 @@ class Engine {
         tts.runGlobal(suffix.data(), static_cast<int>(suffix.size() / 17), workKV, hidden, true);
 
         AudioDecoder audio(codec);
-        Codes seen(16 * 1024), row(17, 9);
+        constexpr int REP_WINDOW = 32; // 2,56 s a 12,5 quadros/s.
+        std::array<int32_t, 1024> seenCb0{};
+        std::array<int32_t, REP_WINDOW> histCb0{};
+        int histLen = 0, histPos = 0;
+        Codes row(17, 9);
         std::mt19937 rng(1234);
         std::uniform_real_distribution<float> unit(0.f, 1.f);
         int checkEnd = -1;
@@ -209,7 +245,7 @@ class Engine {
             float endProbability = 0.f;
             int32_t tokens[16];
             // Geração usa 1 thread no TTS e 1 thread no codec em paralelo (2 threads ativas).
-            if (!tts.sampleFrame(hidden, seen.data(), random, endProbability, tokens, false))
+            if (!tts.sampleFrame(hidden, seenCb0.data(), random, endProbability, tokens, false))
                 return audio.finish();
             // Às vezes o sorteio ignora o fim da frase e o modelo começa a repetir.
             // Espera mais três quadros (240 ms) e confirma silêncio no PCM. Se a
@@ -218,9 +254,16 @@ class Engine {
             if (frame >= checkEnd && endProbability > .25f) checkEnd = frame + 3;
             for (int i = 0; i < 16; ++i) {
                 if (tokens[i] < 0 || tokens[i] >= 1024) throw std::runtime_error("Código de áudio inválido");
-                seen[i * 1024 + tokens[i]] = 1;
                 row[i + 1] = tokens[i];
             }
+            if (histLen == REP_WINDOW) {
+                --seenCb0[histCb0[histPos]];
+            } else {
+                ++histLen;
+            }
+            histCb0[histPos] = tokens[0];
+            ++seenCb0[tokens[0]];
+            histPos = (histPos + 1) % REP_WINDOW;
             audio.append(tokens);
             tts.runGlobal(row.data(), 1, workKV, hidden, false);
         }

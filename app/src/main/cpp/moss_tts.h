@@ -616,7 +616,6 @@ class NativeTts {
     const float* localLnFW = nullptr;
     const float* localLnFB = nullptr;
     tts_detail::QMatrix textHead2;
-    tts_detail::QMatrix audioHeads[16];
 
     float ropeCos[tts_detail::MAX_POS][32];
     float ropeSin[tts_detail::MAX_POS][32];
@@ -874,7 +873,11 @@ public:
 
         wte = fptr(0);
         wteRows = entries[0].rows;
-        for (int i = 0; i < 16; ++i) audioEmb[i] = fptr(75 + i);
+        for (int i = 0; i < 16; ++i) {
+            if (entries[75 + i].rows < 1024 || entries[75 + i].cols != D || entries[75 + i].q != 0)
+                throw std::runtime_error("Embeddings de áudio MOSS inválidos");
+            audioEmb[i] = fptr(75 + i);
+        }
 
         globalLayers[0].ln1_w = fptr(1);
         globalLayers[0].ln1_b = fptr(2);
@@ -922,7 +925,7 @@ public:
         localLayer.fc_out = qmat(174);
         int ctrlIdx[2] = {9, 7};
         textHead2 = loadSelectedRows(file.data, entries[175].off, entries[175].rows, entries[175].cols, ctrlIdx, 2);
-        for (int i = 0; i < 16; ++i) audioHeads[i] = qmat(176 + i);
+        // As cabeças de áudio compartilham pesos com audioEmb[0..15] em FP32; entries[176..191] ficam sem carga.
         localLnFW = fptr(192);
         localLayer.ln2_w = fptr(193);
 
@@ -985,7 +988,45 @@ public:
             layerNorm(hBuf.data() + static_cast<size_t>(seqLen - 1) * D, globalLnFW, globalLnFB, lastHidden);
     }
 
-    bool sampleFrame(const float* globalHidden, const int32_t* seenMask,
+    static void linearFp32Heads(const float* W, const float* x, float* logits) {
+        using namespace tts_detail;
+        for (int v = 0; v < 1024; v += 4) {
+            const float* w0 = W + static_cast<size_t>(v) * D;
+            const float* w1 = w0 + D;
+            const float* w2 = w1 + D;
+            const float* w3 = w2 + D;
+#if MOSS_TTS_NEON
+            float32x4_t s0 = vdupq_n_f32(0.f), s1 = vdupq_n_f32(0.f);
+            float32x4_t s2 = vdupq_n_f32(0.f), s3 = vdupq_n_f32(0.f);
+            for (int k = 0; k < D; k += 4) {
+                float32x4_t xv = vld1q_f32(x + k);
+                s0 = vfmaq_f32(s0, vld1q_f32(w0 + k), xv);
+                s1 = vfmaq_f32(s1, vld1q_f32(w1 + k), xv);
+                s2 = vfmaq_f32(s2, vld1q_f32(w2 + k), xv);
+                s3 = vfmaq_f32(s3, vld1q_f32(w3 + k), xv);
+            }
+            logits[v]     = vaddvq_f32(s0);
+            logits[v + 1] = vaddvq_f32(s1);
+            logits[v + 2] = vaddvq_f32(s2);
+            logits[v + 3] = vaddvq_f32(s3);
+#else
+            float s0 = 0.f, s1 = 0.f, s2 = 0.f, s3 = 0.f;
+            for (int k = 0; k < D; ++k) {
+                float xv = x[k];
+                s0 += w0[k] * xv;
+                s1 += w1[k] * xv;
+                s2 += w2[k] * xv;
+                s3 += w3[k] * xv;
+            }
+            logits[v]     = s0;
+            logits[v + 1] = s1;
+            logits[v + 2] = s2;
+            logits[v + 3] = s3;
+#endif
+        }
+    }
+
+    bool sampleFrame(const float* globalHidden, const int32_t* seenCb0,
                      const float* random17, float& endProb, int32_t* outTokens, bool parallel = false) {
         using namespace tts_detail;
         localKV.len = 0;
@@ -996,12 +1037,23 @@ public:
         layerNorm(h, localLnFW, localLnFB, ln);
         float ctrl[2];
         linear1(textHead2, ln, nullptr, ctrl, false);
-        float mx = std::max(ctrl[0], ctrl[1]);
-        float e0 = std::exp(ctrl[0] - mx), e1 = std::exp(ctrl[1] - mx);
+        // Probabilidade bruta (T=1) alimenta a confirmação de fim por silêncio em Engine::generate.
+        float mxRaw = std::max(ctrl[0], ctrl[1]);
+        float e0Raw = std::exp(ctrl[0] - mxRaw), e1Raw = std::exp(ctrl[1] - mxRaw);
+        endProb = e1Raw / (e0Raw + e1Raw);
+        // Temperatura 0,5 no controle de parada reduz cortes prematuros e alucinações pós-frase.
+        constexpr float invTextTemp = 1.f / 0.5f;
+        float c0 = ctrl[0] * invTextTemp, c1 = ctrl[1] * invTextTemp;
+        float mx = std::max(c0, c1);
+        float e0 = std::exp(c0 - mx), e1 = std::exp(c1 - mx);
         float pCont = e0 / (e0 + e1);
-        endProb = e1 / (e0 + e1);
         float u0 = std::clamp(random17[0], 0.f, 0.9999999403953552f);
         if (u0 > pCont) return false;
+
+        constexpr int PREFIX_CHANNELS = 3;
+        constexpr float REP_PENALTY = 1.25f;
+        constexpr float INV_PREFIX_TEMP = 1.f / 1.2f;
+        constexpr float PREFIX_TOP_P = 0.80f;
 
         for (int j = 0; j < 16; ++j) {
             const float* emb = (j == 0) ? (wte + static_cast<size_t>(9) * D)
@@ -1009,10 +1061,21 @@ public:
             std::memcpy(h, emb, D * sizeof(float));
             runBlock(localLayer, h, 1, j + 1, localKV, 0, parallel);
             layerNorm(h, localLnFW, localLnFB, ln);
-            linear1(audioHeads[j], ln, nullptr, logits, parallel);
+            linearFp32Heads(audioEmb[j], ln, logits);
 
-            const int32_t* seen = seenMask + j * 1024;
-            constexpr float invTemp = 1.f / 0.8f;
+            if (j >= PREFIX_CHANNELS) {
+                // Canais residuais (cb3..15) em argmax eliminam chiado e timbre metálico.
+                int bestIdx = 0;
+                float bestVal = logits[0];
+                for (int v = 1; v < 1024; ++v) {
+                    if (logits[v] > bestVal) { bestVal = logits[v]; bestIdx = v; }
+                }
+                outTokens[j] = bestIdx;
+                continue;
+            }
+
+            // Canais semântico/prosódicos (cb0..2): amostragem nucleus; repetição só em cb0.
+            const bool penalize = (j == 0 && seenCb0 != nullptr);
             // Top-25 por inserção direta (ordem decrescente, desempate pelo menor índice).
             float topV[25];
             int topI[25];
@@ -1020,8 +1083,9 @@ public:
             float minTop = -1e30f;
             for (int v = 0; v < 1024; ++v) {
                 float lg = logits[v];
-                if (seen[v]) lg = (lg < 0.f) ? (lg * 1.2f) : (lg / 1.2f);
-                lg *= invTemp;
+                if (penalize && seenCb0[v] > 0)
+                    lg = (lg < 0.f) ? (lg * REP_PENALTY) : (lg / REP_PENALTY);
+                lg *= INV_PREFIX_TEMP;
                 if (count < 25) {
                     int p = count++;
                     while (p > 0 && lg > topV[p - 1]) {
@@ -1046,7 +1110,7 @@ public:
             int kept = 0;
             for (int k = 0; k < 25; ++k) {
                 float p = prob[k] / s;
-                if (cum < 0.95f) { s2 += prob[k]; kept = k + 1; }
+                if (cum < PREFIX_TOP_P) { s2 += prob[k]; kept = k + 1; }
                 else { prob[k] = 0.f; }
                 cum += p;
             }
