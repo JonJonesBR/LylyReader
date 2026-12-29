@@ -217,5 +217,6 @@ target_include_directories(moss_jni PRIVATE
     "${ORT_ROOT}/onnxruntime/core/session"
     "${sentencepiece_SOURCE_DIR}/src")
 target_link_libraries(moss_jni PRIVATE "${ORT_LIBRARY}" sentencepiece-static log android)
-target_compile_options(moss_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -O2)
+target_compile_options(moss_jni PRIVATE
+    -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_link_options(moss_jni PRIVATE "-Wl,-z,max-page-size=16384")
