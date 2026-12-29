@@ -41,7 +41,7 @@ object AzureSpeechSynthBridge {
         )
         val ritmo = prefs.ritmo
         val outFile = File(outPath)
-        val ok = TtsChunkCache.reutilizarOuGerar(ctx, texto, voiceId, ritmo, outFile) { destino ->
+        val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, texto, outFile) { destino ->
             engine.synthesizeSync(texto, voiceId, config, ritmo, destino).fold(
                 onSuccess = {
                     ultimoMotivoFalha = null
