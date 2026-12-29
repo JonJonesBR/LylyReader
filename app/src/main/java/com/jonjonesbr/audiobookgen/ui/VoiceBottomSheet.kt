@@ -3,6 +3,8 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.domain.EstimativaDeGeracao
+import com.jonjonesbr.audiobookgen.domain.RitmoMedidoMotor
 import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
@@ -28,7 +30,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -210,6 +215,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     // OnnxModelManager e fazia stat de ~16 arquivos na main thread — com 15 vozes offline
     // na lista, eram ~200 stats por abertura/rolagem.
     private val prontidaoPorModelo = mutableMapOf<String, Boolean>()
+    private var estimativaRitmo: EstimativaDeGeracao = EstimativaDeGeracao(emptyMap())
 
     // Prontidão centralizada no catálogo (V6 T2.1/RN-3): delega ao PACOTE da voz — um
     // download habilita N vozes (kokoro/supertonic); voz de nuvem (sem pacote) = pronto.
@@ -259,6 +265,18 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
         }
         configurarBuscaEChips(view, savedInstanceState, adapter)
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val carregada = withContext(Dispatchers.IO) {
+                EstimativaDeGeracao.lerDoArquivo(File(appContext.filesDir, EstimativaDeGeracao.ARQUIVO))
+            }
+            if (carregada.temMedicoesLocaisReais()) {
+                estimativaRitmo = carregada
+                if (adapter.itemCount > 0) {
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                }
+            }
+        }
     }
 
     internal fun definirIdiomas(livro: String?, voz: String?) {
@@ -795,6 +813,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
 
         /** Linha 2 da voz: idioma (se [comIdioma]), motor, gênero e conexão (se [mostrarConexao]). */
         private fun linhaDeDetalhe(voice: VoiceOption, comIdioma: Boolean, mostrarConexao: Boolean): String {
+            val ritmo = rotuloDeRitmoMedido(requireContext(), estimativaRitmo, voice)
             if (voice.engine == "android") {
                 // O gênero não vem da API do Android, então não aparece.
                 return TextoDaListaDeVozes.linhaDeDetalhe(
@@ -802,6 +821,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     rotuloDaQualidade(voice.qualidade),
                     rotuloDaConexao(voice.precisaInternet),
                     if (voice.precisaBaixarNoSistema) getString(R.string.voice_precisa_baixar_no_sistema) else null,
+                    ritmo,
                 )
             }
             val online = NetworkStatus.engineRequiresNetwork(voice.engine)
@@ -816,6 +836,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 },
                 if (mostrarConexao) rotuloDaConexao(online) else null,
                 if (precisaBaixar) getString(R.string.voice_precisa_baixar) else null,
+                ritmo,
             )
         }
 
@@ -903,4 +924,15 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         }
 
     }
+}
+
+private fun rotuloDeRitmoMedido(
+    context: android.content.Context,
+    estimativa: EstimativaDeGeracao,
+    voice: VoiceOption
+): String? = when (estimativa.ritmoMedido(voice.id, ehGemini = voice.engine == "gemini")) {
+    RitmoMedidoMotor.TEMPO_REAL -> context.getString(R.string.voz_ritmo_tempo_real)
+    RitmoMedidoMotor.MODERADO -> context.getString(R.string.voz_ritmo_moderado)
+    RitmoMedidoMotor.LENTO -> context.getString(R.string.voz_ritmo_lento)
+    null -> null
 }

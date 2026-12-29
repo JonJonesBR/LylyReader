@@ -492,6 +492,9 @@
     <string name="voice_precisa_internet">necesita internet</string>
     <string name="voice_precisa_baixar">hay que descargarla</string>
     <string name="voice_precisa_baixar_no_sistema">descargar en los ajustes del sistema</string>
+    <string name="voz_ritmo_tempo_real">tiempo real</string>
+    <string name="voz_ritmo_moderado">ritmo moderado</string>
+    <string name="voz_ritmo_lento">lento en este dispositivo</string>
     <string name="voz_android_numerada">Voz de Android %1$d</string>
     <string name="voz_qualidade_alta">alta</string>
     <string name="voz_qualidade_normal">normal</string>

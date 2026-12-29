@@ -487,6 +487,9 @@
     <string name="voice_precisa_internet">needs internet</string>
     <string name="voice_precisa_baixar">download needed</string>
     <string name="voice_precisa_baixar_no_sistema">download in system settings</string>
+    <string name="voz_ritmo_tempo_real">real-time</string>
+    <string name="voz_ritmo_moderado">moderate pace</string>
+    <string name="voz_ritmo_lento">slow on this device</string>
     <string name="voz_android_numerada">Android voice %1$d</string>
     <string name="voz_qualidade_alta">high</string>
     <string name="voz_qualidade_normal">normal</string>
