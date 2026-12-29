@@ -274,6 +274,7 @@ class DownloadCentralAdapter(
         TipoPacote.PIPER -> R.string.dl_tipo_piper
         TipoPacote.POCKET -> R.string.dl_tipo_pocket
         TipoPacote.PHONON -> R.string.dl_tipo_phonon
+        TipoPacote.MOSS -> R.string.dl_tipo_moss
         TipoPacote.MMS -> R.string.dl_tipo_mms
         TipoPacote.CLONADA -> R.string.dl_tipo_clonada
         TipoPacote.IMPORTADA -> R.string.dl_tipo_importada

@@ -20,7 +20,7 @@ internal class PrazoDeSintese {
 
 internal fun processoDeVoz(pacote: String, processo: String): Boolean =
     processo.startsWith("$pacote:") && processo.substringAfter(':') in
-        setOf("pocket", "paradee", "phonon", "tinyvoca", "kitten", "supertonic", "sherpa")
+        setOf("pocket", "paradee", "phonon", "moss", "tinyvoca", "kitten", "supertonic", "sherpa")
 
 /**
  * Cancelar a corrotina do cliente não interrompe Binder síncrono. Se a chamada nativa

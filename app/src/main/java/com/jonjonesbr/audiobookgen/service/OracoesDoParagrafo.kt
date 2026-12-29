@@ -17,7 +17,7 @@ private const val TETO_ENTONACAO_CONTINUA = TrechosSupertonic.MAX_CHARS
  */
 internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
-    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")
+    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-") || voz.startsWith("moss-ptbr-")
     val agrupadas = if (continua) {
         DivisorDeOracoes.agruparOracoesCurta(oracoes, TETO_ENTONACAO_CONTINUA, TETO_ENTONACAO_CONTINUA)
     } else {

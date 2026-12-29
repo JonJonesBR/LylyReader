@@ -68,6 +68,7 @@ object TtsChunkCache {
         voice == "pocket-ptbr-rafael" -> "pocket-tts-3.3.0-per-language-tokenizers-v4-decoder-frame-by-frame-rafael-nofilter-pause500-nodash-v2-retry1-retic1-eosolha1-ini1"
         voice.startsWith("pocket-") -> "pocket-tts-3.3.0-per-language-tokenizers-v4-decoder-frame-by-frame-pause500-nodash-v2-retry1-retic1-eosolha1-ini1"
         voice.startsWith(PhononVozes.PREFIXO) -> PhononVozes.REVISAO_CACHE
+        voice.startsWith(MossVozes.PREFIXO) -> "moss-ptbr-4voices-onnx-v1"
         voice.startsWith("mms-por::") -> "mms-tts-por-v1"
         voice.startsWith("android::") -> "android-engine"
         voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID_RESERVA

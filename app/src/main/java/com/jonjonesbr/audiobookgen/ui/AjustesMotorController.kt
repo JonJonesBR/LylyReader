@@ -56,6 +56,7 @@ class AjustesMotorController(
             "kokoro"     -> R.id.radioKokoro
             "pocket"     -> R.id.radioPocket
             "phonon"     -> R.id.radioPhonon
+            "moss"       -> R.id.radioMoss
             "android"    -> R.id.radioAndroidTts
             "elevenlabs" -> R.id.radioElevenLabs
             else         -> R.id.radioEdge
@@ -78,6 +79,7 @@ class AjustesMotorController(
                 R.id.radioKokoro     -> "kokoro"
                 R.id.radioPocket     -> "pocket"
                 R.id.radioPhonon     -> "phonon"
+                R.id.radioMoss       -> "moss"
                 R.id.radioAndroidTts -> "android"
                 R.id.radioElevenLabs -> "elevenlabs"
                 else                 -> "edge"
@@ -134,6 +136,7 @@ class AjustesMotorController(
             "kokoro" -> "Kokoro"
             "pocket" -> "Pocket"
             "phonon" -> "Phonon"
+            "moss" -> "MOSS Nano"
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
             else -> "Microsoft"

@@ -171,3 +171,14 @@ Edge TTS usa um endpoint **não oficial** da Microsoft, sem garantia de continui
 termos do serviço. Gemini e ElevenLabs exigem chave de API do próprio usuário. O LylyReader não
 oferece nem distribui obras protegidas por direitos autorais; o usuário é responsável pelo conteúdo
 que importa.
+
+## MOSS-TTS-Nano PT-BR
+
+- [OpenMOSS](https://github.com/OpenMOSS/MOSS-TTS-Nano), Apache-2.0. O APK contém
+  grafos ONNX adaptados para quantização dinâmica e os códigos das referências
+  Ava e Adam do [modelo base](https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX).
+  A licença acompanha os arquivos em `assets/moss/LICENSE`.
+- O aparelho baixa o [ajuste brasileiro de marcosremar2](https://huggingface.co/marcosremar2/moss-nano-ptbr-4voices)
+  e o [codec da OpenMOSS](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX),
+  ambos Apache-2.0. O app converte os pesos lineares de BF16 para INT8 localmente.
+  O script `scripts/preparar_moss.py` reproduz os grafos e o mapa de pesos do APK.

@@ -20,6 +20,7 @@ object VelocidadePorVoz {
     const val PIPER = "piper"
     const val POCKET = "pocket"
     const val PHONON = "phonon"
+    const val MOSS = "moss"
     const val EDGE = "edge"
 
     private const val FAMILIA_NANO = "Nano"
@@ -40,6 +41,7 @@ object VelocidadePorVoz {
         PIPER to MAIS_LENTA,
         POCKET to LENTA,
         PHONON to LENTA,
+        MOSS to LENTA,
         EDGE to LENTA,
     )
 
@@ -49,6 +51,7 @@ object VelocidadePorVoz {
         return when {
             motor == POCKET || id.startsWith("pocket-") -> POCKET
             motor == PHONON || PhononVozes.ehPhonon(id) -> PHONON
+            motor == MOSS || id.startsWith("moss-ptbr-") -> MOSS
             motor == EDGE -> EDGE
             motor == "onnx" || id.startsWith("supertonic-") -> SUPERTONIC
             id.startsWith("piper-") -> PIPER

@@ -868,7 +868,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 val temClipeEmbarcado = comparador.trecho == null &&
                     com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
                 val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket" ||
-                    voice.engine == "phonon") &&
+                    voice.engine == "phonon" || voice.engine == "moss") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
                 if (precisaBaixarAntes) {

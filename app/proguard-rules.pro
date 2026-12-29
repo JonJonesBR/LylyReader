@@ -89,6 +89,12 @@
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative$* { *; }
 
+# MOSS bridge e Binder são chamados por Chaquopy e pelo processo isolado.
+-keep class com.jonjonesbr.audiobookgen.tts.MossSynthBridge { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IMossSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IMossSynthService$* { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.MossJni { *; }
+
 # ── Room Database ────────────────────────────────────────────────────────────
 # Room entities and DAOs — annotation processor generates code that uses reflection.
 -keep class com.jonjonesbr.audiobookgen.data.QueueItemEntity { *; }

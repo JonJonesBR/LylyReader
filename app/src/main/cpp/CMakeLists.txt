@@ -210,3 +210,12 @@ target_link_libraries(kitten_jni PRIVATE
 target_compile_options(kitten_jni PRIVATE
     -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_link_options(kitten_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+
+# MOSS usa o mesmo SentencePiece e ORT do Pocket, em processo próprio.
+add_library(moss_jni SHARED "moss_jni.cpp")
+target_include_directories(moss_jni PRIVATE
+    "${ORT_ROOT}/onnxruntime/core/session"
+    "${sentencepiece_SOURCE_DIR}/src")
+target_link_libraries(moss_jni PRIVATE "${ORT_LIBRARY}" sentencepiece-static log android)
+target_compile_options(moss_jni PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -O2)
+target_link_options(moss_jni PRIVATE "-Wl,-z,max-page-size=16384")

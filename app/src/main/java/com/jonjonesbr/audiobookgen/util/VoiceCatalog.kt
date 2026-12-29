@@ -415,6 +415,12 @@ object VoiceCatalog {
             )
         }
 
+    private val mossVoices: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.MossVozes.todas.map { v ->
+            VoiceOption(v.voiceId, v.nome, "pt-BR", !v.feminina, "moss",
+                description = "MOSS Nano · Português do Brasil · offline · clonagem de voz")
+        }
+
     private fun pacoteParadee(
         id: String,
         nomeExibicao: String,
@@ -519,6 +525,24 @@ object VoiceCatalog {
 
     @Volatile
     private var locais = CatalogoLocal(listOf(
+        PacoteVozes(
+            id = com.jonjonesbr.audiobookgen.tts.MossVozes.PACOTE_ID,
+            engine = "moss",
+            nomeExibicao = "MOSS Nano · Português do Brasil",
+            tamanhoDownloadMb = (com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote / 1_000_000L)
+                .toInt().coerceAtLeast(1),
+            vozes = mossVoices,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.isReady(ctx) },
+            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.tamanhoOcupado(ctx) },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote
+                com.jonjonesbr.audiobookgen.tts.MossModelManager.download(ctx) { fracao ->
+                    progresso("Baixando MOSS Nano", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.delete(ctx) },
+            idiomas = listOf("pt"),
+        ),
         PacoteVozes(
             id = com.jonjonesbr.audiobookgen.tts.PhononVozes.PACOTE_ID,
             engine = "phonon",
@@ -785,7 +809,7 @@ object VoiceCatalog {
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("phonon", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs")
+        listOf("moss", "phonon", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs")
             .flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
@@ -864,6 +888,7 @@ object VoiceCatalog {
             voiceId.startsWith("kitten-") -> "kokoro"
             voiceId.startsWith("pocket-") -> "pocket"
             voiceId.startsWith("phonon-") -> "phonon"
+            voiceId.startsWith("moss-ptbr-") -> "moss"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"
             else -> fallbackMotor
         }

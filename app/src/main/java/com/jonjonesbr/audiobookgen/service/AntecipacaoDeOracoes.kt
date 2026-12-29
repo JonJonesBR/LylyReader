@@ -123,7 +123,7 @@ internal class AntecipacaoDeOracoes(
     ) {
         val ctx = ContextoAntecipacao(vozNarrador, motorNarrador, ritmo, synthesizer)
         val usaAntecipacaoContinua = vozNarrador.startsWith("supertonic-") ||
-            vozNarrador.startsWith("pocket-") || vozNarrador.startsWith("phonon-")
+            vozNarrador.startsWith("pocket-") || vozNarrador.startsWith("phonon-") || vozNarrador.startsWith("moss-ptbr-")
         if (usaAntecipacaoContinua) {
             garantirAntecipacao(ctx)
         } else {
@@ -393,7 +393,7 @@ internal class AntecipacaoDeOracoes(
         val segundo = unidades.getOrNull(1)
             ?.takeUnless {
                 alvo.voz.startsWith("supertonic-") || alvo.voz.startsWith("pocket-") ||
-                    alvo.voz.startsWith("phonon-")
+                    alvo.voz.startsWith("phonon-") || alvo.voz.startsWith("moss-ptbr-")
             }
         val jobPrimeiro = async(Dispatchers.IO) {
             synthesizer.synthesize(primeiro.textoParaSintese, alvo.voz, alvo.ritmo)

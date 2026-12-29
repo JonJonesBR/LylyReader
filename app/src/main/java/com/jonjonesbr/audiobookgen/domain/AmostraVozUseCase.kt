@@ -212,6 +212,17 @@ class AmostraVozUseCase(
             }
         }
 
+        if (motorEfetivo == "moss") {
+            val sampleText = texto.ifBlank {
+                VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)
+                    ?: "Olá, esta é uma amostra da voz MOSS PT-BR."
+            }
+            val synthesizer = com.jonjonesbr.audiobookgen.tts.MossTtsSynthesizer(app)
+            val caminho = withContext(Dispatchers.IO) { synthesizer.synthesize(sampleText, voz, ritmo) }
+            return if (caminho != null) ResultadoAmostra.Pronta(caminho)
+            else falhaDaVozLocal(voz, "moss", synthesizer.ultimoErro())
+        }
+
         if (motorEfetivo == "phonon") {
             val sampleText = texto.ifBlank {
                 VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)

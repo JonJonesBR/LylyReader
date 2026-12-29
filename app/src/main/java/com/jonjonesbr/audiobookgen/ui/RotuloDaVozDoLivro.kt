@@ -17,6 +17,7 @@ internal fun rotuloDaVozDoLivro(vozId: String, motor: String, android: String): 
 private fun rotuloDoMotor(motor: String, android: String): String? = when (motor) {
     "pocket" -> "Pocket TTS"
     "phonon" -> "Phonon"
+    "moss" -> "MOSS Nano"
     "onnx" -> "Supertonic 2"
     "kokoro" -> "Kokoro / Piper"
     "edge" -> "Edge"

@@ -1,0 +1,69 @@
+package com.jonjonesbr.audiobookgen.tts
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.util.Log
+import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/** Síntese MOSS isolada para proteger o player e a interface de falhas do ONNX Runtime. */
+class MossSynthService : Service() {
+    private val lock = ReentrantLock()
+    private var model: MossNative? = null
+    private val foreground = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
+
+    private val binder = object : IMossSynthService.Stub() {
+        @Suppress("TooGenericExceptionCaught")
+        override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String {
+            foreground.comecar(paraReproducao)
+            val cancelarVigia = vigiarSintese(this@MossSynthService)
+            return try {
+                lock.withLock { comPrioridadeDeSintese { gerar(text, voiceId, File(outPath)) } }
+                ""
+            } catch (error: Throwable) {
+                Log.e(TAG, "MOSS synthesis failed (voice=$voiceId)", error)
+                lock.withLock { runCatching { model?.close() }; model = null }
+                error.message ?: "erro na síntese MOSS"
+            } finally {
+                cancelarVigia()
+                foreground.terminar()
+            }
+        }
+    }
+
+    private fun gerar(text: String, voiceId: String, output: File) {
+        output.parentFile?.mkdirs()
+        if (textoSemFala(text)) {
+            output.writeBytes(SilentWav.bytes(SILENCE_MS))
+            return
+        }
+        check(MossModelManager.isProntoParaVoz(this, voiceId)) { "Voz MOSS PT-BR indisponível" }
+        val native = model ?: MossNative(MossModelManager.pastaDoModelo(this).absolutePath).also { model = it }
+        val pcm = native.synthesize(text, voiceId)
+        require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
+        GravadorWavMono(output, MossVozes.SAMPLE_RATE).use { writer ->
+            writer.escrever(pcm)
+            writer.finalizar()
+        }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        foreground.aoTimeout()
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onDestroy() {
+        foreground.encerrar()
+        lock.withLock { runCatching { model?.close() }; model = null }
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val TAG = "MossSynthService"
+        const val NOTIFICATION_ID = 2012
+        const val SILENCE_MS = 400
+    }
+}

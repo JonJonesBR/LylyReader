@@ -336,6 +336,7 @@ object GuidedVoiceOptionsDialog {
         "onnx" -> "Supertonic"
         "pocket" -> "Pocket TTS"
         "phonon" -> "Phonon"
+        "moss" -> "MOSS Nano"
         "kokoro" -> "Kokoro"
         "piper" -> "Piper"
         "gemini" -> "Gemini"

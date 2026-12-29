@@ -139,7 +139,7 @@ def get_tts_workers(motor: Optional[str] = None) -> int:
         return OPENROUTER_TTS_WORKERS
     elif motor == "elevenlabs":
         return ELEVENLABS_TTS_WORKERS
-    elif motor in ("onnx", "android", "kokoro", "pocket", "phonon"):
+    elif motor in ("onnx", "android", "kokoro", "pocket", "phonon", "moss"):
         return 1
     return TTS_WORKERS
 
@@ -154,7 +154,7 @@ def get_chunk_limite(motor: Optional[str] = None) -> int:
         return ELEVENLABS_CHUNK_LIMITE
     elif motor in ("onnx", "android", "kokoro"):
         return ONNX_CHUNK_LIMITE
-    elif motor in ("pocket", "phonon"):
+    elif motor in ("pocket", "phonon", "moss"):
         return POCKET_CHUNK_LIMITE
     return CHUNK_LIMITE
 

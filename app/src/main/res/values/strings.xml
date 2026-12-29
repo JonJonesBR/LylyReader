@@ -906,13 +906,18 @@
     <string name="settings_timbre_title">Voice pitch</string>
     <string name="settings_timbre_desc">Deeper or higher voices and softer treble, to your taste. Works with any voice.</string>
     <string name="btn_timbre">Adjust tone</string>
-    <string name="clone_title">Cloned voices (Pocket TTS)</string>
-    <string name="clone_desc">Create a voice from a short recording or audio file of your own (mp3, m4a, ogg, wav, flac…). The reference never leaves this device.</string>
+    <string name="clone_title">Cloned voices</string>
+    <string name="clone_desc">Create a Pocket TTS or MOSS TTS voice from a short recording or audio file. The reference stays on this device.</string>
     <string name="btn_clone_create">Create a cloned voice</string>
     <string name="btn_clone_manage">My cloned voices</string>
     <string name="clone_consent_title">Before you clone a voice</string>
     <string name="clone_consent_message">The recording or audio file you use as a reference stays only on this device: it is not sent to any server. Use only a voice you have the rights to or the explicit, lawful consent of the person who owns it. Imitating someone without their consent is prohibited. Audio created this way is synthetic and must not be presented as a real recording of that person.</string>
     <string name="clone_consent_check">I own this voice or have the owner\'s explicit and lawful consent to use it.</string>
+    <string name="clone_engine_title">Choose a voice cloning engine</string>
+    <string name="clone_engine_pocket">Pocket TTS</string>
+    <string name="clone_engine_moss">MOSS TTS · Brazilian Portuguese</string>
+    <string name="clone_record_hint_moss">Read the text below. 5 to 8 seconds is ideal. Recording stops by itself at 30 s; the app uses up to 8 seconds.</string>
+    <string name="clone_audio_ok_moss">Reference ready: %1$.1f s (up to 8 seconds is used)</string>
     <string name="clone_continue">Continue</string>
     <string name="clone_source_title">Reference audio</string>
     <string name="clone_source_record">Record now</string>
@@ -936,6 +941,7 @@
     <string name="clone_record_status_great">Great length for the voice.</string>
     <string name="clone_quality_title">Recording warnings</string>
     <string name="clone_quality_short">Too short: there is little speech to pick a good stretch from. Ideal: 10 to 15 seconds.</string>
+    <string name="clone_quality_short_moss">Too short: the reference must be at least 3 seconds. Ideal length is 5 to 8 seconds.</string>
     <string name="clone_quality_low">Low voice level: bring the phone closer to your mouth.</string>
     <string name="clone_quality_clipped">The sound is distorted (clipping). Move the phone away or speak more softly.</string>
     <string name="clone_quality_silent">There is a lot of silence in the recording.</string>
@@ -1741,6 +1747,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="dl_tipo_tinyvoca">light and fast voices</string>
     <string name="dl_tipo_kitten">compact neural voices</string>
     <string name="dl_tipo_phonon">best voices for guided reading and audiobooks</string>
+    <string name="dl_tipo_moss">offline Brazilian Portuguese voices and cloning</string>
     <string name="dl_tipo_piper">light and fast</string>
     <string name="dl_tipo_pocket">expressive, allows cloning</string>
     <string name="dl_tipo_mms">simple voice</string>
@@ -1807,6 +1814,8 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_motor_desc_pocket">Expressive voice in Portuguese, English and Spanish; can clone a voice. Downloads %1$d MB per language the first time.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
     <string name="aj_motor_desc_phonon">Best voices currently for guided reading and audiobooks: 37 natural voices in Portuguese, English and Spanish. Free for non-commercial use. Downloads about 84 MB the first time.</string>
+    <string name="aj_motor_nome_moss">MOSS Nano · Portuguese</string>
+    <string name="aj_motor_desc_moss">Offline Brazilian Portuguese voice cloning, with local reference audio. Apache-2.0. Downloads the model on first use.</string>
     <string name="aj_motor_grupo_offline_rec">Recommended offline</string>
     <string name="aj_motor_grupo_offline_rec_desc">Free and offline. Currently the best voices for guided reading and audiobooks.</string>
     <string name="aj_motor_grupo_aparelho">On the device</string>

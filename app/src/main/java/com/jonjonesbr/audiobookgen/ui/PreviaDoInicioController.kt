@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /** Motores que falam no Kotlin e recebem o texto já com o dicionário; os do Python aplicam o dicionário sozinhos. */
-internal val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "android", "elevenlabs")
+internal val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "moss", "android", "elevenlabs")
 
 /** "Ouvir trecho do início" do painel "Gerar audiobook". Não salva preferência nem enfileira nada. */
 class PreviaDoInicioController(

@@ -29,7 +29,7 @@ enum class SuporteDoRitmo { COMPLETO, SEM_AJUSTE, LIMITADO }
  */
 fun suporteDoRitmo(motorEfetivo: String, ritmo: Int): SuporteDoRitmo = when {
     ritmo == RITMO_COMPARACAO -> SuporteDoRitmo.COMPLETO
-    motorEfetivo in setOf("pocket", "phonon", "gemini", "openrouter") -> SuporteDoRitmo.SEM_AJUSTE
+    motorEfetivo in setOf("pocket", "phonon", "moss", "gemini", "openrouter") -> SuporteDoRitmo.SEM_AJUSTE
     motorEfetivo == "elevenlabs" && ElevenLabsTtsEngine.velocidade(ritmo) != ritmo / PERCENTUAL ->
         SuporteDoRitmo.LIMITADO
     else -> SuporteDoRitmo.COMPLETO
