@@ -1,12 +1,48 @@
 package com.jonjonesbr.audiobookgen.util
 
 /** Seções do idioma no seletor, na ordem da tela. [SEM_SECAO] são as do Android, sob o título do idioma. */
-enum class SecaoDaVoz { FAVORITAS, SUAS_VOZES, RECOMENDADAS, NO_APARELHO, ONLINE, SEM_SECAO }
+enum class SecaoDaVoz {
+    FAVORITAS,
+    SUAS_VOZES,
+    RECOMENDADAS,
+    NO_APARELHO,
+    MAIS_MOTORES,
+    ONLINE,
+    SEM_SECAO
+}
+
+/** Perfil curado de destaque na seção [SecaoDaVoz.RECOMENDADAS]. */
+enum class PerfilRecomendacao { EQUILIBRADO, EXPRESSIVO_PT_BR, ULTRALEVE }
 
 data class VozesDaSecao(val secao: SecaoDaVoz, val vozes: List<VoiceOption>)
 
 /** Ordem das vozes dentro de um grupo de idioma no seletor. Não escolhe nem troca a voz. */
 object OrdemDasVozes {
+
+    private val IDS_EQUILIBRADO = setOf(
+        "phonon-ptbr-manuela-lu",
+        "phonon-ptbr-davi",
+        "phonon-en-zoey",
+        "phonon-en-easton",
+        "phonon-es-noa",
+        "phonon-es-marcos"
+    )
+    private val IDS_EXPRESSIVO_PT_BR = setOf("moss-ptbr-iasmin")
+    private val IDS_ULTRALEVE = setOf(
+        "kokoro-pf-dora",
+        "kokoro-pm-alex",
+        "kokoro-en-af-heart",
+        "kokoro-en-am-puck",
+        "kokoro-em-alex"
+    )
+
+    /** Perfil recomendado para destacar os principais motores offline sem sobrecarregar a primeira escolha. */
+    fun perfilRecomendado(voz: VoiceOption): PerfilRecomendacao? = when (voz.id) {
+        in IDS_EQUILIBRADO -> PerfilRecomendacao.EQUILIBRADO
+        in IDS_EXPRESSIVO_PT_BR -> PerfilRecomendacao.EXPRESSIVO_PT_BR
+        in IDS_ULTRALEVE -> PerfilRecomendacao.ULTRALEVE
+        else -> null
+    }
 
     /**
      * Favoritas prontas, demais favoritas, prontas e restantes. A ordem é estável: empates mantêm a ordem
@@ -24,8 +60,9 @@ object OrdemDasVozes {
         !voz.precisaBaixarNoSistema && (NetworkStatus.engineRequiresNetwork(voz.engine) || modeloPronto(voz))
 
     /**
-     * O que a tela mostra no grupo do idioma: seções na ordem de [SecaoDaVoz], sem as vazias. "Prontas antes"
-     * vale dentro de cada seção: uma voz offline por baixar continua acima das online.
+     * O que a tela mostra no grupo do idioma: seções na ordem de [SecaoDaVoz], sem as vazias.
+     * Vozes offline já baixadas ficam em [SecaoDaVoz.NO_APARELHO]; motores offline secundários ainda
+     * não baixados vão recolhidos em [SecaoDaVoz.MAIS_MOTORES], acima das online.
      */
     fun emSecoes(
         vozes: List<VoiceOption>,
@@ -38,9 +75,10 @@ object OrdemDasVozes {
                 it.id in favoritas -> SecaoDaVoz.FAVORITAS
                 it.engine == "android" -> SecaoDaVoz.SEM_SECAO
                 ehPropria(it) -> SecaoDaVoz.SUAS_VOZES
-                it.engine == "phonon" -> SecaoDaVoz.RECOMENDADAS
+                perfilRecomendado(it) != null -> SecaoDaVoz.RECOMENDADAS
                 NetworkStatus.engineRequiresNetwork(it.engine) -> SecaoDaVoz.ONLINE
-                else -> SecaoDaVoz.NO_APARELHO
+                modeloPronto(it) -> SecaoDaVoz.NO_APARELHO
+                else -> SecaoDaVoz.MAIS_MOTORES
             }
         }
         return SecaoDaVoz.values().mapNotNull { secao -> porSecao[secao]?.let { VozesDaSecao(secao, it) } }

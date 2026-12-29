@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,17 +52,26 @@ class OrdemDasVozesTest {
 
     @Test fun prontasAntesValeDentroDaSecaoENaoEntreSecoes() {
         val vozes = listOf(
-            voz("online"), voz("por-baixar", motor = "onnx"), voz("baixada", motor = "onnx"),
-            voz("sistema", motor = "android"), voz("minha", motor = "pocket"), voz("fav")
+            voz("online"),
+            voz("por-baixar", motor = "onnx"),
+            voz("baixada", motor = "onnx"),
+            voz("sistema", motor = "android"),
+            voz("minha", motor = "pocket"),
+            voz("fav"),
+            voz("phonon-ptbr-manuela-lu", motor = "phonon"),
+            voz("kokoro-pf-dora", motor = "kokoro")
         )
 
-        val secoes = OrdemDasVozes.emSecoes(vozes, setOf("fav"), { it.id == "minha" }) { it.id != "por-baixar" }
+        val prontas = setOf("baixada", "kokoro-pf-dora")
+        val secoes = OrdemDasVozes.emSecoes(vozes, setOf("fav"), { it.id == "minha" }) { it.id in prontas }
 
         assertEquals(
             listOf(
                 SecaoDaVoz.FAVORITAS to listOf("fav"),
                 SecaoDaVoz.SUAS_VOZES to listOf("minha"),
-                SecaoDaVoz.NO_APARELHO to listOf("baixada", "por-baixar"),
+                SecaoDaVoz.RECOMENDADAS to listOf("kokoro-pf-dora", "phonon-ptbr-manuela-lu"),
+                SecaoDaVoz.NO_APARELHO to listOf("baixada"),
+                SecaoDaVoz.MAIS_MOTORES to listOf("por-baixar"),
                 SecaoDaVoz.ONLINE to listOf("online"),
                 SecaoDaVoz.SEM_SECAO to listOf("sistema")
             ),
@@ -69,28 +79,58 @@ class OrdemDasVozesTest {
         )
     }
 
-    @Test fun phononFicaEmRecomendadasAntesDeNoAparelhoMesmoSemDownload() {
+    @Test fun recomendadasPorPerfilFicamAntesDeNoAparelhoEMaisMotoresMesmoSemDownload() {
         val vozes = listOf(
             voz("online"),
             voz("supertonic-pronta", motor = "onnx"),
-            voz("phonon-pendente", motor = "phonon"),
-            voz("phonon-fav", motor = "phonon"),
+            voz("supertonic-pendente", motor = "onnx"),
+            voz("phonon-ptbr-manuela-lu", motor = "phonon"),
+            voz("phonon-ptbr-isadora", motor = "phonon"),
+            voz("moss-ptbr-iasmin", motor = "moss"),
+            voz("kokoro-pf-dora", motor = "kokoro"),
+            voz("phonon-ptbr-davi", motor = "phonon"),
             voz("minha", motor = "pocket")
         )
 
         val secoes = OrdemDasVozes.emSecoes(
-            vozes, setOf("phonon-fav"), { it.id == "minha" }
+            vozes, setOf("phonon-ptbr-davi"), { it.id == "minha" }
         ) { it.id == "supertonic-pronta" }
 
         assertEquals(
             listOf(
-                SecaoDaVoz.FAVORITAS to listOf("phonon-fav"),
+                SecaoDaVoz.FAVORITAS to listOf("phonon-ptbr-davi"),
                 SecaoDaVoz.SUAS_VOZES to listOf("minha"),
-                SecaoDaVoz.RECOMENDADAS to listOf("phonon-pendente"),
+                SecaoDaVoz.RECOMENDADAS to listOf("phonon-ptbr-manuela-lu", "moss-ptbr-iasmin", "kokoro-pf-dora"),
                 SecaoDaVoz.NO_APARELHO to listOf("supertonic-pronta"),
+                SecaoDaVoz.MAIS_MOTORES to listOf("supertonic-pendente", "phonon-ptbr-isadora"),
                 SecaoDaVoz.ONLINE to listOf("online")
             ),
             secoes.map { it.secao to ids(it.vozes) }
         )
+    }
+
+    @Test fun perfilRecomendadoClassificaEquilibradoExpressivoEUltraleve() {
+        assertEquals(
+            PerfilRecomendacao.EQUILIBRADO,
+            OrdemDasVozes.perfilRecomendado(voz("phonon-ptbr-manuela-lu", motor = "phonon"))
+        )
+        assertEquals(
+            PerfilRecomendacao.EQUILIBRADO,
+            OrdemDasVozes.perfilRecomendado(voz("phonon-en-zoey", idioma = "en-US", motor = "phonon"))
+        )
+        assertEquals(
+            PerfilRecomendacao.EXPRESSIVO_PT_BR,
+            OrdemDasVozes.perfilRecomendado(voz("moss-ptbr-iasmin", motor = "moss"))
+        )
+        assertEquals(
+            PerfilRecomendacao.ULTRALEVE,
+            OrdemDasVozes.perfilRecomendado(voz("kokoro-pf-dora", motor = "kokoro"))
+        )
+        assertEquals(
+            PerfilRecomendacao.ULTRALEVE,
+            OrdemDasVozes.perfilRecomendado(voz("kokoro-em-alex", idioma = "es-ES", motor = "kokoro"))
+        )
+        assertNull(OrdemDasVozes.perfilRecomendado(voz("supertonic-v3-f1", motor = "onnx")))
+        assertNull(OrdemDasVozes.perfilRecomendado(voz("phonon-ptbr-isadora", motor = "phonon")))
     }
 }

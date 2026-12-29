@@ -10,6 +10,7 @@ import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.OrdemDasVozes
+import com.jonjonesbr.audiobookgen.util.PerfilRecomendacao
 import com.jonjonesbr.audiobookgen.util.SecaoDaVoz
 import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -73,6 +74,9 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         private const val STATE_CATEGORY = "voice_sheet_category"
         private const val STATE_SELECTED_VOICE = "voice_sheet_selected_voice_state"
         private const val STATE_OTHER_LANGUAGES_EXPANDED = "voice_sheet_other_languages_expanded"
+        private const val STATE_MORE_ENGINES_EXPANDED = "voice_sheet_more_engines_expanded"
+        private const val SECTION_KEY_OTHER_LANGUAGES = "outras_idiomas"
+        private const val SECTION_KEY_MORE_ENGINES = "mais_motores"
         internal const val RESULT_ACTION = "action"
         internal const val ACTION_SELECT = "select"
         internal const val ACTION_PREVIEW = "preview"
@@ -174,6 +178,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private var filtroVozes = ""
     private var filtroCategoria = FiltroCategoria.TODAS
     private var outrasVozesExpandidas = false
+    private var maisMotoresExpandidos = false
     private var tvVazio: TextView? = null
 
     internal val comparador = ComparadorDeVozes()
@@ -185,6 +190,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         outState.putString(STATE_CATEGORY, filtroCategoria.name)
         outState.putString(STATE_SELECTED_VOICE, selectedVoiceId)
         outState.putBoolean(STATE_OTHER_LANGUAGES_EXPANDED, outrasVozesExpandidas)
+        outState.putBoolean(STATE_MORE_ENGINES_EXPANDED, maisMotoresExpandidos)
         super.onSaveInstanceState(outState)
     }
 
@@ -250,14 +256,19 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         val grupos = agruparVozesAtuais()
         outrasVozesExpandidas = savedInstanceState?.getBoolean(STATE_OTHER_LANGUAGES_EXPANDED)
             ?: grupos.recomendadas.isEmpty()
+        maisMotoresExpandidos = savedInstanceState?.getBoolean(STATE_MORE_ENGINES_EXPANDED) ?: false
         filtroCategoria = savedInstanceState?.getString(STATE_CATEGORY)
             ?.let { nome -> FiltroCategoria.values().firstOrNull { it.name == nome } }
             ?: FiltroCategoria.TODAS
         tvVazio = view.findViewById(R.id.tvVozesVazio)
 
-        val adapter = VoiceAdapter(grupos, outrasVozesExpandidas) { expanded ->
-            outrasVozesExpandidas = expanded
-        }
+        val adapter = VoiceAdapter(
+            grupos = grupos,
+            inicialmenteExpandido = outrasVozesExpandidas,
+            inicialmenteMaisMotoresExpandidos = maisMotoresExpandidos,
+            aoAlterarExpansao = { expanded -> outrasVozesExpandidas = expanded },
+            aoAlterarMaisMotores = { expanded -> maisMotoresExpandidos = expanded }
+        )
         adapterDasVozes = adapter
         view.findViewById<RecyclerView>(R.id.rvVozes).apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -480,7 +491,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         data class Section(
             val label: String,
             val expandable: Boolean = false,
-            val expanded: Boolean = false
+            val expanded: Boolean = false,
+            val expandKey: String? = null
         ) : VoiceRow()
 
         /** [comIdioma]: mostra o idioma na linha 2; [mostrarConexao]: mostra "offline"/"precisa de internet". */
@@ -495,10 +507,13 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private inner class VoiceAdapter(
         private var grupos: com.jonjonesbr.audiobookgen.util.GruposVozesPorIdioma,
         inicialmenteExpandido: Boolean,
-        private val aoAlterarExpansao: (Boolean) -> Unit
+        inicialmenteMaisMotoresExpandidos: Boolean,
+        private val aoAlterarExpansao: (Boolean) -> Unit,
+        private val aoAlterarMaisMotores: (Boolean) -> Unit
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         private var outrasExpandidas = inicialmenteExpandido
+        private var maisMotoresExpandidos = inicialmenteMaisMotoresExpandidos
         private var query = ""
         private var categoria = FiltroCategoria.TODAS
         private var items: List<VoiceRow> = emptyList()
@@ -610,8 +625,13 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
             holder.itemView.setOnClickListener {
                 if (section.expandable) {
-                    outrasExpandidas = !outrasExpandidas
-                    aoAlterarExpansao(outrasExpandidas)
+                    if (section.expandKey == SECTION_KEY_MORE_ENGINES) {
+                        maisMotoresExpandidos = !maisMotoresExpandidos
+                        aoAlterarMaisMotores(maisMotoresExpandidos)
+                    } else {
+                        outrasExpandidas = !outrasExpandidas
+                        aoAlterarExpansao(outrasExpandidas)
+                    }
                     rebuildRows()
                 }
             }
@@ -670,9 +690,24 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             OrdemDasVozes.emSecoes(recomendadas, favoritas, ::ehPropria, ::isModeloPronto).forEach { grupo ->
                 val semSecao = grupo.secao == SecaoDaVoz.SEM_SECAO
                 val comConexao = semSecao || grupo.secao == SecaoDaVoz.FAVORITAS
-                result += VoiceRow.Section(tituloDaSecao(grupo.secao))
-                result += grupo.vozes.map {
-                    linhaDaVoz(it, comIdioma = it.engine == "android", mostrarConexao = comConexao)
+                if (grupo.secao == SecaoDaVoz.MAIS_MOTORES) {
+                    val expandido = !semFiltro || maisMotoresExpandidos
+                    result += VoiceRow.Section(
+                        label = getString(R.string.voice_section_mais_motores_count, grupo.vozes.size),
+                        expandable = semFiltro,
+                        expanded = expandido,
+                        expandKey = SECTION_KEY_MORE_ENGINES
+                    )
+                    if (expandido) {
+                        result += grupo.vozes.map {
+                            linhaDaVoz(it, comIdioma = false, mostrarConexao = false)
+                        }
+                    }
+                } else {
+                    result += VoiceRow.Section(tituloDaSecao(grupo.secao))
+                    result += grupo.vozes.map {
+                        linhaDaVoz(it, comIdioma = it.engine == "android", mostrarConexao = comConexao)
+                    }
                 }
             }
 
@@ -682,7 +717,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 result += VoiceRow.Section(
                     label = getString(R.string.voice_other_languages_count, ordenadas.size),
                     expandable = semFiltro,
-                    expanded = expandido
+                    expanded = expandido,
+                    expandKey = SECTION_KEY_OTHER_LANGUAGES
                 )
                 if (expandido) {
                     result += ordenadas.map { linhaDaVoz(it, comIdioma = true, mostrarConexao = true) }
@@ -714,6 +750,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             SecaoDaVoz.SUAS_VOZES -> getString(R.string.voice_section_suas)
             SecaoDaVoz.RECOMENDADAS -> getString(R.string.voice_section_recomendadas)
             SecaoDaVoz.NO_APARELHO -> getString(R.string.voice_section_aparelho)
+            SecaoDaVoz.MAIS_MOTORES -> getString(R.string.voice_section_mais_motores)
             SecaoDaVoz.ONLINE -> getString(R.string.voice_section_online)
             SecaoDaVoz.SEM_SECAO -> getString(
                 R.string.voice_recommended_for_language,
@@ -759,9 +796,9 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             holder.favoriteBtn.setOnClickListener { alternarFavorita(row.option.id) }
         }
 
-        // Identidade estável da linha: seção pelo rótulo, voz pelo id.
+        // Identidade estável da linha: seção pela chave/rótulo, voz pelo id.
         private fun chaveDaLinha(row: VoiceRow): String = when (row) {
-            is VoiceRow.Section -> "s:${row.label}"
+            is VoiceRow.Section -> "s:${row.expandKey ?: row.label}"
             is VoiceRow.Voice -> "v:${row.option.id}"
         }
 
@@ -780,6 +817,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                         query,
                         voice.nomeExibido(requireContext()),
                         rotuloDoMotor(voice),
+                        rotuloDePerfilRecomendado(requireContext(), voice),
                         nomeDoIdioma(voice.language),
                         voice.language
                     )
@@ -829,6 +867,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             return TextoDaListaDeVozes.linhaDeDetalhe(
                 if (comIdioma) rotuloDoIdioma(voice.language) else null,
                 rotuloDoMotor(voice),
+                rotuloDePerfilRecomendado(requireContext(), voice),
                 if (voice.generoConhecido) {
                     getString(if (voice.isMale) R.string.voice_gender_male else R.string.voice_gender_female)
                 } else {
@@ -934,5 +973,15 @@ private fun rotuloDeRitmoMedido(
     RitmoMedidoMotor.TEMPO_REAL -> context.getString(R.string.voz_ritmo_tempo_real)
     RitmoMedidoMotor.MODERADO -> context.getString(R.string.voz_ritmo_moderado)
     RitmoMedidoMotor.LENTO -> context.getString(R.string.voz_ritmo_lento)
+    null -> null
+}
+
+private fun rotuloDePerfilRecomendado(
+    context: android.content.Context,
+    voice: VoiceOption
+): String? = when (OrdemDasVozes.perfilRecomendado(voice)) {
+    PerfilRecomendacao.EQUILIBRADO -> context.getString(R.string.voice_perfil_equilibrado)
+    PerfilRecomendacao.EXPRESSIVO_PT_BR -> context.getString(R.string.voice_perfil_expressivo_ptbr)
+    PerfilRecomendacao.ULTRALEVE -> context.getString(R.string.voice_perfil_ultraleve)
     null -> null
 }
