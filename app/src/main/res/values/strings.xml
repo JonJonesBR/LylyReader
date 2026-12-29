@@ -313,6 +313,19 @@
     <string name="formatos_suportados">EPUB · PDF · TXT · MD · DOC · DOCX · MOBI · AZW3 · FB2 · HTML</string>
     <string name="hint_gemini_key">AIza...</string>
     <string name="hint_elevenlabs_key">sk_...</string>
+    <string name="label_openai_url">Server URL (base or /v1/audio/speech)</string>
+    <string name="hint_openai_url">https://api.openai.com/v1 or http://192.168.1.10:8880</string>
+    <string name="label_openai_key">API key (optional for local servers)</string>
+    <string name="hint_openai_key">sk-...</string>
+    <string name="label_openai_model">Model (empty = gpt-4o-mini-tts)</string>
+    <string name="hint_openai_model">gpt-4o-mini-tts</string>
+    <string name="label_openai_voices">Custom voices (optional, comma-separated)</string>
+    <string name="hint_openai_voices">Empty = OpenAI defaults (alloy, coral, nova…)</string>
+    <string name="label_openai_instructions">Style instructions (optional)</string>
+    <string name="hint_openai_instructions">e.g. Calm, expressive audiobook narration</string>
+    <string name="btn_salvar_openai_config">Save server settings</string>
+    <string name="toast_openai_config_saved">Server settings saved</string>
+    <string name="toast_openai_config_removed">Server settings cleared</string>
     <string name="settings_help_pause_title">Pause between blocks</string>
     <string name="settings_help_pause_message">Controls the silence inserted between paragraphs during narration.\n\n• 0ms: no pause, continuous reading.\n• 300-600ms: natural pause, recommended for most texts.\n• 900-1500ms: longer pauses, useful for technical texts or studying.\n\nLonger pauses slightly increase audio generation time.</string>
     <string name="settings_help_cache_title">Audio cache</string>
@@ -417,6 +430,7 @@
     </plurals>
     <string name="toast_erro_exportar_capitulos">Couldn\'t export the chapters: %1$s</string>
     <string name="toast_elevenlabs_configure_key">Configure your ElevenLabs API key in Settings to use this voice.</string>
+    <string name="toast_openai_configure">Configure the OpenAI-compatible server URL in Settings to use this voice.</string>
     <string name="toast_clean_text_exported">Clean text exported.</string>
     <string name="toast_clean_text_export_error">Could not export the text. Check disk space and try again.</string>
     <string name="btn_excluir_ocorrencias">Remove phrase</string>
@@ -1585,6 +1599,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_tts_gemini_invalida">The Gemini key is missing or invalid.</string>
     <string name="erro_tts_elevenlabs_recusada">The ElevenLabs key was refused. Check the key saved in Settings.</string>
     <string name="erro_tts_elevenlabs_invalida">The ElevenLabs key is missing or invalid.</string>
+    <string name="erro_tts_openai_recusada">The OpenAI-compatible server refused the key. Check the key saved in Settings.</string>
+    <string name="erro_tts_openai_http_publico">Plain HTTP is only allowed for local network addresses. Use HTTPS for public servers.</string>
+    <string name="erro_tts_openai_url_invalida">The OpenAI-compatible server URL is missing or invalid.</string>
     <string name="erro_tts_openrouter_recusada">The OpenRouter key is missing or was refused. Check the key saved in Settings.</string>
     <string name="erro_tts_voz_temporariamente_indisponivel">The selected voice is temporarily unavailable.</string>
     <string name="erro_tts_voz_nao_disponivel">The selected voice is not available in this engine.</string>
@@ -1804,11 +1821,14 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_motor_nome_edge">Microsoft Edge</string>
     <string name="aj_motor_nome_gemini">Gemini (Google)</string>
     <string name="aj_motor_nome_elevenlabs">ElevenLabs</string>
+    <string name="aj_motor_nome_openai">OpenAI / Local server</string>
     <string name="aj_selo_conta">Needs a key from your account on the website</string>
+    <string name="aj_selo_openai_servidor">OpenAI API or compatible server on your network</string>
     <string name="aj_motor_desc_android">The voices already on the phone.</string>
     <string name="aj_motor_desc_edge">Microsoft voices, over the internet.</string>
     <string name="aj_motor_desc_gemini">Very natural voice; limited free use.</string>
     <string name="aj_motor_desc_elevenlabs">ElevenLabs voices.</string>
+    <string name="aj_motor_desc_openai">Works with OpenAI (gpt-4o-mini-tts) and self-hosted /v1/audio/speech servers (Kokoro-FastAPI, Speaches, Chatterbox, etc.).</string>
     <string name="aj_motor_desc_onnx">Natural offline voices in Portuguese, English and Spanish.</string>
     <string name="aj_motor_desc_kokoro">Lightweight, fast voices (Paradee and Piper) in Portuguese, English and Spanish. Downloads a pack starting at %1$d MB the first time.</string>
     <string name="aj_motor_desc_pocket">Expressive voice in Portuguese, English and Spanish; can clone a voice. Downloads %1$d MB per language the first time.</string>

@@ -17,7 +17,7 @@ enum class SituacaoDeEspaco { SUFICIENTE, RISCO, INSUFICIENTE, DESCONHECIDO }
 /** Taxa dos blocos gravados por essa [voz] no [motor] efetivo. */
 internal fun bytesPorSegundoDoBloco(voz: String, motor: String): Long = when {
     motor == "edge" -> BYTES_POR_SEGUNDO_EDGE
-    motor == "elevenlabs" -> BYTES_POR_SEGUNDO_ELEVENLABS
+    motor == "elevenlabs" || motor == "openai" -> BYTES_POR_SEGUNDO_ELEVENLABS
     voz.startsWith("supertonic-") -> BYTES_POR_SEGUNDO_SUPERTONIC
     else -> BYTES_POR_SEGUNDO_WAV
 }

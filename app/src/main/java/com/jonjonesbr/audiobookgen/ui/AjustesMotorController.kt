@@ -16,6 +16,9 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
+import com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
+import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.mostrarErro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +46,13 @@ class AjustesMotorController(
     private val layoutElevenLabsKey: LinearLayout = activity.findViewById(R.id.layoutElevenLabsKey)
     private val etElevenLabsKey: EditText = activity.findViewById(R.id.etElevenLabsKey)
     private val btnSalvarChaveElevenLabs: Button = activity.findViewById(R.id.btnSalvarChaveElevenLabs)
+    private val layoutOpenAiConfig: LinearLayout = activity.findViewById(R.id.layoutOpenAiConfig)
+    private val etOpenAiUrl: EditText = activity.findViewById(R.id.etOpenAiUrl)
+    private val etOpenAiKey: EditText = activity.findViewById(R.id.etOpenAiKey)
+    private val etOpenAiModel: EditText = activity.findViewById(R.id.etOpenAiModel)
+    private val etOpenAiVoices: EditText = activity.findViewById(R.id.etOpenAiVoices)
+    private val etOpenAiInstructions: EditText = activity.findViewById(R.id.etOpenAiInstructions)
+    private val btnSalvarOpenAiConfig: Button = activity.findViewById(R.id.btnSalvarOpenAiConfig)
     private val scroll: NestedScrollView = activity.findViewById(R.id.scrollSettings)
 
     /** Mostra o motor salvo, as chaves e os tamanhos dos downloads, sem gravar nada. */
@@ -59,6 +69,7 @@ class AjustesMotorController(
             "moss"       -> R.id.radioMoss
             "android"    -> R.id.radioAndroidTts
             "elevenlabs" -> R.id.radioElevenLabs
+            "openai"     -> R.id.radioOpenAi
             else         -> R.id.radioEdge
         }
         activity.findViewById<android.widget.RadioButton>(radioId).isChecked = true
@@ -66,6 +77,12 @@ class AjustesMotorController(
         etGeminiKey.setText(SecurePreferences.getGeminiKeys(activity))
         layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
         etElevenLabsKey.setText(SecurePreferences.getElevenLabsKey(activity))
+        layoutOpenAiConfig.visibility = if (motor == "openai") View.VISIBLE else View.GONE
+        etOpenAiUrl.setText(appPrefs.openAiTtsUrl)
+        etOpenAiKey.setText(SecurePreferences.getOpenAiTtsKey(activity))
+        etOpenAiModel.setText(appPrefs.openAiTtsModel)
+        etOpenAiVoices.setText(appPrefs.openAiTtsVoices)
+        etOpenAiInstructions.setText(appPrefs.openAiTtsInstructions)
         atualizarMotorAtual(motor)
         carregarTamanhosDoMotor()
     }
@@ -82,10 +99,12 @@ class AjustesMotorController(
                 R.id.radioMoss       -> "moss"
                 R.id.radioAndroidTts -> "android"
                 R.id.radioElevenLabs -> "elevenlabs"
+                R.id.radioOpenAi     -> "openai"
                 else                 -> "edge"
             }
             layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
             layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
+            layoutOpenAiConfig.visibility = if (motor == "openai") View.VISIBLE else View.GONE
             atualizarMotorAtual(motor)
             salvarMotor(motor)
         }
@@ -103,24 +122,35 @@ class AjustesMotorController(
             if (actionId == EditorInfo.IME_ACTION_DONE) btnSalvarChaveElevenLabs.performClick()
             false
         }
+
+        // Configuracao OpenAI-Compativel
+        btnSalvarOpenAiConfig.setOnClickListener { salvarConfigOpenAi() }
     }
 
-    /** Se aberta com extra "focar_chave_gemini"/"focar_chave_elevenlabs" (seleção de voz sem
-     * chave), rola até o campo da chave e o foca — cumpre a promessa do toast de configuração. */
+    /** Se aberta com extra de foco (seleção de voz sem chave/URL), rola até o bloco e foca o campo. */
     fun focarChaveSePedido() {
         val campo = when {
             activity.intent.getBooleanExtra("focar_chave_gemini", false) -> layoutGeminiKey
             activity.intent.getBooleanExtra("focar_chave_elevenlabs", false) -> layoutElevenLabsKey
+            activity.intent.getBooleanExtra("focar_config_openai", false) -> layoutOpenAiConfig
             else -> return
         }
         callbacks.abrirPaginaDoMotor()
+        if (campo === layoutOpenAiConfig) {
+            activity.findViewById<android.widget.RadioButton>(R.id.radioOpenAi).isChecked = true
+            layoutOpenAiConfig.visibility = View.VISIBLE
+        }
         scroll.post {
             val alvo = IntArray(2)
             val conteudo = IntArray(2)
             campo.getLocationInWindow(alvo)
             scroll.getChildAt(0)?.getLocationInWindow(conteudo)
             scroll.smoothScrollTo(0, (alvo[1] - conteudo[1]).coerceAtLeast(0))
-            val edit = if (campo === layoutGeminiKey) etGeminiKey else etElevenLabsKey
+            val edit = when (campo) {
+                layoutGeminiKey -> etGeminiKey
+                layoutOpenAiConfig -> etOpenAiUrl
+                else -> etElevenLabsKey
+            }
             edit.requestFocus()
             val teclado = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                 as? InputMethodManager
@@ -139,6 +169,7 @@ class AjustesMotorController(
             "moss" -> "MOSS Nano"
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
+            "openai" -> "OpenAI"
             else -> "Microsoft"
         }
     }
@@ -219,5 +250,35 @@ class AjustesMotorController(
             ).show()
             SecurePreferences.SaveResult.FAILED -> activity.mostrarErro(R.string.toast_key_secure_save_failed)
         }
+    }
+
+    /** Valida URL (HTTPS ou HTTP local/LAN), grava a chave no Keystore e atualiza vozes personalizadas. */
+    private fun salvarConfigOpenAi() {
+        val url = etOpenAiUrl.text.toString().trim()
+        val chave = etOpenAiKey.text.toString().trim()
+        val modelo = etOpenAiModel.text.toString().trim()
+        val vozes = etOpenAiVoices.text.toString().trim()
+        val instrucoes = etOpenAiInstructions.text.toString().trim()
+        val validacao = if (url.isNotEmpty()) OpenAiCompatibleTtsEngine.validarEndpoint(url) else null
+        if (validacao != null && validacao.isFailure) {
+            val erroRes = TtsErrorMapper.toUserMessageRes(validacao.exceptionOrNull()?.message.orEmpty())
+            activity.mostrarErro(erroRes)
+            return
+        }
+        if (SecurePreferences.setOpenAiTtsKey(activity, chave) == SecurePreferences.SaveResult.FAILED) {
+            activity.mostrarErro(R.string.toast_key_secure_save_failed)
+            return
+        }
+        appPrefs.openAiTtsUrl = url
+        appPrefs.openAiTtsModel = modelo
+        appPrefs.openAiTtsVoices = vozes
+        appPrefs.openAiTtsInstructions = instrucoes
+        VoiceCatalog.atualizarVozesOpenAi(vozes)
+        val toastRes = if (url.isNotEmpty()) {
+            R.string.toast_openai_config_saved
+        } else {
+            R.string.toast_openai_config_removed
+        }
+        Toast.makeText(activity, toastRes, Toast.LENGTH_SHORT).show()
     }
 }

@@ -105,6 +105,8 @@ class LylyApplication : Application() {
         com.jonjonesbr.audiobookgen.tts.AndroidSynthBridge.init(this)
         // Disponibiliza o motor ElevenLabs (API oficial, chave própria do usuário) para o Python.
         com.jonjonesbr.audiobookgen.tts.ElevenLabsSynthBridge.init(this)
+        // Disponibiliza o motor compatível com OpenAI (/v1/audio/speech) para o Python.
+        com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleSynthBridge.init(this)
         // Disponibiliza o motor Kokoro (Sherpa-ONNX local) para o Python — geração de
         // audiobook kokoro via processo isolado :sherpa (V6, T1.3).
         com.jonjonesbr.audiobookgen.tts.KokoroSynthBridge.init(this)
@@ -122,6 +124,7 @@ class LylyApplication : Application() {
             com.jonjonesbr.audiobookgen.tts.PocketCustomVoiceCatalog.registrarTodas(this)
             com.jonjonesbr.audiobookgen.tts.MossCustomVoiceCatalog.registrarTodas(this)
             com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyleCatalog.registrarTodas(this)
+            VoiceCatalog.atualizarVozesOpenAi(com.jonjonesbr.audiobookgen.data.AppPrefs(this).openAiTtsVoices)
         }
         thread(name = "bundled-model-copy") {
             // Estilos de voz Supertonic (F1–F5/M1–M5) embutidos no APK → filesDir/v2.

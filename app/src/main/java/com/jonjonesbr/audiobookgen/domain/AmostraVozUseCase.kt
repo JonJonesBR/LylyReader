@@ -237,6 +237,21 @@ class AmostraVozUseCase(
             }
         }
 
+        if (motorEfetivo == "openai") {
+            val sampleText = texto.ifBlank {
+                VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)
+                    ?: TEXTO_AMOSTRA_PADRAO
+            }
+            val synthesizer = com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsSynthesizer(app)
+            val caminho = withContext(Dispatchers.IO) { synthesizer.synthesize(sampleText, voz, ritmo) }
+            return if (caminho != null) {
+                ResultadoAmostra.Pronta(caminho)
+            } else {
+                val erro = TtsErrorMapper.toUserMessageRes(synthesizer.ultimoErro().orEmpty())
+                ResultadoAmostra.Falha(falhaPeloMotivo(voz, motorEfetivo, app.getString(erro)))
+            }
+        }
+
         // Na comparação o ritmo é o escolhido: a ponte Python da ElevenLabs usaria o ritmo global.
         if (comparar && motorEfetivo == "elevenlabs") {
             val synthesizer = com.jonjonesbr.audiobookgen.tts.ElevenLabsTtsSynthesizer(app)

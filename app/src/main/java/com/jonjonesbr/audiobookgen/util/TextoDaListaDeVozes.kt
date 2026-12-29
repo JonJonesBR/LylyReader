@@ -65,6 +65,7 @@ object TextoDaListaDeVozes {
         "edge" -> "Edge"
         "gemini" -> "Gemini"
         "elevenlabs" -> "ElevenLabs"
+        "openai" -> "OpenAI"
         "onnx" -> if (voice.id.startsWith("supertonic-v3-")) "Supertonic 3" else "Supertonic 2"
         "pocket" -> "Pocket"
         "phonon" -> "Phonon"

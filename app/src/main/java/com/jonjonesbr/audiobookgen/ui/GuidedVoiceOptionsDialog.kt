@@ -341,6 +341,7 @@ object GuidedVoiceOptionsDialog {
         "piper" -> "Piper"
         "gemini" -> "Gemini"
         "elevenlabs" -> "ElevenLabs"
+        "openai" -> "OpenAI"
         "edge" -> "Edge"
         "android" -> activity.getString(R.string.guided_options_engine_android)
         else -> motor.replaceFirstChar { it.uppercase() }

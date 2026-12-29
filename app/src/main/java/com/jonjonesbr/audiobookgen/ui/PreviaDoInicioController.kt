@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /** Motores que falam no Kotlin e recebem o texto já com o dicionário; os do Python aplicam o dicionário sozinhos. */
-internal val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "moss", "android", "elevenlabs")
+internal val MOTORES_KOTLIN = setOf("onnx", "kokoro", "pocket", "phonon", "moss", "android", "elevenlabs", "openai")
 
 /** "Ouvir trecho do início" do painel "Gerar audiobook". Não salva preferência nem enfileira nada. */
 class PreviaDoInicioController(
@@ -172,7 +172,12 @@ internal class VerificacaoDaPrevia(private val activity: AppCompatActivity) {
             VoiceCatalog.modeloProntoParaVoz(pedido.voz, activity.applicationContext)
         }
         val semChave = (pedido.motor == "gemini" && SecurePreferences.getGeminiKeys(activity).isBlank()) ||
-            (pedido.motor == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank())
+            (pedido.motor == "elevenlabs" && SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()) ||
+            (
+                pedido.motor == "openai" &&
+                    !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
+                        .estaConfigurado(com.jonjonesbr.audiobookgen.data.AppPrefs(activity).openAiTtsUrl)
+                )
         val motivo = when {
             PythonEngineUseCase.conversaoAtiva() -> R.string.previa_inicio_conversao
             semChave -> R.string.previa_inicio_sem_chave
