@@ -28,8 +28,6 @@ internal object MossModelManager {
             "ffe0e9cfe61741beb1c305471092980cb853bd9bd6e02151d30ae63234a418ae"),
         Arquivo(PT, "tokenizer.model", 470897L,
             "c353ee1479b536bf414c1b247f5542b6607fb8ae91320e5af1781fee200fddff"),
-        Arquivo(CODEC, "moss_audio_tokenizer_decode_full.onnx", 681902L,
-            "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac"),
         Arquivo(CODEC, "moss_audio_tokenizer_decode_shared.data", 44198912L,
             "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad"),
         Arquivo(CODEC, "moss_audio_tokenizer_encode.data", 44507136L,
@@ -37,13 +35,9 @@ internal object MossModelManager {
         Arquivo(CODEC, "moss_audio_tokenizer_encode.onnx", 815775L,
             "eadea4a645abdcf98714c7aead122ee2ce7da6e080f9f80b977cd1ca8e19473a"),
     )
-    @Suppress("MagicNumber") // Tamanhos exatos da revisão fixada, em bytes.
-    private val recursos = mapOf(
-        "decode_step.onnx" to 296817L,
-        "layout.txt" to 3696L,
-        "local_fixed_sampled_frame.onnx" to 473278L,
-        "prefill.onnx" to 288639L,
-        "prompts.txt" to 10186L,
+    private val recursos = listOf(
+        "decode_step.onnx", "layout.txt", "local_fixed_sampled_frame.onnx",
+        "prefill.onnx", "prompts.txt", "stream.onnx"
     )
     val bytesDoPacote = arquivos.sumOf { it.bytes }
 
@@ -52,7 +46,6 @@ internal object MossModelManager {
     fun isReady(ctx: Context): Boolean {
         val dir = pastaDoModelo(ctx)
         return File(dir, PESOS).length() == TAMANHO_PESOS &&
-            recursos.all { (nome, bytes) -> File(dir, nome).length() == bytes } &&
             arquivos.all { it.nome == "pytorch_model.bin" || File(dir, it.nome).length() == it.bytes }
     }
 
@@ -72,15 +65,19 @@ internal object MossModelManager {
         }
     }
 
+    // Os grafos vêm do APK. Atualiza também uma instalação anterior, sem baixar os pesos de novo.
+    fun prepararPasta(ctx: Context): File = pastaDoModelo(ctx).also { dir ->
+        for (nome in recursos) {
+            val dados = ctx.assets.open("moss/$nome").use { it.readBytes() }
+            atualizarRecursoMoss(File(dir, nome), dados)
+        }
+    }
+
     private suspend fun instalar(ctx: Context, progresso: (Float) -> Unit) {
         val dir = pastaDoModelo(ctx)
         dir.mkdirs()
         File(dir, PESOS).delete()
-        for (nome in recursos.keys) {
-            ctx.assets.open("moss/$nome").use { input ->
-                File(dir, nome).outputStream().use { input.copyTo(it) }
-            }
-        }
+        prepararPasta(ctx)
         var completo = 0L
         for (item in arquivos) {
             val destino = File(dir, item.nome)
@@ -111,5 +108,16 @@ internal object MossModelManager {
         } finally {
             tmp.delete()
         }
+    }
+}
+
+internal fun atualizarRecursoMoss(destino: File, dados: ByteArray) {
+    if (destino.length() == dados.size.toLong() && destino.readBytes().contentEquals(dados)) return
+    val tmp = File.createTempFile("moss", ".tmp", destino.parentFile)
+    try {
+        tmp.writeBytes(dados)
+        if (!tmp.renameTo(destino)) throw IOException("Falha ao atualizar recurso MOSS.")
+    } finally {
+        tmp.delete()
     }
 }

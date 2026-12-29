@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <random>
 #include <sstream>
@@ -14,12 +15,16 @@ namespace moss {
 using Codes = std::vector<int32_t>;
 using Tensors = std::vector<Ort::Value>;
 
-inline Ort::SessionOptions options() {
+inline Ort::SessionOptions options(bool repeated) {
     Ort::SessionOptions opts;
-    opts.SetIntraOpNumThreads(2);
+    // Na geração há dois grafos em paralelo (códigos e codec). Cada um
+    // reaproveita os buffers dos blocos, sem criar mais uma equipe de threads.
+    opts.SetIntraOpNumThreads(repeated ? 1 : 2);
     opts.SetInterOpNumThreads(1);
-    opts.DisableCpuMemArena();
-    opts.DisableMemPattern();
+    if (!repeated) {
+        opts.DisableCpuMemArena();
+        opts.DisableMemPattern();
+    }
     opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
     return opts;
 }
@@ -31,7 +36,8 @@ class Graph {
     std::vector<Ort::AllocatedStringPtr> names;
     std::vector<const char*> inputs, outputs;
 public:
-    Graph(Ort::Env& env, const std::string& file) : session(env, file.c_str(), options()) {
+    Graph(Ort::Env& env, const std::string& file, bool repeated = false)
+        : session(env, file.c_str(), options(repeated)) {
         Ort::AllocatorWithDefaultOptions allocator;
         for (size_t i = 0; i < session.GetInputCount(); ++i) {
             names.push_back(session.GetInputNameAllocated(i, allocator));
@@ -57,6 +63,81 @@ Ort::Value tensor(T* data, std::initializer_list<int64_t> dims) {
     for (auto dim : dims) n *= dim;
     return Ort::Value::CreateTensor<T>(cpu, data, n, dims.begin(), dims.size());
 }
+
+// Cada frase tem seu próprio histórico do codec. Enquanto o modelo calcula o
+// próximo bloco, uma única tarefa converte o anterior de códigos para áudio.
+class AudioDecoder {
+    static constexpr int framesPerBlock = 16; // 1,28 s a 12,5 quadros/s.
+    Graph& decoder;
+    int32_t first = 0;
+    float empty = 0;
+    Tensors past;
+    std::vector<float> mono;
+    Codes block;
+    // Destruído primeiro: também espera pelo trabalho em caso de exceção em generate.
+    std::future<void> pending;
+
+    void decode(Codes& codes) {
+        int32_t frames = static_cast<int32_t>(codes.size() / 16);
+        Tensors in;
+        in.push_back(tensor(codes.data(), {1, frames, 16}));
+        in.push_back(tensor(&frames, {1}));
+        for (auto& value : past) in.push_back(std::move(value));
+        auto result = decoder.run(in);
+        if (result.size() != past.size() + 2)
+            throw std::runtime_error("Histórico do codec MOSS incompatível");
+        const auto shape = result[0].GetTensorTypeAndShapeInfo().GetShape();
+        const int length = result[1].GetTensorData<int32_t>()[0];
+        if (shape.size() != 3 || shape[0] != 1 || shape[1] != 2 ||
+            length != frames * 3840 || length > shape[2])
+            throw std::runtime_error("Saída MOSS inválida");
+        const auto samples = result[0].GetTensorData<float>();
+        for (int i = 0; i < length; ++i)
+            mono.push_back((samples[i] + samples[shape[2] + i]) * .5f);
+        for (size_t i = 0; i < past.size(); ++i) past[i] = std::move(result[i + 2]);
+    }
+
+    void wait() {
+        if (pending.valid()) pending.get();
+    }
+
+public:
+    explicit AudioDecoder(Graph& graph) : decoder(graph) {
+        // Quatro posições dos transformers e doze camadas de atenção do codec.
+        for (int i = 0; i < 4; ++i) past.push_back(tensor(&first, {1}));
+        for (int i = 0; i < 12; ++i) {
+            past.push_back(tensor(&first, {1}));
+            past.push_back(tensor(&empty, {1, 4, 0, 64}));
+            past.push_back(tensor(&empty, {1, 4, 0, 64}));
+            past.push_back(tensor(&first, {1, 0}));
+        }
+    }
+
+    void append(const int32_t* tokens) {
+        block.insert(block.end(), tokens, tokens + 16);
+        if (block.size() < framesPerBlock * 16) return;
+        wait();
+        Codes next;
+        next.swap(block);
+        pending = std::async([this, codes = std::move(next)]() mutable { decode(codes); });
+    }
+
+    std::vector<float> finish() {
+        wait();
+        if (!block.empty()) decode(block);
+        if (mono.empty()) throw std::runtime_error("MOSS não gerou áudio");
+        // Filtra uma única vez a 48 kHz, sem criar bordas nas emendas dos blocos.
+        const int length = static_cast<int>(mono.size());
+        std::vector<float> pcm(length / 2);
+        auto at = [&](int i) { return mono[std::clamp(i, 0, length - 1)]; };
+        for (int i = 0; i < length / 2; ++i) {
+            int j = i * 2;
+            pcm[i] = .5f * at(j) + .28125f * (at(j-1) + at(j+1))
+                     - .03125f * (at(j-3) + at(j+3));
+        }
+        return pcm;
+    }
+};
 
 class Engine {
     const std::string dir;
@@ -114,10 +195,11 @@ class Engine {
         return prefill.run(in);
     }
 
-    Codes generate(const Codes& text, const Codes& ref) {
+    std::vector<float> generate(const Codes& text, const Codes& ref) {
         int32_t length;
         auto history = start(text, ref, length);
-        Codes audio, seen(16 * 1024), row(17, 9);
+        AudioDecoder audio(decoder);
+        Codes seen(16 * 1024), row(17, 9);
         std::mt19937 rng(1234);
         std::uniform_real_distribution<float> unit(0.f, 1.f);
         for (int frame = 0; frame < 375; ++frame) {
@@ -131,14 +213,14 @@ class Engine {
             local.push_back(tensor(random, {1}));
             local.push_back(tensor(random + 1, {1, 16}));
             auto result = sample.run(local);
-            if (!result[0].GetTensorData<int32_t>()[0]) return audio;
+            if (!result[0].GetTensorData<int32_t>()[0]) return audio.finish();
             const auto tokens = result[1].GetTensorData<int32_t>();
             for (int i = 0; i < 16; ++i) {
                 if (tokens[i] < 0 || tokens[i] >= 1024) throw std::runtime_error("Código de áudio inválido");
                 seen[i * 1024 + tokens[i]] = 1;
-                audio.push_back(tokens[i]);
                 row[i + 1] = tokens[i];
             }
+            audio.append(tokens);
             Tensors in;
             in.push_back(tensor(row.data(), {1, 1, 17}));
             in.push_back(tensor(&length, {1}));
@@ -151,9 +233,9 @@ class Engine {
 
 public:
     explicit Engine(const std::string& root) :
-        dir(root), prefill(env, dir + "/prefill.onnx"), step(env, dir + "/decode_step.onnx"),
-        sample(env, dir + "/local_fixed_sampled_frame.onnx"),
-        decoder(env, dir + "/moss_audio_tokenizer_decode_full.onnx") {
+        dir(root), prefill(env, dir + "/prefill.onnx"), step(env, dir + "/decode_step.onnx", true),
+        sample(env, dir + "/local_fixed_sampled_frame.onnx", true),
+        decoder(env, dir + "/stream.onnx", true) {
         std::ifstream file(dir + "/prompts.txt");
         for (auto& prompt : prompts) {
             std::string line;
@@ -173,30 +255,7 @@ public:
         }
         if (text.empty() || text.size() > 256 || preset < 0 || preset > 2)
             throw std::runtime_error("Entrada MOSS inválida");
-        auto audio = generate(text, preset ? prompts[2 + preset] : cloned);
-        int32_t frames = static_cast<int32_t>(audio.size() / 16);
-        if (!frames) throw std::runtime_error("MOSS não gerou áudio");
-        Tensors in;
-        in.push_back(tensor(audio.data(), {1, frames, 16}));
-        in.push_back(tensor(&frames, {1}));
-        auto result = decoder.run(in);
-        const auto samples = result[0].GetTensorData<float>();
-        const auto shape = result[0].GetTensorTypeAndShapeInfo().GetShape();
-        const int length = result[1].GetTensorData<int32_t>()[0];
-        if (shape.size() != 3 || shape[1] != 2 || length <= 0 || length > shape[2])
-            throw std::runtime_error("Saída MOSS inválida");
-        // Estéreo 48 kHz -> mono 24 kHz. Filtro passa-baixa antes da decimação.
-        std::vector<float> pcm(length / 2);
-        auto mono = [&](int i) {
-            i = std::clamp(i, 0, length - 1);
-            return (samples[i] + samples[shape[2] + i]) * .5f;
-        };
-        for (int i = 0; i < length / 2; ++i) {
-            int j = i * 2;
-            pcm[i] = .5f * mono(j) + .28125f * (mono(j-1) + mono(j+1))
-                     - .03125f * (mono(j-3) + mono(j+3));
-        }
-        return pcm;
+        return generate(text, preset ? prompts[2 + preset] : cloned);
     }
 };
 } // namespace moss

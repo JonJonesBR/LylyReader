@@ -40,7 +40,7 @@ class MossSynthService : Service() {
             return
         }
         check(MossModelManager.isProntoParaVoz(this, voiceId)) { "Voz MOSS PT-BR indisponível" }
-        val native = model ?: MossNative(MossModelManager.pastaDoModelo(this).absolutePath).also { model = it }
+        val native = model ?: MossNative(MossModelManager.prepararPasta(this).absolutePath).also { model = it }
         val pcm = native.synthesize(text, voiceId)
         require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
         GravadorWavMono(output, MossVozes.SAMPLE_RATE).use { writer ->
