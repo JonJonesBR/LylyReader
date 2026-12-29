@@ -33,8 +33,8 @@ class MotorNeuTtsTest(unittest.TestCase):
         self.assertEqual("neutts", velocidade_motores.rotulo_motor("neutts-ptbr-sofia", "neutts"))
 
     def test_workers_e_limite_de_bloco_neutts(self):
-        self.assertEqual(1, config_android.get_workers("neutts"))
-        self.assertEqual(600, config_android.get_chunk_limite("neutts"))
+        self.assertEqual(1, config_android.get_tts_workers("neutts"))
+        self.assertEqual(config_android.POCKET_CHUNK_LIMITE, config_android.get_chunk_limite("neutts"))
 
 
 if __name__ == "__main__":

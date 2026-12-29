@@ -187,7 +187,7 @@ class NeuTtsSynthService : Service() {
         if (fixa != null) {
             val arquivo = NeuTtsModelManager.arquivoVozFixa(this, fixa)
             if (!arquivo.isFile) throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
-            return VozResolvida(arquivo.absolutePath, fixa.transcricao, fixa.idioma)
+            return VozResolvida(arquivo.absolutePath, fixa.transcript, fixa.idioma)
         }
         val clonada = NeuTtsCustomVoices.find(this, voiceId)
             ?: throw ErroDeSinteseNeuTts("voz NeuTTS não reconhecida: $voiceId")

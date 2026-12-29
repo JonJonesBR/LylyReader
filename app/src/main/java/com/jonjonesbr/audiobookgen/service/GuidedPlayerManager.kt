@@ -272,6 +272,7 @@ class GuidedPlayerManager(
                     palavrasDoTrecho = emptyList()
                 }
             },
+            partesParaTomDasFalas = { perfil.partesParaTomDasFalas(it) },
             aoIniciarPrimeiraParte = { speedVal ->
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }

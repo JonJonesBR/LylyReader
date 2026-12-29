@@ -228,7 +228,7 @@ internal object NeuTtsModelManager {
         return f.isFile && f.length() == spec.bytes
     }
 
-    private fun baixarVozesFixas(
+    private suspend fun baixarVozesFixas(
         ctx: Context,
         total: Long,
         baseConcluido: Long,
