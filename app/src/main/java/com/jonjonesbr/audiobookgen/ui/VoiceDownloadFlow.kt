@@ -113,7 +113,9 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 com.jonjonesbr.audiobookgen.tts.KittenVozes.LICENCA
             }
             else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA
-            else if (voice.engine == "moss") com.jonjonesbr.audiobookgen.tts.MossVozes.LICENCA else ""
+            else if (voice.engine == "moss") {
+                com.jonjonesbr.audiobookgen.tts.MossVozes.licencaDoPacote(pacote.id)
+            } else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)
         AlertDialog.Builder(activity)

@@ -12,6 +12,7 @@ import kotlin.concurrent.withLock
 class MossSynthService : Service() {
     private val lock = ReentrantLock()
     private var model: MossNative? = null
+    private var modelPacoteId: String? = null
     private val foreground = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
     private val binder = object : IMossSynthService.Stub() {
@@ -24,7 +25,7 @@ class MossSynthService : Service() {
                 ""
             } catch (error: Throwable) {
                 Log.e(TAG, "MOSS synthesis failed (voice=$voiceId)", error)
-                lock.withLock { runCatching { model?.close() }; model = null }
+                lock.withLock { fecharModelo() }
                 error.message ?: "erro na síntese MOSS"
             } finally {
                 cancelarVigia()
@@ -40,7 +41,17 @@ class MossSynthService : Service() {
             return
         }
         check(MossModelManager.isProntoParaVoz(this, voiceId)) { "Voz MOSS PT-BR indisponível" }
-        val native = model ?: MossNative(MossModelManager.prepararPasta(this).absolutePath).also { model = it }
+        val pacoteId = MossVozes.pacoteDaVoz(voiceId)
+        val atual = model
+        val native = if (atual != null && modelPacoteId == pacoteId) {
+            atual
+        } else {
+            fecharModelo()
+            MossNative(MossModelManager.prepararPasta(this, pacoteId).absolutePath).also {
+                model = it
+                modelPacoteId = pacoteId
+            }
+        }
         val pcm = native.synthesize(text, voiceId)
         require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
         GravadorWavMono(output, MossVozes.SAMPLE_RATE).use { writer ->
@@ -57,8 +68,14 @@ class MossSynthService : Service() {
 
     override fun onDestroy() {
         foreground.encerrar()
-        lock.withLock { runCatching { model?.close() }; model = null }
+        lock.withLock { fecharModelo() }
         super.onDestroy()
+    }
+
+    private fun fecharModelo() {
+        runCatching { model?.close() }
+        model = null
+        modelPacoteId = null
     }
 
     private companion object {

@@ -415,11 +415,39 @@ object VoiceCatalog {
             )
         }
 
-    private val mossVoices: List<VoiceOption> =
-        com.jonjonesbr.audiobookgen.tts.MossVozes.todas.map { v ->
+    private val mossVoices4: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.MossVozes.vozes4.map { v ->
             VoiceOption(v.voiceId, v.nome, "pt-BR", !v.feminina, "moss",
                 description = "MOSS Nano · Português do Brasil · offline · clonagem de voz")
         }
+
+    private val mossVoicesIasmin: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.MossVozes.vozesIasmin.map { v ->
+            VoiceOption(v.voiceId, v.nome, "pt-BR", !v.feminina, "moss",
+                description = "MOSS Nano · fine-tune PT-BR Iasmin · offline")
+        }
+
+    private fun pacoteMoss(id: String, nomeExibicao: String, vozes: List<VoiceOption>): PacoteVozes {
+        val total = com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote(id)
+        return PacoteVozes(
+            id = id,
+            engine = "moss",
+            nomeExibicao = nomeExibicao,
+            tamanhoDownloadMb = (total / 1_000_000L).toInt().coerceAtLeast(1),
+            vozes = vozes,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.isReady(ctx, id) },
+            tamanhoOcupadoBytes = { ctx ->
+                com.jonjonesbr.audiobookgen.tts.MossModelManager.tamanhoOcupado(ctx, id)
+            },
+            download = { ctx, progresso ->
+                com.jonjonesbr.audiobookgen.tts.MossModelManager.download(ctx, id) { fracao ->
+                    progresso("Baixando $nomeExibicao", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.delete(ctx, id) },
+            idiomas = listOf("pt"),
+        )
+    }
 
     private fun pacoteParadee(
         id: String,
@@ -542,23 +570,15 @@ object VoiceCatalog {
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
         ),
-        PacoteVozes(
+        pacoteMoss(
             id = com.jonjonesbr.audiobookgen.tts.MossVozes.PACOTE_ID,
-            engine = "moss",
-            nomeExibicao = "MOSS Nano · Português do Brasil",
-            tamanhoDownloadMb = (com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote / 1_000_000L)
-                .toInt().coerceAtLeast(1),
-            vozes = mossVoices,
-            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.isReady(ctx) },
-            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.tamanhoOcupado(ctx) },
-            download = { ctx, progresso ->
-                val total = com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote
-                com.jonjonesbr.audiobookgen.tts.MossModelManager.download(ctx) { fracao ->
-                    progresso("Baixando MOSS Nano", fracao, (fracao * total).toLong(), total)
-                }
-            },
-            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.delete(ctx) },
-            idiomas = listOf("pt"),
+            nomeExibicao = "MOSS Nano · 4 vozes PT-BR",
+            vozes = mossVoices4,
+        ),
+        pacoteMoss(
+            id = com.jonjonesbr.audiobookgen.tts.MossVozes.PACOTE_IASMIN,
+            nomeExibicao = "MOSS Nano · Iasmin PT-BR",
+            vozes = mossVoicesIasmin,
         ),
         PacoteVozes(
             id = "supertonic-m1",

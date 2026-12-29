@@ -11,16 +11,23 @@ class MossVozesTest {
     @Test
     fun `vozes demonstrativas tem ids unicos PTBR e respeitam o genero`() {
         val vozes = MossVozes.todas
-        assertEquals(2, vozes.size)
+        assertEquals(5, vozes.size)
         assertEquals(vozes.size, vozes.map { it.voiceId }.toSet().size)
         assertTrue(vozes.all { it.voiceId.startsWith("moss-ptbr-") })
-        assertTrue(vozes.first().feminina)
-        assertFalse(vozes.last().feminina)
+        assertEquals(listOf(true, false, true, false), MossVozes.vozes4.map { it.feminina })
+        assertEquals(listOf(1, 2, 3, 4), MossVozes.vozes4.map { it.preset })
+        assertEquals(MossVozes.PACOTE_IASMIN, MossVozes.vozesIasmin.single().voiceId)
+        assertEquals(MossVozes.PRESET_CONTINUACAO, MossVozes.vozesIasmin.single().preset)
+        assertTrue(MossVozes.vozesIasmin.single().feminina)
+        assertEquals(MossVozes.PACOTE_ID, MossVozes.pacoteDaVoz("moss-ptbr-1"))
+        assertEquals(MossVozes.PACOTE_IASMIN, MossVozes.pacoteDaVoz("moss-ptbr-iasmin"))
     }
 
     @Test
     fun `reconhece vozes clonadas persistidas e recusa ids externos`() {
         assertTrue(MossVozes.aceita("moss-ptbr-1"))
+        assertTrue(MossVozes.aceita("moss-ptbr-4"))
+        assertTrue(MossVozes.aceita("moss-ptbr-iasmin"))
         assertTrue(MossVozes.aceita("moss-ptbr-clone-123e4567-e89b-12d3-a456-426614174000"))
         assertTrue(MossCustomVoices.isCustom("moss-ptbr-clone-123e4567-e89b-12d3-a456-426614174000"))
         assertFalse(MossVozes.aceita("moss-ptbr-clone-../../outside"))

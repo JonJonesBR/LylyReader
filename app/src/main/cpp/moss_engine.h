@@ -103,13 +103,18 @@ public:
 };
 
 class Engine {
+    static constexpr int BUILTIN_VOICES = 4;
+    static constexpr int PRESET_CONTINUATION = -1;
+    static constexpr int PRESET_CLONE = 0;
+    static constexpr int SLOT_CONTINUATION = BUILTIN_VOICES + 1;
+
     const std::string dir;
     NativeTts tts;
     NativeCodec codec;
     std::unique_ptr<Ort::Env> ortEnv;
-    Codes prompts[5];
+    Codes prompts[3 + BUILTIN_VOICES];
     std::string lastClone;
-    KVCache prefixKV[3];
+    KVCache prefixKV[BUILTIN_VOICES + 2];
     KVCache workKV;
 
     Codes encode(const std::string& path) {
@@ -160,12 +165,17 @@ class Engine {
             ids.insert(ids.end(), 16, 1024);
         };
         for (int t : prompts[0]) add(t);
-        add(6);
-        for (size_t i = 0; i < ref.size(); i += 16) {
-            ids.push_back(8);
-            ids.insert(ids.end(), ref.begin() + i, ref.begin() + i + 16);
+        if (ref.empty()) {
+            add(505);
+            add(587);
+        } else {
+            add(6);
+            for (size_t i = 0; i < ref.size(); i += 16) {
+                ids.push_back(8);
+                ids.insert(ids.end(), ref.begin() + i, ref.begin() + i + 16);
+            }
+            add(7);
         }
-        add(7);
         for (int t : prompts[1]) add(t);
         const int len = static_cast<int>(ids.size() / 17);
         KVCache kv;
@@ -228,8 +238,9 @@ public:
             prompt.assign(std::istream_iterator<int>(values), std::istream_iterator<int>());
             if (prompt.empty()) throw std::runtime_error("Dados MOSS ausentes");
         }
-        if (prompts[3].size() % 16 || prompts[4].size() % 16)
-            throw std::runtime_error("Voz MOSS inválida");
+        for (int i = 0; i < BUILTIN_VOICES; ++i) {
+            if (prompts[3 + i].size() % 16) throw std::runtime_error("Voz MOSS inválida");
+        }
     }
 
     bool isDotProd() const { return tts.isDotProd(); }
@@ -237,18 +248,19 @@ public:
     void setDotProd(bool enabled) { tts.setDotProd(enabled); }
 
     std::vector<float> speak(const Codes& text, int preset, const std::string& path) {
-        if (text.empty() || text.size() > 256 || preset < 0 || preset > 2)
+        if (text.empty() || text.size() > 256 || preset < PRESET_CONTINUATION || preset > BUILTIN_VOICES)
             throw std::runtime_error("Entrada MOSS inválida");
-        if (!preset) {
+        const int slot = preset == PRESET_CONTINUATION ? SLOT_CONTINUATION : preset;
+        if (preset == PRESET_CLONE) {
             if (path != lastClone) {
                 Codes ref = encode(path);
                 prefixKV[0] = buildPrefix(ref);
                 lastClone = path;
             }
-        } else if (prefixKV[preset].len == 0) {
-            prefixKV[preset] = buildPrefix(prompts[2 + preset]);
+        } else if (prefixKV[slot].len == 0) {
+            prefixKV[slot] = buildPrefix(preset == PRESET_CONTINUATION ? Codes{} : prompts[2 + preset]);
         }
-        return generate(text, prefixKV[preset]);
+        return generate(text, prefixKV[slot]);
     }
 };
 } // namespace moss

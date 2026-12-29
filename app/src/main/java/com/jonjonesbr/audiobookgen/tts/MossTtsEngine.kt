@@ -26,7 +26,7 @@ class MossTtsEngine(private val context: Context) {
             if (!MossVozes.aceita(voiceId)) {
                 return@withContext failure("Voz Moss não reconhecida: $voiceId")
             }
-            if (!MossModelManager.isReady(context)) {
+            if (!MossModelManager.isProntoParaVoz(context, voiceId)) {
                 return@withContext failure("Baixe as vozes Moss em Downloads.")
             }
             var error: String? = null
