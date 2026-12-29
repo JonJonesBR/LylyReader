@@ -196,6 +196,11 @@ class ReaderVozController(
             voice.engine == "openai" &&
                 !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
                 "focar_config_openai"
+            voice.engine == "azure" &&
+                !com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine.estaConfigurado(
+                    SecurePreferences.getAzureSpeechKey(activity),
+                    appPrefs.azureSpeechRegion
+                ) -> "focar_config_azure"
             else -> null
         }
         if (extraFoco != null) {
@@ -238,6 +243,11 @@ class ReaderVozController(
             voice.engine == "openai" &&
                 !com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine.estaConfigurado(appPrefs.openAiTtsUrl) ->
                 R.string.toast_openai_configure
+            voice.engine == "azure" &&
+                !com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine.estaConfigurado(
+                    SecurePreferences.getAzureSpeechKey(activity),
+                    appPrefs.azureSpeechRegion
+                ) -> R.string.toast_azure_configure
             else -> null
         }
         if (avisoConfig != null) {

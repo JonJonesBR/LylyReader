@@ -107,6 +107,8 @@ class LylyApplication : Application() {
         com.jonjonesbr.audiobookgen.tts.ElevenLabsSynthBridge.init(this)
         // Disponibiliza o motor compatível com OpenAI (/v1/audio/speech) para o Python.
         com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleSynthBridge.init(this)
+        // Disponibiliza o motor Azure Speech (BYOK) para o Python.
+        com.jonjonesbr.audiobookgen.tts.AzureSpeechSynthBridge.init(this)
         // Disponibiliza o motor Kokoro (Sherpa-ONNX local) para o Python — geração de
         // audiobook kokoro via processo isolado :sherpa (V6, T1.3).
         com.jonjonesbr.audiobookgen.tts.KokoroSynthBridge.init(this)

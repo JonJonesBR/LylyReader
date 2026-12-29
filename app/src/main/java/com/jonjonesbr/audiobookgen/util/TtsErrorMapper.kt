@@ -12,6 +12,7 @@ object TtsErrorMapper {
     @Suppress("CyclomaticComplexMethod")
     fun toUserMessageRes(raw: String, motorLocal: Boolean = false): Int {
         val r = raw.lowercase()
+        val erroNuvem = erroDeMotorNuvem(r)
         return when {
             "cancelado pelo usuario" in r || "cancelado pelo usuário" in r || "cancelled" in r ->
                 R.string.erro_tts_cancelado
@@ -37,20 +38,7 @@ object TtsErrorMapper {
                 R.string.erro_tts_tempo_esgotado
             "too many requests" in r || "rate limit" in r || "quota" in r || "429" in r ->
                 R.string.erro_tts_limite_requisicoes
-            ("401" in r || "403" in r || "unauthorized" in r || "forbidden" in r) && "gemini" in r ->
-                R.string.erro_tts_gemini_recusada
-            "gemini" in r && ("key" in r || "api" in r || "chave" in r) ->
-                R.string.erro_tts_gemini_invalida
-            ("401" in r || "403" in r || "unauthorized" in r || "forbidden" in r) && "elevenlabs" in r ->
-                R.string.erro_tts_elevenlabs_recusada
-            "elevenlabs" in r && ("key" in r || "api" in r || "chave" in r) ->
-                R.string.erro_tts_elevenlabs_invalida
-            ("401" in r || "403" in r || "unauthorized" in r || "forbidden" in r) && "openai" in r ->
-                R.string.erro_tts_openai_recusada
-            "openai" in r && "http apenas rede local" in r ->
-                R.string.erro_tts_openai_http_publico
-            "openai" in r && "url" in r ->
-                R.string.erro_tts_openai_url_invalida
+            erroNuvem != null -> erroNuvem
             "voz" in r && ("indisponivel" in r || "indisponível" in r) ->
                 R.string.erro_tts_voz_temporariamente_indisponivel
             "invalid voice" in r || "voice not found" in r ->
@@ -71,6 +59,40 @@ object TtsErrorMapper {
                 R.string.erro_tts_texto_nao_separavel
             else -> falhaFinal(r, motorLocal)
         }
+    }
+
+    @StringRes
+    private fun erroDeMotorNuvem(r: String): Int? = when {
+        "gemini" in r -> erroChaveOuRecusa(r, R.string.erro_tts_gemini_recusada, R.string.erro_tts_gemini_invalida)
+        "elevenlabs" in r -> erroChaveOuRecusa(
+            r, R.string.erro_tts_elevenlabs_recusada, R.string.erro_tts_elevenlabs_invalida
+        )
+        "openai" in r -> erroOpenAi(r)
+        "azure" in r -> erroAzure(r)
+        else -> null
+    }
+
+    @StringRes
+    private fun erroChaveOuRecusa(r: String, @StringRes recusada: Int, @StringRes invalida: Int): Int? = when {
+        r.temAlgum("401", "403", "unauthorized", "forbidden") -> recusada
+        r.temAlgum("key", "api", "chave") -> invalida
+        else -> null
+    }
+
+    @StringRes
+    private fun erroOpenAi(r: String): Int? = when {
+        r.temAlgum("401", "403", "unauthorized", "forbidden") -> R.string.erro_tts_openai_recusada
+        "http apenas rede local" in r -> R.string.erro_tts_openai_http_publico
+        "url" in r -> R.string.erro_tts_openai_url_invalida
+        else -> null
+    }
+
+    @StringRes
+    private fun erroAzure(r: String): Int? = when {
+        r.temAlgum("401", "403", "unauthorized", "forbidden") -> R.string.erro_tts_azure_recusada
+        r.temAlgum("regiao", "região", "region") -> R.string.erro_tts_azure_regiao_invalida
+        r.temAlgum("key", "api", "chave") -> R.string.erro_tts_azure_invalida
+        else -> null
     }
 
     /** "Erro ao ler arquivo: <motivo>", da extração do texto (utils.extrair_texto_limpo). */

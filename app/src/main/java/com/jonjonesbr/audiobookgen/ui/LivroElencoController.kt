@@ -362,5 +362,9 @@ private fun vozProntaParaElenco(activity: AppCompatActivity, voz: VoiceOption): 
     "elevenlabs" -> !SecurePreferences.getElevenLabsKey(activity).isNullOrBlank()
     "openai" -> com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
         .estaConfigurado(com.jonjonesbr.audiobookgen.data.AppPrefs(activity).openAiTtsUrl)
+    "azure" -> com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine.estaConfigurado(
+        SecurePreferences.getAzureSpeechKey(activity),
+        com.jonjonesbr.audiobookgen.data.AppPrefs(activity).azureSpeechRegion
+    )
     else -> VoiceCatalog.modeloProntoParaVoz(voz.id, activity)
 }

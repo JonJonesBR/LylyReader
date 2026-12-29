@@ -78,6 +78,7 @@ object TtsChunkCache {
         voice.startsWith("android::") -> "android-engine"
         voice.startsWith("elevenlabs-") -> "elevenlabs-" + ElevenLabsTtsEngine.MODEL_ID_RESERVA
         voice.startsWith(OpenAiCompatibleTtsEngine.PREFIXO_VOZ) -> "openai-default"
+        voice.startsWith(AzureSpeechTtsEngine.PREFIXO_VOZ) -> "azure-mp3-24k"
         voice.contains("::") -> "byom-" + voice.substringBefore("::")
         else -> "python-" + voice.substringBefore('-')
     }

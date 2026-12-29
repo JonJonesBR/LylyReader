@@ -265,6 +265,43 @@ object VoiceCatalog {
     private fun openAiVoices(): List<VoiceOption> =
         openAiCustomVoices.ifEmpty { openAiDefaultVoices }
 
+    // Azure Speech (BYOK): vozes Neural oficiais PT-BR, PT-PT, EN e ES (500k chars/mês no plano gratuito).
+    private val azureVoices = listOf(
+        // Português (Brasil)
+        Triple("pt-BR-FranciscaNeural", "Francisca", false) to "pt-BR",
+        Triple("pt-BR-AntonioNeural", "Antonio", true) to "pt-BR",
+        Triple("pt-BR-ThalitaMultilingualNeural", "Thalita (Multilíngue)", false) to "pt-BR",
+        Triple("pt-BR-FabioNeural", "Fabio", true) to "pt-BR",
+        Triple("pt-BR-GiovannaNeural", "Giovanna", false) to "pt-BR",
+        Triple("pt-BR-BrendaNeural", "Brenda", false) to "pt-BR",
+        Triple("pt-BR-DonatoNeural", "Donato", true) to "pt-BR",
+        Triple("pt-BR-ValerioNeural", "Valerio", true) to "pt-BR",
+        // Português (Portugal)
+        Triple("pt-PT-RaquelNeural", "Raquel", false) to "pt-PT",
+        Triple("pt-PT-DuarteNeural", "Duarte", true) to "pt-PT",
+        // Inglês (EUA / Reino Unido)
+        Triple("en-US-AvaMultilingualNeural", "Ava (Multilingual)", false) to "en-US",
+        Triple("en-US-AndrewMultilingualNeural", "Andrew (Multilingual)", true) to "en-US",
+        Triple("en-US-JennyNeural", "Jenny", false) to "en-US",
+        Triple("en-US-GuyNeural", "Guy", true) to "en-US",
+        Triple("en-GB-SoniaNeural", "Sonia", false) to "en-GB",
+        Triple("en-GB-RyanNeural", "Ryan", true) to "en-GB",
+        // Espanhol (Espanha / México)
+        Triple("es-ES-ElviraNeural", "Elvira", false) to "es-ES",
+        Triple("es-ES-AlvaroNeural", "Alvaro", true) to "es-ES",
+        Triple("es-MX-DaliaNeural", "Dalia", false) to "es-MX",
+        Triple("es-MX-JorgeNeural", "Jorge", true) to "es-MX"
+    ).map { (info, idioma) ->
+        val (id, nome, masculina) = info
+        VoiceOption(
+            "${com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine.PREFIXO_VOZ}$id",
+            nome,
+            idioma,
+            masculina,
+            "azure"
+        )
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     //  Pacotes de download locais (RN-3 / T2.1): UM download habilita N vozes.
     //  Registro é copy-on-write — a Parte B (BYOM) registra pacotes em runtime via
@@ -871,12 +908,13 @@ object VoiceCatalog {
         MotorTts.GEMINI -> geminiVoices
         MotorTts.ELEVENLABS -> elevenLabsVoices
         MotorTts.OPENAI -> openAiVoices()
+        MotorTts.AZURE -> azureVoices
         else -> vozesDosPacotes(engine).ifEmpty { edgeVoices }
     }
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("phonon", "moss", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs", "openai")
+        listOf("phonon", "moss", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs", "openai", "azure")
             .flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
@@ -936,6 +974,7 @@ object VoiceCatalog {
             ?: elevenLabsVoices.firstOrNull { it.id == id }
             ?: openAiVoices().firstOrNull { it.id == id }
             ?: openAiDefaultVoices.firstOrNull { it.id == id }
+            ?: azureVoices.firstOrNull { it.id == id }
             ?: locais.porVoz[id]?.vozes?.firstOrNull { it.id == id }
     }
 
@@ -960,6 +999,7 @@ object VoiceCatalog {
             voiceId.startsWith("moss-ptbr-") -> "moss"
             voiceId.startsWith("elevenlabs-") -> "elevenlabs"
             voiceId.startsWith("openai-") -> "openai"
+            voiceId.startsWith("azure-") -> "azure"
             else -> fallbackMotor
         }
     }

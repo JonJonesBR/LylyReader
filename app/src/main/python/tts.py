@@ -1289,6 +1289,20 @@ def _motivo_eh_config_openai(motivo: str) -> bool:
     )
 
 
+def _motivo_eh_config_azure(motivo: str) -> bool:
+    """Motivo da ponte Azure Speech que indica chave ou região inválida/ausente."""
+    m = (motivo or "").lower()
+    if "quota" in m:
+        return False
+    return (
+        "http 401" in m
+        or "http 403" in m
+        or "chave ausente" in m
+        or "regiao ausente" in m
+        or "regiao invalida" in m
+    )
+
+
 def numeros_soltos_para_voz(voz: str) -> bool:
     """Vozes que precisam dos números soltos por extenso: o tokenizador do Pocket não lê dígitos e o
     Supertonic lê mal ("99", "500"). A leitura guiada já faz o mesmo (TtsSynthesizer.kt), então o
@@ -1307,6 +1321,8 @@ def motor_da_voz(voz: str) -> str:
         return "elevenlabs"
     if voz.startswith("openai-"):
         return "openai"
+    if voz.startswith("azure-"):
+        return "azure"
     if voz.startswith("pocket-"):
         return "pocket"
     if voz.startswith("moss-ptbr-"):
@@ -1494,6 +1510,27 @@ async def converter_tts_auto(
             raise
         except Exception as e:
             logger.error(f"Erro na síntese OpenAI-compatível via ponte Kotlin: {e}")
+            return False
+
+    if motor == "azure":
+        try:
+            from com.jonjonesbr.audiobookgen.tts import AzureSpeechSynthBridge
+            ok = bool(await asyncio.to_thread(AzureSpeechSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                motivo = AzureSpeechSynthBridge.ultimoMotivo() or "motivo desconhecido"
+                logger.warning(
+                    f"[TTS] Motor Azure Speech (Kotlin) falhou para voz '{voz}': {motivo}"
+                )
+                if _motivo_eh_config_azure(motivo):
+                    raise ErroDeChave(
+                        f"Azure Speech: chave ou região recusada ({motivo[:200]}). "
+                        "Revise a chave e a região nas configurações."
+                    )
+            return ok
+        except ErroDeChave:
+            raise
+        except Exception as e:
+            logger.error(f"Erro na síntese Azure Speech via ponte Kotlin: {e}")
             return False
 
     if motor == "gemini":

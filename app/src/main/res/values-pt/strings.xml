@@ -2071,4 +2071,18 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="cores_turquesa">Turquesa</string>
     <string name="cores_salva">Paleta salva</string>
     <string name="cores_unificar">Substituir as cores e opacidades individuais do grifo pela paleta rápida? O papel, o texto e o estilo serão mantidos.</string>
+    <string name="aj_motor_nome_azure">Azure Speech (Microsoft)</string>
+    <string name="aj_selo_azure_gratis">Chave própria · 500 mil caracteres/mês grátis</string>
+    <string name="aj_motor_desc_azure">Vozes Neural oficiais da Microsoft (PT-BR, EN, ES) com sua chave e região do Azure Speech, sem as quedas do Edge TTS.</string>
+    <string name="label_azure_key">Chave do Azure Speech</string>
+    <string name="hint_azure_key">Cole sua chave do Azure Speech (Ocp-Apim-Subscription-Key)</string>
+    <string name="label_azure_region">Região do Azure</string>
+    <string name="hint_azure_region">ex.: brazilsouth, eastus, westeurope</string>
+    <string name="btn_salvar_azure_config">Salvar configuração do Azure Speech</string>
+    <string name="toast_azure_config_saved">Configuração do Azure Speech salva.</string>
+    <string name="toast_azure_config_removed">Configuração do Azure Speech removida.</string>
+    <string name="toast_azure_configure">Configure a chave e a região do Azure Speech em Ajustes para usar esta voz.</string>
+    <string name="erro_tts_azure_recusada">O Azure Speech recusou a chave ou a região. Revise os dados em Ajustes.</string>
+    <string name="erro_tts_azure_regiao_invalida">Região do Azure Speech inválida. Use um código como brazilsouth ou eastus.</string>
+    <string name="erro_tts_azure_invalida">Chave do Azure Speech ausente ou inválida. Confira em Ajustes.</string>
 </resources>

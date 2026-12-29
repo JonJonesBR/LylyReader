@@ -14,7 +14,7 @@ private const val BYTES_POR_MB = 1_000_000.0
  */
 internal fun tamanhoEstimadoMb(duracao: Duration, motor: String): Long {
     val taxa = when (motor) {
-        "edge" -> EDGE_BYTES_POR_SEGUNDO
+        "edge", "azure" -> EDGE_BYTES_POR_SEGUNDO
         "gemini", "openrouter", "elevenlabs", "openai" -> MP3_ALTO_BYTES_POR_SEGUNDO
         else -> AAC_BYTES_POR_SEGUNDO
     }

@@ -297,6 +297,11 @@ class AppPrefs(context: Context) {
         get() = p.getString("openai_tts_instructions", "") ?: ""
         set(v) = p.edit().putString("openai_tts_instructions", v.trim()).apply()
 
+    /** Região do recurso Azure Speech (ex.: brazilsouth, eastus); fora do backup. */
+    var azureSpeechRegion: String
+        get() = p.getString("azure_speech_region", "") ?: ""
+        set(v) = p.edit().putString("azure_speech_region", v.trim().lowercase(java.util.Locale.ROOT)).apply()
+
     var supertonicSteps: Int
         get() {
             // Migrações de uma vez só. Quem nunca mexeu no valor (gravado com um dos padrões antigos) passa para o

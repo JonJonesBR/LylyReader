@@ -89,6 +89,7 @@ interface TtsSynthesizer {
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 MotorTts.OPENAI -> OpenAiCompatibleTtsSynthesizer(context)
+                MotorTts.AZURE -> AzureSpeechTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(
                     pythonUseCase,
                     MotorParagrafoPython(motorEfetivo, SecurePreferences.getGeminiKeys(context), previaPronuncia)
@@ -469,6 +470,40 @@ class OpenAiCompatibleTtsSynthesizer(private val context: Context) : TtsSynthesi
         } else {
             ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
             Log.e(TAG, "OpenAI-compatible synthesis error: $ultimoErro")
+            null
+        }
+    }
+}
+
+/** Síntese via Azure Speech (BYOK, chave própria + região), com cache compartilhado. */
+class AzureSpeechTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    companion object {
+        private const val TAG = "AzureSpeechSynthesizer"
+    }
+    private val engine = AzureSpeechTtsEngine()
+    @Volatile private var ultimoErro: String? = null
+
+    override fun ultimoErro(): String? = ultimoErro
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var mensagemErro: String? = null
+        val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
+        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
+            val config = AzureSpeechConfig(
+                apiKey = SecurePreferences.getAzureSpeechKey(context),
+                region = com.jonjonesbr.audiobookgen.data.AppPrefs(context).azureSpeechRegion
+            )
+            engine.synthesizeSync(textoFalado, voz, config, ritmo, temporary).fold(
+                onSuccess = { true },
+                onFailure = { erro -> mensagemErro = erro.message; false }
+            )
+        }
+        return if (cached != null) {
+            ultimoErro = null
+            cached.absolutePath
+        } else {
+            ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
+            Log.e(TAG, "Azure Speech synthesis error: $ultimoErro")
             null
         }
     }

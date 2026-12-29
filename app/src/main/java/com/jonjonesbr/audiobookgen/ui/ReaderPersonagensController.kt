@@ -832,5 +832,9 @@ private fun vozProntaParaUso(context: android.content.Context, voz: VoiceOption)
     "elevenlabs" -> !SecurePreferences.getElevenLabsKey(context).isNullOrBlank()
     "openai" -> com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
         .estaConfigurado(com.jonjonesbr.audiobookgen.data.AppPrefs(context).openAiTtsUrl)
+    "azure" -> com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine.estaConfigurado(
+        SecurePreferences.getAzureSpeechKey(context),
+        com.jonjonesbr.audiobookgen.data.AppPrefs(context).azureSpeechRegion
+    )
     else -> VoiceCatalog.modeloProntoParaVoz(voz.id, context)
 }

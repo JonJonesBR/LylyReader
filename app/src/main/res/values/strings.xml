@@ -2064,4 +2064,18 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="cores_turquesa">Teal</string>
     <string name="cores_salva">Palette saved</string>
     <string name="cores_unificar">Replace individual highlight colors and opacity settings with the quick palette? Paper, text and style will stay the same.</string>
+    <string name="aj_motor_nome_azure">Azure Speech (Microsoft)</string>
+    <string name="aj_selo_azure_gratis">Own key · 500k chars/mo free</string>
+    <string name="aj_motor_desc_azure">Official Microsoft Neural voices (PT-BR, EN, ES) with your Azure Speech key and region, without Edge TTS rate limits.</string>
+    <string name="label_azure_key">Azure Speech Key</string>
+    <string name="hint_azure_key">Paste your Azure Speech key (Ocp-Apim-Subscription-Key)</string>
+    <string name="label_azure_region">Azure region</string>
+    <string name="hint_azure_region">e.g. brazilsouth, eastus, westeurope</string>
+    <string name="btn_salvar_azure_config">Save Azure Speech settings</string>
+    <string name="toast_azure_config_saved">Azure Speech settings saved.</string>
+    <string name="toast_azure_config_removed">Azure Speech settings cleared.</string>
+    <string name="toast_azure_configure">Configure your Azure Speech key and region in Settings to use this voice.</string>
+    <string name="erro_tts_azure_recusada">Azure Speech rejected your key or region. Check both in Settings.</string>
+    <string name="erro_tts_azure_regiao_invalida">Invalid Azure Speech region. Use a code like brazilsouth or eastus.</string>
+    <string name="erro_tts_azure_invalida">Azure Speech key is missing or invalid. Check it in Settings.</string>
 </resources>

@@ -93,7 +93,7 @@ _MOTORES_COM_RETRY_INTERNO = frozenset({"edge", "gemini", "openrouter"})
 # Motores que rodam no aparelho, pelo roteamento de tts.motor_da_voz (Piper entra como "kokoro").
 _MOTORES_LOCAIS = frozenset({"onnx", "android", "kokoro", "pocket", "phonon", "moss"})
 # Motores que dependem da internet: só para eles a conexão pode ser lenta (aviso no cartão).
-_MOTORES_DE_REDE = frozenset({"edge", "gemini", "openrouter", "elevenlabs", "openai"})
+_MOTORES_DE_REDE = frozenset({"edge", "gemini", "openrouter", "elevenlabs", "openai", "azure"})
 # Tempo total somado das rodadas globais de retry (depois da rodada inicial). Esgotado, a conversão
 # para de reprocessar e falha com a mensagem de sempre (sem montar o audiobook). Rede boa não chega perto disso.
 _ORCAMENTO_RETRY_S = 480
@@ -269,6 +269,18 @@ def _dica_erro_openai() -> str:
     except Exception:
         pass
     return "Verifique a URL e a chave OpenAI em Configurações."
+
+
+def _dica_erro_azure() -> str:
+    """Propaga o motivo real da ponte Azure Speech (chave, região ou rede)."""
+    try:
+        from com.jonjonesbr.audiobookgen.tts import AzureSpeechSynthBridge
+        motivo = str(AzureSpeechSynthBridge.ultimoMotivo() or "").strip()
+        if motivo:
+            return f"Azure Speech: {motivo}"
+    except Exception:
+        pass
+    return "Verifique a chave e a região do Azure Speech em Configurações."
 
 
 # ── Helpers de progresso/job ──────────────────────────────────────────────────
@@ -1379,6 +1391,8 @@ async def _processar_nucleo(
             dica = _dica_erro_elevenlabs()
         elif motor_ativo == "openai":
             dica = _dica_erro_openai()
+        elif motor_ativo == "azure":
+            dica = _dica_erro_azure()
         elif motor_ativo == "gemini":
             dica = "Verifique a chave Gemini em Configurações."
         else:

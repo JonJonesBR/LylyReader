@@ -83,7 +83,10 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             voz.startsWith("kitten-nano-") -> "kitten-nano"
             ParadeeVozes.ehParadee(ParadeeVozes.migrarVozKokoroRemovida(voz)) -> "paradee"
             "::" in voz -> "kokoro"
-            voz.startsWith("elevenlabs-") || voz.startsWith("openrouter-") || voz.startsWith("openai-") -> null
+            voz.startsWith("elevenlabs-") ||
+                voz.startsWith("openrouter-") ||
+                voz.startsWith("openai-") ||
+                voz.startsWith("azure-") -> null
             else -> "edge"
         }
 

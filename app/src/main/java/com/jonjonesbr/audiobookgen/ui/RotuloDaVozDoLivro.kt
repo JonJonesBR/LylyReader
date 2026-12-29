@@ -25,5 +25,6 @@ private fun rotuloDoMotor(motor: String, android: String): String? = when (motor
     "android" -> android
     "elevenlabs" -> "ElevenLabs"
     "openai" -> "OpenAI"
+    "azure" -> "Azure Speech"
     else -> motor.takeIf { it.isNotBlank() }
 }
