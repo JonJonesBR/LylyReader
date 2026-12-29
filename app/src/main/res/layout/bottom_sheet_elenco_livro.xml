@@ -141,6 +141,46 @@
             android:visibility="gone"/>
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/layoutElencoPresets"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btnElencoExportarPreset"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:text="@string/elenco_preset_exportar"
+            android:textSize="13sp"
+            android:textAllCaps="false"
+            android:maxLines="1"
+            android:ellipsize="end"/>
+
+        <Space
+            android:id="@+id/spElencoPresets"
+            android:layout_width="8dp"
+            android:layout_height="1dp"/>
+
+        <Button
+            android:id="@+id/btnElencoImportarPreset"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:text="@string/elenco_preset_importar"
+            android:textSize="13sp"
+            android:textAllCaps="false"
+            android:maxLines="1"
+            android:ellipsize="end"/>
+    </LinearLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvElencoPersonagens"
         android:layout_width="match_parent"

@@ -683,6 +683,17 @@
     <string name="elenco_fala_meta">%1$d lines · %2$s</string>
     <string name="elenco_carregando">Analyzing book characters…</string>
     <string name="elenco_abrir_no_leitor">Edit lines in reader</string>
+    <string name="elenco_preset_exportar">Export JSON</string>
+    <string name="elenco_preset_importar">Import JSON</string>
+    <string name="elenco_preset_vazio">Assign at least one character voice or adjustment before exporting.</string>
+    <string name="elenco_preset_exportado">Cast preset exported.</string>
+    <string name="elenco_preset_erro_exportar">Could not export the cast preset.</string>
+    <string name="elenco_preset_grande">The preset file is too large to import.</string>
+    <string name="elenco_preset_invalido">Invalid or incompatible cast preset file.</string>
+    <string name="elenco_preset_importado">Preset applied to %1$d character(s).</string>
+    <string name="elenco_preset_sem_correspondencia">No character from the preset matched this book.</string>
+    <string name="elenco_preset_aviso_vozes_titulo">Some voices were skipped</string>
+    <string name="elenco_preset_aviso_vozes_msg">Applied to %1$d character(s). The following voices are not available on this device and were ignored:\n\n%2$s</string>
     <string name="elenco_personalizar_voz">Customize timbre and intonation</string>
     <string name="elenco_personalizar_titulo">Voice of %1$s</string>
     <string name="elenco_personalizar_desc">Adjust pitch, pacing, and brightness to make this character distinct even when sharing a base voice.</string>

@@ -17,6 +17,7 @@ import com.jonjonesbr.audiobookgen.domain.ExtractTextUseCase
 import com.jonjonesbr.audiobookgen.domain.ExtractionResult
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
 import com.jonjonesbr.audiobookgen.domain.PerfilVozPersonagem
+import com.jonjonesbr.audiobookgen.domain.PresetElencoJson
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
@@ -158,6 +159,28 @@ internal class LivroElencoController(
                 onBotaoSecundario = {
                     AcoesDoLivro.abrirNoLeitor(
                         activity, livro, continuar = false, acaoInicial = ReaderActivity.ACAO_INICIAL_PERSONAGENS
+                    )
+                },
+                onExportarPreset = {
+                    ElencoPresetTransfer.exportar(activity, dados.result.speakers, livro.titulo)
+                },
+                onImportarPreset = {
+                    val (vozNarrador, motorSalvo) = obterVozEMotor()
+                    val motor = VoiceCatalog.effectiveEngine(vozNarrador, motorSalvo)
+                    ElencoPresetTransfer.importar(
+                        activity = activity,
+                        speakersAtuais = dados.result.speakers,
+                        vozesBase = { listarVozesParaElenco(activity, vozNarrador, motor) },
+                        vozPronta = { vozProntaParaElenco(activity, it) },
+                        aoAplicar = { resultado ->
+                            val alteracoes = PresetElencoJson.alteracoesAplicadas(
+                                dados.result.speakers,
+                                resultado.speakersAtualizados
+                            )
+                            if (alteracoes.isNotEmpty()) {
+                                salvarVozes(livro, dados, alteracoes, aoAlterar, exibirToast = false)
+                            }
+                        }
                     )
                 }
             )
@@ -308,7 +331,8 @@ internal class LivroElencoController(
         livro: LivroBiblioteca,
         dados: DadosElencoLivro,
         alteracoes: Map<String, VozEPerfilSugerido?>,
-        aoAlterar: (() -> Unit)?
+        aoAlterar: (() -> Unit)?,
+        exibirToast: Boolean = true
     ) {
         val atualizado = dados.result.copy(
             speakers = dados.result.speakers.map {
@@ -325,7 +349,7 @@ internal class LivroElencoController(
             appPrefs.salvarVozesPersonagensAtivas(dados.caminho, true)
         }
         aoAlterar?.invoke()
-        Toast.makeText(activity, R.string.character_voice_saved, Toast.LENGTH_SHORT).show()
+        if (exibirToast) Toast.makeText(activity, R.string.character_voice_saved, Toast.LENGTH_SHORT).show()
         exibirFolha(livro, dados.copy(result = atualizado), aoAlterar)
     }
 }
