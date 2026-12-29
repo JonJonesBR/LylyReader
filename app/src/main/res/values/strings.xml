@@ -2092,4 +2092,11 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_tts_azure_recusada">Azure Speech rejected your key or region. Check both in Settings.</string>
     <string name="erro_tts_azure_regiao_invalida">Invalid Azure Speech region. Use a code like brazilsouth or eastus.</string>
     <string name="erro_tts_azure_invalida">Azure Speech key is missing or invalid. Check it in Settings.</string>
+    <string name="btn_preset_openai_oficial">OpenAI</string>
+    <string name="btn_preset_openai_lan">LAN server</string>
+    <string name="btn_testar_openai_config">Test connection &amp; fetch voices</string>
+    <string name="openai_teste_em_andamento">Testing connection…</string>
+    <string name="openai_teste_ok_vozes">Connected · %1$d voices loaded (save to apply)</string>
+    <string name="openai_teste_ok_modelos">Connected · %1$d models found</string>
+    <string name="openai_teste_ok_simples">Connected successfully</string>
 </resources>

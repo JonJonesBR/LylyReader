@@ -1567,6 +1567,36 @@
                         android:layout_marginTop="16dp"
                         android:visibility="gone">
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="10dp">
+
+                            <Button
+                                android:id="@+id/btnPresetOpenAiOficial"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/btn_preset_openai_oficial"
+                                android:textColor="@color/color_on_surface"
+                                android:textSize="12sp"
+                                android:backgroundTint="@color/color_surface_variant"
+                                android:layout_marginEnd="6dp"/>
+
+                            <Button
+                                android:id="@+id/btnPresetOpenAiLan"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/btn_preset_openai_lan"
+                                android:textColor="@color/color_on_surface"
+                                android:textSize="12sp"
+                                android:backgroundTint="@color/color_surface_variant"/>
+                        </LinearLayout>
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1681,6 +1711,26 @@
                             android:inputType="textCapSentences|textMultiLine"
                             android:maxLines="3"
                             android:layout_marginBottom="10dp"/>
+
+                        <Button
+                            android:id="@+id/btnTestarOpenAiConfig"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/btn_testar_openai_config"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="13sp"
+                            android:backgroundTint="@color/color_primary_surface"
+                            android:layout_marginBottom="6dp"/>
+
+                        <TextView
+                            android:id="@+id/tvOpenAiStatusTeste"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="10dp"
+                            android:visibility="gone"/>
 
                         <Button
                             android:id="@+id/btnSalvarOpenAiConfig"

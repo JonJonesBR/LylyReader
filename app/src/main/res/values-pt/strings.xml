@@ -2099,4 +2099,11 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="erro_tts_azure_recusada">O Azure Speech recusou a chave ou a região. Revise os dados em Ajustes.</string>
     <string name="erro_tts_azure_regiao_invalida">Região do Azure Speech inválida. Use um código como brazilsouth ou eastus.</string>
     <string name="erro_tts_azure_invalida">Chave do Azure Speech ausente ou inválida. Confira em Ajustes.</string>
+    <string name="btn_preset_openai_oficial">OpenAI</string>
+    <string name="btn_preset_openai_lan">Servidor LAN</string>
+    <string name="btn_testar_openai_config">Testar conexão e puxar vozes</string>
+    <string name="openai_teste_em_andamento">Testando conexão…</string>
+    <string name="openai_teste_ok_vozes">Conexão OK · %1$d vozes carregadas (salve para aplicar)</string>
+    <string name="openai_teste_ok_modelos">Conexão OK · %1$d modelos encontrados</string>
+    <string name="openai_teste_ok_simples">Conexão OK</string>
 </resources>
