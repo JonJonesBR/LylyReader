@@ -129,6 +129,10 @@ ELEVENLABS_CHUNK_LIMITE = 2500
 OPENAI_TTS_WORKERS = 2
 OPENAI_CHUNK_LIMITE = 2000
 
+# Azure Speech (BYOK): plano gratuito F0 aceita ~20 req/min; 3 workers mantém boa vazão sem 429.
+AZURE_TTS_WORKERS = 3
+AZURE_CHUNK_LIMITE = 2500
+
 # Chunk menor para Gemini: respostas mais rápidas, menos chance de timeout.
 # O modelo suporta até 8.192 tokens de input (~32k chars), mas chunks menores
 # evitam latencia excessiva e tornam o backoff exponencial mais seguro.
@@ -145,6 +149,8 @@ def get_tts_workers(motor: Optional[str] = None) -> int:
         return ELEVENLABS_TTS_WORKERS
     elif motor == "openai":
         return OPENAI_TTS_WORKERS
+    elif motor == "azure":
+        return AZURE_TTS_WORKERS
     elif motor in ("onnx", "android", "kokoro", "pocket", "phonon", "moss"):
         return 1
     return TTS_WORKERS
@@ -160,6 +166,8 @@ def get_chunk_limite(motor: Optional[str] = None) -> int:
         return ELEVENLABS_CHUNK_LIMITE
     elif motor == "openai":
         return OPENAI_CHUNK_LIMITE
+    elif motor == "azure":
+        return AZURE_CHUNK_LIMITE
     elif motor in ("onnx", "android", "kokoro"):
         return ONNX_CHUNK_LIMITE
     elif motor in ("pocket", "phonon", "moss"):

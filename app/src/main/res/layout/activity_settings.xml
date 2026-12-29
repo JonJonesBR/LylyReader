@@ -1446,6 +1446,33 @@
                             android:textColor="@color/color_on_surface_dim"
                             android:textSize="12sp"/>
 
+                        <RadioButton
+                            android:id="@+id/radioAzure"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:text="@string/aj_motor_nome_azure"
+                            android:textColor="@color/color_on_surface"
+                            android:textSize="15sp"
+                            android:buttonTint="?attr/colorPrimary"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:text="@string/aj_selo_azure_gratis"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="12sp"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:text="@string/aj_motor_desc_azure"
+                            android:textColor="@color/color_on_surface_dim"
+                            android:textSize="12sp"/>
+
                     </RadioGroup>
 
                     <LinearLayout
@@ -1661,6 +1688,72 @@
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
                             android:text="@string/btn_salvar_openai_config"
+                            android:textColor="?attr/colorOnPrimary"
+                            android:textSize="13sp"
+                            android:backgroundTint="?attr/colorPrimary"/>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutAzureConfig"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="16dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_azure_key"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etAzureKey"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/hint_azure_key"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:padding="12dp"
+                            android:inputType="textPassword"
+                            android:singleLine="true"
+                            android:layout_marginBottom="10dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_azure_region"
+                            android:textColor="@color/color_on_surface_muted"
+                            android:textSize="12sp"
+                            android:layout_marginBottom="6dp"/>
+
+                        <EditText
+                            android:id="@+id/etAzureRegion"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/hint_azure_region"
+                            android:textColor="@color/color_on_surface"
+                            android:textColorHint="@color/color_on_surface_faint"
+                            android:textSize="13sp"
+                            android:background="@drawable/bg_card_variant"
+                            android:padding="12dp"
+                            android:inputType="textNoSuggestions"
+                            android:singleLine="true"
+                            android:imeOptions="actionDone"
+                            android:layout_marginBottom="10dp"/>
+
+                        <Button
+                            android:id="@+id/btnSalvarAzureConfig"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/btn_salvar_azure_config"
                             android:textColor="?attr/colorOnPrimary"
                             android:textSize="13sp"
                             android:backgroundTint="?attr/colorPrimary"/>

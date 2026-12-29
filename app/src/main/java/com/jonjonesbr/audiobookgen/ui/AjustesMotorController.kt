@@ -16,6 +16,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
+import com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine
 import com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -53,6 +54,10 @@ class AjustesMotorController(
     private val etOpenAiVoices: EditText = activity.findViewById(R.id.etOpenAiVoices)
     private val etOpenAiInstructions: EditText = activity.findViewById(R.id.etOpenAiInstructions)
     private val btnSalvarOpenAiConfig: Button = activity.findViewById(R.id.btnSalvarOpenAiConfig)
+    private val layoutAzureConfig: LinearLayout = activity.findViewById(R.id.layoutAzureConfig)
+    private val etAzureKey: EditText = activity.findViewById(R.id.etAzureKey)
+    private val etAzureRegion: EditText = activity.findViewById(R.id.etAzureRegion)
+    private val btnSalvarAzureConfig: Button = activity.findViewById(R.id.btnSalvarAzureConfig)
     private val scroll: NestedScrollView = activity.findViewById(R.id.scrollSettings)
 
     /** Mostra o motor salvo, as chaves e os tamanhos dos downloads, sem gravar nada. */
@@ -60,18 +65,7 @@ class AjustesMotorController(
         // Motor TTS — reflete o motor REAL salvo (antes só existiam Edge/Gemini aqui, e um
         // usuário com vozes offline/Android via "Edge" marcado, o que era mentira).
         val motor = appPrefs.motorTts
-        val radioId = when (motor) {
-            "gemini"     -> R.id.radioGemini
-            "onnx"       -> R.id.radioOnnx
-            "kokoro"     -> R.id.radioKokoro
-            "pocket"     -> R.id.radioPocket
-            "phonon"     -> R.id.radioPhonon
-            "moss"       -> R.id.radioMoss
-            "android"    -> R.id.radioAndroidTts
-            "elevenlabs" -> R.id.radioElevenLabs
-            "openai"     -> R.id.radioOpenAi
-            else         -> R.id.radioEdge
-        }
+        val radioId = MOTOR_PARA_RADIO[motor] ?: R.id.radioEdge
         activity.findViewById<android.widget.RadioButton>(radioId).isChecked = true
         layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
         etGeminiKey.setText(SecurePreferences.getGeminiKeys(activity))
@@ -83,6 +77,9 @@ class AjustesMotorController(
         etOpenAiModel.setText(appPrefs.openAiTtsModel)
         etOpenAiVoices.setText(appPrefs.openAiTtsVoices)
         etOpenAiInstructions.setText(appPrefs.openAiTtsInstructions)
+        layoutAzureConfig.visibility = if (motor == "azure") View.VISIBLE else View.GONE
+        etAzureKey.setText(SecurePreferences.getAzureSpeechKey(activity))
+        etAzureRegion.setText(appPrefs.azureSpeechRegion)
         atualizarMotorAtual(motor)
         carregarTamanhosDoMotor()
     }
@@ -94,6 +91,7 @@ class AjustesMotorController(
             layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
             layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
             layoutOpenAiConfig.visibility = if (motor == "openai") View.VISIBLE else View.GONE
+            layoutAzureConfig.visibility = if (motor == "azure") View.VISIBLE else View.GONE
             atualizarMotorAtual(motor)
             salvarMotor(motor)
         }
@@ -116,6 +114,13 @@ class AjustesMotorController(
 
         // Configuracao OpenAI-Compativel
         btnSalvarOpenAiConfig.setOnClickListener { salvarConfigOpenAi() }
+
+        // Configuracao Azure Speech
+        btnSalvarAzureConfig.setOnClickListener { salvarConfigAzure() }
+        etAzureRegion.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) btnSalvarAzureConfig.performClick()
+            false
+        }
     }
 
     /** Se aberta com extra de foco (seleção de voz sem chave/URL), rola até o bloco e foca o campo. */
@@ -124,12 +129,16 @@ class AjustesMotorController(
             activity.intent.getBooleanExtra("focar_chave_gemini", false) -> layoutGeminiKey
             activity.intent.getBooleanExtra("focar_chave_elevenlabs", false) -> layoutElevenLabsKey
             activity.intent.getBooleanExtra("focar_config_openai", false) -> layoutOpenAiConfig
+            activity.intent.getBooleanExtra("focar_config_azure", false) -> layoutAzureConfig
             else -> return
         }
         callbacks.abrirPaginaDoMotor()
         if (campo === layoutOpenAiConfig) {
             activity.findViewById<android.widget.RadioButton>(R.id.radioOpenAi).isChecked = true
             layoutOpenAiConfig.visibility = View.VISIBLE
+        } else if (campo === layoutAzureConfig) {
+            activity.findViewById<android.widget.RadioButton>(R.id.radioAzure).isChecked = true
+            layoutAzureConfig.visibility = View.VISIBLE
         }
         scroll.post {
             val alvo = IntArray(2)
@@ -140,6 +149,7 @@ class AjustesMotorController(
             val edit = when (campo) {
                 layoutGeminiKey -> etGeminiKey
                 layoutOpenAiConfig -> etOpenAiUrl
+                layoutAzureConfig -> etAzureKey
                 else -> etElevenLabsKey
             }
             edit.requestFocus()
@@ -161,6 +171,7 @@ class AjustesMotorController(
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
             "openai" -> "OpenAI"
+            "azure" -> "Azure Speech"
             else -> "Microsoft"
         }
     }
@@ -254,6 +265,28 @@ class AjustesMotorController(
         Toast.makeText(activity, toastRes, Toast.LENGTH_SHORT).show()
     }
 
+    /** Valida a região do Azure Speech, salva a chave no Keystore e grava a região nas prefs. */
+    private fun salvarConfigAzure() {
+        val chave = etAzureKey.text.toString().trim()
+        val regiao = AzureSpeechTtsEngine.normalizarRegiao(etAzureRegion.text.toString())
+        if ((chave.isNotEmpty() || regiao.isNotEmpty()) && !AzureSpeechTtsEngine.regiaoValida(regiao)) {
+            activity.mostrarErro(R.string.erro_tts_azure_regiao_invalida)
+            return
+        }
+        if (SecurePreferences.setAzureSpeechKey(activity, chave) == SecurePreferences.SaveResult.FAILED) {
+            activity.mostrarErro(R.string.toast_key_secure_save_failed)
+            return
+        }
+        appPrefs.azureSpeechRegion = regiao
+        etAzureRegion.setText(regiao)
+        val toastRes = if (AzureSpeechTtsEngine.estaConfigurado(chave, regiao)) {
+            R.string.toast_azure_config_saved
+        } else {
+            R.string.toast_azure_config_removed
+        }
+        Toast.makeText(activity, toastRes, Toast.LENGTH_SHORT).show()
+    }
+
     companion object {
         private val RADIO_PARA_MOTOR: Map<Int, String> = mapOf(
             R.id.radioGemini to "gemini",
@@ -265,6 +298,9 @@ class AjustesMotorController(
             R.id.radioAndroidTts to "android",
             R.id.radioElevenLabs to "elevenlabs",
             R.id.radioOpenAi to "openai",
+            R.id.radioAzure to "azure",
         )
+
+        private val MOTOR_PARA_RADIO: Map<String, Int> = RADIO_PARA_MOTOR.entries.associate { it.value to it.key }
     }
 }

@@ -45,6 +45,9 @@
 -keep class com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleSynthBridge {
     public static *;
 }
+-keep class com.jonjonesbr.audiobookgen.tts.AzureSpeechSynthBridge {
+    public static *;
+}
 
 # ── AIDL (IPC - SupertonicSynthService isolado) ──────────────────────────────
 -keep class com.jonjonesbr.audiobookgen.tts.ISupertonicSynthService { *; }

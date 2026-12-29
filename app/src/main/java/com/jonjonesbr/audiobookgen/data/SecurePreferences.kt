@@ -18,6 +18,7 @@ object SecurePreferences {
     private const val GEMINI_KEYS = "gemini_keys"
     private const val ELEVENLABS_KEY = "elevenlabs_key"
     private const val OPENAI_TTS_KEY = "openai_tts_key"
+    private const val AZURE_SPEECH_KEY = "azure_speech_key"
     private const val IA_PERSONALIZADA_KEY = "ia_personalizada_key"
     private const val HF_TOKEN_CLONAGEM = "hf_token_clonagem"
     /** Nas prefs comuns: o cofre teve de ser recriado e as chaves se perderam; a Biblioteca avisa uma vez. */
@@ -105,6 +106,11 @@ object SecurePreferences {
     fun getOpenAiTtsKey(context: Context): String = getSecureValue(context, OPENAI_TTS_KEY)
 
     fun setOpenAiTtsKey(context: Context, value: String): SaveResult = setSecureValue(context, OPENAI_TTS_KEY, value)
+
+    fun getAzureSpeechKey(context: Context): String = getSecureValue(context, AZURE_SPEECH_KEY)
+
+    fun setAzureSpeechKey(context: Context, value: String): SaveResult =
+        setSecureValue(context, AZURE_SPEECH_KEY, value)
 
     /**
      * Apaga o token do Hugging Face que versões de teste chegaram a guardar para a clonagem.
