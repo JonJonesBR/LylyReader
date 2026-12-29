@@ -2093,4 +2093,9 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="openai_teste_ok_vozes">Conexión correcta · %1$d voces cargadas (guarda para aplicar)</string>
     <string name="openai_teste_ok_modelos">Conexión correcta · %1$d modelos encontrados</string>
     <string name="openai_teste_ok_simples">Conexión correcta</string>
+    <string name="azure_uso_mensal">Uso estimado este mes: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="azure_uso_mensal_proximo">Cerca del límite gratis del mes: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="azure_uso_mensal_limite">Límite gratis mensual alcanzado: %1$s / %2$s caracteres (%3$d%%)</string>
+    <string name="btn_zerar_uso_azure">Reiniciar</string>
+    <string name="toast_azure_uso_zerado">Contador mensual de Azure reiniciado.</string>
 </resources>
