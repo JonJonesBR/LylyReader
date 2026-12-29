@@ -1033,14 +1033,17 @@ object VoiceCatalog {
      * em preferências ([fallbackMotor]). Vozes de pacote local resolvem pelo PACOTE (BYOM e
      * motores novos herdam isso automaticamente); nuvem/Android resolvem por prefixo.
      */
-    fun effectiveEngine(voiceId: String, fallbackMotor: String): String {
+    fun effectiveEngine(voiceId: String, fallbackMotor: String): String =
         // Pacote primeiro (cobre BYOM/motores novos sem prefixo); depois os prefixos legados
         // exatos do pré-T2.1 — equivalência ESTRITA também para ids de prefixo fora do
         // catálogo (ex.: voz supertonic salva em prefs de versão antiga com voz removida).
-        pacoteDaVoz(voiceId)?.let { return it.engine }
-        if (com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId)) return "android"
-        return PREFIXOS_MOTOR.firstOrNull { (prefixo, _) -> voiceId.startsWith(prefixo) }?.second ?: fallbackMotor
-    }
+        pacoteDaVoz(voiceId)?.engine
+            ?: if (com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId)) {
+                "android"
+            } else {
+                PREFIXOS_MOTOR.firstOrNull { (prefixo, _) -> voiceId.startsWith(prefixo) }?.second
+                    ?: fallbackMotor
+            }
 
     /** Retorna a raiz do modelo/pacote que a voz compartilha (ex.: kokoro-pf-dora → "paradee-ptbr"). */
     fun modelRootId(voiceId: String): String {

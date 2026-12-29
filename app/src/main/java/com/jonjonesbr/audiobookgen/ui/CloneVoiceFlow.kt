@@ -46,6 +46,7 @@ import com.jonjonesbr.audiobookgen.tts.MossCustomVoiceCatalog
 import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
 import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoiceCatalog
 import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices
+import com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager
 import com.jonjonesbr.audiobookgen.tts.VoiceReferenceAudio
 import com.jonjonesbr.audiobookgen.util.TextoComMarcacao
 import com.jonjonesbr.audiobookgen.util.TipoTrecho
