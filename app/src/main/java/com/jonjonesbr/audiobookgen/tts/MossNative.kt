@@ -58,8 +58,7 @@ internal fun juntarTrechosMoss(
     sampleRate: Int = MossVozes.SAMPLE_RATE,
 ): FloatArray {
     require(trechos.size == audios.size)
-    if (audios.isEmpty()) return FloatArray(0)
-    if (audios.size == 1) return audios.single()
+    if (audios.size <= 1) return audios.firstOrNull() ?: FloatArray(0)
 
     val pausas = IntArray(audios.size - 1) { idx ->
         (pausaAposTrechoMs(trechos[idx]) * sampleRate) / MS_POR_SEGUNDO
