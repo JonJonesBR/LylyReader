@@ -122,9 +122,24 @@ public:
         pending = std::async([this, codes = std::move(next)]() mutable { decode(codes); });
     }
 
-    std::vector<float> finish() {
+    void flush() {
         wait();
-        if (!block.empty()) decode(block);
+        if (!block.empty()) {
+            decode(block);
+            block.clear();
+        }
+    }
+
+    bool endsInSilence() {
+        flush();
+        // Só antecipa o fim se os últimos 160 ms inteiros estiverem abaixo de −46 dBFS.
+        constexpr size_t tail = 2 * 3840;
+        return mono.size() >= tail && std::all_of(mono.end() - tail, mono.end(),
+            [](float v) { return std::abs(v) < .005f; });
+    }
+
+    std::vector<float> finish() {
+        flush();
         if (mono.empty()) throw std::runtime_error("MOSS não gerou áudio");
         // Filtra uma única vez a 48 kHz, sem criar bordas nas emendas dos blocos.
         const int length = static_cast<int>(mono.size());
@@ -202,6 +217,7 @@ class Engine {
         Codes seen(16 * 1024), row(17, 9);
         std::mt19937 rng(1234);
         std::uniform_real_distribution<float> unit(0.f, 1.f);
+        int checkEnd = -1;
         for (int frame = 0; frame < 375; ++frame) {
             auto& hidden = history[0];
             const auto count = hidden.GetTensorTypeAndShapeInfo().GetElementCount();
@@ -214,6 +230,12 @@ class Engine {
             local.push_back(tensor(random + 1, {1, 16}));
             auto result = sample.run(local);
             if (!result[0].GetTensorData<int32_t>()[0]) return audio.finish();
+            // Às vezes o sorteio ignora o fim da frase e o modelo começa a repetir.
+            // Espera mais três quadros (240 ms) e confirma silêncio no PCM. Se a
+            // voz ainda estiver ativa, conserva o histórico e continua a síntese.
+            if (frame == checkEnd && audio.endsInSilence()) return audio.finish();
+            const float endProbability = result.at(2).GetTensorData<float>()[1];
+            if (frame >= checkEnd && endProbability > .25f) checkEnd = frame + 3;
             const auto tokens = result[1].GetTensorData<int32_t>();
             for (int i = 0; i < 16; ++i) {
                 if (tokens[i] < 0 || tokens[i] >= 1024) throw std::runtime_error("Código de áudio inválido");

@@ -167,6 +167,10 @@ def _otimizar_local(g, nodes):
         nodes.insert(nodes.index(head), helper.make_node(
             'Gather', [head.input[index], indices], [selected], axis=axis))
         head.input[index] = selected
+    # Expõe a probabilidade de fim para confirmar silêncio sem mudar o sorteio.
+    softmax = next(n for n in nodes if n.name == '/Softmax_1')
+    assert softmax.input[0] == concat.output[0]
+    g.output.append(helper.make_tensor_value_info(softmax.output[0], TensorProto.FLOAT, [1, 2]))
     head.output[0] = concat.output[0]
     concat.output[0] += '_unused'
 
