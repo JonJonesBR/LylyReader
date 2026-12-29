@@ -33,8 +33,30 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
         return Estimativa((totalChars.coerceAtLeast(0) * referencia).milliseconds, aproximada = true)
     }
 
+    /** Indica se há ao menos um motor local com amostra real gravada neste aparelho. */
+    fun temMedicoesLocaisReais(): Boolean =
+        medicoes.any { (motor, medicao) -> motor in MOTORES_LOCAIS && medicao.amostras >= 1 }
+
+    /**
+     * Classificação curta de ritmo para um motor local já medido neste aparelho.
+     * Retorna null para motores de nuvem ou quando ainda não há amostras reais (`amostras < 1`).
+     */
+    fun ritmoMedido(voz: String, ehGemini: Boolean = false): RitmoMedidoMotor? {
+        val motor = motorDaVoz(voz, ehGemini)?.takeIf { it in MOTORES_LOCAIS }
+        val medicao = motor?.let { medicoes[it] }?.takeIf { it.amostras >= 1 }
+        return when {
+            medicao == null -> null
+            medicao.msPorChar <= MS_POR_CHAR_TEMPO_REAL -> RitmoMedidoMotor.TEMPO_REAL
+            medicao.msPorChar <= MS_POR_CHAR_MODERADO -> RitmoMedidoMotor.MODERADO
+            else -> RitmoMedidoMotor.LENTO
+        }
+    }
+
     companion object {
         const val ARQUIVO = "velocidade_motores.json"
+        // ~15 caracteres/s de fala (~66,7 ms de áudio por caractere): até 65 ms/char acompanha tempo real.
+        internal const val MS_POR_CHAR_TEMPO_REAL = 65.0
+        internal const val MS_POR_CHAR_MODERADO = 130.0
 
         /** Valores de referência (ms por caractere) usados quando o aparelho ainda não mediu o motor. */
         val REFERENCIA_MS_POR_CHAR: Map<String, Double> = mapOf(
@@ -159,3 +181,10 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
 
 /** Medição de um motor: ms de conversão por caractere e quantas conversões entraram na média. */
 data class MedicaoMotor(val msPorChar: Double, val amostras: Int)
+
+/** Faixa de velocidade real medida para um motor local neste aparelho. */
+enum class RitmoMedidoMotor {
+    TEMPO_REAL,
+    MODERADO,
+    LENTO
+}
