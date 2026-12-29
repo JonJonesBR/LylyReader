@@ -40,6 +40,10 @@ object SecoesDownload {
         ehLivro -> TipoPacote.LIVRO
         id.startsWith("pocket-custom-") || id.startsWith("moss-ptbr-clone-") -> TipoPacote.CLONADA
         ehDoUsuario -> TipoPacote.IMPORTADA
+        else -> tipoMotor(id)
+    }
+
+    private fun tipoMotor(id: String): TipoPacote = when {
         id.startsWith("supertonic") -> TipoPacote.SUPERTONIC
         id == "kokoro" -> TipoPacote.KOKORO
         id.startsWith("paradee-") -> TipoPacote.PARADEE

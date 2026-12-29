@@ -50,6 +50,13 @@ class QualidadeGravacaoTest {
     }
 
     @Test
+    fun `MOSS aceita uma referencia de cinco segundos sem alterar o padrao Pocket`() {
+        val fala = senoide(5, 6_554)
+        assertFalse(Aviso.CURTA in avaliar(fala, taxa, falaMinimaS = 3f).avisos)
+        assertTrue(Aviso.CURTA in avaliar(fala, taxa).avisos)
+    }
+
+    @Test
     fun `3 s de fala e curta`() {
         val avaliacao = avaliar(senoide(3, 6_554), taxa)
         assertTrue(Aviso.CURTA in avaliacao.avisos)

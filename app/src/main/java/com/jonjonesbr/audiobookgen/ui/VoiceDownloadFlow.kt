@@ -254,7 +254,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Result.failure(e)
             }
         }
-        if (voice.engine == "kokoro" || voice.engine == "pocket" || voice.engine == "phonon" || voice.engine == "moss") {
+        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss")) {
             return Result.failure(IllegalStateException(activity.getString(R.string.download_voz_indisponivel)))
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)

@@ -68,7 +68,7 @@ private const val ESCALA_BARRA_GRAVACAO = 10
 private const val NIVEL_PICO_VOZ_BAIXA = 0.02f
 
 /**
- * Criação e gestão de vozes clonadas com o Pocket TTS. Instanciar ANTES de a Activity iniciar (registra
+ * Criação e gestão de vozes clonadas com Pocket ou MOSS. Instanciar ANTES de a Activity iniciar (registra
  * os seletores de resultado). A referência (gravada ou de arquivo) só é convertida e guardada no
  * aparelho; o aviso de consentimento aparece sempre antes de qualquer captura.
  * [aoCriarVoz] recebe o id da voz já pronta para uso (motor baixado) e a escolhe, como se o usuário a
@@ -166,13 +166,13 @@ class CloneVoiceFlow(
     // ── Passo 1: consentimento ───────────────────────────────────────────────
 
     fun iniciar() {
-        escolherMotorClonagem()
-    }
-
-    private fun escolherMotorClonagem() {
+        val motores = arrayOf(
+            activity.getString(R.string.clone_engine_pocket),
+            activity.getString(R.string.clone_engine_moss)
+        )
         AlertDialog.Builder(activity)
             .setTitle(R.string.clone_engine_title)
-            .setItems(arrayOf(activity.getString(R.string.clone_engine_pocket), activity.getString(R.string.clone_engine_moss))) { _, escolha ->
+            .setItems(motores) { _, escolha ->
                 moss = escolha == 1
                 iniciarEscolhido()
             }
@@ -184,7 +184,7 @@ class CloneVoiceFlow(
         // Versões de teste guardavam um token do Hugging Face; a clonagem não usa mais login nenhum.
         SecurePreferences.apagarTokenHfLegado(activity)
         if (!moss && !PocketEncoderManager.algumInstalado(activity)) {
-            assistente.mostrar { iniciar() }
+            assistente.mostrar { iniciarEscolhido() }
             return
         }
         val aceite = CheckBox(activity).apply { setText(R.string.clone_consent_check) }
@@ -258,6 +258,19 @@ class CloneVoiceFlow(
         else -> "pt-BR"
     }
 
+    private val dicaGravacao get() = if (moss) R.string.clone_record_hint_moss else R.string.clone_record_hint
+    private val metaGravacao get() = if (moss) MossCustomVoices.MAX_SECONDS else META_GRAVACAO_S
+
+    private fun minimoGravacao() =
+        if (moss) MossCustomVoices.MIN_SECONDS else PocketCustomVoices.MIN_RECORD_SECONDS
+
+    private fun faixaGravacao(segundos: Float) = when {
+        !moss -> classificarProgresso(segundos)
+        segundos < MossCustomVoices.MIN_SECONDS -> Faixa.INSUFICIENTE
+        segundos < MossCustomVoices.MAX_SECONDS -> Faixa.OK
+        else -> Faixa.OTIMO
+    }
+
     private fun gravar() {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             mostrarGravacao()
@@ -281,7 +294,7 @@ class CloneVoiceFlow(
         val btnDicas = vista.findViewById<Button>(R.id.clone_btn_dicas)
         val blocoDicas = vista.findViewById<View>(R.id.clone_gravacao_dicas)
         vista.findViewById<TextView>(R.id.clone_gravacao_dica)
-            .setText(if (moss) R.string.clone_record_hint_moss else R.string.clone_record_hint)
+            .setText(dicaGravacao)
         val guia = vista.findViewById<TextView>(R.id.clone_guia_texto)
         val tempo = vista.findViewById<TextView>(R.id.clone_tempo)
         val meta = vista.findViewById<TextView>(R.id.clone_meta)
@@ -293,7 +306,7 @@ class CloneVoiceFlow(
         val btnCancelar = vista.findViewById<Button>(R.id.clone_btn_cancelar)
 
         guia.text = montarTextoGuia(recursoDoTextoGuia(idiomaGravacao))
-        val metaSegundos = if (moss) MossCustomVoices.MAX_SECONDS else META_GRAVACAO_S
+        val metaSegundos = metaGravacao
         meta.text = activity.getString(R.string.clone_record_goal, metaSegundos)
         barra.max = metaSegundos * ESCALA_BARRA_GRAVACAO
         status.setText(R.string.clone_record_status_short)
@@ -322,8 +335,11 @@ class CloneVoiceFlow(
                 return
             }
             activity.lifecycleScope.launch {
-                val avaliacao = comAguarde(R.string.clone_aguarde_analisando) { avaliar(amostras, taxa) }
-                val minimo = if (moss) MossCustomVoices.MIN_SECONDS else PocketCustomVoices.MIN_RECORD_SECONDS
+                val avaliacao = comAguarde(R.string.clone_aguarde_analisando) {
+                    if (moss) avaliar(amostras, taxa, MossCustomVoices.MIN_SECONDS.toFloat())
+                    else avaliar(amostras, taxa)
+                }
+                val minimo = minimoGravacao()
                 if (avaliacao.segundos < minimo) {
                     avisarCurto(minimo)
                     return@launch
@@ -357,13 +373,13 @@ class CloneVoiceFlow(
                     return
                 }
                 val segundos = rec.segundos
-                val faixa = classificarProgresso(segundos)
+                val faixa = faixaGravacao(segundos)
                 tempo.text = String.format(java.util.Locale.getDefault(), "%.1f s", segundos)
                 barra.progress = (minOf(segundos, metaSegundos.toFloat()) * ESCALA_BARRA_GRAVACAO).toInt()
                 barra.progressTintList = ColorStateList.valueOf(corDaFaixa(faixa))
                 nivel.progress = (rec.nivel * 100).toInt()
                 status.setText(textoDoStatus(faixa, rec.nivel))
-                btnParar.isEnabled = segundos >= PocketCustomVoices.MIN_RECORD_SECONDS
+                btnParar.isEnabled = segundos >= minimoGravacao()
                 handler.postDelayed(this, 100)
             }
         }
@@ -394,7 +410,7 @@ class CloneVoiceFlow(
             val segundos = comAguarde(R.string.clone_aguarde_carregando) {
                 runCatching { VoiceReferenceAudio.salvar(amostras, taxa, rascunho()).seconds }.getOrNull()
             }
-            depoisDaCaptura(segundos, if (moss) MossCustomVoices.MIN_SECONDS else PocketCustomVoices.MIN_RECORD_SECONDS, idiomaGravacao)
+            depoisDaCaptura(segundos, minimoGravacao(), idiomaGravacao)
         }
     }
 
@@ -582,52 +598,22 @@ class CloneVoiceFlow(
             .setTitle(R.string.clone_manage_title)
             .setPositiveButton(R.string.clone_new) { _, _ -> iniciar() }
             .setNegativeButton(R.string.pron_close, null)
-        if (pocket.isNotEmpty()) {
-            construtor.setNeutralButton(R.string.clone_prep_manage) { _, _ -> assistente.mostrar() }
-        }
+        construtor.setNeutralButton(R.string.clone_prep_manage) { _, _ -> assistente.mostrar() }
         if (all.isEmpty()) {
             construtor.setMessage(R.string.clone_manage_empty)
         } else {
             construtor.setItems(all.map { "${it.first}  ·  ${it.second}" }.toTypedArray()) { _, qual ->
-                if (MossCustomVoices.isCustom(all[qual].third)) opcoesMoss(all[qual].third)
-                else PocketCustomVoices.list(activity).firstOrNull { it.id == all[qual].third }?.let(::opcoesDaVoz)
+                opcoesDaVoz(all[qual].third, all[qual].first)
             }
         }
         construtor.exibir()
     }
 
-    private fun opcoesMoss(id: String) {
-        val voice = MossCustomVoices.list(activity).firstOrNull { it.id == id } ?: return
-        AlertDialog.Builder(activity).setTitle(voice.name)
-            .setItems(arrayOf(activity.getString(R.string.clone_rename), activity.getString(R.string.clone_delete))) { _, which ->
-                if (which == 0) {
-                    val field = EditText(activity).apply { setText(voice.name); setSingleLine() }
-                    AlertDialog.Builder(activity).setTitle(R.string.clone_rename).setView(field)
-                        .setPositiveButton(R.string.pron_save) { _, _ ->
-                            MossCustomVoices.rename(activity, id, field.text.toString())
-                            VoiceCatalog.removerPacoteLocal(id)
-                            MossCustomVoiceCatalog.registrarTodas(activity)
-                            aoMudar()
-                            gerenciar()
-                        }.setNegativeButton(android.R.string.cancel) { _, _ -> gerenciar() }.show()
-                } else {
-                    AlertDialog.Builder(activity).setTitle(R.string.clone_delete)
-                        .setMessage(activity.getString(R.string.clone_delete_message, voice.name))
-                        .setPositiveButton(R.string.clone_delete) { _, _ ->
-                            MossCustomVoices.remove(activity, id)
-                            VoiceCatalog.removerPacoteLocal(id)
-                            aoMudar()
-                            gerenciar()
-                        }.setNegativeButton(android.R.string.cancel) { _, _ -> gerenciar() }.show()
-                }
-            }.setNegativeButton(android.R.string.cancel) { _, _ -> gerenciar() }.show()
-    }
-
-    private fun opcoesDaVoz(voz: PocketCustomVoices.Voice) {
+    private fun opcoesDaVoz(id: String, nome: String) {
         AlertDialog.Builder(activity)
-            .setTitle(voz.name)
+            .setTitle(nome)
             .setItems(arrayOf(activity.getString(R.string.clone_rename), activity.getString(R.string.clone_delete))) { _, qual ->
-                if (qual == 0) renomear(voz) else apagar(voz)
+                if (qual == 0) renomear(id, nome) else apagar(id, nome)
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> gerenciar() }
             .exibir()
@@ -637,16 +623,20 @@ class CloneVoiceFlow(
      * Diálogo de renomear, o mesmo em Ajustes e na Central de downloads. [aoConcluir] roda ao salvar ou cancelar
      * (por padrão, volta para a lista de vozes); quem chama fora dos Ajustes passa um bloco vazio.
      */
-    fun renomear(voz: PocketCustomVoices.Voice, aoConcluir: () -> Unit = { gerenciar() }) {
-        val campo = EditText(activity).apply { setText(voz.name); setSingleLine() }
+    fun renomear(id: String, nome: String, aoConcluir: () -> Unit = { gerenciar() }) {
+        val campo = EditText(activity).apply { setText(nome); setSingleLine() }
         val moldura = LinearLayout(activity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(campo, LinearLayout.LayoutParams(-1, -2)) }
         AlertDialog.Builder(activity)
             .setTitle(R.string.clone_rename)
             .setView(moldura)
             .setPositiveButton(R.string.pron_save) { _, _ ->
-                PocketCustomVoices.rename(activity, voz.id, campo.text.toString())
-                VoiceCatalog.removerPacoteLocal(voz.id)
-                PocketCustomVoiceCatalog.registrarTodas(activity)
+                val novoNome = campo.text.toString()
+                val ehMoss = MossCustomVoices.isCustom(id)
+                if (ehMoss) MossCustomVoices.rename(activity, id, novoNome)
+                else PocketCustomVoices.rename(activity, id, novoNome)
+                VoiceCatalog.removerPacoteLocal(id)
+                if (ehMoss) MossCustomVoiceCatalog.registrarTodas(activity)
+                else PocketCustomVoiceCatalog.registrarTodas(activity)
                 aoMudar()
                 aoConcluir()
             }
@@ -654,13 +644,14 @@ class CloneVoiceFlow(
             .exibir()
     }
 
-    private fun apagar(voz: PocketCustomVoices.Voice) {
+    private fun apagar(id: String, nome: String) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.clone_delete)
-            .setMessage(activity.getString(R.string.clone_delete_message, voz.name))
+            .setMessage(activity.getString(R.string.clone_delete_message, nome))
             .setPositiveButton(R.string.clone_delete) { _, _ ->
-                PocketCustomVoices.remove(activity, voz.id)
-                VoiceCatalog.removerPacoteLocal(voz.id)
+                if (MossCustomVoices.isCustom(id)) MossCustomVoices.remove(activity, id)
+                else PocketCustomVoices.remove(activity, id)
+                VoiceCatalog.removerPacoteLocal(id)
                 aoMudar()
                 gerenciar()
             }

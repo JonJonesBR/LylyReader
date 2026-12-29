@@ -306,7 +306,7 @@ private suspend fun sintetizarPrefetch(
 ) {
     // Supertonic e Pocket sintetizam uma por vez: sem esperar a anterior, a disputa pelo motor deixava a
     // oração seguinte à frente da atual.
-    if (pedido.voz.startsWith("supertonic-") || pedido.voz.startsWith("pocket-") || pedido.voz.startsWith("phonon-") || pedido.voz.startsWith("moss-ptbr-")) {
+    if (sintetizaEmSerie(pedido.voz)) {
         ambiente.estado.pendingJobs[alvo - 1]?.join()
     }
     val inicioNs = System.nanoTime()

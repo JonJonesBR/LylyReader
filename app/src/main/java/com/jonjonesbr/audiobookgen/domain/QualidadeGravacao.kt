@@ -55,13 +55,13 @@ fun proporcaoSilencio(amostras: ShortArray, taxa: Int): Float {
 }
 
 /** Avalia a gravação e devolve os avisos que o usuário deve ver antes de usar o áudio. */
-fun avaliar(amostras: ShortArray, taxa: Int): Avaliacao {
+fun avaliar(amostras: ShortArray, taxa: Int, falaMinimaS: Float = FALA_MINIMA_S): Avaliacao {
     val segundos = amostras.size.toFloat() / taxa
     val quadros = rmsPorQuadro(amostras, taxa)
     val comFala = quadros.indices.filter { quadros[it] >= LIMIAR_VOZ }
     val segundosDeFala = comFala.size * QUADRO_MS / 1000f
     val avisos = mutableListOf<Aviso>()
-    if (segundosDeFala < FALA_MINIMA_S) avisos += Aviso.CURTA
+    if (segundosDeFala < falaMinimaS) avisos += Aviso.CURTA
     if (comFala.isNotEmpty()) {
         val rmsFala = sqrt(comFala.map { quadros[it].toDouble() * quadros[it] }.average()).toFloat()
         if (rmsFala < RMS_FALA_BAIXA) avisos += Aviso.BAIXA

@@ -22,6 +22,7 @@ internal object MossModelManager {
 
     private data class Arquivo(val base: String, val nome: String, val bytes: Long, val sha: String)
 
+    @Suppress("MagicNumber") // Tamanhos exatos da revisão fixada, em bytes.
     private val arquivos = listOf(
         Arquivo(PT, "pytorch_model.bin", 285015275L,
             "ffe0e9cfe61741beb1c305471092980cb853bd9bd6e02151d30ae63234a418ae"),
@@ -36,6 +37,7 @@ internal object MossModelManager {
         Arquivo(CODEC, "moss_audio_tokenizer_encode.onnx", 815775L,
             "eadea4a645abdcf98714c7aead122ee2ce7da6e080f9f80b977cd1ca8e19473a"),
     )
+    @Suppress("MagicNumber") // Tamanhos exatos da revisão fixada, em bytes.
     private val recursos = mapOf(
         "decode_step.onnx" to 296817L,
         "layout.txt" to 3696L,

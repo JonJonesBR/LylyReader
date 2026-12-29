@@ -24,7 +24,6 @@ import com.jonjonesbr.audiobookgen.service.AndamentoDownload
 import com.jonjonesbr.audiobookgen.service.DownloadCentral
 import com.jonjonesbr.audiobookgen.service.GrupoDownload
 import com.jonjonesbr.audiobookgen.service.ItemBaixavel
-import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import kotlinx.coroutines.Dispatchers
@@ -403,9 +402,7 @@ class DownloadCentralActivity : BasePlayerActivity() {
                 estilo?.let { importarEstiloFlow.renomear(it) }
             }
         } else {
-            PocketCustomVoices.list(this).firstOrNull { it.id == linha.item.id }?.let {
-                cloneVoiceFlow.renomear(it, aoConcluir = {})
-            }
+            cloneVoiceFlow.renomear(linha.item.id, linha.item.nome, aoConcluir = {})
         }
     }
 

@@ -52,6 +52,7 @@ object MossCustomVoices {
         return voice
     }
 
+    @Suppress("MagicNumber") // Offsets do cabeçalho PCM RIFF de 44 bytes produzido por VoiceReferenceAudio.
     internal fun pcm48kDeReferencia(bytes: ByteArray): ByteArray {
         require(bytes.size > 44 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF") {
             "Referência WAV inválida"
@@ -71,7 +72,7 @@ object MossCustomVoices {
         val output = ByteBuffer.allocate(samples.size * 4).order(ByteOrder.LITTLE_ENDIAN)
         for (i in samples.indices) {
             val a = samples[i].toInt()
-            val b = samples.getOrElse(i + 1) { a }.toInt()
+            val b = samples.getOrElse(i + 1) { samples[i] }.toInt()
             output.putShort(a.toShort())
             output.putShort(((a + b) / 2).toShort())
         }

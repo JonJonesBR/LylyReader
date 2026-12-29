@@ -248,7 +248,9 @@ class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
             val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
             if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }
-        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()) { temporary ->
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
+        ) { temporary ->
             engine.synthesize(normalized, voz, temporary).fold(
                 onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
             )

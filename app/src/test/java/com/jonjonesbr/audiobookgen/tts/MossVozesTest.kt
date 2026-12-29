@@ -38,7 +38,7 @@ class MossVozesTest {
         wav.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
         wav.putInt(24_000).putInt(48_000).putShort(2).putShort(16)
         wav.put("data".toByteArray()).putInt(amostras.size * 2)
-        amostras.forEach(wav::putShort)
+        amostras.forEach { wav.putShort(it) }
 
         val pcm48k = MossCustomVoices.pcm48kDeReferencia(wav.array())
         assertEquals(48_000 * 3 * 2, pcm48k.size)
