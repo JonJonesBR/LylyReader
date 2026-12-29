@@ -1,13 +1,58 @@
 package com.jonjonesbr.audiobookgen.tts
 
-import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 class OpenAiCompatibleDiscoveryTest {
+
+    private fun comServidorLocal(
+        responder: (caminho: String, auth: String?) -> Pair<Int, String>,
+        bloco: (porta: Int) -> Unit
+    ) {
+        val servidor = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val worker = thread(isDaemon = true) {
+            while (!servidor.isClosed) {
+                val cliente = runCatching { servidor.accept() }.getOrNull() ?: break
+                cliente.use { sock ->
+                    val leitor = BufferedReader(InputStreamReader(sock.getInputStream()))
+                    val linha = leitor.readLine().orEmpty()
+                    val caminho = linha.split(" ").getOrElse(1) { "/" }
+                    var auth: String? = null
+                    while (true) {
+                        val header = leitor.readLine() ?: break
+                        if (header.isEmpty()) break
+                        if (header.startsWith("Authorization:", ignoreCase = true)) {
+                            auth = header.substringAfter(":").trim()
+                        }
+                    }
+                    val (codigo, corpo) = responder(caminho, auth)
+                    val bytes = corpo.toByteArray(Charsets.UTF_8)
+                    val cabecalho = "HTTP/1.1 $codigo OK\r\n" +
+                        "Content-Type: application/json\r\n" +
+                        "Content-Length: ${bytes.size}\r\n" +
+                        "Connection: close\r\n\r\n"
+                    sock.getOutputStream().apply {
+                        write(cabecalho.toByteArray(Charsets.US_ASCII))
+                        write(bytes)
+                        flush()
+                    }
+                }
+            }
+        }
+        try {
+            bloco(servidor.localPort)
+        } finally {
+            runCatching { servidor.close() }
+            worker.join(1_000L)
+        }
+    }
 
     @Test
     fun `urlBaseApi e endpointsDescoberta normalizam raiz, v1 e endpoint completo`() {
@@ -60,49 +105,32 @@ class OpenAiCompatibleDiscoveryTest {
 
     @Test
     fun `testarConexaoSync puxa vozes e modelos de servidor local`() {
-        val servidor = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        servidor.createContext("/v1/audio/voices") { ex ->
-            val bytes = """{"voices": ["pf_dora", "pm_alex"]}""".toByteArray()
-            ex.sendResponseHeaders(200, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
-        }
-        servidor.createContext("/v1/models") { ex ->
-            val bytes = """{"data": [{"id": "kokoro"}]}""".toByteArray()
-            ex.sendResponseHeaders(200, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
-        }
-        servidor.start()
-        try {
-            val base = "http://127.0.0.1:${servidor.address.port}"
+        comServidorLocal({ caminho, _ ->
+            when (caminho) {
+                "/v1/audio/voices" -> 200 to """{"voices": ["pf_dora", "pm_alex"]}"""
+                "/v1/models" -> 200 to """{"data": [{"id": "kokoro"}]}"""
+                else -> 404 to ""
+            }
+        }) { porta ->
+            val base = "http://127.0.0.1:$porta"
             val res = OpenAiCompatibleDiscovery.testarConexaoSync(base, "").getOrThrow()
             assertEquals(listOf("pf_dora", "pm_alex"), res.vozes)
             assertEquals(listOf("kokoro"), res.modelos)
-        } finally {
-            servidor.stop(0)
         }
     }
 
     @Test
     fun `testarConexaoSync aceita servidor sem endpoint de vozes e reprova 401`() {
-        val servidor = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        servidor.createContext("/v1/audio/voices") { ex ->
-            ex.sendResponseHeaders(404, -1)
-            ex.close()
-        }
-        servidor.createContext("/v1/models") { ex ->
-            val auth = ex.requestHeaders.getFirst("Authorization")
-            if (auth == "Bearer ok") {
-                val bytes = """{"data": [{"id": "gpt-4o-mini-tts"}]}""".toByteArray()
-                ex.sendResponseHeaders(200, bytes.size.toLong())
-                ex.responseBody.use { it.write(bytes) }
-            } else {
-                ex.sendResponseHeaders(401, -1)
-                ex.close()
+        comServidorLocal({ caminho, auth ->
+            when {
+                caminho == "/v1/audio/voices" -> 404 to ""
+                caminho == "/v1/models" && auth == "Bearer ok" ->
+                    200 to """{"data": [{"id": "gpt-4o-mini-tts"}]}"""
+                caminho == "/v1/models" -> 401 to ""
+                else -> 404 to ""
             }
-        }
-        servidor.start()
-        try {
-            val base = "http://127.0.0.1:${servidor.address.port}/v1"
+        }) { porta ->
+            val base = "http://127.0.0.1:$porta/v1"
             val ok = OpenAiCompatibleDiscovery.testarConexaoSync(base, "ok").getOrThrow()
             assertTrue(ok.vozes.isEmpty())
             assertEquals(listOf("gpt-4o-mini-tts"), ok.modelos)
@@ -110,8 +138,6 @@ class OpenAiCompatibleDiscoveryTest {
             val recusado = OpenAiCompatibleDiscovery.testarConexaoSync(base, "errada")
             assertTrue(recusado.isFailure)
             assertTrue(recusado.exceptionOrNull()?.message.orEmpty().contains("401"))
-        } finally {
-            servidor.stop(0)
         }
     }
 }
