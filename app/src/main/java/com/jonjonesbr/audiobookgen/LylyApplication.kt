@@ -25,7 +25,7 @@ class LylyApplication : Application() {
         super.onCreate()
         setupGlobalExceptionHandler()
 
-        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca, :kitten e :phonon)
+        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca, :kitten, :phonon e :moss)
         // também instanciam a Application. Eles precisam do handler global de exceções e do CrashLogWriter
         // Application. Eles precisam do handler global de exceções e do CrashLogWriter (com o
         // nome do processo no arquivo) — pular o startup pesado (cópia de modelos, detector de
@@ -66,6 +66,14 @@ class LylyApplication : Application() {
                 carregarLibsTinyVoca()
             } else if (nomeDoProcesso == "$packageName:kitten") {
                 carregarLibsKitten()
+            } else if (nomeDoProcesso == "$packageName:moss") {
+                try {
+                    System.loadLibrary("onnxruntime_supertonic")
+                    System.loadLibrary("moss_jni")
+                    Log.i("LylyApplication", "MOSS native libraries preloaded in isolated process")
+                } catch (e: Throwable) {
+                    Log.w("LylyApplication", "Falha ao pré-carregar libs MOSS no processo isolado: ${e.message}")
+                }
             } else if (nomeDoProcesso == "$packageName:phonon") {
                 // O JNA carrega a libptts_ffi.so sozinho ao criar o PhononNative: nada a pré-carregar aqui.
                 Log.i("LylyApplication", "Phonon process started without preloading native libraries")
@@ -104,6 +112,7 @@ class LylyApplication : Application() {
         com.jonjonesbr.audiobookgen.tts.PocketSynthBridge.init(this)
         // Disponibiliza o Phonon isolado (processo :phonon) à conversão de audiobook via Chaquopy.
         com.jonjonesbr.audiobookgen.tts.PhononSynthBridge.init(this)
+        com.jonjonesbr.audiobookgen.tts.MossSynthBridge.init(this)
         // Reidrata fora da thread principal (cold start mais rápido): pacotes de voz importados
         // (BYOM, V6 Parte B) e vozes clonadas do usuário (Pocket TTS). VoiceCatalog só mantém
         // pacotes locais em memória; o manifesto validado no import é a persistência real em
@@ -111,6 +120,7 @@ class LylyApplication : Application() {
         VoiceCatalog.reidratarEmSegundoPlano {
             com.jonjonesbr.audiobookgen.tts.BYOMManager.rehydratarTodos(this)
             com.jonjonesbr.audiobookgen.tts.PocketCustomVoiceCatalog.registrarTodas(this)
+            com.jonjonesbr.audiobookgen.tts.MossCustomVoiceCatalog.registrarTodas(this)
             com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyleCatalog.registrarTodas(this)
         }
         thread(name = "bundled-model-copy") {

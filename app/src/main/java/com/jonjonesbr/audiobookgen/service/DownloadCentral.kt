@@ -128,6 +128,8 @@ object DownloadCentral {
         }
     }
 
+    private fun ehClone(id: String) = id.startsWith("pocket-custom-") || id.startsWith("moss-ptbr-clone-")
+
     /**
      * Todos os itens conhecidos agora (pacotes de voz + codificadores + vozes importadas).
      * Pacotes ocultos sem instalação (ver [VoiceCatalog.pacotesVisiveis]) não entram na lista.
@@ -139,7 +141,7 @@ object DownloadCentral {
                 nome = p.nomeExibicao,
                 // Voz importada (BYOM), estilo Supertonic ou clonada pelo usuário: não é um pacote do catálogo.
                 grupo = if (p.download != null &&
-                    !p.id.startsWith("pocket-custom-") &&
+                    !ehClone(p.id) &&
                     !p.id.startsWith("supertonic-v3-custom-")
                 ) GrupoDownload.MOTORES
                 else GrupoDownload.IMPORTADAS,

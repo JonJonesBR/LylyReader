@@ -65,6 +65,10 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             voice.engine == "phonon" -> onComplete()
+            voice.engine == "moss" &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            voice.engine == "moss" -> onComplete()
             voice.engine == "kokoro" && voice.id.contains("::") &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
@@ -108,7 +112,8 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             else if (com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id)) {
                 com.jonjonesbr.audiobookgen.tts.KittenVozes.LICENCA
             }
-            else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA else ""
+            else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA
+            else if (voice.engine == "moss") com.jonjonesbr.audiobookgen.tts.MossVozes.LICENCA else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)
         AlertDialog.Builder(activity)
@@ -249,7 +254,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Result.failure(e)
             }
         }
-        if (voice.engine == "kokoro" || voice.engine == "pocket" || voice.engine == "phonon") {
+        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss")) {
             return Result.failure(IllegalStateException(activity.getString(R.string.download_voz_indisponivel)))
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)

@@ -19,7 +19,7 @@ ALFA = 0.3                 # peso da amostra nova na média móvel exponencial
 MIN_BLOCOS_NOVOS = 20      # execuções menores que isso não medem nada
 MAX_FRACAO_FALHOS = 0.10   # acima disso a execução é descartada
 
-MOTORES_MEDIDOS = ("edge", "android", "onnx", "kokoro", "pocket", "piper", "paradee", "phonon",
+MOTORES_MEDIDOS = ("edge", "android", "onnx", "kokoro", "pocket", "piper", "paradee", "phonon", "moss",
                    "tinyvoca-haple", "tinyvoca-semfence", "kitten-pico", "kitten-nano")
 
 # Vozes que o motor Paradee sintetiza, com os ids antigos do Kokoro (roteadas como "kokoro").

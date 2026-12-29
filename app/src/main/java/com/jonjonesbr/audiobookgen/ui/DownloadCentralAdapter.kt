@@ -265,21 +265,23 @@ class DownloadCentralAdapter(
         SecoesDownload.nomeAmigavel(nomeExibidoDoPacote(ctx, linha.item.id, linha.item.nome))
 
     /** Descrição curta do tipo; com motor, vem em minúsculas depois dele ("Piper · leve e rápida"). */
-    private fun rotuloTipo(tipo: TipoPacote): Int? = when (tipo) {
-        TipoPacote.SUPERTONIC -> R.string.dl_tipo_supertonic
-        TipoPacote.KOKORO -> R.string.dl_tipo_kokoro
-        TipoPacote.PARADEE -> R.string.dl_tipo_paradee
-        TipoPacote.TINYVOCA -> R.string.dl_tipo_tinyvoca
-        TipoPacote.KITTEN -> R.string.dl_tipo_kitten
-        TipoPacote.PIPER -> R.string.dl_tipo_piper
-        TipoPacote.POCKET -> R.string.dl_tipo_pocket
-        TipoPacote.PHONON -> R.string.dl_tipo_phonon
-        TipoPacote.MMS -> R.string.dl_tipo_mms
-        TipoPacote.CLONADA -> R.string.dl_tipo_clonada
-        TipoPacote.IMPORTADA -> R.string.dl_tipo_importada
-        TipoPacote.LIVRO -> null
-        TipoPacote.OUTRO -> R.string.dl_tipo_outro
-    }
+    private val rotulosTipo = mapOf(
+        TipoPacote.SUPERTONIC to R.string.dl_tipo_supertonic,
+        TipoPacote.KOKORO to R.string.dl_tipo_kokoro,
+        TipoPacote.PARADEE to R.string.dl_tipo_paradee,
+        TipoPacote.TINYVOCA to R.string.dl_tipo_tinyvoca,
+        TipoPacote.KITTEN to R.string.dl_tipo_kitten,
+        TipoPacote.PIPER to R.string.dl_tipo_piper,
+        TipoPacote.POCKET to R.string.dl_tipo_pocket,
+        TipoPacote.PHONON to R.string.dl_tipo_phonon,
+        TipoPacote.MOSS to R.string.dl_tipo_moss,
+        TipoPacote.MMS to R.string.dl_tipo_mms,
+        TipoPacote.CLONADA to R.string.dl_tipo_clonada,
+        TipoPacote.IMPORTADA to R.string.dl_tipo_importada,
+        TipoPacote.OUTRO to R.string.dl_tipo_outro,
+    )
+
+    private fun rotuloTipo(tipo: TipoPacote): Int? = rotulosTipo[tipo]
 
     private fun estado(ctx: Context, linha: LinhaDownload): String {
         val a = linha.andamento

@@ -389,6 +389,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- MOSS Nano PT-BR em processo isolado para manter a geração fora do player. -->
+        <service
+            android:name=".tts.MossSynthService"
+            android:process=":moss"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- Serviço do WorkManager que executa setForeground() da conversão (ConversionWorker).
              Mescla com o declarado pela biblioteca, trocando só o tipo de serviço. -->
         <service

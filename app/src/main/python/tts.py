@@ -1222,6 +1222,8 @@ def _idioma_local_fixo(voz: str) -> str | None:
         # kitten-<tamanho>-<idioma>-<voz>: o idioma é a 3ª parte; sem ela, inglês (como antes).
         partes = voz.split("-")
         return partes[2] if len(partes) > 2 and partes[2] in ("pt", "es") else "en"
+    if voz.startswith("moss-ptbr-"):
+        return "pt"
     if voz.startswith("phonon-"):
         # phonon-ptbr-*, phonon-en-*, phonon-es-*: o idioma vem do id da voz.
         return {"ptbr": "pt", "en": "en", "es": "es"}.get(voz.split("-")[1], "pt")
@@ -1291,6 +1293,8 @@ def motor_da_voz(voz: str) -> str:
         return "elevenlabs"
     if voz.startswith("pocket-"):
         return "pocket"
+    if voz.startswith("moss-ptbr-"):
+        return "moss"
     if voz.startswith("phonon-"):
         return "phonon"
     if voz.startswith(("kokoro-", "tinyvoca-", "kitten-")):
@@ -1331,7 +1335,7 @@ async def converter_tts_auto(
         # Pocket e Supertonic: números soltos por extenso (ver numeros_soltos_para_voz).
         numeros_soltos=numeros_soltos_para_voz(voz),
         # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.
-        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
+        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "moss-ptbr-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
     )
     motor = motor_da_voz(voz)
 
@@ -1402,6 +1406,17 @@ async def converter_tts_auto(
             return ok
         except Exception as e:
             logger.error(f"Erro na síntese Pocket via ponte Kotlin: {e}")
+            return False
+
+    if motor == "moss":
+        try:
+            from com.jonjonesbr.audiobookgen.tts import MossSynthBridge
+            ok = bool(await asyncio.to_thread(MossSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                logger.warning(f"[TTS] MOSS falhou para '{voz}'. Verifique se o pacote MOSS foi baixado.")
+            return ok
+        except Exception as e:
+            logger.error(f"Erro na síntese MOSS via ponte Kotlin: {e}")
             return False
 
     if motor == "phonon":

@@ -905,6 +905,12 @@
     <string name="clone_consent_message">La grabación o el archivo de audio que uses como referencia se queda solo en este dispositivo: no se envía a ningún servidor. Usa únicamente una voz sobre la que tengas derechos o el consentimiento explícito y legal de su dueño. Está prohibido imitar a una persona sin su consentimiento. El audio creado así es sintético y no puede presentarse como una grabación real de esa persona.</string>
     <string name="clone_consent_check">Soy dueño de esta voz o tengo el consentimiento explícito y legal del dueño para usarla.</string>
     <string name="clone_continue">Continuar</string>
+    <string name="clone_engine_title">Elige un motor de clonación de voz</string>
+    <string name="clone_engine_pocket">Pocket TTS</string>
+    <string name="clone_engine_moss">MOSS TTS · Portugués de Brasil</string>
+    <string name="clone_record_hint_moss">Lee el texto. Lo ideal son de 5 a 8 segundos. La grabación se detiene a los 30 segundos y se usan hasta 8 segundos.</string>
+    <string name="clone_audio_ok_moss">Referencia lista: %1$.1f s (se usan hasta 8 segundos)</string>
+    <string name="clone_quality_short_moss">La referencia debe durar al menos 3 segundos. Lo ideal son de 5 a 8 segundos.</string>
     <string name="clone_source_title">Audio de referencia</string>
     <string name="clone_source_record">Grabar ahora</string>
     <string name="clone_source_file">Elegir un archivo de audio</string>
@@ -1734,6 +1740,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="dl_tipo_tinyvoca">voces ligeras y rápidas</string>
     <string name="dl_tipo_kitten">voces neuronales compactas</string>
     <string name="dl_tipo_phonon">mejores voces para lectura guiada y audiolibros</string>
+    <string name="dl_tipo_moss">voces en portugués de Brasil y clonación sin conexión</string>
     <string name="dl_tipo_piper">ligera y rápida</string>
     <string name="dl_tipo_pocket">expresiva, permite clonar</string>
     <string name="dl_tipo_mms">voz simple</string>
@@ -1800,6 +1807,8 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_motor_desc_pocket">Voz expresiva en portugués, inglés y español; permite clonar una voz. Descarga %1$d MB por idioma la primera vez.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
     <string name="aj_motor_desc_phonon">Mejores voces actualmente para lectura guiada y audiolibros: 37 voces naturales en portugués, inglés y español. Uso gratuito solo no comercial. Descarga unos 84 MB la primera vez.</string>
+    <string name="aj_motor_nome_moss">MOSS Nano · Portugués</string>
+    <string name="aj_motor_desc_moss">Clonación de voz sin conexión en portugués de Brasil, con audio de referencia local. Apache-2.0. Descarga el modelo al primer uso.</string>
     <string name="aj_motor_grupo_offline_rec">Sin conexión recomendada</string>
     <string name="aj_motor_grupo_offline_rec_desc">Gratis y sin internet. Actualmente las mejores voces para lectura guiada y audiolibros.</string>
     <string name="aj_motor_grupo_aparelho">En el dispositivo</string>

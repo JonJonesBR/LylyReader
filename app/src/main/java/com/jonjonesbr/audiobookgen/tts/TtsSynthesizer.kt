@@ -85,6 +85,7 @@ interface TtsSynthesizer {
                 MotorTts.KOKORO -> KokoroTtsSynthesizer(context)
                 MotorTts.POCKET -> PocketTtsSynthesizer(context)
                 MotorTts.PHONON -> PhononTtsSynthesizer(context)
+                MotorTts.MOSS -> MossTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 else -> PythonTtsSynthesizer(
@@ -230,6 +231,34 @@ class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
 
     private companion object {
         const val TAG = "PhononTtsSynthesizer"
+    }
+}
+
+/** Síntese MOSS Nano PT-BR no processo isolado :moss. */
+class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    private val engine = MossTtsEngine(context)
+    @Volatile private var lastError: String? = null
+
+    override fun ultimoErro(): String? = lastError
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var synthesisError: String? = null
+        val normalized = withContext(Dispatchers.IO) {
+            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
+            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
+        }
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
+        ) { temporary ->
+            engine.synthesize(normalized, voz, temporary).fold(
+                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
+            )
+        }
+        if (cached != null) { lastError = null; return cached.absolutePath }
+        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
+        Log.e("MossTtsSynthesizer", "MOSS synthesis error: $lastError")
+        return null
     }
 }
 

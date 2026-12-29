@@ -9,7 +9,7 @@ enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIV
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
 enum class TipoPacote {
-    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO,
+    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, MMS, CLONADA, IMPORTADA, LIVRO, OUTRO,
 }
 
 /** Linha 1 (nome) e linha 2 (motor, descrição, idiomas e tamanho) de uma voz na aba Downloads. */
@@ -38,8 +38,12 @@ object SecoesDownload {
 
     fun tipo(id: String, ehLivro: Boolean, ehDoUsuario: Boolean): TipoPacote = when {
         ehLivro -> TipoPacote.LIVRO
-        id.startsWith("pocket-custom-") -> TipoPacote.CLONADA
+        id.startsWith("pocket-custom-") || id.startsWith("moss-ptbr-clone-") -> TipoPacote.CLONADA
         ehDoUsuario -> TipoPacote.IMPORTADA
+        else -> tipoMotor(id)
+    }
+
+    private fun tipoMotor(id: String): TipoPacote = when {
         id.startsWith("supertonic") -> TipoPacote.SUPERTONIC
         id == "kokoro" -> TipoPacote.KOKORO
         id.startsWith("paradee-") -> TipoPacote.PARADEE
@@ -48,6 +52,7 @@ object SecoesDownload {
         id.startsWith("piper-") -> TipoPacote.PIPER
         id.startsWith("pocket-") -> TipoPacote.POCKET
         id.startsWith("phonon-") -> TipoPacote.PHONON
+        id.startsWith("moss-") -> TipoPacote.MOSS
         id.startsWith("mms-") -> TipoPacote.MMS
         else -> TipoPacote.OUTRO
     }
@@ -72,6 +77,7 @@ object SecoesDownload {
         TipoPacote.PIPER -> "Piper"
         TipoPacote.POCKET -> "Pocket TTS"
         TipoPacote.PHONON -> "Phonon"
+        TipoPacote.MOSS -> "MOSS Nano"
         TipoPacote.MMS -> "MMS-TTS"
         TipoPacote.CLONADA, TipoPacote.IMPORTADA, TipoPacote.LIVRO, TipoPacote.OUTRO -> null
     }

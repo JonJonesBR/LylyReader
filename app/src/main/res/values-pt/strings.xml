@@ -909,13 +909,18 @@
     <string name="settings_timbre_title">Tom da voz</string>
     <string name="settings_timbre_desc">Vozes mais graves ou mais agudas e agudos mais suaves, do seu jeito. Funciona com qualquer voz.</string>
     <string name="btn_timbre">Ajustar timbre</string>
-    <string name="clone_title">Vozes clonadas (Pocket TTS)</string>
-    <string name="clone_desc">Crie uma voz a partir de uma gravação curta ou de um arquivo de áudio seu (mp3, m4a, ogg, wav, flac…). A referência nunca sai deste aparelho.</string>
+    <string name="clone_title">Vozes clonadas</string>
+    <string name="clone_desc">Crie uma voz para o Pocket TTS ou o MOSS TTS a partir de uma gravação curta ou arquivo de áudio. A referência fica só neste aparelho.</string>
     <string name="btn_clone_create">Criar voz clonada</string>
     <string name="btn_clone_manage">Minhas vozes clonadas</string>
     <string name="clone_consent_title">Antes de clonar uma voz</string>
     <string name="clone_consent_message">A gravação ou o arquivo de áudio que você usar como referência fica só neste aparelho: não é enviado a nenhum servidor. Use apenas uma voz sobre a qual você tenha direitos ou o consentimento explícito e legal de quem é o dono dela. É proibido imitar uma pessoa sem o consentimento dela. O áudio criado assim é sintético e não pode ser apresentado como uma gravação real dessa pessoa.</string>
     <string name="clone_consent_check">Sou dono desta voz ou tenho o consentimento explícito e legal do dono para usá-la.</string>
+    <string name="clone_engine_title">Escolha o motor de clonagem</string>
+    <string name="clone_engine_pocket">Pocket TTS</string>
+    <string name="clone_engine_moss">MOSS TTS · Português do Brasil</string>
+    <string name="clone_record_hint_moss">Leia o texto abaixo. O ideal são 5 a 8 segundos. A gravação para sozinha em 30 s; o app usa até 8 segundos.</string>
+    <string name="clone_audio_ok_moss">Referência pronta: %1$.1f s (usa-se até 8 segundos)</string>
     <string name="clone_continue">Continuar</string>
     <string name="clone_source_title">Áudio de referência</string>
     <string name="clone_source_record">Gravar agora</string>
@@ -939,6 +944,7 @@
     <string name="clone_record_status_great">Ótima duração para a voz.</string>
     <string name="clone_quality_title">Avisos sobre a gravação</string>
     <string name="clone_quality_short">Ficou curto: há pouca fala para escolher um bom trecho. O ideal são 10 a 15 segundos.</string>
+    <string name="clone_quality_short_moss">Ficou curto: a referência deve ter pelo menos 3 segundos. O ideal são 5 a 8 segundos.</string>
     <string name="clone_quality_low">Voz baixa: aproxime o celular da boca.</string>
     <string name="clone_quality_clipped">O som estourou (saturou). Afaste o celular ou fale mais baixo.</string>
     <string name="clone_quality_silent">Há muito silêncio na gravação.</string>
@@ -1747,6 +1753,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="dl_tipo_tinyvoca">vozes leves e rápidas</string>
     <string name="dl_tipo_kitten">vozes neurais compactas</string>
     <string name="dl_tipo_phonon">melhores vozes para leitura guiada e audiobooks</string>
+    <string name="dl_tipo_moss">vozes PT-BR e clonagem offline</string>
     <string name="dl_tipo_piper">leve e rápida</string>
     <string name="dl_tipo_pocket">expressiva, permite clonar</string>
     <string name="dl_tipo_mms">voz simples</string>
@@ -1813,6 +1820,8 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="aj_motor_desc_pocket">Voz expressiva em português, inglês e espanhol; permite clonar uma voz. Baixa %1$d MB por idioma na primeira vez.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
     <string name="aj_motor_desc_phonon">Melhores vozes atualmente para leitura guiada e audiobooks: 37 vozes naturais em português, inglês e espanhol. Uso gratuito só não comercial. Baixa cerca de 84 MB na primeira vez.</string>
+    <string name="aj_motor_nome_moss">MOSS Nano · Português</string>
+    <string name="aj_motor_desc_moss">Clonagem de voz offline em português do Brasil, com áudio de referência local. Apache-2.0. Baixa o modelo no primeiro uso.</string>
     <string name="aj_motor_grupo_offline_rec">Offline recomendada</string>
     <string name="aj_motor_grupo_offline_rec_desc">Grátis e sem internet. Atualmente as melhores vozes para leitura guiada e audiobooks.</string>
     <string name="aj_motor_grupo_aparelho">Do aparelho</string>

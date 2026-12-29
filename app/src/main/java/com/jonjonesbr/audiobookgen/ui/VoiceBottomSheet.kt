@@ -3,6 +3,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
@@ -387,6 +388,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 Toast.makeText(ctx, res, Toast.LENGTH_LONG).show()
                 return
             }
+        } else if (MossCustomVoices.isCustom(voice.id)) {
+            MossCustomVoices.remove(ctx, voice.id)
         } else {
             PocketCustomVoices.remove(ctx, voice.id)
         }
@@ -773,7 +776,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         private fun ehPropria(voice: VoiceOption): Boolean {
             // Pacote importado não tem download pelo catálogo (download == null).
             val pacote = com.jonjonesbr.audiobookgen.util.VoiceCatalog.pacoteDaVoz(voice.id)
-            return PocketCustomVoices.isCustom(voice.id) ||
+            return PocketCustomVoices.isCustom(voice.id) || MossCustomVoices.isCustom(voice.id) ||
                 SupertonicCustomStyles.isCustom(voice.id) ||
                 (pacote != null && pacote.download == null)
         }
@@ -839,7 +842,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 holder.meta.text = linhaDeDetalhe(voice, row.comIdioma, row.mostrarConexao)
             }
 
-            val ehExcluivel = PocketCustomVoices.isCustom(voice.id) || SupertonicCustomStyles.isCustom(voice.id)
+            val ehExcluivel = PocketCustomVoices.isCustom(voice.id) || MossCustomVoices.isCustom(voice.id) ||
+                SupertonicCustomStyles.isCustom(voice.id)
             holder.deleteBtn.visibility = if (ehExcluivel) View.VISIBLE else View.GONE
             holder.deleteBtn.setOnClickListener {
                 if (ehExcluivel) confirmarExclusaoClonada(voice)
@@ -868,7 +872,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 val temClipeEmbarcado = comparador.trecho == null &&
                     com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
                 val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket" ||
-                    voice.engine == "phonon") &&
+                    voice.engine == "phonon" || voice.engine == "moss") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
                 if (precisaBaixarAntes) {
