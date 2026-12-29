@@ -486,6 +486,11 @@
     <string name="voice_section_suas">Tus voces</string>
     <string name="voice_section_recomendadas">Recomendadas · lectura guiada y audiolibros</string>
     <string name="voice_section_aparelho">En el dispositivo</string>
+    <string name="voice_section_mais_motores">Más motores</string>
+    <string name="voice_section_mais_motores_count">Más motores (%1$d)</string>
+    <string name="voice_perfil_equilibrado">Equilibrado</string>
+    <string name="voice_perfil_expressivo_ptbr">Expresivo PT-BR</string>
+    <string name="voice_perfil_ultraleve">Ultraligero</string>
     <string name="voice_section_online">En línea</string>
     <string name="voice_motor_importada">Importada</string>
     <string name="voice_offline">sin conexión</string>
