@@ -4,11 +4,11 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Caminho rápido em Kotlin para parágrafos de prosa simples na leitura guiada offline.
+ * Caminho rápido em Kotlin para parágrafos de prosa na leitura guiada offline.
  *
  * Evita inicializar o runtime Python (Chaquopy, ~60–100 MB de RAM e latência de cold start)
- * quando o texto não contém dígitos, abreviações, siglas, romanos, links, quebras de linha ou
- * símbolos que exigem as regras completas de `text_normalizer.py`.
+ * quando o texto não contém dígitos, abreviações ambíguas, siglas, romanos, links ou símbolos
+ * que exigem as regras completas de `text_normalizer.py`.
  *
  * Qualquer caso fora do subconjunto seguro devolve `null` e delega integralmente ao Python.
  */
@@ -19,21 +19,29 @@ internal object NormalizacaoRapida {
      * Devolve o texto normalizado (idêntico a `text_normalizer.normalizar`) ou `null` quando o
      * texto exige o normalizador Python completo.
      */
-    fun tentarNormalizar(texto: String, semTravessoes: Boolean): String? {
+    fun tentarNormalizar(texto: String, semTravessoes: Boolean, idioma: String = "pt"): String? {
         if (texto.isBlank()) return texto
         val nfc = if (Normalizer.isNormalized(texto, Normalizer.Form.NFC)) {
             texto
         } else {
             Normalizer.normalize(texto, Normalizer.Form.NFC)
         }
-        return if (exigePython(nfc, semTravessoes)) null else aplicarNormalizacaoSimples(nfc, semTravessoes)
+        val limpo = removerInvisiveis(nfc)
+        val lang = idioma.lowercase(Locale.ROOT).take(TAMANHO_CODIGO_IDIOMA)
+        return when {
+            limpo.isBlank() -> ""
+            exigePython(limpo, lang) -> null
+            else -> aplicarNormalizacaoSimples(limpo, semTravessoes, lang)
+        }
     }
 
-    internal fun exigePython(texto: String, semTravessoes: Boolean): Boolean =
-        contemCaractereEspecial(texto, semTravessoes) ||
-            temHifenDeDialogoOuQuebra(texto) ||
-            temPontoSuspeito(texto) ||
-            temMaiusculasOuRomano(texto)
+    internal fun exigePython(texto: String, idioma: String = "pt"): Boolean {
+        val lang = idioma.lowercase(Locale.ROOT).take(TAMANHO_CODIGO_IDIOMA)
+        return contemCaractereProibido(texto) ||
+            temTracoOuQuebraComplexa(texto) ||
+            temPontoSuspeito(texto, lang) ||
+            temMaiusculasOuRomano(texto, lang)
+    }
 }
 
 private data class AnalisePalavra(
@@ -42,109 +50,148 @@ private data class AnalisePalavra(
     val suspeita: Boolean
 )
 
-private const val SIMBOLOS_PYTHON = "&@+=#%$§ºª°™©®_/*~^|<>…–―‒−•·▪◦¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
-private const val PARENTESES = "()[]{}"
+private const val SIMBOLOS_PYTHON = "&@+=#%$§ºª°™©®_/*~^|<>•·▪◦¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
+private const val TRACOS_VARIADOS = "—–―‒−"
+private const val FECHAMENTOS_ANTES_PONTO = ")]}\"'”’»›"
 private const val ROMANOS_UNITARIOS = "IVXLCDM"
-private const val TRAVESSAO = '\u2014'
-private const val NBSP = '\u00a0'
-private const val NNBSP = '\u202f'
-private const val ASPAS_DUPLAS_ABRE = '\u201c'
-private const val ASPAS_DUPLAS_FECHA = '\u201d'
-private const val ASPAS_SIMPLES_ABRE = '\u2018'
-private const val ASPAS_SIMPLES_FECHA = '\u2019'
 private const val SOFT_HYPHEN = '\u00ad'
 private const val BOM = '\ufeff'
 private const val PRIVATE_MARKER = '\uf0fe'
 private const val NON_CHAR_FFFE = '\ufffe'
 private const val MIN_MAIUSCULAS_SEGUIDAS = 2
+private const val TAMANHO_CODIGO_IDIOMA = 2
+private const val COMPRIMENTO_RETICENCIAS = 3
 
 private val FAIXA_INVISIVEIS_ZW = '\u200b'..'\u200f'
 private val FAIXA_INVISIVEIS_BIDI = '\u202a'..'\u202e'
 private val FAIXA_INVISIVEIS_WORD = '\u2060'..'\u2064'
 private val FAIXA_INVISIVEIS_ISOLATE = '\u2066'..'\u2069'
 
-private val ABREVIACOES_COM_PONTO = setOf(
-    "dr", "dra", "sr", "sra", "srta", "prof", "profa", "cap", "caps",
-    "cel", "maj", "ten", "eng", "av", "pç", "pça", "lgo", "pág", "págs",
-    "vol", "vols", "art", "arts", "sta", "sto", "etc", "ed", "eds", "pp",
+private val ABREVIACOES_SEMPRE_PYTHON = setOf(
+    "caps", "págs", "vols", "arts", "ed", "eds", "pp",
     "apto", "ex", "exa", "sa", "exmo", "exma", "ilmo", "ilma",
-    "séc", "sec", "sécs", "secs", "inc",
-    "mr", "mrs", "ms", "vs", "st", "ave", "dept", "ltd", "corp", "www"
+    "séc", "sec", "sécs", "secs", "www"
 )
 
-private val REGEX_ESPACO_ANTES_PONTUACAO = Regex("[ \\t]+([,.;:!?])")
-// Mantém a pontuação junto das aspas finais e preserva "?!", como em text_normalizer.py.
-private const val SEM_FECHAMENTO = """(?![!?»›)\]]|["'](?!\w))"""
-private val REGEX_FALA_PONTUADA = Regex("""([.!?…]["'»›]*)[ \t]*—[ \t]*""")
-private val REGEX_PONTUACAO_FORTE_COLADA = Regex("""([;:]|[!?]$SEM_FECHAMENTO)(?=\S)""")
-private val REGEX_TRAVESSAO = Regex("[ \\t]*\\u2014[ \\t]*")
-private val REGEX_ESPACOS_HORIZONTAIS = Regex("[ \\t]{2,}")
-private val REGEX_TRAVESSAO_INICIO = Regex("^[ \\t]*\\u2014[ \\t]*")
-private val REGEX_TRAVESSAO_FIM = Regex("[ \\t]*\\u2014[ \\t]*$")
-private val REGEX_VIRGULAS_DUPLAS = Regex(",[ \\t]*,")
-private val REGEX_VIRGULA_ANTES_FIM = Regex(",[ \\t]*([.!?])")
-private val REGEX_PONTUACAO_COLADA = Regex("""([,;:]|[.!?]$SEM_FECHAMENTO)(?=\S)""")
-private val REGEX_ESPACOS = Regex("\\s+")
+private val ABREVIACOES_PT_RAPIDAS = setOf(
+    "dr", "dra", "sr", "sra", "srta", "prof", "profa", "cap",
+    "cel", "maj", "ten", "eng", "av", "pç", "pça", "lgo",
+    "pág", "vol", "art", "sta", "sto", "etc"
+)
 
-private fun contemCaractereEspecial(texto: String, semTravessoes: Boolean): Boolean =
-    texto.any { ch ->
-        ch.isDigit() ||
-            ch == '\n' ||
-            ch == '\r' ||
-            ehInvisivelOuControle(ch) ||
-            ch in SIMBOLOS_PYTHON ||
-            (semTravessoes && ch in PARENTESES)
-    }
+private val ABREVIACOES_EN_RAPIDAS = setOf(
+    "mr", "mrs", "ms", "dr", "prof", "vs", "etc",
+    "st", "ave", "dept", "inc", "ltd", "corp"
+)
 
-private fun ehInvisivelOuControle(ch: Char): Boolean =
-    (ch < ' ' && ch != '\t') ||
+private val TODAS_ABREVIACOES = ABREVIACOES_SEMPRE_PYTHON + ABREVIACOES_PT_RAPIDAS + ABREVIACOES_EN_RAPIDAS
+
+private val PALAVRAS_SECAO_ROMANO = setOf(
+    "chapter", "part", "book", "volume", "section", "act", "scene", "canto",
+    "capítulo", "capitulo", "parte", "libro", "tomo", "sección", "seccion", "acto", "escena", "siglo"
+)
+
+private fun removerInvisiveis(texto: String): String {
+    val ehInvisivel: (Char) -> Boolean = { ch ->
         ch == SOFT_HYPHEN ||
-        ch in FAIXA_INVISIVEIS_ZW ||
-        ch in FAIXA_INVISIVEIS_BIDI ||
-        ch in FAIXA_INVISIVEIS_WORD ||
-        ch in FAIXA_INVISIVEIS_ISOLATE ||
-        ch == BOM ||
-        ch == PRIVATE_MARKER ||
-        ch == NON_CHAR_FFFE
-
-private fun temHifenDeDialogoOuQuebra(texto: String): Boolean {
-    val ultimo = texto.lastIndex
-    return texto.indices.any { i ->
-        texto[i] == '-' && (
-            i == 0 ||
-                i == ultimo ||
-                texto[i - 1].isWhitespace() ||
-                texto[i + 1].isWhitespace() ||
-                texto[i - 1] == '-' ||
-                texto[i + 1] == '-'
-            )
+            ch in FAIXA_INVISIVEIS_ZW ||
+            ch in FAIXA_INVISIVEIS_BIDI ||
+            ch in FAIXA_INVISIVEIS_WORD ||
+            ch in FAIXA_INVISIVEIS_ISOLATE ||
+            ch == BOM ||
+            ch == PRIVATE_MARKER ||
+            ch == NON_CHAR_FFFE
     }
+    if (!texto.any(ehInvisivel)) return texto
+    val sb = StringBuilder(texto.length)
+    for (ch in texto) {
+        if (!ehInvisivel(ch)) sb.append(ch)
+    }
+    return sb.toString()
 }
 
-private fun temPontoSuspeito(texto: String): Boolean {
+private fun contemCaractereProibido(texto: String): Boolean =
+    texto.any { ch ->
+        ch.isDigit() ||
+            ch == '\r' ||
+            (ch < ' ' && ch != '\t' && ch != '\n') ||
+            ch in SIMBOLOS_PYTHON
+    }
+
+private fun temTracoOuQuebraComplexa(texto: String): Boolean {
+    if ('-' !in texto && texto.none { it in TRACOS_VARIADOS }) return false
+    var temLetraNaLinha = false
+    var temTracoNaLinha = false
+    var complexo = false
+    var i = 0
+    while (i < texto.length && !complexo) {
+        val ch = texto[i]
+        when {
+            ch == '\n' -> {
+                complexo = temTracoNaLinha && !temLetraNaLinha
+                temLetraNaLinha = false
+                temTracoNaLinha = false
+            }
+            ch in TRACOS_VARIADOS -> {
+                temTracoNaLinha = true
+                complexo = i + 1 < texto.length && texto[i + 1] in TRACOS_VARIADOS
+            }
+            ch == '-' -> {
+                temTracoNaLinha = true
+                complexo = ehHifenProibido(texto, i)
+            }
+            ch.isLetter() -> temLetraNaLinha = true
+        }
+        i++
+    }
+    return complexo || (temTracoNaLinha && !temLetraNaLinha)
+}
+
+private fun ehHifenProibido(texto: String, pos: Int): Boolean {
+    val ultimo = texto.lastIndex
+    val anterior = if (pos > 0) texto[pos - 1] else '\u0000'
+    val proximo = if (pos < ultimo) texto[pos + 1] else '\u0000'
+    val proibido = pos == ultimo || anterior == '-' || proximo == '-' || proximo == '\n'
+    if (!proibido) return false
+    var j = pos + 1
+    while (j < texto.length && (texto[j] == ' ' || texto[j] == '\t')) j++
+    val temQuebra = pos > 0 && texto[pos - 1].isLowerCase() && j < texto.length && texto[j] == '\n'
+    if (temQuebra) {
+        j++
+        while (j < texto.length && (texto[j] == ' ' || texto[j] == '\t')) j++
+    }
+    return !(temQuebra && j < texto.length && texto[j].isLowerCase())
+}
+
+private fun temPontoSuspeito(texto: String, lang: String): Boolean {
     var suspeito = false
     var i = texto.indexOf('.')
     while (i >= 0 && !suspeito) {
-        val proximoPonto = i + 1 < texto.length && texto[i + 1] == '.'
-        val inicioPalavra = inicioPalavraAntes(texto, i)
-        val tamanho = i - inicioPalavra
-        suspeito = proximoPonto ||
-            tamanho <= 1 ||
-            texto.substring(inicioPalavra, i).lowercase(Locale.ROOT) in ABREVIACOES_COM_PONTO
-        i = texto.indexOf('.', i + 1)
+        val ehRet = i + 2 < texto.length &&
+            texto[i + 1] == '.' &&
+            texto[i + 2] == '.' &&
+            (i + COMPRIMENTO_RETICENCIAS >= texto.length || texto[i + COMPRIMENTO_RETICENCIAS] != '.')
+        val pontoDuplo = i + 1 < texto.length && texto[i + 1] == '.' && !ehRet
+        var inicio = i
+        while (inicio > 0 && texto[inicio - 1].isLetter()) inicio--
+        val tamanho = i - inicio
+        val aposFechamento = tamanho == 0 && i > 0 && texto[i - 1] in FECHAMENTOS_ANTES_PONTO
+        val palavra = texto.substring(inicio, i).lowercase(Locale.ROOT)
+        val abrevBloqueada = palavra in ABREVIACOES_SEMPRE_PYTHON || when (lang) {
+            "pt" -> palavra in ABREVIACOES_EN_RAPIDAS && palavra !in ABREVIACOES_PT_RAPIDAS
+            "en" -> palavra in ABREVIACOES_PT_RAPIDAS && palavra !in ABREVIACOES_EN_RAPIDAS
+            else -> palavra in TODAS_ABREVIACOES
+        }
+        suspeito = pontoDuplo || (tamanho <= 1 && !aposFechamento) || abrevBloqueada
+        i = texto.indexOf('.', i + if (ehRet) COMPRIMENTO_RETICENCIAS else 1)
     }
     return suspeito
 }
 
-private fun inicioPalavraAntes(texto: String, posPonto: Int): Int {
-    var inicio = posPonto
-    while (inicio > 0 && texto[inicio - 1].isLetter()) inicio--
-    return inicio
-}
-
-private fun temMaiusculasOuRomano(texto: String): Boolean {
+private fun temMaiusculasOuRomano(texto: String, lang: String): Boolean {
     var temMinuscula = false
     var anteriorMaiuscula = false
+    var palavraAnterior = ""
     var suspeito = false
     var i = 0
     while (i < texto.length && !suspeito) {
@@ -155,16 +202,23 @@ private fun temMaiusculasOuRomano(texto: String): Boolean {
         val inicio = i
         var fim = i
         while (fim < texto.length && texto[fim].isLetter()) fim++
-        val analise = analisarPalavra(texto, inicio, fim)
+        val permitirPronomeI = lang == "en" && palavraAnterior !in PALAVRAS_SECAO_ROMANO
+        val analise = analisarPalavra(texto, inicio, fim, permitirPronomeI)
         if (analise.temMinuscula) temMinuscula = true
         suspeito = analise.suspeita || (analise.todaMaiuscula && anteriorMaiuscula)
         anteriorMaiuscula = analise.todaMaiuscula
+        palavraAnterior = texto.substring(inicio, fim).lowercase(Locale.ROOT)
         i = fim
     }
     return suspeito || !temMinuscula
 }
 
-private fun analisarPalavra(texto: String, inicio: Int, fim: Int): AnalisePalavra {
+private fun analisarPalavra(
+    texto: String,
+    inicio: Int,
+    fim: Int,
+    permitirPronomeI: Boolean
+): AnalisePalavra {
     var todaMaiuscula = true
     var temMinuscula = false
     var seguidas = 0
@@ -180,42 +234,8 @@ private fun analisarPalavra(texto: String, inicio: Int, fim: Int): AnalisePalavr
             if (ch.isLowerCase()) temMinuscula = true
         }
     }
-    val romanoUnitario = todaMaiuscula && (fim - inicio) == 1 && texto[inicio] in ROMANOS_UNITARIOS
+    val letraUnica = todaMaiuscula && (fim - inicio) == 1
+    val ch = texto[inicio]
+    val romanoUnitario = letraUnica && ch in ROMANOS_UNITARIOS && !(permitirPronomeI && ch == 'I')
     return AnalisePalavra(todaMaiuscula, temMinuscula, temDuasMaiusculas || romanoUnitario)
-}
-
-private fun aplicarNormalizacaoSimples(nfc: String, semTravessoes: Boolean): String {
-    var t = nfc
-        .replace(NBSP, ' ')
-        .replace(NNBSP, ' ')
-        .replace(ASPAS_DUPLAS_ABRE, '"')
-        .replace(ASPAS_DUPLAS_FECHA, '"')
-        .replace(ASPAS_SIMPLES_ABRE, '\'')
-        .replace(ASPAS_SIMPLES_FECHA, '\'')
-    t = REGEX_ESPACO_ANTES_PONTUACAO.replace(t, "$1")
-    t = REGEX_PONTUACAO_FORTE_COLADA.replace(t, "$1 ")
-    if (TRAVESSAO in t) {
-        t = REGEX_TRAVESSAO.replace(t, " $TRAVESSAO ")
-    }
-    t = REGEX_ESPACOS_HORIZONTAIS.replace(t, " ").trim()
-    if (semTravessoes) {
-        t = removerTravessoesSimples(t)
-    }
-    t = REGEX_ESPACO_ANTES_PONTUACAO.replace(t, "$1")
-    t = REGEX_PONTUACAO_COLADA.replace(t, "$1 ")
-    return REGEX_ESPACOS.replace(t, " ").trim()
-}
-
-private fun removerTravessoesSimples(texto: String): String {
-    var t = texto
-    if (TRAVESSAO in t) {
-        t = REGEX_TRAVESSAO_INICIO.replace(t, "")
-        t = REGEX_TRAVESSAO_FIM.replace(t, "")
-        t = REGEX_FALA_PONTUADA.replace(t, "$1 ")
-        t = REGEX_TRAVESSAO.replace(t, ", ")
-        t = REGEX_VIRGULAS_DUPLAS.replace(t, ",")
-        t = REGEX_VIRGULA_ANTES_FIM.replace(t, "$1")
-    }
-    t = t.trim()
-    return if (t.any { it.isLetterOrDigit() }) t else ""
 }

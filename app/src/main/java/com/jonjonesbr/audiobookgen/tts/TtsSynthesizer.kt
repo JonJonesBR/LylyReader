@@ -305,7 +305,7 @@ internal fun normalizarViaPython(
     numerosSoltos: Boolean,
     semTravessoes: Boolean
 ): String {
-    NormalizacaoRapida.tentarNormalizar(texto, semTravessoes)?.let { return it }
+    NormalizacaoRapida.tentarNormalizar(texto, semTravessoes, idioma)?.let { return it }
     return try {
         com.jonjonesbr.audiobookgen.util.PythonInicio.garantir(context)
         Python.getInstance().getModule("text_normalizer")
