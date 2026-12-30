@@ -272,8 +272,7 @@ class ReaderActivity : BasePlayerActivity() {
                     btnBookmark.contentDescription = descricao
                 },
                 atualizarDestaquesAdapter = { destaques ->
-                    adapter.destaques = destaques
-                    adapter.notifyDataSetChanged()
+                    adapter.atualizarDestaques(destaques)
                 },
             ),
         )

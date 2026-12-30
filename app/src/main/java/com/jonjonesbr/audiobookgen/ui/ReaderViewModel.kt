@@ -500,10 +500,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (!visivel) synchronized(lockCacheBusca) { cacheBusca = null }
-        if (!visivel) adapter?.let { a ->
-            a.buscaResultados = emptyList(); a.buscaIndiceAtual = -1; a.buscaTrechos = emptyMap()
-            a.notifyDataSetChanged()
-        }
+        if (!visivel) adapter?.atualizarBusca(emptyList(), -1, emptyMap())
     }
 
     /**
@@ -519,10 +516,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         val consulta = normalizarConsulta(query)
         // Durante o debounce, não ofereça a lista anterior nem anuncie "sem resultados".
         _uiState.update { it.copy(buscaQuery = "", buscaResultados = emptyList(), buscaIndiceAtual = -1) }
-        adapter?.takeIf { it.buscaResultados.isNotEmpty() }?.let {
-            it.buscaResultados = emptyList(); it.buscaIndiceAtual = -1; it.buscaTrechos = emptyMap()
-            it.notifyDataSetChanged()
-        }
+        adapter?.takeIf { it.buscaResultados.isNotEmpty() }
+            ?.atualizarBusca(emptyList(), -1, emptyMap())
         if (consulta.isEmpty()) return
         buscaJob = viewModelScope.launch {
             delay(DEBOUNCE_BUSCA_MS)
@@ -556,12 +551,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(buscaQuery = query, buscaResultados = resultados, buscaIndiceAtual = indiceAtual)
                 }
-                adapter?.let {
-                    it.buscaResultados = resultados
-                    it.buscaIndiceAtual = indiceAtual
-                    it.buscaTrechos = resultado.trechos
-                    it.notifyDataSetChanged()
-                }
+                adapter?.atualizarBusca(resultados, indiceAtual, resultado.trechos)
             }
         }
     }

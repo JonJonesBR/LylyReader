@@ -17,6 +17,7 @@ import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.ui.AudiobookItem
 import com.jonjonesbr.audiobookgen.ui.PlayerWidget
 import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
+import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
 import com.jonjonesbr.audiobookgen.util.calcularRecuoAutoRewind
 import com.jonjonesbr.audiobookgen.util.capituloAnteriorMs
 import com.jonjonesbr.audiobookgen.util.caminhoPermitido
@@ -31,6 +32,7 @@ import android.os.Environment
 import android.os.FileObserver
 import android.os.IBinder
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -61,9 +63,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import java.io.File
 
@@ -92,6 +96,16 @@ internal enum class AcaoWidgetResolvida {
     RETOMAR_CAMINHO_DO_INTENT,
     ENCERRAR_SEM_FAIXA
 }
+
+internal const val TICK_INTERVAL_PLAYER_MS = 500L
+internal const val TICK_INTERVAL_PLAYER_BG_MS = 5_000L
+internal const val MAX_DELTA_ESCUTA_MS = 10_000L
+
+internal fun intervaloTickPlayerMs(appVisivel: Boolean, monitorado: Boolean = true): Long =
+    if (!monitorado || appVisivel) TICK_INTERVAL_PLAYER_MS else TICK_INTERVAL_PLAYER_BG_MS
+
+internal fun calcularDeltaEscutaMs(agoraMonoMs: Long, anteriorMonoMs: Long): Long =
+    (agoraMonoMs - anteriorMonoMs).coerceIn(0L, MAX_DELTA_ESCUTA_MS)
 
 internal fun resolverAcaoWidget(
     temFaixaAtiva: Boolean,
@@ -129,7 +143,6 @@ class AudioPlayerService : MediaLibraryService() {
             }
         }
         private const val TAG       = "AudioPlayerService"
-        private const val TICK_INTERVAL_MS = 500L
         private const val MEDIA_ROOT_ID = "root"
 
         private const val VOLUME_DUCK = 0.2f
@@ -1108,8 +1121,12 @@ class AudioPlayerService : MediaLibraryService() {
     private fun iniciarTick() {
         tickJob?.cancel()
         tickJob = serviceScope.launch {
+            var ultimoTickMonoMs = SystemClock.elapsedRealtime()
             while (isActive) {
-                delay(TICK_INTERVAL_MS)
+                esperarProximoTick()
+                val agoraMonoMs = SystemClock.elapsedRealtime()
+                val deltaMs = calcularDeltaEscutaMs(agoraMonoMs, ultimoTickMonoMs)
+                ultimoTickMonoMs = agoraMonoMs
                 if (_state.value.caminho.isBlank()) break
                 if (!exoPlayer.playWhenReady && _state.value.isPlaying) {
                     Log.w(TAG, "ExoPlayer parou inesperadamente. Limpando estado...")
@@ -1134,15 +1151,27 @@ class AudioPlayerService : MediaLibraryService() {
                         salvarProgresso()
                         ultimoSalvarProgressoMs = agora
                     }
-                    if (exoPlayer.isPlaying) registrarTickDeEscuta()
+                    if (exoPlayer.isPlaying) registrarTickDeEscuta(deltaMs)
                 }
             }
         }
     }
 
+    private suspend fun esperarProximoTick() {
+        val monitorado = VisibilidadeDoApp.monitorado
+        val visivel = VisibilidadeDoApp.appVisivel
+        val intervalo = intervaloTickPlayerMs(visivel, monitorado)
+        if (!monitorado || visivel) {
+            delay(intervalo)
+        } else {
+            // Em segundo plano acorda a cada 5 s, mas retoma 500 ms assim que uma tela volta.
+            withTimeoutOrNull(intervalo) { VisibilidadeDoApp.visivel.first { it } }
+        }
+    }
+
     /** Acumula tempo realmente tocando (tick/interação) e credita minuto inteiro nas estatísticas. */
-    private fun registrarTickDeEscuta() {
-        val minutos = contadorDeEscuta.somar(TICK_INTERVAL_MS)
+    private fun registrarTickDeEscuta(deltaMs: Long) {
+        val minutos = contadorDeEscuta.somar(deltaMs)
         if (minutos > 0) StatsStore.registrarMinutosOuvidos(applicationContext, minutos)
     }
 

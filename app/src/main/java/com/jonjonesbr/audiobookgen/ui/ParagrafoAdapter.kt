@@ -220,6 +220,26 @@ class ParagrafoAdapter(
     fun consumirEdicoes(): Map<Int, String> =
         edicoesAtuais.toMap().also { edicoesAtuais.clear() }
 
+    /** Atualiza os destaques salvos repintando apenas os parágrafos que mudaram. */
+    fun atualizarDestaques(novos: Map<Int, List<IntRange>>) {
+        val alterados = posicoesDestaquesAlteradas(destaques, novos, paragrafos.size)
+        destaques = novos
+        alterados.forEach { notifyItemChanged(it) }
+    }
+
+    /** Atualiza os resultados de busca repintando apenas os parágrafos afetados. */
+    fun atualizarBusca(
+        resultados: List<Int>,
+        indiceAtual: Int,
+        trechos: Map<Int, List<IntRange>>
+    ) {
+        val alterados = posicoesBuscaAlteradas(buscaResultados, resultados, paragrafos.size)
+        buscaResultados = resultados
+        buscaIndiceAtual = indiceAtual
+        buscaTrechos = trechos
+        alterados.forEach { notifyItemChanged(it) }
+    }
+
     fun atualizarPalavraSync(intervalo: IntRange?, repintarAgora: Boolean = true) {
         if (this.palavraSyncAtual == intervalo) return
         this.palavraSyncAtual = intervalo
@@ -263,11 +283,12 @@ class ParagrafoAdapter(
     ) {
         val mudouModo = this.modo != modo
         val mudouLista = this.paragrafos !== paragrafos || mudouModo
+        val selecaoInicioAntiga = this.selecaoInicio
+        val selecaoFimAntiga = this.selecaoFim
+        val mudouSelecao = selecaoInicioAntiga != selecaoInicio || selecaoFimAntiga != selecaoFim
         val mudouAparencia = this.tamanhoFonte != tamanhoFonte ||
             this.espacamento != espacamento ||
             this.tema != tema ||
-            this.selecaoInicio != selecaoInicio ||
-            this.selecaoFim != selecaoFim ||
             this.paragrafosOriginais !== paragrafosOriginais ||
             this.tipografia != tipografia ||
             this.alinhamento != alinhamento
@@ -301,15 +322,19 @@ class ParagrafoAdapter(
                 notifyItemRangeChanged(0, paragrafos.size)
             }
             modo == AdapterModo.LEITURA -> {
-                // Atualização só de progresso/sync (leitura guiada, 20fps):
-                // repinta apenas o parágrafo atual e o anterior — repintar a lista
-                // inteira a cada tick era a causa do flicker (#3).
-                // Sem parágrafo de sync (guiada encerrada ou sync do audiobook desligado; rolar com o dedo não zera o
-                // sync, só liga o modo manual da guiada) não há nada a repintar: o fallback antigo repintava a LISTA
-                // INTEIRA a cada tick, e cada repintura reinicia o estado de seleção dos TextViews — a causa de não
-                // conseguir selecionar palavras depois de rolar.
+                // Atualização só de progresso/sync (leitura guiada, 20fps) ou seleção de intervalo:
+                // repinta apenas os parágrafos afetados em vez da lista inteira.
+                val alteradosSelecao = if (mudouSelecao) {
+                    posicoesSelecaoAlteradas(
+                        selecaoInicioAntiga, selecaoFimAntiga, selecaoInicio, selecaoFim, paragrafos.size
+                    )
+                } else {
+                    emptyList()
+                }
+                alteradosSelecao.forEach { notifyItemChanged(it) }
                 // Com dedo na lista ou seleção aberta, a repintura espera (ver RecyclerViewParagrafos.textoEmUso).
-                val alvos = linkedSetOf(syncAntigo, syncAtual).filter { it in paragrafos.indices }
+                val alvos = linkedSetOf(syncAntigo, syncAtual)
+                    .filter { it in paragrafos.indices && it !in alteradosSelecao }
                 val payload = if (syncAntigo == syncAtual) AtualizacaoDaFala else null
                 repinturas.pedir(alvos, segurar = recyclerView.textoEmUso).forEach {
                     if (payload != null) notifyItemChanged(it, payload) else notifyItemChanged(it)
@@ -697,22 +722,27 @@ private fun TextView.moverDestaque(
     grifo: Grifo
 ): Boolean {
     val atual = text as? SpannableString
+    if (atual == null || hasSelection()) return false
     val semFala = progresso <= 0f && palavra == null
-    val fim = if (atual == null || semFala || hasSelection()) 0 else fimDoTrechoLido(atual, progresso)
-    if (atual == null || fim == 0) return false
+    val fim = if (semFala) 0 else fimDoTrechoLido(atual, progresso)
     val corTrecho = grifo.trecho
     val marcador = atual.getSpans(0, atual.length, SpanDoTrechoLido::class.java).singleOrNull()
-    if (marcador == null || marcador.backgroundColor != corTrecho) {
-        if (marcador != null) atual.removeSpan(marcador)
-        atual.setSpan(SpanDoTrechoLido(corTrecho, grifo.estilo), 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    } else if (atual.getSpanEnd(marcador) != fim) {
-        atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    when {
+        fim == 0 -> marcador?.let(atual::removeSpan)
+        marcador == null || marcador.backgroundColor != corTrecho -> {
+            marcador?.let(atual::removeSpan)
+            atual.setSpan(SpanDoTrechoLido(corTrecho, grifo.estilo), 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        atual.getSpanEnd(marcador) != fim -> {
+            atual.setSpan(marcador, 0, fim, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
     if (palavra != null) {
         atual.aplicarPalavraAtual(palavra, grifo)
     } else {
         atual.getSpans(0, atual.length, SpanDaPalavraAtual::class.java).firstOrNull()?.let(atual::removeSpan)
     }
+    invalidate()
     return true
 }
 

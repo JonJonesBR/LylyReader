@@ -24,6 +24,7 @@ import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
+import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import android.content.Context
 import android.os.PowerManager
@@ -703,7 +704,9 @@ class GuidedPlayerManager(
 
     private fun startProgressPolling() {
         progressJob?.cancel()
-        val ritmo = RitmoDoProgresso { telaAcesa() }
+        val ritmo = RitmoDoProgresso {
+            telaAcesa() && (!VisibilidadeDoApp.monitorado || VisibilidadeDoApp.appVisivel)
+        }
         progressJob = coroutineScope.launch {
             // Intervalo que acabou de ser esperado: é o que o tick credita nas estatísticas. O 1º credita meio
             // intervalo, que compensa em média a parte final perdida quando o trecho acaba entre dois ticks.
