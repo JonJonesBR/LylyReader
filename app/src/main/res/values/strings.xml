@@ -65,7 +65,6 @@
     <string name="cd_ler_item_fila">Guided reading of this queue item</string>
     <string name="cd_reordenar_item_fila">Reorder queue item</string>
     <string name="cd_warning">Warning</string>
-    <string name="cd_ilustracao_tutorial">Tutorial illustration</string>
 
     <!-- Main Activity -->
     <string name="btn_leitura_guiada">Guided reading</string>
@@ -124,7 +123,6 @@
     <string name="notif_canal_motor_voz">Voice engine</string>
     <string name="dialog_downloading_title">Downloading</string>
     <string name="toast_download_cancelled">Download cancelled.</string>
-    <string name="toast_download_voice_first">Select and download the voice first to hear the sample.</string>
     <string name="btn_cancelar">Cancel</string>
     <string name="dialog_audiobook_duplicado_title">Audiobook already exists</string>
     <string name="dialog_audiobook_duplicado_msg">There\'s already an audiobook named \"%1$s\" in your library. Convert it again anyway?</string>
@@ -550,6 +548,11 @@
     <string name="offline_mensagem">Edge TTS and Gemini require internet. Switch to Android native engine to continue now.</string>
     <string name="offline_btn_ok">OK - go back</string>
     <string name="offline_btn_alternar">Switch to Android</string>
+    <!-- Leitura guiada sem internet: oferece a voz do próprio aparelho -->
+    <string name="guiada_sem_rede_msg">The chosen voice needs internet. Use your phone\'s own voice, which works offline, or pick a voice you have already downloaded.</string>
+    <string name="guiada_sem_rede_usar_voz">Use phone voice</string>
+    <string name="guiada_sem_rede_outra_voz">Pick another voice</string>
+    <string name="guiada_sem_rede_nenhuma_voz">No phone voice ready to use offline. Pick a voice you have already downloaded, or connect to the internet.</string>
     <string name="fab_voz_desc">Select voice</string>
 
     <!-- Tooltips Gerais -->
@@ -1335,7 +1338,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="onboarding_t4_titulo">Create an audiobook</string>
     <string name="onboarding_t4_descricao">On the book screen, choose the voice and speed and tap Generate audiobook. It shows up in the Audiobooks tab and plays even with the screen off.</string>
     <string name="onboarding_t5_titulo">Voices and appearance</string>
-    <string name="onboarding_t5_descricao">Download offline voices in the Downloads tab and pick a theme (Light, Dark or Paper) with the palette icon.</string>
+    <string name="onboarding_t5_descricao">Download offline voices in the Downloads tab and pick a theme (Light, Dark or Paper) with the palette icon. The reader also has OLED, with a pure black background.</string>
 
     <string name="bib_exemplo_botao">Try with a sample book</string>
 
@@ -1343,7 +1346,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="dica_bib_adicionar_titulo">Add your books</string>
     <string name="dica_bib_adicionar_texto">Import a file, search free public domain books, or share a book from another app to this one.</string>
     <string name="dica_bib_tema_titulo">Choose your look</string>
-    <string name="dica_bib_tema_texto">Switch between Light, Dark and Paper, the theme that looks like a book page.</string>
+    <string name="dica_bib_tema_texto">Switch between Light, Dark and Paper, the theme that looks like a book page. The reader also has OLED.</string>
     <string name="dica_livro_gerar_titulo">Create an audiobook</string>
     <string name="dica_livro_gerar_texto">Pick the voice and speed and turn this book into an audio file you can play anywhere.</string>
     <string name="dica_livro_voz_titulo">One voice per book</string>

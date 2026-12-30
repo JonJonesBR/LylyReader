@@ -9,14 +9,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
-import com.jonjonesbr.audiobookgen.domain.PoliticaDownloadSilencioso
-import com.jonjonesbr.audiobookgen.service.DownloadCentral
-import com.jonjonesbr.audiobookgen.util.NetworkStatus
+import com.jonjonesbr.audiobookgen.service.DownloadSilenciosoDaVoz
 import com.jonjonesbr.audiobookgen.util.ThemePrefs
-import com.jonjonesbr.audiobookgen.util.VoiceCatalog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Primeiro acesso "Escolha seu livro": três caminhos (aparelho, biblioteca pública, link), o livro de exemplo e
@@ -56,28 +51,11 @@ class EscolhaPrimeiroLivroActivity : AppCompatActivity() {
     }
 
     /**
-     * Enfileira o pacote recomendado em segundo plano, uma vez só. Só age fora de rede tarifada (e com internet),
-     * com espaço de sobra e se o pacote ainda não estiver baixado (ver [PoliticaDownloadSilencioso]).
+     * Tenta o pacote recomendado em segundo plano (ver [DownloadSilenciosoDaVoz]). Se não der agora, fica pendente
+     * para a Meus livros tentar de novo numa abertura em Wi-Fi.
      */
     private fun iniciarDownloadSilencioso() {
-        val prefs = AppPrefs(this)
-        if (prefs.downloadOfflineSilenciosoIniciado) return
-        lifecycleScope.launch {
-            val pacote = withContext(Dispatchers.IO) {
-                VoiceCatalog.pacotesRegistrados()
-                    .firstOrNull { it.id == PoliticaDownloadSilencioso.PACOTE_RECOMENDADO }
-            } ?: return@launch
-            val pronto = withContext(Dispatchers.IO) { pacote.isPronto(applicationContext) }
-            if (pronto) {
-                prefs.downloadOfflineSilenciosoIniciado = true
-                return@launch
-            }
-            val redeTarifada = NetworkStatus.isMetered(applicationContext) || !NetworkStatus.isOnline(applicationContext)
-            val tamanhoBytes = pacote.tamanhoDownloadMb.toLong() * BYTES_POR_MB
-            if (!PoliticaDownloadSilencioso.deveIniciar(false, redeTarifada, filesDir.usableSpace, tamanhoBytes)) return@launch
-            DownloadCentral.enfileirar(applicationContext, listOf(pacote.id))
-            prefs.downloadOfflineSilenciosoIniciado = true
-        }
+        lifecycleScope.launch { DownloadSilenciosoDaVoz.tentar(applicationContext, primeiraAbertura = true) }
     }
 
     companion object {
@@ -87,6 +65,5 @@ class EscolhaPrimeiroLivroActivity : AppCompatActivity() {
         const val ESCOLHA_BIBLIOTECA = "biblioteca"
         const val ESCOLHA_LINK = "link"
         const val ESCOLHA_EXEMPLO = "exemplo"
-        private const val BYTES_POR_MB = 1024L * 1024L
     }
 }

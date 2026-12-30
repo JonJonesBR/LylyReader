@@ -29,6 +29,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
@@ -941,26 +942,35 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     voice.engine == "moss" || voice.engine == "neutts") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
-                if (precisaBaixarAntes) {
-                    android.widget.Toast.makeText(
-                        requireContext(),
-                        R.string.toast_download_voice_first,
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    // A linha muda já (círculo) e só depois chama o host: ele pode responder PARADA na hora
-                    // (ElevenLabs sem chave), e esse aviso precisa encontrar a voz já ativa.
-                    val antes = amostra
-                    amostra = amostra.aoTocar(voice.id)
-                    atualizarAmostra(antes.vozId, voice.id)
-                    if (onVoicePreview != null) onVoicePreview?.invoke(voice) { fase -> aplicarFase(voice.id, fase) }
-                    else {
-                        parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle().apply {
-                            putString(RESULT_ACTION, ACTION_PREVIEW)
-                            putBundle(RESULT_VOICE, voiceToBundle(voice))
-                        })
-                    }
-                }
+                if (precisaBaixarAntes) baixarParaAmostra(voice) else iniciarAmostra(voice)
+            }
+        }
+
+        /** Amostra de voz que ainda não está no aparelho: abre o mesmo download da escolha e toca quando terminar. */
+        private fun baixarParaAmostra(voice: VoiceOption) {
+            val lista = this@VoiceBottomSheet
+            VoiceDownloadFlow(lista.requireActivity() as AppCompatActivity).verificarEBaixarSeNecessario(voice) {
+                // Lista fechada durante o download: não há linha para atualizar nem amostra para tocar.
+                if (!lista.isAdded || lista.view == null) return@verificarEBaixarSeNecessario
+                prontidaoPorModelo[VoiceCatalog.modelRootId(voice.id)] =
+                    VoiceCatalog.modeloProntoParaVoz(voice.id, lista.requireContext())
+                rebuildRows()
+                iniciarAmostra(voice)
+            }
+        }
+
+        private fun iniciarAmostra(voice: VoiceOption) {
+            // A linha muda já (círculo) e só depois chama o host: ele pode responder PARADA na hora
+            // (ElevenLabs sem chave), e esse aviso precisa encontrar a voz já ativa.
+            val antes = amostra
+            amostra = amostra.aoTocar(voice.id)
+            atualizarAmostra(antes.vozId, voice.id)
+            if (onVoicePreview != null) onVoicePreview?.invoke(voice) { fase -> aplicarFase(voice.id, fase) }
+            else {
+                parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle().apply {
+                    putString(RESULT_ACTION, ACTION_PREVIEW)
+                    putBundle(RESULT_VOICE, voiceToBundle(voice))
+                })
             }
         }
 

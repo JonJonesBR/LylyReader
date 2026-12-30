@@ -47,6 +47,7 @@ import com.jonjonesbr.audiobookgen.domain.continuar
 import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.domain.filtrar
 import com.jonjonesbr.audiobookgen.domain.ordenar
+import com.jonjonesbr.audiobookgen.service.DownloadSilenciosoDaVoz
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -124,6 +125,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
     private var buscando = false
 
     private val appPrefs by lazy { AppPrefs(this) }
+    /** Tentativa do download silencioso em curso: o onResume não começa outra enquanto ela não termina. */
+    private var tentandoDownloadSilencioso = false
 
     private val seletorArquivos =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -361,6 +364,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
             importarDeLink(it)
         }
         if (appPrefs.onboardingDone && !appPrefs.voiceDownloadOnboardingDone && !ofertandoVozes) ofertarVozesUmaVez()
+        // Download silencioso do primeiro acesso ficou pendente (sem Wi-Fi, internet ou espaço): tenta de novo.
+        if (appPrefs.onboardingDone && appPrefs.downloadOfflineSilenciosoPendente) tentarDownloadSilencioso()
         // Quem já usava o app não vê as boas-vindas de novo: notificações desligadas → pergunta uma vez.
         val jaUsavaOApp = appPrefs.onboardingDone && appPrefs.voiceDownloadOnboardingDone && !ofertandoVozes
         if (jaUsavaOApp && !ReleaseNotesDialog.pendente(this)) {
@@ -488,6 +493,19 @@ class MeusLivrosActivity : BasePlayerActivity() {
                 escolhaPrimeiroLivro.launch(Intent(this@MeusLivrosActivity, EscolhaPrimeiroLivroActivity::class.java))
             }
             ofertandoVozes = false
+        }
+    }
+
+    /** Tentativa seguinte do download silencioso pendente; a avaliação é assíncrona e não repete enquanto roda. */
+    private fun tentarDownloadSilencioso() {
+        if (tentandoDownloadSilencioso) return
+        tentandoDownloadSilencioso = true
+        lifecycleScope.launch {
+            try {
+                DownloadSilenciosoDaVoz.tentar(applicationContext, primeiraAbertura = false)
+            } finally {
+                tentandoDownloadSilencioso = false
+            }
         }
     }
 

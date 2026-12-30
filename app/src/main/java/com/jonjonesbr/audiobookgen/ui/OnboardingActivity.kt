@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -111,6 +112,10 @@ class OnboardingActivity : AppCompatActivity() {
         atualizarBotoes(0)
 
         btnPular.setOnClickListener { concluir() }
+        // Voltar (gesto ou botão) em qualquer página faz o mesmo que Pular.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = concluir()
+        })
 
         btnProximo.setOnClickListener {
             val pos = viewPager.currentItem

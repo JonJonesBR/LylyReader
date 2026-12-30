@@ -9,6 +9,8 @@ import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.service.GuidedState
 import com.jonjonesbr.audiobookgen.data.RecentReadingsStore
+import com.jonjonesbr.audiobookgen.util.NetworkStatus
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.rotuloVelocidade
 import com.jonjonesbr.audiobookgen.util.valePerguntarPorCapitulo
 import android.os.Build
@@ -55,6 +57,8 @@ class GuidedReadingBarController(
     private fun AlertDialog.Builder.exibir(): AlertDialog = dialogos.mostrar(this)
     private var dicaVozTentada = false
     private var eventoGuiadaRegistrado = false
+    // Aviso "sem internet" na tela.
+    private var avisoSemRede: AlertDialog? = null
 
     data class Views(
         val layoutGuidedPlayer: View,
@@ -72,6 +76,8 @@ class GuidedReadingBarController(
 
     data class Callbacks(
         val abrirSeletorVozes: () -> Unit,
+        /** Aviso "sem internet": usa uma voz do celular que lê sem rede e retoma o parágrafo. */
+        val usarVozDoAparelho: () -> Unit,
         val mostrarDialogoSleepTimer: () -> Unit,
         val atualizarFabs: () -> Unit,
         val fecharPlayerService: () -> Unit,
@@ -505,9 +511,37 @@ class GuidedReadingBarController(
         viewModel.setParagrafoSyncAtual(guidedState.index)
         viewModel.setProgressPct(guidedState.progressPct)
 
-        guidedState.error?.let { err ->
-            Toast.makeText(activity, err, Toast.LENGTH_LONG).show()
+        tratarErroDaGuiada(guidedState.error)
+    }
+
+    /** Erro da guiada: falta de rede abre o aviso (uma vez por erro); os demais seguem no Toast. */
+    private fun tratarErroDaGuiada(erro: String?) {
+        if (erro == null) {
+            viewModel.erroSemRedeAvisado = null
+            return
         }
+        if (avisarSemRede(erro)) return
+        Toast.makeText(activity, erro, Toast.LENGTH_LONG).show()
+    }
+
+    /** True quando o erro é de falta de rede para o motor do livro (o aviso abre agora ou já estava na tela). */
+    private fun avisarSemRede(erro: String): Boolean {
+        val (voz, motorSalvo) = guidedPlayerManager.vozEMotorDoLivro()
+        val motorExigeRede = NetworkStatus.engineRequiresNetwork(VoiceCatalog.effectiveEngine(voz, motorSalvo))
+        val precisaAviso = deveAbrirAvisoSemRede(
+            erro, motorExigeRede, NetworkStatus.isOnline(activity), activity.getString(R.string.erro_tts_sem_conexao)
+        )
+        if (precisaAviso && erro != viewModel.erroSemRedeAvisado && avisoSemRede?.isShowing != true) {
+            viewModel.erroSemRedeAvisado = erro
+            avisoSemRede = AlertDialog.Builder(activity)
+                .setTitle(R.string.offline_titulo)
+                .setMessage(R.string.guiada_sem_rede_msg)
+                .setPositiveButton(R.string.guiada_sem_rede_usar_voz) { _, _ -> callbacks.usarVozDoAparelho() }
+                .setNeutralButton(R.string.guiada_sem_rede_outra_voz) { _, _ -> callbacks.abrirSeletorVozes() }
+                .setNegativeButton(R.string.perm_agora_nao, null)
+                .exibir()
+        }
+        return precisaAviso
     }
 
     private fun manterDestaqueVisivel(index: Int, progressPct: Float) {
