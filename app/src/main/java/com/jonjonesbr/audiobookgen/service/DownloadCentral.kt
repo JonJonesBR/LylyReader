@@ -1,16 +1,21 @@
 package com.jonjonesbr.audiobookgen.service
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.domain.EstadoDownload
+import com.jonjonesbr.audiobookgen.domain.PoliticaDownloadSilencioso
 import com.jonjonesbr.audiobookgen.domain.proximosDaFila
 import com.jonjonesbr.audiobookgen.util.ProgressoDownload
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +77,10 @@ object DownloadCentral {
     private val lock = Any()
     private val fila = ArrayList<String>()
     private val jobs = HashMap<String, Job>()
+    /** Ids baixados sozinho pelo app (download silencioso) e ainda ativos. Pedido da pessoa tira a marca. */
+    private val automaticos = HashSet<String>()
+    /** Vigia de rede: registrado só enquanto há automático ativo (ver [ajustarVigiaDeRede]). */
+    private var vigiaDeRede: ConnectivityManager.NetworkCallback? = null
 
     private val _andamento = MutableStateFlow<Map<String, AndamentoDownload>>(emptyMap())
     val andamento: StateFlow<Map<String, AndamentoDownload>> = _andamento
@@ -203,30 +212,114 @@ object DownloadCentral {
         }
     }
 
-    /** Coloca os pacotes na fila (ou retoma os pausados / com erro) e começa os que couberem. */
+    /**
+     * Coloca os pacotes na fila (ou retoma os pausados / com erro) e começa os que couberem. Pedido da pessoa:
+     * o pacote deixa de ser automático (mesmo já baixando) e conta como decisão sobre o recomendado.
+     */
     fun enfileirar(context: Context, ids: Collection<String>) {
         val ctx = context.applicationContext
-        synchronized(lock) {
-            for (id in ids) {
-                val item = item(ctx, id) ?: continue
-                if (item.download == null || item.bloqueio(ctx) != null) continue
+        val (comDownload, _) = enfileirarNaFila(ctx, ids, automatico = false)
+        DownloadSilenciosoDaVoz.pessoaDecidiu(ctx, comDownload)
+        ajustarVigiaDeRede(ctx)
+        despachar(ctx)
+    }
+
+    /**
+     * Enfileira o pacote como automático (o download silencioso do app). Se a pessoa já pediu o pacote e ele está
+     * ativo, não vira automático. Não mexe em iniciado/pendente: ver [DownloadSilenciosoDaVoz].
+     */
+    fun enfileirarAutomatico(context: Context, id: String) {
+        val ctx = context.applicationContext
+        val (_, entraram) = enfileirarNaFila(ctx, listOf(id), automatico = true)
+        if (entraram.isEmpty()) return
+        ajustarVigiaDeRede(ctx)
+        despachar(ctx)
+    }
+
+    /**
+     * Lógica comum de enfileirar. Item e bloqueio são lidos fora do lock (prefs e disco); o estado da fila é
+     * conferido e alterado dentro dele, junto com a marca de automático. Devolve (ids com download, ids que entraram).
+     */
+    private fun enfileirarNaFila(
+        ctx: Context,
+        ids: Collection<String>,
+        automatico: Boolean
+    ): Pair<List<String>, List<String>> {
+        val pedidos = ids.mapNotNull { id -> item(ctx, id)?.takeIf { it.download != null }?.let { id to it } }
+        val baixaveis = pedidos.filter { it.second.bloqueio(ctx) == null }.map { it.first }
+        val entraram = synchronized(lock) {
+            if (!automatico) automaticos.removeAll(pedidos.map { it.first }.toSet())
+            val lista = ArrayList<String>()
+            for (id in baixaveis) {
                 val estado = _andamento.value[id]?.estado ?: EstadoDownload.NAO_BAIXADO
                 if (estado == EstadoDownload.NA_FILA || estado == EstadoDownload.BAIXANDO || estado == EstadoDownload.PRONTO) continue
                 _andamento.update { it + (id to AndamentoDownload(EstadoDownload.NA_FILA, it[id]?.bytes ?: 0L, it[id]?.total ?: 0L)) }
                 fila.remove(id)
                 fila.add(id)
+                if (automatico) automaticos.add(id)
+                lista.add(id)
+            }
+            lista
+        }
+        return pedidos.map { it.first } to entraram
+    }
+
+    /** Registra o vigia de rede se há automático ativo, e desregistra quando não há mais. Chamar fora do lock. */
+    private fun ajustarVigiaDeRede(ctx: Context) {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        synchronized(lock) {
+            val precisa = automaticos.isNotEmpty()
+            if (precisa && vigiaDeRede == null) {
+                val vigia = object : ConnectivityManager.NetworkCallback() {
+                    // Usa as capabilities recebidas (não consulta o ConnectivityManager aqui dentro).
+                    override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                        aoMudarRede(ctx, !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                    }
+                }
+                vigiaDeRede = vigia
+                runCatching { cm.registerDefaultNetworkCallback(vigia) }.onFailure { e ->
+                    Log.w(TAG, "Vigia de rede não registrado", e)
+                    vigiaDeRede = null
+                }
+            } else if (!precisa) {
+                vigiaDeRede?.let { antigo ->
+                    vigiaDeRede = null
+                    runCatching { cm.unregisterNetworkCallback(antigo) }.onFailure { e ->
+                        Log.w(TAG, "Vigia de rede não desregistrado", e)
+                    }
+                }
             }
         }
-        despachar(ctx)
+    }
+
+    /**
+     * Rede tarifada (sem NOT_METERED): pausa os automáticos ativos, mantendo o .part. Não conta como decisão da
+     * pessoa, então a pendência do recomendado continua e a próxima tentativa pode retomar em Wi-Fi.
+     */
+    internal fun aoMudarRede(context: Context, tarifada: Boolean) {
+        if (!tarifada) return
+        val ativos = synchronized(lock) { automaticos.filter { estaAtivo(it) } }
+        // A marca é conferida de novo dentro do lock da pausa: a pessoa pode ter assumido o pacote depois da lista.
+        ativos.forEach { pausarInterno(it, soSeAutomatico = true) }
+        ajustarVigiaDeRede(context.applicationContext)
+    }
+
+    /** Teste: o id está marcado como automático? */
+    internal fun ehAutomatico(id: String): Boolean = synchronized(lock) { id in automaticos }
+
+    private fun estaAtivo(id: String): Boolean {
+        val estado = _andamento.value[id]?.estado
+        return estado == EstadoDownload.NA_FILA || estado == EstadoDownload.BAIXANDO
     }
 
     private fun despachar(ctx: Context) {
         val comecar = synchronized(lock) {
             val limite = AppPrefs(ctx).downloadsSimultaneos
             val estados = _andamento.value.mapValues { it.value.estado }
-            // Quem acabou de ser pausado ainda pode estar encerrando o job antigo: espera ele sair
-            // (o finally dele chama despachar de novo) para dois jobs não gravarem o mesmo .part.
-            val candidatos = fila.filter { jobs[it]?.isActive != true }
+            // Quem acabou de ser pausado pode ainda estar encerrando o job antigo: só entra quando ele
+            // terminou de vez (isCompleted; isActive já é false logo após cancel()), para dois jobs não
+            // gravarem o mesmo .part.
+            val candidatos = fila.filter { jobs[it]?.isCompleted != false }
             val proximos = proximosDaFila(candidatos, estados, limite)
             for (id in proximos) {
                 fila.remove(id)
@@ -239,9 +332,42 @@ object DownloadCentral {
         for (id in comecar) {
             val item = item(ctx, id) ?: continue
             val baixar = item.download ?: continue
-            val job = scope.launch(Dispatchers.IO) { executar(ctx, item, baixar) }
-            synchronized(lock) { jobs[id] = job }
+            iniciarJob(ctx, id, item, baixar)
         }
+    }
+
+    /**
+     * Cria o job do id e só o põe para rodar se ele ainda está BAIXANDO e não há job ativo do mesmo id.
+     * Chamar fora do lock: start() e cancel() disparam o aoTerminarJob (que pega o lock) quando o job
+     * nunca chegou a rodar.
+     */
+    private fun iniciarJob(
+        ctx: Context,
+        id: String,
+        item: ItemBaixavel,
+        baixar: suspend (Context, ProgressoDownload) -> Unit
+    ) {
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) { executar(ctx, item, baixar) }
+        job.invokeOnCompletion { aoTerminarJob(ctx, id, job) }
+        val gravou = synchronized(lock) {
+            val anterior = jobs[id]
+            val baixando = _andamento.value[id]?.estado == EstadoDownload.BAIXANDO
+            val podeRodar = baixando && (anterior == null || anterior.isCompleted)
+            if (podeRodar) jobs[id] = job
+            podeRodar
+        }
+        if (gravou) job.start() else job.cancel()
+    }
+
+    /** Fim de um job (concluiu, falhou, foi pausado ou cancelado antes de começar): solta o job e segue a fila. */
+    private fun aoTerminarJob(ctx: Context, id: String, job: Job) {
+        synchronized(lock) {
+            if (jobs[id] === job) jobs.remove(id)
+            // Quem terminou ou falhou sem ter sido reenfileirado deixa de ser automático.
+            if (!estaAtivo(id)) automaticos.remove(id)
+        }
+        ajustarVigiaDeRede(ctx)
+        despachar(ctx)
     }
 
     private suspend fun estaPronto(ctx: Context, item: ItemBaixavel): Boolean {
@@ -254,6 +380,7 @@ object DownloadCentral {
             it + (item.id to AndamentoDownload(EstadoDownload.PRONTO, ocupadoBytes = item.ocupadoBytes(ctx)))
         }
         if (item.grupo == GrupoDownload.LIVROS) sumirDepois(item.id)
+        if (item.id == PoliticaDownloadSilencioso.PACOTE_RECOMENDADO) DownloadSilenciosoDaVoz.marcarConcluido(ctx)
     }
 
     internal fun definirEstadoParaTeste(id: String, andamento: AndamentoDownload?) {
@@ -295,45 +422,81 @@ object DownloadCentral {
                 if (corrente.estado != EstadoDownload.BAIXANDO) atual
                 else atual + (item.id to corrente.copy(estado = EstadoDownload.ERRO, erro = e.message ?: e.javaClass.simpleName))
             }
-        } finally {
-            synchronized(lock) { jobs.remove(item.id) }
-            despachar(ctx)
         }
+        // Sem finally: a fila segue em aoTerminarJob, que também cobre o job cancelado antes de começar.
     }
 
-    /** Pausa (mantém o que já baixou) ou tira da fila quem ainda não começou. */
-    fun pausar(id: String) {
+    /**
+     * Pausa (mantém o que já baixou) ou tira da fila quem ainda não começou. Pedido da pessoa: conta como
+     * decisão sobre o recomendado.
+     */
+    fun pausar(context: Context, id: String) {
+        val ctx = context.applicationContext
+        if (pausarInterno(id)) DownloadSilenciosoDaVoz.pessoaDecidiu(ctx, listOf(id))
+        ajustarVigiaDeRede(ctx)
+    }
+
+    /** Pausa todos os ativos. Pedido da pessoa (tela ou notificação): conta como decisão sobre o recomendado. */
+    fun pausarTodos(context: Context) {
+        val ctx = context.applicationContext
+        val pausados = pausarAtivos()
+        DownloadSilenciosoDaVoz.pessoaDecidiu(ctx, pausados)
+        ajustarVigiaDeRede(ctx)
+    }
+
+    /** Pausa todos os ativos sem contar como decisão: o sistema encerrou o serviço (limite de tempo do Android). */
+    fun pausarTodosDoSistema(context: Context) {
+        pausarAtivos()
+        ajustarVigiaDeRede(context.applicationContext)
+    }
+
+    private fun pausarAtivos(): List<String> {
+        val ids = _andamento.value.keys.filter { estaAtivo(it) }
+        return ids.filter { pausarInterno(it) }
+    }
+
+    /**
+     * Devolve true se o id estava ativo (na fila ou baixando) e foi pausado. Com [soSeAutomatico], só pausa se o id
+     * ainda é automático (conferido no mesmo lock em que se pausa).
+     */
+    private fun pausarInterno(id: String, soSeAutomatico: Boolean = false): Boolean {
         val job = synchronized(lock) {
+            val atual = _andamento.value[id]
+            val podePausar = estaAtivo(id) && (!soSeAutomatico || id in automaticos)
+            if (atual == null || !podePausar) return false
             fila.remove(id)
-            val atual = _andamento.value[id] ?: return
-            if (atual.estado != EstadoDownload.NA_FILA && atual.estado != EstadoDownload.BAIXANDO) return
+            automaticos.remove(id)
             val novo = if (atual.bytes > 0L) EstadoDownload.PAUSADO else EstadoDownload.NAO_BAIXADO
             _andamento.update { it + (id to atual.copy(estado = novo)) }
             jobs[id]
         }
         job?.cancel()
+        return true
     }
 
-    fun pausarTodos() {
-        _andamento.value.filterValues {
-            it.estado == EstadoDownload.NA_FILA || it.estado == EstadoDownload.BAIXANDO
-        }.keys.forEach(::pausar)
+    /** Cancela e apaga o parcial; o pacote volta a "não baixado". Pedido da pessoa: conta como decisão. */
+    fun cancelar(context: Context, id: String) {
+        DownloadSilenciosoDaVoz.pessoaDecidiu(context.applicationContext, listOf(id))
+        apagarArquivos(context, id)
     }
 
-    /** Cancela e apaga o parcial; o pacote volta a "não baixado". */
-    fun cancelar(context: Context, id: String) = apagarArquivos(context, id)
-
-    /** Apaga o pacote do disco (pronto ou parcial) depois de parar o download, se houver. */
-    fun apagar(context: Context, id: String) = apagarArquivos(context, id)
+    /** Apaga o pacote do disco (pronto ou parcial) depois de parar o download, se houver. Conta como decisão. */
+    fun apagar(context: Context, id: String) {
+        DownloadSilenciosoDaVoz.pessoaDecidiu(context.applicationContext, listOf(id))
+        apagarArquivos(context, id)
+    }
 
     private fun apagarArquivos(context: Context, id: String) {
         val ctx = context.applicationContext
         val item = item(ctx, id) ?: return
         val job = synchronized(lock) {
             fila.remove(id)
+            automaticos.remove(id)
+            // No mesmo lock: um job que ainda não foi gravado (iniciarJob) vê que não está mais BAIXANDO e não começa.
+            _andamento.update { it + (id to AndamentoDownload(EstadoDownload.NAO_BAIXADO)) }
             jobs[id]
         }
-        _andamento.update { it + (id to AndamentoDownload(EstadoDownload.NAO_BAIXADO)) }
+        ajustarVigiaDeRede(ctx)
         scope.launch(Dispatchers.IO) {
             job?.cancelAndJoin()
             item.apagar(ctx)

@@ -105,7 +105,7 @@ class DownloadCentralActivity : BasePlayerActivity() {
         adapter = DownloadCentralAdapter(
             onPrincipal = ::aoToquePrincipal,
             onSecundario = ::aoToqueSecundario,
-            onPausarTudo = { DownloadCentral.pausarTodos() },
+            onPausarTudo = { DownloadCentral.pausarTodos(this) },
             onCriarVoz = ::mostrarCriarVoz,
             onRenomear = ::aoToqueRenomear
         )
@@ -170,7 +170,7 @@ class DownloadCentralActivity : BasePlayerActivity() {
         adapterLivros = DownloadCentralAdapter(
             onPrincipal = ::aoToquePrincipal,
             onSecundario = ::aoToqueSecundario,
-            onPausarTudo = { DownloadCentral.pausarTodos() },
+            onPausarTudo = { DownloadCentral.pausarTodos(this) },
             onCriarVoz = {}
         )
         findViewById<RecyclerView>(R.id.recyclerLivrosBaixando).apply {
@@ -367,7 +367,7 @@ class DownloadCentralActivity : BasePlayerActivity() {
 
     private fun aoToquePrincipal(linha: LinhaDownload) {
         when (linha.estado) {
-            EstadoDownload.NA_FILA, EstadoDownload.BAIXANDO -> DownloadCentral.pausar(linha.item.id)
+            EstadoDownload.NA_FILA, EstadoDownload.BAIXANDO -> DownloadCentral.pausar(this, linha.item.id)
             EstadoDownload.NAO_BAIXADO, EstadoDownload.PAUSADO, EstadoDownload.ERRO -> {
                 val ehNeuTts = linha.item.id == com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.PACOTE_ID ||
                     com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices.isCustom(linha.item.id)

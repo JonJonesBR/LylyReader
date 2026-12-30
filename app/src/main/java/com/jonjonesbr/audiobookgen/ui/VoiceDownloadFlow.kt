@@ -210,7 +210,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             setButton(AlertDialog.BUTTON_NEGATIVE, activity.getString(android.R.string.cancel)) { _, _ ->
                 // Só interrompe — NÃO apaga os arquivos parciais: o download retoma de onde parou
                 // (.part). Apagar aqui jogava fora até ~270MB de progresso num cancelamento acidental.
-                pacoteEmDownloadId?.let(com.jonjonesbr.audiobookgen.service.DownloadCentral::pausar)
+                pacoteEmDownloadId?.let { com.jonjonesbr.audiobookgen.service.DownloadCentral.pausar(activity, it) }
                 downloadJob?.cancel()
                 Toast.makeText(activity, R.string.toast_download_cancelled, Toast.LENGTH_SHORT).show()
             }

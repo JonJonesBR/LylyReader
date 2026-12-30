@@ -57,7 +57,7 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_PAUSAR_TUDO) {
-            DownloadCentral.pausarTodos()
+            DownloadCentral.pausarTodos(this)
             return START_NOT_STICKY
         }
         criarCanal()
@@ -79,9 +79,9 @@ class DownloadService : Service() {
     }
 
     // Android 15+: limite de tempo do dataSync atingido. Pausa os downloads (a central não
-    // consegue seguir sem processo em primeiro plano) e encerra o serviço.
+    // consegue seguir sem processo em primeiro plano) e encerra o serviço. Não é decisão da pessoa.
     override fun onTimeout(startId: Int, fgsType: Int) {
-        DownloadCentral.pausarTodos()
+        DownloadCentral.pausarTodosDoSistema(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
