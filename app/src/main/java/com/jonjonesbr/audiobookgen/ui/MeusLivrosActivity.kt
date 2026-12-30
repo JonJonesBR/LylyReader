@@ -388,7 +388,8 @@ class MeusLivrosActivity : BasePlayerActivity() {
         cargaJob = lifecycleScope.launch {
             val resultado = withContext(Dispatchers.IO) {
                 val lista = BibliotecaStore.listar(applicationContext)
-                val prog = lista.associate { it.id to BibliotecaStore.progressoDe(applicationContext, it) }
+                val prefs = AppPrefs(applicationContext)
+                val prog = lista.associate { it.id to BibliotecaStore.progressoDe(applicationContext, it, prefs) }
                 val audio = lista.associate { it.id to BibliotecaStore.temAudio(applicationContext, it) }
                 val candidato = continuar(lista) { prog[it.id] }
                 val audioDoContinuar = candidato?.let {
