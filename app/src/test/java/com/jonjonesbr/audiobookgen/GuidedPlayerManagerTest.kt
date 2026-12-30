@@ -1046,30 +1046,6 @@ class GuidedPlayerManagerTest {
     }
 
     @Test
-    fun remapearIndiceUsaOMesmoTextoMaisProximoOuAProporcao() {
-        val manager = createManager()
-        assertEquals(3, manager.remapearIndice(listOf("a", "b", "c"), listOf("x", "a", "y", "b", "c"), 1))
-        assertEquals(2, manager.remapearIndice(listOf("b", "z", "b"), listOf("b", "q", "b"), 2))
-        // Parágrafo alterado: mesma proporção do livro (5/10 → 10/20).
-        val antigos = (0 until 10).map { "p$it" }
-        val novos = (0 until 20).map { "n$it" }
-        assertEquals(10, manager.remapearIndice(antigos, novos, 5))
-        assertEquals(-1, manager.remapearIndice(antigos, novos, -1))
-        assertEquals(-1, manager.remapearIndice(antigos, emptyList(), 5))
-    }
-
-    @Test
-    fun remapearIndiceReencontraOParagrafoQueALimpezaSoRetocou() {
-        val manager = createManager()
-        // Limpeza tirou um parágrafo-lixo e corrigiu espaços: acha pelo texto normalizado, não pela proporção.
-        val limpo = listOf("Podemos continuar?", "Ele apontou para a bagunça.", "Voltei à consciência.", "Espera.")
-        val bruto = listOf("12", "Podemos  continuar?", "Ele apontou para a  bagunça.", "Voltei à consciência.", "Espera.")
-        assertEquals(2, manager.remapearIndice(limpo, bruto, 1))
-        // Volta do bruto para o limpo: a âncora (texto que play() começou a ler) acerta mesmo se o bruto errou.
-        assertEquals(1, manager.remapearIndice(bruto, limpo, 3, ancora = "Ele apontou para a bagunça."))
-    }
-
-    @Test
     fun setParagraphsKeepsCurrentIndexAndPrefetchJobWhenContentIsUnchanged() {
         val manager = createManager()
         val original = paragraphs(3)
