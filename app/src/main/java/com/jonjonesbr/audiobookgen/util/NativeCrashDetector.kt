@@ -7,6 +7,9 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 
+import java.io.InputStream
+import java.io.InputStreamReader
+
 object NativeCrashDetector {
     private const val TAG = "NativeCrashDetector"
     private const val PREF_NAME = "native_crash_prefs"
@@ -55,9 +58,9 @@ object NativeCrashDetector {
                 val status = String.format(java.util.Locale.US, "0x%08X", reason.status)
                 val reasonStr = reasonName(reason.reason)
 
-                // Tenta extrair o trace de falha (nativo ou ANR) via InputStream.
+                // Lê apenas o prefixo do trace (nativo ou ANR) sem carregar megabytes na memória.
                 val trace = try {
-                    reason.traceInputStream?.bufferedReader()?.use { it.readText() } ?: "(no trace)"
+                    reason.traceInputStream?.use { lerPrefixoTrace(it) } ?: "(no trace)"
                 } catch (_: Exception) { "(error reading trace)" }
 
                 val extraInfo = mapOf(
@@ -66,7 +69,7 @@ object NativeCrashDetector {
                     "pid" to reason.pid.toString(),
                     "processName" to reason.processName,
                     "description" to description,
-                    "trace_begin" to trace.take(TRACE_MAX_CHARS)
+                    "trace_begin" to trace
                 )
 
                 CrashLogWriter.log(
@@ -83,5 +86,19 @@ object NativeCrashDetector {
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao verificar native crashes", e)
         }
+    }
+
+    /** Lê no máximo [limiteChars] caracteres de [entrada], evitando alocar o dump inteiro. */
+    internal fun lerPrefixoTrace(entrada: InputStream, limiteChars: Int = TRACE_MAX_CHARS): String {
+        if (limiteChars <= 0) return ""
+        val leitor = InputStreamReader(entrada, Charsets.UTF_8)
+        val buffer = CharArray(limiteChars)
+        var lidos = 0
+        while (lidos < limiteChars) {
+            val n = leitor.read(buffer, lidos, limiteChars - lidos)
+            if (n <= 0) break
+            lidos += n
+        }
+        return String(buffer, 0, lidos)
     }
 }

@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Biblioteca persistente de textos: `filesDir/livros/<id>/` com o arquivo do livro, `livro.json` e `capa.jpg`
@@ -48,16 +49,30 @@ object BibliotecaStore {
     private const val BUFFER = 64 * 1024
     private const val BYTES_POR_MB = 1024L * 1024L
     private const val LIMITE_MB = 50L
+    private const val LIMITE_CACHE_LIVROS = 512
     internal const val LIMITE_BYTES = LIMITE_MB * BYTES_POR_MB
     private val REGEX_REMOVENDO = Regex(
         """^\.removendo-([A-Za-z0-9_-]+)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"""
     )
 
+    private data class EntradaCacheLivro(
+        val modificadoEm: Long,
+        val tamanho: Long,
+        val livro: LivroBiblioteca
+    )
+
     private val trava = Mutex()
+    private val cacheLivros = ConcurrentHashMap<String, EntradaCacheLivro>()
 
     internal var substituirArquivo: (File, File) -> Unit = ::moverAtomicamente
     internal var moverPasta: (File, File) -> Unit = ::moverPastaAtomicamente
     internal var excluirPasta: (File) -> Boolean = { it.deleteRecursively() }
+    internal var lerTextoJson: (File) -> String = { it.readText() }
+
+    /** Esvazia o cache em memória de metadados (`livro.json`); seguro chamar sob pressão de memória ou em testes. */
+    fun limparCacheEmMemoria() {
+        cacheLivros.clear()
+    }
 
     private fun moverAtomicamente(origem: File, destino: File) {
         Files.move(
@@ -227,8 +242,23 @@ object BibliotecaStore {
 
     private fun lerLivro(pasta: File): LivroBiblioteca? {
         val json = File(pasta, ARQUIVO_JSON)
-        if (!json.isFile) return null
-        return runCatching { LivroBiblioteca.fromJson(json.readText()) }.getOrNull()
+        val chave = json.path
+        return if (!json.isFile) {
+            cacheLivros.remove(chave)
+            null
+        } else {
+            val modificado = json.lastModified()
+            val tamanho = json.length()
+            val emCache = cacheLivros[chave]
+            if (emCache != null && emCache.modificadoEm == modificado && emCache.tamanho == tamanho) {
+                emCache.livro
+            } else {
+                runCatching { LivroBiblioteca.fromJson(lerTextoJson(json)) }.getOrNull()?.also { livro ->
+                    if (cacheLivros.size >= LIMITE_CACHE_LIVROS) cacheLivros.clear()
+                    cacheLivros[chave] = EntradaCacheLivro(modificado, tamanho, livro)
+                }
+            }
+        }
     }
 
     /** Grava por temporário exclusivo + troca atômica; em falha preserva o arquivo anterior e propaga IOException. */
@@ -239,6 +269,7 @@ object BibliotecaStore {
         try {
             tmp.outputStream().use { it.write(bytes) }
             substituirArquivo(tmp, alvo)
+            cacheLivros.remove(alvo.path)
         } finally {
             if (tmp.exists()) tmp.delete()
         }
@@ -408,6 +439,7 @@ object BibliotecaStore {
             val destino = File(raiz, "$PREFIXO_REMOVENDO${atual.id}-${UUID.randomUUID()}")
             val movida = try {
                 moverPasta(pasta, destino)
+                cacheLivros.remove(File(pasta, ARQUIVO_JSON).path)
                 true
             } catch (_: IOException) {
                 false
@@ -467,15 +499,20 @@ object BibliotecaStore {
     }
 
     /** Fração lida (posição de rolagem ÷ total de parágrafos gravados pelo leitor); null se o leitor ainda não gravou o total. */
-    fun progressoDe(ctx: Context, livro: LivroBiblioteca): Float? {
-        val prefs = AppPrefs(ctx)
+    fun progressoDe(ctx: Context, livro: LivroBiblioteca): Float? = progressoDe(ctx, livro, AppPrefs(ctx))
+
+    /** Sobrecarga que reaproveita [prefs] já criado ao iterar toda a biblioteca. */
+    fun progressoDe(ctx: Context, livro: LivroBiblioteca, prefs: AppPrefs): Float? {
         val caminho = arquivoDo(ctx, livro).absolutePath
         val total = prefs.totalParagrafosLeitura(caminho)
-        if (total <= 0) return null
-        val posicao = prefs.posicaoLeitura(caminho, 0)
-        // No último parágrafo o livro está lido: (total - 1) ÷ total nunca chegava a 100%.
-        if (total > 1 && posicao >= total - 1) return 1f
-        return (posicao.toFloat() / total).coerceIn(0f, 1f)
+        val resultado = if (total <= 0) {
+            null
+        } else {
+            val posicao = prefs.posicaoLeitura(caminho, 0)
+            // No último parágrafo o livro está lido: (total - 1) ÷ total nunca chegava a 100%.
+            if (total > 1 && posicao >= total - 1) 1f else (posicao.toFloat() / total).coerceIn(0f, 1f)
+        }
+        return resultado
     }
 
     /** O livro já tem audiobook gerado (e o arquivo ainda existe)? */

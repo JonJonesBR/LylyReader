@@ -115,6 +115,8 @@ object SupertonicAssetManager {
      * estilos embutidos (hoje só o V2 é embarcado).
      */
     fun copyBundledVoiceStyles(context: Context, version: String = "v2") {
+        val baseDir = File(context.filesDir, version)
+        if (estilosEmbutidosPresentes(baseDir)) return
         val assetDir = "supertonic/$version/voice_styles"
         val assetNames = try {
             context.assets.list(assetDir).orEmpty()
@@ -122,13 +124,20 @@ object SupertonicAssetManager {
             Log.w(TAG, "Estilos embutidos indisponíveis para $version: ${e.message}")
             return
         }
-        val targetDir = File(context.filesDir, "$version/voice_styles")
+        val targetDir = File(baseDir, "voice_styles")
         for (name in assetNames) {
             val dest = File(targetDir, name)
             if (dest.exists() && dest.length() > 0) continue
             copyBundledStyle(context, "$assetDir/$name", targetDir, dest)
         }
     }
+
+    /** Verdadeiro quando os 10 estilos oficiais já estão copiados e não vazios, evitando varrer os assets. */
+    internal fun estilosEmbutidosPresentes(baseDir: File): Boolean =
+        VOICE_STYLE_FILES.all { rel ->
+            val arquivo = File(baseDir, rel)
+            arquivo.isFile && arquivo.length() > 0L
+        }
 
     private fun copyBundledStyle(context: Context, assetPath: String, targetDir: File, dest: File) {
         try {

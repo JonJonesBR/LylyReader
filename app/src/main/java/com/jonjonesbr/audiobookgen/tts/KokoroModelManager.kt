@@ -51,10 +51,16 @@ object KokoroModelManager {
     fun tamanhoOcupado(context: Context): Long = tamanhoDiretorio(dirBundle(context))
 
     fun delete(context: Context) {
-        dirBundle(context).deleteRecursively()
-        File(context.filesDir, ARQUIVO_BUNDLE).delete()
-        File(context.filesDir, "$ARQUIVO_BUNDLE.sha256").delete()
-        File(context.filesDir, "$ARQUIVO_BUNDLE.part").delete()
+        val bundle = dirBundle(context)
+        if (bundle.exists()) bundle.deleteRecursively()
+        val arquivosLegados = listOf(
+            File(context.filesDir, ARQUIVO_BUNDLE),
+            File(context.filesDir, "$ARQUIVO_BUNDLE.sha256"),
+            File(context.filesDir, "$ARQUIVO_BUNDLE.part")
+        )
+        for (arquivo in arquivosLegados) {
+            if (arquivo.exists()) arquivo.delete()
+        }
     }
 
     private fun tamanhoDiretorio(diretorio: File): Long {

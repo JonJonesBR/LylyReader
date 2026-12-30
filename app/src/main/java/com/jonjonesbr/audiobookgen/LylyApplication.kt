@@ -12,7 +12,6 @@ import android.util.Log
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.tts.SupertonicAssetManager
 import com.jonjonesbr.audiobookgen.ui.CapasDaBiblioteca
-import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,7 +99,6 @@ class LylyApplication : Application() {
         // Mostra o ícone flutuante magnético nas telas sem o cartão "Gerando agora".
         com.jonjonesbr.audiobookgen.ui.BotaoFlutuanteConversao.registrar(this)
         CrashLogWriter.init(this)
-        NativeCrashDetector.checkForNativeCrashes(this)
         // Disponibiliza o motor ONNX Kotlin para o Python (geração de audiobook Supertonic).
         com.jonjonesbr.audiobookgen.tts.OnnxSynthBridge.init(this)
         // Disponibiliza o motor TTS nativo Android para o Python (geração de audiobook com
@@ -133,15 +131,15 @@ class LylyApplication : Application() {
             com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyleCatalog.registrarTodas(this)
             VoiceCatalog.atualizarVozesOpenAi(com.jonjonesbr.audiobookgen.data.AppPrefs(this).openAiTtsVoices)
         }
-        thread(name = "bundled-model-copy") {
+        // Rotinas de manutenção pós-abertura fora da thread principal e sem criar threads cruas.
+        manutencao.launch {
+            NativeCrashDetector.checkForNativeCrashes(this@LylyApplication)
             // Estilos de voz Supertonic (F1–F5/M1–M5) embutidos no APK → filesDir/v2.
-            SupertonicAssetManager.copyBundledVoiceStyles(this)
-        }
-        thread(name = "audio-cache-teto") {
+            SupertonicAssetManager.copyBundledVoiceStyles(this@LylyApplication)
             // Remove o bundle antigo do Kokoro-82M (~330 MB), substituído pelo Paradee.
-            runCatching { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.delete(this) }
+            runCatching { com.jonjonesbr.audiobookgen.tts.KokoroModelManager.delete(this@LylyApplication) }
             // Mantém o cache de áudio das vozes dentro do teto definido em Ajustes.
-            com.jonjonesbr.audiobookgen.tts.TtsChunkCache.aparaSeNecessario(this)
+            com.jonjonesbr.audiobookgen.tts.TtsChunkCache.aparaSeNecessario(this@LylyApplication)
         }
     }
 
@@ -199,7 +197,10 @@ class LylyApplication : Application() {
 
     private fun portasAlivioPadrao() = PortasAlivioMemoria(
         reduzirBitmaps = { CapasDaBiblioteca.reduzirCache() },
-        limparBitmaps = { CapasDaBiblioteca.limparCache() },
+        limparBitmaps = {
+            CapasDaBiblioteca.limparCache()
+            com.jonjonesbr.audiobookgen.data.BibliotecaStore.limparCacheEmMemoria()
+        },
         soltarAudioMemoria = { GuidedPlaybackBridge.manager?.soltarCacheEmMemoria() },
         apararAudioDisco = {
             com.jonjonesbr.audiobookgen.tts.TtsChunkCache.aparaSeNecessario(this, emSegundoPlano = true)

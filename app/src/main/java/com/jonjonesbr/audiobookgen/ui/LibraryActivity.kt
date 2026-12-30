@@ -124,6 +124,7 @@ class LibraryActivity : BasePlayerActivity() {
     private val audiobooks = mutableListOf<AudiobookItem>()
     private lateinit var adapter: AudiobookAdapter
     private var cargaAudiobooksJob: Job? = null
+    private var copiasOrfasLimpas = false
 
     // "Abrir arquivo de áudio" morava solto na tela inicial e só tocava o arquivo sem
     // guardá-lo em lugar nenhum — movido pra cá e agora importa (copia) pra biblioteca de
@@ -371,9 +372,13 @@ class LibraryActivity : BasePlayerActivity() {
         // podia empilhar duas corrotinas concorrentes — cada uma fazendo seu proprio
         // clear()+addAll() em momentos diferentes, duplicando os itens da lista.
         cargaAudiobooksJob?.cancel()
-        progressBarLibrary?.visibility = View.VISIBLE
-        recyclerView.visibility = View.GONE
-        layoutVazio.visibility = View.GONE
+        // Só mostra o indicador central na primeira carga: nos retornos em onResume mantém
+        // a lista visível e aplica o diff suavemente quando a atualização termina.
+        if (audiobooks.isEmpty()) {
+            progressBarLibrary?.visibility = View.VISIBLE
+            recyclerView.visibility = View.GONE
+            layoutVazio.visibility = View.GONE
+        }
 
         cargaAudiobooksJob = lifecycleScope.launch {
             val loaded = AudiobookLibraryUseCase.listar(this@LibraryActivity)
@@ -382,7 +387,10 @@ class LibraryActivity : BasePlayerActivity() {
             audiobooks.addAll(loaded)
             aplicarOrdenacao()
         }
-        limparCopiasOrfas()
+        if (!copiasOrfasLimpas) {
+            copiasOrfasLimpas = true
+            limparCopiasOrfas()
+        }
     }
 
     /** Apaga do registro das cópias as ligações cujo arquivo interno já sumiu (fora da thread principal). */
