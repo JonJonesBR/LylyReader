@@ -270,27 +270,22 @@ internal object NeuTtsModelManager {
         baseConcluido: Long,
         progresso: (Float) -> Unit,
     ): Long {
+        NeuTtsVozes.todas.filter { it.embutidaNoApk }.forEach { garantirVozFixa(ctx, it) }
         var concluido = baseConcluido
-        for (spec in NeuTtsVozes.todas) {
-            if (spec.embutidaNoApk) {
-                garantirVozFixa(ctx, spec)
-                continue
-            }
+        for (spec in NeuTtsVozes.todas.filterNot { it.embutidaNoApk }) {
             val destino = arquivoVozFixa(ctx, spec)
-            if (destino.isFile && destino.length() == spec.bytes) {
-                concluido += spec.bytes
-                continue
-            }
-            val url = spec.urlMtv ?: continue
-            destino.parentFile?.mkdirs()
-            var baixado = concluido + NeuTtsDownloader.tamanhoParcial(destino)
-            SupertonicAssetManager.downloadFileWithResume(url, destino) { bytes ->
-                baixado += bytes
-                if (total > 0L) progresso((baixado.toFloat() / total).coerceIn(0f, 1f))
-            }
-            if (destino.length() != spec.bytes || sha256Hex(destino) != spec.sha256) {
-                destino.delete()
-                throw IOException("Voz ${spec.nome} do NeuTTS chegou corrompida. Tente baixar de novo.")
+            val url = spec.urlMtv
+            if ((!destino.isFile || destino.length() != spec.bytes) && url != null) {
+                destino.parentFile?.mkdirs()
+                var baixado = concluido + NeuTtsDownloader.tamanhoParcial(destino)
+                SupertonicAssetManager.downloadFileWithResume(url, destino) { bytes ->
+                    baixado += bytes
+                    if (total > 0L) progresso((baixado.toFloat() / total).coerceIn(0f, 1f))
+                }
+                if (destino.length() != spec.bytes || sha256Hex(destino) != spec.sha256) {
+                    destino.delete()
+                    throw IOException("Voz ${spec.nome} do NeuTTS chegou corrompida. Tente baixar de novo.")
+                }
             }
             concluido += spec.bytes
         }
