@@ -9,6 +9,9 @@ import com.jonjonesbr.audiobookgen.util.LanguageDetector.TAMANHO_AMOSTRA
 import java.io.File
 import java.security.MessageDigest
 
+private const val TAG = "CacheDeTextoDoLivro"
+private const val PASTA = "texto_livros"
+
 /**
  * Texto do livro já extraído (e já limpo para a narração) guardado no aparelho: abrir de novo o mesmo livro
  * não precisa do Python, e o leitor aparece quase na hora. A chave leva o arquivo (caminho, tamanho, data),
@@ -17,8 +20,6 @@ import java.security.MessageDigest
  * limpo contam um cada) usados mais recentemente.
  */
 object CacheDeTextoDoLivro {
-    private const val TAG = "CacheDeTextoDoLivro"
-    private const val PASTA = "texto_livros"
     private const val MAX_ARQUIVOS = 40
 
     /** Temporário de gravação mais velho que isso é resto de uma gravação interrompida: pode apagar. */
@@ -115,24 +116,24 @@ object CacheDeTextoDoLivro {
         }.getOrNull()
     }
 
-    /** Bytes ocupados pela pasta inteira, temporários incluídos. Pasta ausente conta como zero. */
-    fun tamanhoBytes(context: Context): Long =
-        pastaDoCache(context).listFiles()?.sumOf { it.length() } ?: 0L
-
-    /** Apaga todos os textos guardados (são refeitos na próxima abertura do livro). Nunca lança. */
-    fun limpar(context: Context) {
-        runCatching { pastaDoCache(context).deleteRecursively() }
-            .onFailure { Log.w(TAG, "Não foi possível apagar o texto guardado dos livros", it) }
-    }
-
-    private fun pastaDoCache(context: Context): File = File(context.cacheDir, PASTA)
-
     @OptIn(ExperimentalStdlibApi::class)
     private fun arquivoDa(context: Context, chave: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(chave.toByteArray(Charsets.UTF_8))
             .toHexString()
         return File(pastaDoCache(context), "$hash.json")
     }
+}
+
+private fun pastaDoCache(context: Context): File = File(context.cacheDir, PASTA)
+
+/** Bytes ocupados pela pasta inteira, temporários incluídos. Pasta ausente conta como zero. */
+fun CacheDeTextoDoLivro.tamanhoBytes(context: Context): Long =
+    pastaDoCache(context).listFiles()?.sumOf { it.length() } ?: 0L
+
+/** Apaga todos os textos guardados (são refeitos na próxima abertura do livro). Nunca lança. */
+fun CacheDeTextoDoLivro.limpar(context: Context) {
+    runCatching { pastaDoCache(context).deleteRecursively() }
+        .onFailure { Log.w(TAG, "Não foi possível apagar o texto guardado dos livros", it) }
 }
 
 /**

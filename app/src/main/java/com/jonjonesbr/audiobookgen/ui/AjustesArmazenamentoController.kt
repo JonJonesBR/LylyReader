@@ -9,6 +9,9 @@ import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
+import com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
+import com.jonjonesbr.audiobookgen.data.limpar
+import com.jonjonesbr.audiobookgen.data.tamanhoBytes
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,7 +97,7 @@ class AjustesArmazenamentoController(
             val bytes = withContext(Dispatchers.IO) {
                 val contexto = activity.applicationContext
                 com.jonjonesbr.audiobookgen.tts.TtsChunkCache.tamanhoBytes(contexto) +
-                    com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.tamanhoBytes(contexto)
+                    CacheDeTextoDoLivro.tamanhoBytes(contexto)
             }
             if (!liberandoEspaco) { // durante a limpeza mantém "Liberando…"
                 tvCacheInfo.text = if (bytes <= 0L) {
@@ -129,7 +132,7 @@ class AjustesArmazenamentoController(
                     // Apaga também as falas guardadas do lado Kotlin (leitura guiada + conversão) e os
                     // textos preparados dos livros, que são refeitos ao abrir cada livro.
                     com.jonjonesbr.audiobookgen.tts.TtsChunkCache.clear(activity.applicationContext)
-                    com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.limpar(activity.applicationContext)
+                    CacheDeTextoDoLivro.limpar(activity.applicationContext)
                 }
                 liberandoEspaco = false // antes da atualização final, senão ela não mostra o total
                 atualizarInfoCacheAudio()
