@@ -67,25 +67,6 @@ private val FAIXA_INVISIVEIS_BIDI = '\u202a'..'\u202e'
 private val FAIXA_INVISIVEIS_WORD = '\u2060'..'\u2064'
 private val FAIXA_INVISIVEIS_ISOLATE = '\u2066'..'\u2069'
 
-private val ABREVIACOES_SEMPRE_PYTHON = setOf(
-    "caps", "págs", "vols", "arts", "ed", "eds", "pp",
-    "apto", "ex", "exa", "sa", "exmo", "exma", "ilmo", "ilma",
-    "séc", "sec", "sécs", "secs", "www"
-)
-
-private val ABREVIACOES_PT_RAPIDAS = setOf(
-    "dr", "dra", "sr", "sra", "srta", "prof", "profa", "cap",
-    "cel", "maj", "ten", "eng", "av", "pç", "pça", "lgo",
-    "pág", "vol", "art", "sta", "sto", "etc"
-)
-
-private val ABREVIACOES_EN_RAPIDAS = setOf(
-    "mr", "mrs", "ms", "dr", "prof", "vs", "etc",
-    "st", "ave", "dept", "inc", "ltd", "corp"
-)
-
-private val TODAS_ABREVIACOES = ABREVIACOES_SEMPRE_PYTHON + ABREVIACOES_PT_RAPIDAS + ABREVIACOES_EN_RAPIDAS
-
 private val PALAVRAS_SECAO_ROMANO = setOf(
     "chapter", "part", "book", "volume", "section", "act", "scene", "canto",
     "capítulo", "capitulo", "parte", "libro", "tomo", "sección", "seccion", "acto", "escena", "siglo"
@@ -148,41 +129,24 @@ private fun temTracoOuQuebraComplexa(texto: String): Boolean {
 }
 
 private fun ehHifenProibido(texto: String, pos: Int): Boolean {
-    val ultimo = texto.lastIndex
-    val anterior = if (pos > 0) texto[pos - 1] else '\u0000'
-    val proximo = if (pos < ultimo) texto[pos + 1] else '\u0000'
-    val proibido = pos == ultimo || anterior == '-' || proximo == '-' || proximo == '\n'
-    if (!proibido) return false
-    var j = pos + 1
-    while (j < texto.length && (texto[j] == ' ' || texto[j] == '\t')) j++
-    val temQuebra = pos > 0 && texto[pos - 1].isLowerCase() && j < texto.length && texto[j] == '\n'
-    if (temQuebra) {
-        j++
-        while (j < texto.length && (texto[j] == ' ' || texto[j] == '\t')) j++
-    }
-    return !(temQuebra && j < texto.length && texto[j].isLowerCase())
+    val anterior = texto.getOrNull(pos - 1)
+    val proximo = texto.getOrNull(pos + 1)
+    val duplicadoOuFim = proximo == null || anterior == '-' || proximo == '-' || proximo == '\n'
+    return duplicadoOuFim && !ehQuebraHifenizadaSimples(texto, pos)
 }
 
 private fun temPontoSuspeito(texto: String, lang: String): Boolean {
     var suspeito = false
     var i = texto.indexOf('.')
     while (i >= 0 && !suspeito) {
-        val ehRet = i + 2 < texto.length &&
-            texto[i + 1] == '.' &&
-            texto[i + 2] == '.' &&
-            (i + COMPRIMENTO_RETICENCIAS >= texto.length || texto[i + COMPRIMENTO_RETICENCIAS] != '.')
-        val pontoDuplo = i + 1 < texto.length && texto[i + 1] == '.' && !ehRet
+        val ehRet = ehReticenciasExatas(texto, i)
+        val pontoDuplo = texto.getOrNull(i + 1) == '.' && !ehRet
         var inicio = i
         while (inicio > 0 && texto[inicio - 1].isLetter()) inicio--
         val tamanho = i - inicio
-        val aposFechamento = tamanho == 0 && i > 0 && texto[i - 1] in FECHAMENTOS_ANTES_PONTO
+        val aposFechamento = tamanho == 0 && texto.getOrNull(i - 1)?.let { it in FECHAMENTOS_ANTES_PONTO } == true
         val palavra = texto.substring(inicio, i).lowercase(Locale.ROOT)
-        val abrevBloqueada = palavra in ABREVIACOES_SEMPRE_PYTHON || when (lang) {
-            "pt" -> palavra in ABREVIACOES_EN_RAPIDAS && palavra !in ABREVIACOES_PT_RAPIDAS
-            "en" -> palavra in ABREVIACOES_PT_RAPIDAS && palavra !in ABREVIACOES_EN_RAPIDAS
-            else -> palavra in TODAS_ABREVIACOES
-        }
-        suspeito = pontoDuplo || (tamanho <= 1 && !aposFechamento) || abrevBloqueada
+        suspeito = pontoDuplo || (tamanho <= 1 && !aposFechamento) || ehAbreviacaoBloqueada(palavra, lang)
         i = texto.indexOf('.', i + if (ehRet) COMPRIMENTO_RETICENCIAS else 1)
     }
     return suspeito

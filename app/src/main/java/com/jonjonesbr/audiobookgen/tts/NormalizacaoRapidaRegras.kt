@@ -28,6 +28,42 @@ internal fun aplicarNormalizacaoSimples(
     return REGEX_ESPACOS.replace(t, " ").trim()
 }
 
+private val ABREVIACOES_SEMPRE_PYTHON = setOf(
+    "caps", "págs", "vols", "arts", "ed", "eds", "pp",
+    "apto", "ex", "exa", "sa", "exmo", "exma", "ilmo", "ilma",
+    "séc", "sec", "sécs", "secs", "www"
+)
+
+private val ABREVIACOES_PT_RAPIDAS = setOf(
+    "dr", "dra", "sr", "sra", "srta", "prof", "profa", "cap",
+    "cel", "maj", "ten", "eng", "av", "pç", "pça", "lgo",
+    "pág", "vol", "art", "sta", "sto", "etc"
+)
+
+private val ABREVIACOES_EN_RAPIDAS = setOf(
+    "mr", "mrs", "ms", "dr", "prof", "vs", "etc",
+    "st", "ave", "dept", "inc", "ltd", "corp"
+)
+
+private val TODAS_ABREVIACOES = ABREVIACOES_SEMPRE_PYTHON + ABREVIACOES_PT_RAPIDAS + ABREVIACOES_EN_RAPIDAS
+private val REGEX_QUEBRA_HIFEN_MINUSCULA = Regex("""-[ \t]*\n[ \t]*\p{Ll}""")
+
+internal fun ehQuebraHifenizadaSimples(texto: String, pos: Int): Boolean =
+    pos > 0 && texto[pos - 1].isLowerCase() &&
+        REGEX_QUEBRA_HIFEN_MINUSCULA.find(texto, pos)?.range?.first == pos
+
+internal fun ehAbreviacaoBloqueada(palavra: String, lang: String): Boolean =
+    palavra in ABREVIACOES_SEMPRE_PYTHON || when (lang) {
+        "pt" -> palavra in ABREVIACOES_EN_RAPIDAS && palavra !in ABREVIACOES_PT_RAPIDAS
+        "en" -> palavra in ABREVIACOES_PT_RAPIDAS && palavra !in ABREVIACOES_EN_RAPIDAS
+        else -> palavra in TODAS_ABREVIACOES
+    }
+
+internal fun ehReticenciasExatas(texto: String, pos: Int): Boolean =
+    texto.startsWith("...", pos) &&
+        (pos + COMPRIMENTO_RETICENCIAS >= texto.length || texto[pos + COMPRIMENTO_RETICENCIAS] != '.')
+
+private const val COMPRIMENTO_RETICENCIAS = 3
 private const val TRAVESSAO = '\u2014'
 private const val MEIA_RISCA = '\u2013'
 private const val NBSP = '\u00a0'
