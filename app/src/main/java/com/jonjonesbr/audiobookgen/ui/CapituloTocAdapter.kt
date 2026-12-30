@@ -46,17 +46,27 @@ class CapituloTocAdapter(
     /** O intervalo usa a numeração original mesmo quando a busca esconde parte dele. */
     fun marcarIntervalo(intervalo: IntRange) {
         val alvo = selecionados ?: return
-        if (alvo.addAll(intervalo)) {
-            notifyDataSetChanged()
-            onSelecaoMudou()
+        var mudou = false
+        for (i in visiveis.indices) {
+            val indice = visiveis[i]
+            if (indice in intervalo && alvo.add(indice)) {
+                notifyItemChanged(i)
+                mudou = true
+            }
         }
+        // Também marca capítulos do intervalo que a busca ocultou no momento.
+        if (alvo.addAll(intervalo)) mudou = true
+        if (mudou) onSelecaoMudou()
     }
 
     /** "Marcar todos" / "Desmarcar todos": vale para os capítulos mostrados (respeitando a busca). */
     fun marcarTodosVisiveis(marcar: Boolean) {
         val alvo = selecionados ?: return
-        if (marcar) alvo.addAll(visiveis) else alvo.removeAll(visiveis.toSet())
-        notifyDataSetChanged()
+        for (i in visiveis.indices) {
+            val indice = visiveis[i]
+            val alterou = if (marcar) alvo.add(indice) else alvo.remove(indice)
+            if (alterou) notifyItemChanged(i)
+        }
         onSelecaoMudou()
     }
 
