@@ -2,9 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Service
 import android.content.Intent
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -17,14 +15,19 @@ import kotlin.concurrent.withLock
  */
 @Suppress("TooManyFunctions") // espelha o ParadeeSynthService (ciclo de vida + síntese em um só serviço)
 class TinyVocaSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
     // Uma sessão ONNX por pacote, em ordem de uso (LRU): passando de MAX_SESSOES, a menos usada é fechada.
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
     private var espeakIniciado = false
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
+        if (sessoes.isNotEmpty()) {
+            sessoes.values.forEach { NativeTinyVoca.fecharSessao(it) }
+            sessoes.clear()
+            Log.i(TAG, "Sessões Tiny-Voca ociosas liberadas para devolver memória")
+        }
+    }
 
     // Léxico e tabela do dizione-ptbr: lidos uma vez (lazy), só quando uma voz SemFence é usada.
     private val dizione: DizionePtbr by lazy {
@@ -61,7 +64,7 @@ class TinyVocaSynthService : Service() {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {
-                        if (sessoes.isNotEmpty()) scheduleIdleRelease()
+                        if (sessoes.isNotEmpty()) alivio.agendar()
                     }
                 }
             }
@@ -75,21 +78,30 @@ class TinyVocaSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
+        alivio.cancelar()
         trava.withLock {
             sessoes.values.forEach { NativeTinyVoca.fecharSessao(it) }
             sessoes.clear()
-            idleRelease = null
         }
         super.onDestroy()
     }
 
     /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSinteseTinyVoca]. */
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
+        alivio.cancelar()
         val spec = TinyVocaVozes.spec(voiceId)
             ?: throw ErroDeSinteseTinyVoca("voz Tiny-Voca não reconhecida: $voiceId")
         val pacote = TinyVocaVozes.pacote(spec.pacoteId)
@@ -109,7 +121,7 @@ class TinyVocaSynthService : Service() {
                 audios, TinyVocaVozes.SAMPLE_RATE, output, PAUSA_ENTRE_FRASES_MS, PICO_MAXIMO
             )
         }
-        conferirSaida(output)
+        conferirSaidaTinyVoca(output)
     }
 
     private fun iniciarEspeak() {
@@ -156,13 +168,6 @@ class TinyVocaSynthService : Service() {
             null
         }
 
-    private fun conferirSaida(output: File) {
-        if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
-            output.delete()
-            throw ErroDeSinteseTinyVoca("WAV Tiny-Voca inválido (size=${output.length()})")
-        }
-    }
-
     private fun criarSessao(pacote: TinyVocaVozes.Pacote): Long {
         val modelo = TinyVocaModelManager.modelo(this, pacote)
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(THREADS_MIN, THREADS_MAX)
@@ -176,25 +181,10 @@ class TinyVocaSynthService : Service() {
         return handle
     }
 
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
-            // com síntese em andamento, o fim dela reagenda a liberação.
-            trava.liberarSeLivre(activeCalls) {
-                sessoes.values.forEach { NativeTinyVoca.fecharSessao(it) }
-                sessoes.clear()
-                idleRelease = null
-                Log.i(TAG, "Sessões Tiny-Voca ociosas liberadas para devolver memória")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
-    }
-
     private companion object {
         const val TAG = "TinyVocaSynthService"
         const val NOTIFICATION_ID = 2006
         const val VOZ_ESPEAK = "pt-br"
-        const val MIN_AUDIO_BYTES = 500L
         const val MAX_SESSOES = 2
         const val CAPACIDADE_INICIAL = 16
         const val FATOR_DE_CARGA = 0.75f
@@ -205,9 +195,17 @@ class TinyVocaSynthService : Service() {
         const val PICO_MAXIMO = 0.99f
         const val VELOCIDADE_MIN = 0.5f
         const val VELOCIDADE_MAX = 2f
-        const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
     }
 }
 
 /** Erro esperado da síntese: a mensagem vai ao cliente como texto de erro. */
+private const val MIN_AUDIO_BYTES_TINY_VOCA = 500L
+
+private fun conferirSaidaTinyVoca(output: File) {
+    if (!output.isFile || output.length() < MIN_AUDIO_BYTES_TINY_VOCA) {
+        output.delete()
+        throw ErroDeSinteseTinyVoca("WAV Tiny-Voca inválido (size=${output.length()})")
+    }
+}
+
 private class ErroDeSinteseTinyVoca(mensagem: String) : Exception(mensagem)

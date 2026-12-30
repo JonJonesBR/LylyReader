@@ -34,12 +34,17 @@ internal class ModeloOcioso(
     }
 
     @Synchronized
-    fun encerrar() {
-        encerrado = true
-        if (emUso == 0 && pendente != null) agendar()
+    fun liberarAgoraSeOcioso() {
+        if (emUso == 0 && pendente != null) agendar(imediato = true)
     }
 
-    private fun agendar() {
+    @Synchronized
+    fun encerrar() {
+        encerrado = true
+        if (emUso == 0 && pendente != null) agendar(imediato = true)
+    }
+
+    private fun agendar(imediato: Boolean = encerrado) {
         pendente?.cancel(false)
         val ficha = ++geracao
         pendente = agendarTarefa({
@@ -49,6 +54,6 @@ internal class ModeloOcioso(
                     liberar()
                 }
             }
-        }, if (encerrado) 0L else OCIOSIDADE_MINUTOS, TimeUnit.MINUTES)
+        }, if (imediato) 0L else OCIOSIDADE_MINUTOS, TimeUnit.MINUTES)
     }
 }

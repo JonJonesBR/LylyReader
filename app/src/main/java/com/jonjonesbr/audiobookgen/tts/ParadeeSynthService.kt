@@ -3,9 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,14 +12,19 @@ import kotlin.concurrent.withLock
 
 /** Motor Paradee (espeak-ng + ONNX Runtime) hospedado no processo `:paradee`, fora da UI e do player. */
 class ParadeeSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
     // Uma sessão ONNX por voz, em ordem de uso (LRU): passando de MAX_SESSOES, a menos usada é fechada.
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
     private var vozEspeakAtual: String? = null
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
+        if (sessoes.isNotEmpty()) {
+            sessoes.values.forEach { NativeParadee.fecharSessao(it) }
+            sessoes.clear()
+            Log.i(TAG, "Sessões Paradee ociosas liberadas para devolver memória")
+        }
+    }
 
     // Primeiro plano do processo (rb-36): entra na primeira síntese e sai 60 s depois da última.
     private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
@@ -51,7 +54,7 @@ class ParadeeSynthService : Service() {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {
-                        if (sessoes.isNotEmpty()) scheduleIdleRelease()
+                        if (sessoes.isNotEmpty()) alivio.agendar()
                     }
                 }
             }
@@ -65,21 +68,30 @@ class ParadeeSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
+        alivio.cancelar()
         trava.withLock {
             sessoes.values.forEach { NativeParadee.fecharSessao(it) }
             sessoes.clear()
-            idleRelease = null
         }
         super.onDestroy()
     }
 
     /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSintese]. */
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
+        alivio.cancelar()
         val spec = ParadeeVozes.spec(voiceId) ?: throw ErroDeSintese("voz Paradee não reconhecida: $voiceId")
         if (spec.arquivo !in sessoes && !ParadeeModelManager.isReady(this, spec.pacoteId)) {
             throw ErroDeSintese("pacote Paradee não está instalado")
@@ -97,7 +109,7 @@ class ParadeeSynthService : Service() {
         } else {
             escreverSintese(spec, blocos, velocidade, output)
         }
-        conferirSaida(output)
+        conferirSaidaParadee(output)
     }
 
     private fun iniciarEspeak(spec: ParadeeVozes.Spec) {
@@ -106,13 +118,6 @@ class ParadeeSynthService : Service() {
         val erro = NativeParadee.espeakIniciar(dadosEspeak.absolutePath, spec.vozEspeak)
         if (erro.isNotEmpty()) throw ErroDeSintese(erro)
         vozEspeakAtual = spec.vozEspeak
-    }
-
-    private fun conferirSaida(output: File) {
-        if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
-            output.delete()
-            throw ErroDeSintese("WAV Paradee inválido (size=${output.length()})")
-        }
     }
 
     private fun escreverSintese(
@@ -161,25 +166,10 @@ class ParadeeSynthService : Service() {
         return handle
     }
 
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
-            // com síntese em andamento, o fim dela reagenda a liberação.
-            trava.liberarSeLivre(activeCalls) {
-                sessoes.values.forEach { NativeParadee.fecharSessao(it) }
-                sessoes.clear()
-                idleRelease = null
-                Log.i(TAG, "Sessões Paradee ociosas liberadas para devolver memória")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
-    }
-
     private companion object {
         const val TAG = "ParadeeSynthService"
         const val TAG_G2P = "ParadeeG2P"
         const val NOTIFICATION_ID = 2004
-        const val MIN_AUDIO_BYTES = 500L
         const val LIMITE_TOKENS_POR_BLOCO = 250
         const val MAX_SESSOES = 2
         const val CAPACIDADE_INICIAL = 16
@@ -190,7 +180,15 @@ class ParadeeSynthService : Service() {
         const val MS_POR_SEGUNDO = 1000
         const val VELOCIDADE_MIN = 0.5f
         const val VELOCIDADE_MAX = 2f
-        const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
+    }
+}
+
+private const val MIN_AUDIO_BYTES_PARADEE = 500L
+
+private fun conferirSaidaParadee(output: File) {
+    if (!output.isFile || output.length() < MIN_AUDIO_BYTES_PARADEE) {
+        output.delete()
+        throw ErroDeSintese("WAV Paradee inválido (size=${output.length()})")
     }
 }
 

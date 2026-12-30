@@ -2,9 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Service
 import android.content.Intent
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -17,7 +15,6 @@ import kotlin.concurrent.withLock
  */
 @Suppress("TooManyFunctions") // espelha o TinyVocaSynthService (ciclo de vida + síntese em um só serviço)
 class KittenSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
@@ -26,7 +23,15 @@ class KittenSynthService : Service() {
     private val estilos = HashMap<String, Pair<FloatArray, Int>>()
     private var vozEspeakAtual: String? = null
 
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
+        if (sessoes.isNotEmpty() || vocabs.isNotEmpty() || estilos.isNotEmpty()) {
+            sessoes.values.forEach { NativeKitten.fecharSessao(it) }
+            sessoes.clear()
+            vocabs.clear()
+            estilos.clear()
+            Log.i(TAG, "Sessões KittenTTS 2 ociosas liberadas para devolver memória")
+        }
+    }
     private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
     private val binder = object : IKittenSynthService.Stub() {
@@ -54,7 +59,7 @@ class KittenSynthService : Service() {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {
-                        if (sessoes.isNotEmpty()) scheduleIdleRelease()
+                        if (sessoes.isNotEmpty()) alivio.agendar()
                     }
                 }
             }
@@ -67,22 +72,31 @@ class KittenSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
+        alivio.cancelar()
         trava.withLock {
             sessoes.values.forEach { NativeKitten.fecharSessao(it) }
             sessoes.clear()
             vocabs.clear()
             estilos.clear()
-            idleRelease = null
         }
         super.onDestroy()
     }
 
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
+        alivio.cancelar()
         val spec = KittenVozes.spec(voiceId)
             ?: throw ErroDeSinteseKitten("voz KittenTTS 2 não reconhecida: $voiceId")
         val pacote = KittenVozes.pacote(spec.pacoteId)
@@ -169,22 +183,6 @@ class KittenSynthService : Service() {
         return handle
     }
 
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
-            // com síntese em andamento, o fim dela reagenda a liberação.
-            trava.liberarSeLivre(activeCalls) {
-                sessoes.values.forEach { NativeKitten.fecharSessao(it) }
-                sessoes.clear()
-                vocabs.clear()
-                estilos.clear()
-                idleRelease = null
-                Log.i(TAG, "Sessões KittenTTS 2 ociosas liberadas para devolver memória")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
-    }
-
     private companion object {
         const val TAG = "KittenSynthService"
         const val NOTIFICATION_ID = 2007
@@ -198,7 +196,6 @@ class KittenSynthService : Service() {
         const val PICO_MAXIMO = 0.99f
         const val VELOCIDADE_MIN = 0.5f
         const val VELOCIDADE_MAX = 2f
-        const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
     }
 }
 

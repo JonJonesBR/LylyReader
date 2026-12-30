@@ -155,8 +155,11 @@ object CapasDaBiblioteca {
             BitmapFactory.decodeFile(arquivo.absolutePath, limites)
             var amostra = 1
             while (limites.outWidth / (amostra * 2) >= LADO_MAX_PX && limites.outHeight / (amostra * 2) >= LADO_MAX_PX) amostra *= 2
-            BitmapFactory.decodeFile(arquivo.absolutePath, BitmapFactory.Options().apply { inSampleSize = amostra })
-                ?.also { cache.put(id, it) }
+            val opcoes = BitmapFactory.Options().apply {
+                inSampleSize = amostra
+                inPreferredConfig = configPreferidaParaCapa(limites.outMimeType)
+            }
+            BitmapFactory.decodeFile(arquivo.absolutePath, opcoes)?.also { cache.put(id, it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

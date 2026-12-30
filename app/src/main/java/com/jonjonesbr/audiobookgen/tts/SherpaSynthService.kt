@@ -89,6 +89,17 @@ class SherpaSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (deveLiberarModeloSobPressao(level)) modelo.liberarAgoraSeOcioso()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        modelo.liberarAgoraSeOcioso()
+    }
+
     override fun onDestroy() {
         modelo.encerrar()
         motor.encerrar()

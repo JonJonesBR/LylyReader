@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import android.content.ComponentCallbacks2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,5 +84,89 @@ class LiberacaoOciosaTest {
         assertFalse(liberou)
         assertFalse(trava.isLocked)
         assertEquals(1, emUso.get())
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `deveLiberarModeloSobPressao ignora moderado e reage a partir de running low`() {
+        assertFalse(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
+        assertTrue(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        assertTrue(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
+        assertTrue(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertTrue(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
+        assertTrue(deveLiberarModeloSobPressao(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
+    }
+
+    @Test fun `alivio ocioso agenda com atraso e cancela tarefa anterior ao reagendar`() {
+        val trava = ReentrantLock()
+        val emUso = AtomicInteger(0)
+        val agendadas = mutableListOf<Pair<Runnable, Long>>()
+        val canceladas = mutableListOf<Runnable>()
+        var liberacoes = 0
+        val alivio = AlivioOciosoDeMotor(
+            trava = trava,
+            emUso = emUso,
+            atrasoMs = OCIOSIDADE_MODELO_MS,
+            agendarNaMain = { tarefa, atraso -> agendadas += tarefa to atraso },
+            cancelarNaMain = { canceladas += it },
+            liberar = { liberacoes++ },
+        )
+
+        alivio.agendar()
+        alivio.agendar()
+
+        assertEquals(2, agendadas.size)
+        assertEquals(OCIOSIDADE_MODELO_MS, agendadas[0].second)
+        assertEquals(listOf(agendadas[0].first), canceladas)
+
+        agendadas[1].first.run()
+        assertEquals(1, liberacoes)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `alivio sob trim memory libera imediatamente quando ocioso e cancela timer`() {
+        val trava = ReentrantLock()
+        val emUso = AtomicInteger(0)
+        val agendadas = mutableListOf<Runnable>()
+        val canceladas = mutableListOf<Runnable>()
+        var liberacoes = 0
+        val alivio = AlivioOciosoDeMotor(
+            trava = trava,
+            emUso = emUso,
+            agendarNaMain = { tarefa, _ -> agendadas += tarefa },
+            cancelarNaMain = { canceladas += it },
+            liberar = { liberacoes++ },
+        )
+
+        alivio.agendar()
+        assertFalse(alivio.aoTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
+        assertEquals(0, liberacoes)
+        assertTrue(canceladas.isEmpty())
+
+        assertTrue(alivio.aoTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        assertEquals(1, liberacoes)
+        assertEquals(agendadas, canceladas)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `alivio sob trim memory nao libera nem cancela timer quando sintese esta ativa`() {
+        val trava = ReentrantLock()
+        val emUso = AtomicInteger(1)
+        val canceladas = mutableListOf<Runnable>()
+        var liberacoes = 0
+        val alivio = AlivioOciosoDeMotor(
+            trava = trava,
+            emUso = emUso,
+            agendarNaMain = { _, _ -> },
+            cancelarNaMain = { canceladas += it },
+            liberar = { liberacoes++ },
+        )
+
+        alivio.agendar()
+        assertFalse(alivio.aoTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
+        assertEquals(0, liberacoes)
+        assertTrue(canceladas.isEmpty())
     }
 }

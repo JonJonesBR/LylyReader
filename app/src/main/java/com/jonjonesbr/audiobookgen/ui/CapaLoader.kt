@@ -52,8 +52,11 @@ object CapaLoader {
                 while (limites.outWidth / (amostra * 2) >= LADO_MAX_PX && limites.outHeight / (amostra * 2) >= LADO_MAX_PX) {
                     amostra *= 2
                 }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = amostra })
-                    ?.also { cache.put(url, it) }
+                val opcoes = BitmapFactory.Options().apply {
+                    inSampleSize = amostra
+                    inPreferredConfig = configPreferidaParaCapa(limites.outMimeType)
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes)?.also { cache.put(url, it) }
             } finally {
                 conn.disconnect()
             }

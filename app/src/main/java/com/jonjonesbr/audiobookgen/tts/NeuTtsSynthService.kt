@@ -3,9 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import com.jonjonesbr.audiobookgen.util.MarcaPalavraEdge
 import java.io.File
@@ -16,12 +14,16 @@ import kotlin.math.roundToLong
 
 /** Motor NeuTTS Mini 1 (`libneutts.so` via JNA) hospedado no processo isolado `:neutts`. */
 class NeuTtsSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
     private var modelo: NeuTtsNative? = null
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
+        if (modelo != null) {
+            descartarModelo()
+            Log.i(TAG, "Modelo NeuTTS ocioso liberado para devolver memória")
+        }
+    }
 
     private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
@@ -54,13 +56,21 @@ class NeuTtsSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
-        trava.withLock {
-            descartarModelo()
-            idleRelease = null
-        }
+        alivio.cancelar()
+        trava.withLock { descartarModelo() }
         super.onDestroy()
     }
 
@@ -81,14 +91,14 @@ class NeuTtsSynthService : Service() {
             cancelarVigia()
             motor.terminar()
             if (activeCalls.decrementAndGet() == 0) {
-                trava.withLock { if (modelo != null) scheduleIdleRelease() }
+                trava.withLock { if (modelo != null) alivio.agendar() }
             }
         }
     }
 
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
-        cancelarIdleRelease()
+        alivio.cancelar()
         val voz = resolverVozNeuTts(this, voiceId)
         if (modelo == null && !NeuTtsModelManager.isModeloBasePronto(this)) {
             throw ErroDeSinteseNeuTts("o pacote NeuTTS Mini 1 não está instalado")
@@ -120,7 +130,7 @@ class NeuTtsSynthService : Service() {
         language: String,
         outMtvPath: String,
     ): Int {
-        cancelarIdleRelease()
+        alivio.cancelar()
         if (!NeuTtsModelManager.isModeloBasePronto(this)) {
             throw ErroDeSinteseNeuTts("baixe o modelo NeuTTS Mini 1 antes de clonar uma voz")
         }
@@ -155,25 +165,9 @@ class NeuTtsSynthService : Service() {
         return novo
     }
 
-    private fun cancelarIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
-    }
-
     private fun descartarModelo() {
         runCatching { modelo?.close() }
         modelo = null
-    }
-
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            trava.liberarSeLivre(activeCalls) {
-                descartarModelo()
-                idleRelease = null
-                Log.i(TAG, "Modelo NeuTTS ocioso liberado para devolver memória")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
     }
 
     companion object {
@@ -183,7 +177,6 @@ class NeuTtsSynthService : Service() {
         private const val TAG = "NeuTtsSynthService"
         private const val SILENCIO_MS = 400
         private const val MENSAGEM_ERRO_GENERICO = "erro na síntese NeuTTS"
-        private const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
     }
 }
 
