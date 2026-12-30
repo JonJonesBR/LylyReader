@@ -4,8 +4,9 @@ Copyright (C) 2026 JonJonesBR
 
 If you modify this Program, or any covered work, by linking or combining it
 with the NeuTTS native runtime library ("libneutts.so", built from
-https://github.com/neuphonic/neutts) and its bundled language/normalizer data
-("neutts-data"), licensed under the NeuTTS Open License 1.1
+https://github.com/neuphonic/neutts), its bundled language/normalizer data
+("neutts-data"), and bundled `.mtv` voice profiles ("neutts-voices"), licensed
+under the NeuTTS Open License 1.1
 (https://github.com/neuphonic/neutts/blob/main/runtime/LICENSE), the licensors
 of this Program grant you additional permission to convey the resulting work.
 

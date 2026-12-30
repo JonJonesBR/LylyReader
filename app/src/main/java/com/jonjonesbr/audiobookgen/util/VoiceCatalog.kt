@@ -514,9 +514,10 @@ object VoiceCatalog {
     // Pesos sob NeuTTS Open License 1.1 (repositório fechado no Hugging Face, fora da GPL-3.0).
     private val neuTtsVoices: List<VoiceOption> =
         com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.todas.map { v ->
-            val (locale, rotulo) = when (v.idioma) {
-                "pt" -> "pt-BR" to "Português"
-                "es" -> "es-ES" to "Español"
+            val (locale, rotulo) = when {
+                v.idioma == "pt" && v.embutidaNoApk -> "pt-BR" to "Português do Brasil"
+                v.idioma == "pt" -> "pt-BR" to "Português"
+                v.idioma == "es" -> "es-ES" to "Español"
                 else -> "en-US" to "English"
             }
             VoiceOption(
