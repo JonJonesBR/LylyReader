@@ -14,6 +14,12 @@ import velocidade_motores
 class MotorNeuTtsTest(unittest.TestCase):
     def test_vozes_neutts_roteiam_para_o_motor_neutts(self):
         for voz in (
+            "neutts-ptbr-camila",
+            "neutts-ptbr-lara",
+            "neutts-ptbr-bianca",
+            "neutts-ptbr-bruno",
+            "neutts-ptbr-lucas",
+            "neutts-ptbr-mateus",
             "neutts-ptbr-sofia",
             "neutts-ptbr-rafael",
             "neutts-en-nora",
@@ -23,6 +29,7 @@ class MotorNeuTtsTest(unittest.TestCase):
             self.assertEqual("neutts", tts.motor_da_voz(voz))
 
     def test_idioma_vem_do_id_da_voz(self):
+        self.assertEqual("pt", tts.idioma_da_fala("neutts-ptbr-camila"))
         self.assertEqual("pt", tts.idioma_da_fala("neutts-ptbr-sofia"))
         self.assertEqual("en", tts.idioma_da_fala("neutts-en-arthur"))
         self.assertEqual("es", tts.idioma_da_fala("neutts-es-valeria"))

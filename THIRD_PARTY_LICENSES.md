@@ -193,7 +193,18 @@ que importa.
   avisos de terceiros do runtime em `app/src/main/assets/licencas/NEUTTS-THIRD-PARTY-NOTICES.md`).
 - O LylyReader concede uma permissão adicional sob a seção 7 da GPL-3.0 (`COPYING.EXCEPTION`,
   espelhada em `app/src/main/assets/licencas/NEUTTS-EXCECAO-GPL.txt`) permitindo ligar e distribuir
-  o app junto com `libneutts.so` e `neutts-data/`.
+  o app junto com `libneutts.so`, `neutts-data/` e os perfis de voz `.mtv` em `neutts-voices/`.
+- Os 6 perfis de voz PT-BR embutidos em `app/src/main/assets/neutts-voices/` (`camila.mtv`,
+  `lara.mtv`, `bianca.mtv`, `bruno.mtv`, `lucas.mtv` e `mateus.mtv`) foram codificados com o
+  `neutts-voice-encoder-q8_0.gguf` (commit `0d00c58515ae2063ef41a9781a64005a0bab6ed0`, NeuTTS Open
+  License 1.1) a partir de gravações em português brasileiro licenciadas sob **CC BY 4.0**:
+  - `camila.mtv`: dataset `freds0/BRSpeech` (https://huggingface.co/datasets/freds0/BRSpeech,
+    CC BY 4.0, Frederico Oliveira; falante `2961`, gravação `2961_14431_000201-0002.wav`).
+  - `lara.mtv`, `bianca.mtv`, `bruno.mtv`, `lucas.mtv` e `mateus.mtv`: dataset `ylacombe/cml-tts` /
+    CML-TTS-Dataset (https://huggingface.co/datasets/ylacombe/cml-tts, CC BY 4.0, Oliveira et al.,
+    2023; falantes `3050`, `11995`, `5417`, `12710` e `4405`, gravações
+    `3050_2941_000026-0005.wav`, `11995_10229_000052-0004.wav`, `5417_3702_000045-0004.wav`,
+    `12710_10229_000007-0001.wav` e `4405_3648_000044-0002.wav`).
 - Os pesos do modelo **NeuTTS Mini 1** (`neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf` e o
   codificador opcional `neutts-voice-encoder-q8_0.gguf`) **não** são incluídos no repositório nem no
   APK: cada usuário aceita os termos em https://huggingface.co/neuphonic/neutts-mini-1 e baixa os

@@ -13,7 +13,8 @@ import java.io.IOException
  * Gerencia os arquivos locais do NeuTTS Mini 1 (`filesDir/neutts/mini1/`):
  * - backbone e decoder GGUF (obrigatórios para sintetizar);
  * - encoder de voz GGUF (opcional, usado só na criação de vozes clonadas `.mtv`);
- * - 6 vozes fixas `.mtv` (baixadas do repositório público `neuphonic/neutts`);
+ * - vozes fixas `.mtv` (6 PT-BR curadas embutidas no APK + 6 baixadas do repositório público
+ *   `neuphonic/neutts`);
  * - pasta `neutts-data/` descompactada dos assets do APK para a normalização nativa.
  */
 @Suppress("TooManyFunctions")
@@ -98,6 +99,22 @@ internal object NeuTtsModelManager {
     }
 
     /**
+     * Garante que a voz fixa `.mtv` exista no disco. Para vozes embutidas no APK (`assetMtv`),
+     * extrai sob demanda e confere tamanho e SHA-256 antes de disponibilizar o arquivo.
+     */
+    @Synchronized
+    fun garantirVozFixa(ctx: Context, spec: NeuTtsVozes.Spec): File? {
+        val destino = arquivoVozFixa(ctx, spec)
+        val pronta = destino.isFile && destino.length() == spec.bytes
+        val asset = spec.assetMtv
+        return when {
+            pronta -> destino
+            asset != null -> extrairVozEmbutida(ctx, asset, spec, destino)
+            else -> null
+        }
+    }
+
+    /**
      * Baixa as vozes fixas `.mtv` (GitHub público) e os pesos GGUF do `neuphonic/neutts-mini-1`
      * usando o token Hugging Face salvo pelo usuário. Confere SHA-256 contra `SHA256SUMS`.
      */
@@ -112,7 +129,7 @@ internal object NeuTtsModelManager {
             add(NeuTtsVozes.ARQUIVO_DECODER to NeuTtsVozes.BYTES_ESTIMADOS_DECODER)
             if (incluirEncoder) add(NeuTtsVozes.ARQUIVO_ENCODER to NeuTtsVozes.BYTES_ESTIMADOS_ENCODER)
         }
-        val total = NeuTtsVozes.todas.sumOf { it.bytes } + itensGguf.sumOf { it.second }
+        val total = NeuTtsVozes.bytesVozesRemotas + itensGguf.sumOf { it.second }
         var concluido = baixarVozesFixas(ctx, total, 0L, progresso)
         val faltantes = itensGguf.filter { (nome, _) ->
             !NeuTtsDownloader.arquivoGgufValido(File(pastaDoModelo(ctx), nome))
@@ -183,7 +200,7 @@ internal object NeuTtsModelManager {
         }
         validarImportadosComSha256(ctx, importados)
         if (isModeloBasePronto(ctx) && !isReady(ctx)) {
-            runCatching { baixarVozesFixas(ctx, NeuTtsVozes.todas.sumOf { it.bytes }, 0L) {} }
+            runCatching { baixarVozesFixas(ctx, NeuTtsVozes.bytesVozesRemotas, 0L) {} }
                 .onFailure { Log.w(TAG, "Vozes fixas .mtv serão baixadas quando houver rede: ${it.message}") }
         }
         progresso(1f)
@@ -222,8 +239,30 @@ internal object NeuTtsModelManager {
 
     private fun isVozFixaPronta(ctx: Context, spec: NeuTtsVozes.Spec): Boolean {
         val f = arquivoVozFixa(ctx, spec)
-        return f.isFile && f.length() == spec.bytes
+        return spec.embutidaNoApk || (f.isFile && f.length() == spec.bytes)
     }
+
+    private fun extrairVozEmbutida(
+        ctx: Context,
+        asset: String,
+        spec: NeuTtsVozes.Spec,
+        destino: File,
+    ): File? = runCatching {
+        destino.parentFile?.mkdirs()
+        val temp = File(destino.parentFile, "${destino.name}.tmp")
+        ctx.assets.open(asset).use { entrada ->
+            FileOutputStream(temp).use { saida -> entrada.copyTo(saida, IMPORT_BUFFER_BYTES) }
+        }
+        val ok = temp.length() == spec.bytes && sha256Hex(temp) == spec.sha256
+        val pronto = ok && (!destino.exists() || destino.delete())
+        if (pronto && temp.renameTo(destino)) {
+            destino
+        } else {
+            temp.delete()
+            Log.e(TAG, "Falha ao validar ou mover voz embutida ${spec.nome}")
+            null
+        }
+    }.onFailure { Log.e(TAG, "Falha ao extrair voz ${spec.nome}: ${it.message}", it) }.getOrNull()
 
     private suspend fun baixarVozesFixas(
         ctx: Context,
@@ -233,14 +272,19 @@ internal object NeuTtsModelManager {
     ): Long {
         var concluido = baseConcluido
         for (spec in NeuTtsVozes.todas) {
-            if (isVozFixaPronta(ctx, spec)) {
-                concluido += spec.bytes
+            if (spec.embutidaNoApk) {
+                garantirVozFixa(ctx, spec)
                 continue
             }
             val destino = arquivoVozFixa(ctx, spec)
+            if (destino.isFile && destino.length() == spec.bytes) {
+                concluido += spec.bytes
+                continue
+            }
+            val url = spec.urlMtv ?: continue
             destino.parentFile?.mkdirs()
             var baixado = concluido + NeuTtsDownloader.tamanhoParcial(destino)
-            SupertonicAssetManager.downloadFileWithResume(spec.urlMtv, destino) { bytes ->
+            SupertonicAssetManager.downloadFileWithResume(url, destino) { bytes ->
                 baixado += bytes
                 if (total > 0L) progresso((baixado.toFloat() / total).coerceIn(0f, 1f))
             }

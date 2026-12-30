@@ -234,8 +234,8 @@ private fun gravarBlocosNeuTts(
 private fun resolverVozNeuTts(context: Context, voiceId: String): VozResolvidaNeuTts {
     val fixa = NeuTtsVozes.spec(voiceId)
     if (fixa != null) {
-        val arquivo = NeuTtsModelManager.arquivoVozFixa(context, fixa)
-        if (!arquivo.isFile) throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
+        val arquivo = NeuTtsModelManager.garantirVozFixa(context, fixa)
+            ?: throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
         return VozResolvidaNeuTts(arquivo.absolutePath, fixa.transcript, fixa.idioma)
     }
     val clonada = NeuTtsCustomVoices.find(context, voiceId)

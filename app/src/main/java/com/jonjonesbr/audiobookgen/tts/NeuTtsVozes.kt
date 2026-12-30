@@ -8,7 +8,8 @@ package com.jonjonesbr.audiobookgen.tts
  * Licença: NeuTTS Open License 1.1 (grátis para uso não comercial e comercial abaixo de US$ 1M/ano;
  * ver COPYING.EXCEPTION e assets/licencas/NEUTTS-LICENSE.txt).
  * Os pesos GGUF vêm do repositório gated `neuphonic/neutts-mini-1` no Hugging Face usando o token
- * do próprio usuário ou importação local; as vozes fixas `.mtv` vêm do repositório público
+ * do próprio usuário ou importação local; as vozes PT-BR curadas `.mtv` vêm embutidas nos assets
+ * do APK (`neutts-voices/`), e as demais vozes fixas `.mtv` vêm do repositório público
  * `neuphonic/neutts` num commit fixo.
  */
 internal object NeuTtsVozes {
@@ -53,11 +54,86 @@ internal object NeuTtsVozes {
         val bytes: Long,
         val sha256: String,
         val transcript: String,
+        /** Caminho relativo em `assets/` quando o perfil `.mtv` é embutido no APK. */
+        val assetMtv: String? = null,
     ) {
-        val urlMtv: String get() = "$URL_VOZES/$arquivoMtv"
+        val embutidaNoApk: Boolean get() = assetMtv != null
+        val urlMtv: String? get() = if (assetMtv == null) "$URL_VOZES/$arquivoMtv" else null
     }
 
     val todas: List<Spec> = listOf(
+        Spec(
+            voiceId = "neutts-ptbr-camila",
+            nome = "Camila",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "camila.mtv",
+            feminina = true,
+            bytes = 145_856L,
+            sha256 = "234a842eeb16ddad981e4adf4eba5a3d2fe35e6388ebcf8f934e5e8714fb51ad",
+            transcript = "Mas, imediatamente, se endireitou sobre os pés mal seguros e ainda dormentes.",
+            assetMtv = "neutts-voices/camila.mtv",
+        ),
+        Spec(
+            voiceId = "neutts-ptbr-lara",
+            nome = "Lara",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "lara.mtv",
+            feminina = true,
+            bytes = 158_216L,
+            sha256 = "d6db0eda96a3f5262cb4b5284d12bf50670395735aa3352411e117e1b5195303",
+            transcript = "Os pensamentos mais são os filhos da treva: fogem, quando a brilhar, no horizonte se eleva.",
+            assetMtv = "neutts-voices/lara.mtv",
+        ),
+        Spec(
+            voiceId = "neutts-ptbr-bianca",
+            nome = "Bianca",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "bianca.mtv",
+            feminina = true,
+            bytes = 115_052L,
+            sha256 = "5b62c59db866bbba58b514d955777458be30b7111b4408002ac2eff111117e6d",
+            transcript = "Outro dia vim preparar a horta, que estava toda abandonada.",
+            assetMtv = "neutts-voices/bianca.mtv",
+        ),
+        Spec(
+            voiceId = "neutts-ptbr-bruno",
+            nome = "Bruno",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "bruno.mtv",
+            feminina = false,
+            bytes = 137_660L,
+            sha256 = "b866d84149baec28f268f3e639792e34ef482940ec03b52710221236433f41ee",
+            transcript = "O prado era imenso, os extremos escapavam já na primeira solução de crepúsculo.",
+            assetMtv = "neutts-voices/bruno.mtv",
+        ),
+        Spec(
+            voiceId = "neutts-ptbr-lucas",
+            nome = "Lucas",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "lucas.mtv",
+            feminina = false,
+            bytes = 199_268L,
+            sha256 = "7beef20979c36c1a4538637ac60f3f834e32e7458cbaa227165b4e7699877847",
+            transcript = "Avolumando-se, tudo arrastando, tudo vencendo, até que um dia seja um perene preamar de bondade e doçura?",
+            assetMtv = "neutts-voices/lucas.mtv",
+        ),
+        Spec(
+            voiceId = "neutts-ptbr-mateus",
+            nome = "Mateus",
+            idioma = "pt",
+            languageTag = "pt-BR",
+            arquivoMtv = "mateus.mtv",
+            feminina = false,
+            bytes = 168_496L,
+            sha256 = "acd2bc8c95106db1a0f5aac685c5b9e3a3cf8aaaf515b4943526c91315224cc8",
+            transcript = "Entretanto, a moça, desde que se viu observada tão de perto, fugiu arrebatadamente para o interior da casa.",
+            assetMtv = "neutts-voices/mateus.mtv",
+        ),
         Spec(
             voiceId = "neutts-ptbr-sofia",
             nome = "Sofia",
@@ -126,8 +202,10 @@ internal object NeuTtsVozes {
         ),
     )
 
+    val bytesVozesRemotas: Long = todas.filterNot { it.embutidaNoApk }.sumOf { it.bytes }
+
     val bytesEstimadosPacote: Long =
-        BYTES_ESTIMADOS_BACKBONE + BYTES_ESTIMADOS_DECODER + todas.sumOf { it.bytes }
+        BYTES_ESTIMADOS_BACKBONE + BYTES_ESTIMADOS_DECODER + bytesVozesRemotas
 
     fun urlModeloHf(arquivo: String): String = "$URL_MODELO_HF/$arquivo"
 
