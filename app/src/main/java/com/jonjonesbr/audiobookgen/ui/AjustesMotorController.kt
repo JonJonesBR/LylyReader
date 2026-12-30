@@ -170,7 +170,7 @@ class AjustesMotorController(
         activity.findViewById<TextView>(R.id.tvMotorAtual).text = when (motor) {
             "gemini" -> "Gemini"
             "onnx" -> "Supertonic"
-            "kokoro" -> "Kokoro"
+            "kokoro" -> "Paradee / Piper"
             "pocket" -> "Pocket"
             "phonon" -> "Phonon"
             "moss" -> "MOSS Nano"

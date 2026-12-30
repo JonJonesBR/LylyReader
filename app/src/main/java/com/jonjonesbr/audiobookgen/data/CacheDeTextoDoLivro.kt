@@ -21,6 +21,9 @@ object CacheDeTextoDoLivro {
     private const val PASTA = "texto_livros"
     private const val MAX_ARQUIVOS = 40
 
+    /** Temporário de gravação mais velho que isso é resto de uma gravação interrompida: pode apagar. */
+    internal const val IDADE_MAXIMA_TEMPORARIO_MS = 60L * 60L * 1000L
+
     /** Null quando o arquivo não existe (nada a guardar nem a ler). */
     fun chaveBruto(caminho: String): String? {
         val arquivo = File(caminho)
@@ -112,15 +115,33 @@ object CacheDeTextoDoLivro {
         }.getOrNull()
     }
 
+    /** Bytes ocupados pela pasta inteira, temporários incluídos. Pasta ausente conta como zero. */
+    fun tamanhoBytes(context: Context): Long =
+        pastaDoCache(context).listFiles()?.sumOf { it.length() } ?: 0L
+
+    /** Apaga todos os textos guardados (são refeitos na próxima abertura do livro). Nunca lança. */
+    fun limpar(context: Context) {
+        runCatching { pastaDoCache(context).deleteRecursively() }
+            .onFailure { Log.w(TAG, "Não foi possível apagar o texto guardado dos livros", it) }
+    }
+
+    private fun pastaDoCache(context: Context): File = File(context.cacheDir, PASTA)
+
     @OptIn(ExperimentalStdlibApi::class)
     private fun arquivoDa(context: Context, chave: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(chave.toByteArray(Charsets.UTF_8))
             .toHexString()
-        return File(File(context.cacheDir, PASTA), "$hash.json")
+        return File(pastaDoCache(context), "$hash.json")
     }
 }
 
-private fun File.limitarCacheDeTexto(limite: Int) {
+/**
+ * Limita a pasta aos [limite] textos mais recentes e apaga temporários abandonados (mais velhos que
+ * [CacheDeTextoDoLivro.IDADE_MAXIMA_TEMPORARIO_MS]). Temporário recente pode ser gravação em andamento: fica.
+ */
+private fun File.limitarCacheDeTexto(limite: Int, agora: Long = System.currentTimeMillis()) {
+    val idadeMaxima = CacheDeTextoDoLivro.IDADE_MAXIMA_TEMPORARIO_MS
+    listFiles { f -> f.name.endsWith(".tmp") && agora - f.lastModified() > idadeMaxima }?.forEach { it.delete() }
     val arquivos = listFiles { f -> f.name.endsWith(".json") } ?: return
     if (arquivos.size > limite) {
         arquivos.map { it to it.lastModified() }.sortedByDescending { it.second }

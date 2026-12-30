@@ -20,7 +20,7 @@ private fun rotuloDoMotor(motor: String, android: String): String? = when (motor
     "moss" -> "MOSS Nano"
     "neutts" -> "NeuTTS Mini 1"
     "onnx" -> "Supertonic 2"
-    "kokoro" -> "Kokoro / Piper"
+    "kokoro" -> "Paradee / Piper"
     "edge" -> "Edge"
     "gemini" -> "Gemini"
     "android" -> android

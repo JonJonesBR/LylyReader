@@ -532,13 +532,22 @@ class GuidedReadingBarController(
             erro, motorExigeRede, NetworkStatus.isOnline(activity), activity.getString(R.string.erro_tts_sem_conexao)
         )
         if (precisaAviso && erro != viewModel.erroSemRedeAvisado && avisoSemRede?.isShowing != true) {
-            viewModel.erroSemRedeAvisado = erro
+            // Só marca o erro como respondido quando a pessoa responde ou cancela: girar a tela com o aviso
+            // aberto (dismiss, não cancel) não o perde. A tela nova reabre o aviso enquanto o erro estiver na guiada.
+            val marcarRespondido = { viewModel.erroSemRedeAvisado = erro }
             avisoSemRede = AlertDialog.Builder(activity)
                 .setTitle(R.string.offline_titulo)
                 .setMessage(R.string.guiada_sem_rede_msg)
-                .setPositiveButton(R.string.guiada_sem_rede_usar_voz) { _, _ -> callbacks.usarVozDoAparelho() }
-                .setNeutralButton(R.string.guiada_sem_rede_outra_voz) { _, _ -> callbacks.abrirSeletorVozes() }
-                .setNegativeButton(R.string.perm_agora_nao, null)
+                .setPositiveButton(R.string.guiada_sem_rede_usar_voz) { _, _ ->
+                    marcarRespondido()
+                    callbacks.usarVozDoAparelho()
+                }
+                .setNeutralButton(R.string.guiada_sem_rede_outra_voz) { _, _ ->
+                    marcarRespondido()
+                    callbacks.abrirSeletorVozes()
+                }
+                .setNegativeButton(R.string.perm_agora_nao) { _, _ -> marcarRespondido() }
+                .setOnCancelListener { marcarRespondido() }
                 .exibir()
         }
         return precisaAviso

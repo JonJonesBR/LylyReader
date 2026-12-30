@@ -345,7 +345,7 @@ object GuidedVoiceOptionsDialog {
         "phonon" to "Phonon",
         "moss" to "MOSS Nano",
         "neutts" to "NeuTTS Mini 1",
-        "kokoro" to "Kokoro",
+        "kokoro" to "Paradee / Piper",
         "piper" to "Piper",
         "gemini" to "Gemini",
         "elevenlabs" to "ElevenLabs",

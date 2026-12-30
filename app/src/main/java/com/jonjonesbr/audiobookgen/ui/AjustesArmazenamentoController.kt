@@ -86,13 +86,15 @@ class AjustesArmazenamentoController(
     }
 
     /**
-     * Total que "Liberar espaço" apaga (temporários do Python e falas das vozes; o TtsChunkCache já soma
-     * a pasta audio_chunks do Python) e o limite atual.
+     * Total que "Liberar espaço" apaga: falas das vozes (o TtsChunkCache já soma a pasta audio_chunks do
+     * Python) e os textos preparados dos livros (CacheDeTextoDoLivro), além do limite atual.
      */
     private fun atualizarInfoCacheAudio() {
         activity.lifecycleScope.launch {
             val bytes = withContext(Dispatchers.IO) {
-                com.jonjonesbr.audiobookgen.tts.TtsChunkCache.tamanhoBytes(activity.applicationContext)
+                val contexto = activity.applicationContext
+                com.jonjonesbr.audiobookgen.tts.TtsChunkCache.tamanhoBytes(contexto) +
+                    com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.tamanhoBytes(contexto)
             }
             if (!liberandoEspaco) { // durante a limpeza mantém "Liberando…"
                 tvCacheInfo.text = if (bytes <= 0L) {
@@ -124,8 +126,10 @@ class AjustesArmazenamentoController(
             try {
                 withContext(Dispatchers.IO) {
                     pythonEngine.limparCachePython()
-                    // Apaga também as falas guardadas do lado Kotlin (leitura guiada + conversão).
+                    // Apaga também as falas guardadas do lado Kotlin (leitura guiada + conversão) e os
+                    // textos preparados dos livros, que são refeitos ao abrir cada livro.
                     com.jonjonesbr.audiobookgen.tts.TtsChunkCache.clear(activity.applicationContext)
+                    com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.limpar(activity.applicationContext)
                 }
                 liberandoEspaco = false // antes da atualização final, senão ela não mostra o total
                 atualizarInfoCacheAudio()

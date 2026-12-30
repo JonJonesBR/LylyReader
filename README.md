@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 ## Highlights
 
 - **Audiobooks from any book:** import a file, or search free public-domain books (Project Gutenberg, Wikisource, Internet Archive) without leaving the app.
-- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee/Kokoro, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
+- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
 - **Guided reading:** the text follows the narration sentence by sentence, keeps playing in the background, and resumes where you stopped.
 - **Conversion queue:** convert several books in a row, and the queue keeps going with the app closed.
 - **Per-book voice and cast presets:** each book keeps its own voice, speed and tone, you can assign voices and timbre profiles to characters, and export/import lightweight JSON cast presets.
@@ -55,7 +55,7 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 - Books with character voices use them in queue and library conversions too, not only in guided reading, and you can export or import lightweight JSON cast presets (voice references plus pitch/treble/speed adjustments, without model weights).
 - **Check how the text will be spoken:** before converting, see what changes (numbers, abbreviations, acronyms and your pronunciation entries) for the selected voice.
 - Each book keeps its voice, speed and tone; you can preview voices before a long conversion.
-- Voice previews ship inside the app: short samples of the Supertonic, Kokoro and Piper voices play without downloading the voice pack.
+- Voice previews ship inside the app: short samples of the Supertonic, Paradee and Piper voices play without downloading the voice pack.
 - Export audiobooks as MP3, chapters as .txt, or the audiobook as an MP4 video (split into parts for YouTube). When an EPUB includes cover art, the app embeds it in the MP3.
 - Playback with resume, sleep timer with fade-out, auto-rewind, background playback and notification controls.
 - Chapter skipping from the notification, Bluetooth controls, wearables and **Android Auto**.
@@ -96,7 +96,7 @@ Online voices come from Microsoft Edge TTS (no key needed). You can also connect
 | MOSS Nano PT-BR | Português do Brasil | Native C++/NEON engine with 4 native voices, Iasmin pack and local voice cloning |
 | Pocket TTS 3.3 | Português do Brasil, English, Español | Fixed public presets plus optional on-device voice cloning |
 | Phonon | Português do Brasil, English, Español | Lightweight offline neural voices |
-| Paradee-8M / Kokoro (Sherpa-ONNX) | Português do Brasil, English (US/UK), Español | Compact Paradee-8M packs (~9–17 MB) and Sherpa-ONNX/Kokoro |
+| Paradee-8M / Piper (Sherpa-ONNX) | Português do Brasil, English (US/UK), Español | Compact Paradee-8M packs (~9–17 MB) and Sherpa-ONNX/Piper |
 | Tiny-Voca & KittenTTS 2 | Português do Brasil (Tiny-Voca), English (KittenTTS 2 Pico/Nano) | Ultra-lightweight models for fast synthesis on CPU |
 | Piper | Português (Helena, Cadu, Edresson, Faber, Jeff, Dii, Miro), English (Norman, LJSpeech), Español (Claude) | License varies per voice; Dii and Miro are CC BY-NC-SA |
 | Android System TTS | Depends on installed engine | Zero extra storage; works with voices installed on the device (Google TTS, Vocalizer, etc.) |

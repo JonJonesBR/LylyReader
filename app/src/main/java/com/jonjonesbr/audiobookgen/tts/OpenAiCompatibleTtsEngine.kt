@@ -208,7 +208,7 @@ class OpenAiCompatibleTtsEngine {
             val payload = body.toString().toByteArray(Charsets.UTF_8)
             conn.setFixedLengthStreamingMode(payload.size)
             conn.outputStream.use { it.write(payload) }
-            verificarResposta(conn)?.let { throw it }
+            verificarResposta(conn, apiKey)?.let { throw it }
             salvarAudio(conn, outFile)
         } finally {
             conn.disconnect()
@@ -230,10 +230,10 @@ class OpenAiCompatibleTtsEngine {
         }
     }
 
-    private fun verificarResposta(conn: HttpURLConnection): IOException? {
+    private fun verificarResposta(conn: HttpURLConnection, apiKey: String): IOException? {
         val code = conn.responseCode
         if (code == HttpURLConnection.HTTP_OK) return null
-        val erro = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+        val erro = lerCorpoDeErroHttp(conn.errorStream, apiKey)
         return ErroHttp(code, "openai http $code: $erro")
     }
 

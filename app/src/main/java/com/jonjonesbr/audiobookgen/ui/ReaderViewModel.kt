@@ -72,7 +72,11 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     // A pílula da limpeza aparece uma vez por abertura do leitor. Também fica aqui, para não voltar ao girar.
     var pilulaDaLimpezaMostrada = false
 
-    /** Erro da guiada para o qual o aviso "sem internet" já abriu: não reabre ao girar nem se for reemitido. */
+    /**
+     * Erro da guiada para o qual o aviso "sem internet" já foi respondido ou cancelado: não reabre ao girar
+     * nem se for reemitido. Gravado ao responder (não ao abrir), para a tela nova reabrir o aviso se ele
+     * ainda estava aberto na rotação.
+     */
     var erroSemRedeAvisado: String? = null
 
     // Painel de capítulos aberto quando a tela girou (rb-18): a Activity nova o reabre no mesmo estado.
