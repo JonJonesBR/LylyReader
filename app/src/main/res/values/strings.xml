@@ -927,7 +927,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• New voices: offline Portuguese with MOSS Nano (including Iasmin and voice cloning), Azure Speech, and OpenAI-compatible voice servers.\n• Character cast: preview book dialogues with cast voices, export and import cast setups, and see the real speed of local voices in the picker.\n• Connected guided reading and audiobooks: switch keeping the same sentence, continue from a preview or from the start, and hold Previous to repeat a sentence.\n• Smoother audiobook creation: shared audio between guided reading and audiobooks, resumed conversions keep ready audio, and pronunciation fixes during review.\n• More natural Portuguese narration for temperatures, times, fractions, measurements, and dialogues, plus edition and volume selection on Wikisource.</string>
+    <string name="release_notes_corpo">• New offline voices: NeuTTS Mini 1 in Portuguese, English and Spanish, with word-by-word highlighting and voice cloning. Downloading it requires a free Hugging Face account.\n• Choosing a voice is easier: recommended voices come first and less used options are under More engines.\n• Lighter app: it opens faster, uses less memory and saves battery with the screen off.\n• Azure Speech: see in Settings how much of the monthly free quota you have used.\n• OpenAI-compatible servers: test the connection and load the voices with one tap.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
