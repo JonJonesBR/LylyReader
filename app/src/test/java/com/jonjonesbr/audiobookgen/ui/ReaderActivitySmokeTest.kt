@@ -4978,7 +4978,7 @@ class ReaderActivitySmokeTest {
         val f = File(app.filesDir, "fumaca/${UUID.randomUUID()}/$NOME.txt")
         f.parentFile?.mkdirs()
         f.writeText(textos.joinToString("\n\n"))
-        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(app, f.absolutePath)) { "Arquivo do teste ausente" }
+        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(f.absolutePath)) { "Arquivo do teste ausente" }
         val limpo = CacheDeTextoDoLivro.chaveLimpo(
             bruto,
             "txt",
@@ -5514,7 +5514,7 @@ class ReaderActivitySmokeTest {
      */
     private fun diagnosticoDoCache(appDaTela: Application?): String = runCatching {
         val jsons = File(app.cacheDir, "texto_livros").listFiles { f -> f.name.endsWith(".json") }?.size ?: -1
-        val chaveAgora = CacheDeTextoDoLivro.chaveBruto(app, arquivo.absolutePath)
+        val chaveAgora = CacheDeTextoDoLivro.chaveBruto(arquivo.absolutePath)
         val naTela = appDaTela?.let { CacheDeTextoDoLivro.ler(it, chaveBrutaInicial) != null }
         "[diagnóstico] chave bruta do @Before=$chaveBrutaInicial; " +
             "chave bruta agora=$chaveAgora; " +

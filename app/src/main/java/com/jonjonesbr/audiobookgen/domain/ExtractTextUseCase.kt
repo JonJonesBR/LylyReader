@@ -114,7 +114,7 @@ class ExtractTextUseCase(private val context: android.content.Context) {
             }
 
             // Já aberto antes: o texto guardado dispensa o Python (abertura quase instantânea).
-            val chave = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.chaveBruto(context, caminho)
+            val chave = com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.chaveBruto(caminho)
             com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro.ler(context, chave)?.let {
                 return@withContext ExtractionResult.Success(it)
             }

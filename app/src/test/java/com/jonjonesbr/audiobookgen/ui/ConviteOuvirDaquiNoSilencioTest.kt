@@ -255,7 +255,7 @@ class ConviteOuvirDaquiNoSilencioTest {
         val f = File(app.filesDir, "convite/${UUID.randomUUID()}/$NOME.txt")
         f.parentFile?.mkdirs()
         f.writeText(TEXTOS.joinToString("\n\n"))
-        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(app, f.absolutePath)) { "Arquivo do teste ausente" }
+        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(f.absolutePath)) { "Arquivo do teste ausente" }
         val limpo = CacheDeTextoDoLivro.chaveLimpo(
             bruto,
             "txt",
