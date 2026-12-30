@@ -12,7 +12,6 @@ class VozSemRedeTest {
         precisaBaixar: Boolean = false,
         precisaInternet: Boolean = false,
         qualidade: Int = 0,
-        generica: Boolean = false,
     ) = VoiceOption(
         id = id,
         name = id,
@@ -22,7 +21,6 @@ class VozSemRedeTest {
         precisaBaixarNoSistema = precisaBaixar,
         precisaInternet = precisaInternet,
         qualidade = qualidade,
-        isGenerico = generica,
     )
 
     @Test
@@ -73,7 +71,7 @@ class VozSemRedeTest {
 
     @Test
     fun vozGenericaSoQuandoNaoHaOutraDoIdioma() {
-        val generica = voz("generica", "pt-BR", qualidade = 9, generica = true)
+        val generica = voz("generica", "pt-BR", qualidade = 9).copy(isGenerico = true)
         assertEquals("pt", vozSemRede(listOf(generica, voz("pt", "pt-PT")), listOf("pt-BR"))?.id)
         assertEquals("generica", vozSemRede(listOf(generica), listOf("pt-BR"))?.id)
     }
