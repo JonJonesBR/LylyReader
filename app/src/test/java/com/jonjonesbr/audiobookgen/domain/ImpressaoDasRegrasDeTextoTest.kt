@@ -47,7 +47,8 @@ class ImpressaoDasRegrasDeTextoTest {
 
     @Test
     fun nenhumModuloDaExtracaoFicouDeFora() {
-        val locais = python.listFiles().orEmpty().filter { it.extension == "py" }.map { it.nameWithoutExtension }.toSet()
+        val locais = python.listFiles().orEmpty().filter { it.extension == "py" }
+            .map { it.nameWithoutExtension }.toSet()
         val importacao = Regex("""(?m)^\s*(?:from|import)\s+(\w+)""")
         val importados = (modulos - modulosMistos).flatMap { modulo ->
             importacao.findAll(texto(File(python, "$modulo.py"))).map { it.groupValues[1] }.toList()
