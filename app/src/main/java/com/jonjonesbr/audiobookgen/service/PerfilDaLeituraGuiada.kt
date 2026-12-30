@@ -180,6 +180,22 @@ internal class PerfilDaLeituraGuiada(
     }
 
     /**
+     * Fator de fala de uma unidade: o timbre do personagem quando a unidade tem perfil de voz, senão o timbre do
+     * trecho (com as falas, quando há atribuição). Mesma escolha que [GuidedPlayerManager] fazia em cada unidade.
+     */
+    fun fatorDaFala(
+        perfilVoz: PerfilVozPersonagem?,
+        partes: List<OfflineSpeakerAttributor.ParagraphPart>?,
+        ini: Int,
+        tamanho: Int,
+        total: Int
+    ): Float = if (perfilVoz != null) {
+        aplicarTimbreDoPersonagem(perfilVoz)
+    } else {
+        aplicarTimbreDoTrecho(partes, ini, tamanho, total)
+    }
+
+    /**
      * Aplica o timbre do livro somado ao perfil personalizado de um personagem (tom e agudos) e
      * devolve o fator relativo de velocidade/entonação do personagem (1,0 quando sem alteração).
      */
