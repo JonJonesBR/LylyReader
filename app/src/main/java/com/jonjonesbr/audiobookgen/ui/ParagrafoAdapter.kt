@@ -321,29 +321,36 @@ class ParagrafoAdapter(
                 repinturas.descartar()
                 notifyItemRangeChanged(0, paragrafos.size)
             }
-            modo == AdapterModo.LEITURA -> {
-                // Atualização só de progresso/sync (leitura guiada, 20fps) ou seleção de intervalo:
-                // repinta apenas os parágrafos afetados em vez da lista inteira.
-                val alteradosSelecao = if (mudouSelecao) {
-                    posicoesSelecaoAlteradas(
-                        selecaoInicioAntiga, selecaoFimAntiga, selecaoInicio, selecaoFim, paragrafos.size
-                    )
-                } else {
-                    emptyList()
-                }
-                alteradosSelecao.forEach { notifyItemChanged(it) }
-                // Com dedo na lista ou seleção aberta, a repintura espera (ver RecyclerViewParagrafos.textoEmUso).
-                val alvos = linkedSetOf(syncAntigo, syncAtual)
-                    .filter { it in paragrafos.indices && it !in alteradosSelecao }
-                val payload = if (syncAntigo == syncAtual) AtualizacaoDaFala else null
-                repinturas.pedir(alvos, segurar = recyclerView.textoEmUso).forEach {
-                    if (payload != null) notifyItemChanged(it, payload) else notifyItemChanged(it)
-                }
-            }
+            modo == AdapterModo.LEITURA -> notificarLeituraParcial(
+                mudouSelecao, selecaoInicioAntiga, selecaoFimAntiga, syncAntigo
+            )
             // Edição: sem mudança de lista nem de aparência não há o que repintar. Repintar refazia o
             // setText do campo em que o usuário digitava (cursor no início, palavra em composição cortada).
             modo == AdapterModo.EDICAO -> Unit
             else -> notifyItemRangeChanged(0, paragrafos.size)
+        }
+    }
+
+    private fun notificarLeituraParcial(
+        mudouSelecao: Boolean,
+        selecaoInicioAntiga: Int?,
+        selecaoFimAntiga: Int?,
+        syncAntigo: Int
+    ) {
+        val alteradosSelecao = if (mudouSelecao) {
+            posicoesSelecaoAlteradas(
+                selecaoInicioAntiga, selecaoFimAntiga, selecaoInicio, selecaoFim, paragrafos.size
+            )
+        } else {
+            emptyList()
+        }
+        alteradosSelecao.forEach { notifyItemChanged(it) }
+        // Com dedo na lista ou seleção aberta, a repintura espera (ver RecyclerViewParagrafos.textoEmUso).
+        val alvos = linkedSetOf(syncAntigo, syncAtual)
+            .filter { it in paragrafos.indices && it !in alteradosSelecao }
+        val payload = if (syncAntigo == syncAtual) AtualizacaoDaFala else null
+        repinturas.pedir(alvos, segurar = recyclerView.textoEmUso).forEach {
+            if (payload != null) notifyItemChanged(it, payload) else notifyItemChanged(it)
         }
     }
 

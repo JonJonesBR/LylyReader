@@ -1,10 +1,10 @@
 package com.jonjonesbr.audiobookgen.ui
 
 private fun faixaEfetiva(inicio: Int?, fim: Int?, total: Int): IntRange {
-    if (inicio == null || fim == null || total <= 0 || inicio > fim) return IntRange.EMPTY
+    if (inicio == null || fim == null || total <= 0) return IntRange.EMPTY
     val ini = maxOf(0, inicio)
     val end = minOf(total - 1, fim)
-    return if (ini <= end) ini..end else IntRange.EMPTY
+    return if (inicio <= fim && ini <= end) ini..end else IntRange.EMPTY
 }
 
 /** Índices que entraram ou saíram da seleção de intervalo de parágrafos. */
