@@ -119,6 +119,66 @@ def test_recusa_caminho_traversal_sem_extrair(tmp_path: Path) -> None:
     assert not (tmp_path / "evil.so").exists()
 
 
+def _manifesto(id_app: str, codificacao: str = "utf-16-le") -> bytes:
+    """Manifesto binário mínimo: o id aparece como string do AXML, em UTF-16LE ou UTF-8."""
+    return b"\x03\x00\x08\x00" + id_app.encode(codificacao) + b"\x00\x00"
+
+
+def _extras_publicada() -> list[tuple[str, bytes]]:
+    return [("AndroidManifest.xml", _manifesto(MOD.ID_PUBLICADA))]
+
+
+def test_publicada_so_arm64_passa(tmp_path: Path) -> None:
+    apk = _criar_apk(
+        tmp_path / "publicada.apk", abis=("arm64-v8a",), extras=_extras_publicada()
+    )
+    entradas, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert erros == []
+    assert {e.abi for e in entradas} == {"arm64-v8a"}
+
+
+def test_publicada_recusa_x86_64_em_lib(tmp_path: Path) -> None:
+    apk = _criar_apk(tmp_path / "publicada-x86.apk", extras=_extras_publicada())
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("APK publicado só pode ter arm64-v8a" in e and "x86_64/" in e for e in erros)
+
+
+@pytest.mark.parametrize(
+    "asset",
+    ["assets/chaquopy/stdlib-x86_64.imy", "assets/chaquopy/bootstrap-native/x86_64/zlib.cpython-311.so"],
+)
+def test_publicada_recusa_asset_chaquopy_x86_64(tmp_path: Path, asset: str) -> None:
+    apk = _criar_apk(
+        tmp_path / "publicada-asset.apk",
+        abis=("arm64-v8a",),
+        extras=_extras_publicada() + [(asset, b"x")],
+    )
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("asset Python x86_64" in e for e in erros)
+
+
+def test_debug_so_arm64_continua_falhando(tmp_path: Path) -> None:
+    apk = _criar_apk(
+        tmp_path / "debug-arm.apk",
+        abis=("arm64-v8a",),
+        extras=[("AndroidManifest.xml", _manifesto("com.jonjonesbr.audiobookgen.dev"))],
+    )
+    _, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
+    assert any("ABI ausente no APK: x86_64" in e for e in erros)
+
+
+def test_publicada_reconhece_id_em_utf8() -> None:
+    assert MOD.e_publicada(_manifesto(MOD.ID_PUBLICADA, "utf-8"))
+
+
+@pytest.mark.parametrize(
+    "id_app",
+    ["com.jonjonesbr.audiobookgen.debugger", "com.jonjonesbr.audiobookgen.debug.extra", "com.jonjonesbr.audiobookgen.dev"],
+)
+def test_id_com_sufixo_nao_e_publicada(id_app: str) -> None:
+    assert not MOD.e_publicada(_manifesto(id_app))
+
+
 @pytest.mark.parametrize(
     "saida, trecho",
     [

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,11 @@ import tempfile
 from typing import Callable, Mapping
 import zipfile
 
+# APK de teste (debug) e demais variantes: arm64-v8a e x86_64 (o emulador do CI é x86_64).
 ABIS_ESPERADAS: tuple[str, ...] = ("arm64-v8a", "x86_64")
+# APK publicado (id .debug, ver app/build.gradle.kts): só arm64-v8a, e sem asset Python x86_64.
+ABIS_PUBLICADA: tuple[str, ...] = ("arm64-v8a",)
+ID_PUBLICADA = "com.jonjonesbr.audiobookgen.debug"
 ALINHAMENTO_MINIMO = 0x4000
 
 BIBLIOTECAS_COMUNS: frozenset[str] = frozenset(
@@ -65,6 +70,18 @@ def localizar_readelf(caminho_explicito: str | None = None) -> str:
             return encontrado
 
     raise FileNotFoundError("llvm-readelf/readelf não encontrado.")
+
+
+def e_publicada(manifesto: bytes) -> bool:
+    """Diz se o AndroidManifest.xml binário traz o id da publicada (UTF-16LE ou UTF-8).
+
+    O id precisa terminar ali: "...debugger" ou "...debug.Algo" não conta.
+    """
+    padroes = (
+        re.escape(ID_PUBLICADA.encode("utf-16-le")) + rb"(?![A-Za-z0-9_.]\x00)",
+        re.escape(ID_PUBLICADA.encode("utf-8")) + rb"(?![A-Za-z0-9_.])",
+    )
+    return any(re.search(padrao, manifesto) for padrao in padroes)
 
 
 def verificar_alinhamento_load(saida_readelf: str, referencia: str) -> list[str]:
@@ -153,8 +170,15 @@ def verificar_apk_nativo(
         return [], [f"APK inválido: {exc}"]
 
     with zf:
+        manifesto = zf.read("AndroidManifest.xml") if "AndroidManifest.xml" in zf.namelist() else None
+        publicada = manifesto is not None and e_publicada(manifesto)
+        abis = ABIS_PUBLICADA if publicada else ABIS_ESPERADAS
         vistos: set[str] = set()
         for info in zf.infolist():
+            # Tanto os pacotes (requirements-x86_64.imy) quanto a pasta bootstrap-native/x86_64/.
+            if publicada and info.filename.startswith("assets/chaquopy/") and "x86_64" in info.filename:
+                erros.append(f"APK publicado não pode conter asset Python x86_64: {info.filename}.")
+                continue
             try:
                 parsed = _validar_caminho_lib(info.filename)
             except ValueError as exc:
@@ -170,6 +194,10 @@ def verificar_apk_nativo(
                 continue
             vistos.add(chave)
 
+            if publicada and abi not in ABIS_PUBLICADA:
+                erros.append(f"APK publicado só pode ter {', '.join(ABIS_PUBLICADA)}; encontrado {chave}.")
+                continue
+
             if abi not in ABIS_ESPERADAS:
                 erros.append(f"ABI divergente/inesperada no APK: {abi} ({nome}).")
                 continue
@@ -181,7 +209,7 @@ def verificar_apk_nativo(
             por_abi.setdefault(abi, {})[nome] = info
             entradas.append(EntradaNativa(abi=abi, nome=nome, tamanho=info.file_size))
 
-        for abi in ABIS_ESPERADAS:
+        for abi in abis:
             presentes = por_abi.get(abi, {})
             if not presentes:
                 erros.append(f"ABI ausente no APK: {abi}.")
