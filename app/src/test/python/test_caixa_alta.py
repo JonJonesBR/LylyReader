@@ -6,7 +6,7 @@ from pathlib import Path
 PYTHON_SRC = Path(__file__).parents[2] / "main" / "python"
 sys.path.insert(0, str(PYTHON_SRC))
 
-from text_normalizer import esquecer_vocabularios, normalizar, registrar_vocabulario
+from text_normalizer import esquecer_vocabulario, esquecer_vocabularios, normalizar, registrar_vocabulario
 
 
 class CaixaAltaTest(unittest.TestCase):
@@ -85,6 +85,21 @@ class VocabularioDoLivroTest(unittest.TestCase):
 
     def test_registro_conta_so_palavras_com_minusculas(self):
         self.assertEqual(registrar_vocabulario("outro", "O STF e a casa"), 3)  # e, a, casa ("O" e "STF" são maiúsculas)
+
+    def test_esquecer_vocabulario_remove_apenas_a_chave_informada(self):
+        import text_normalizer
+        registrar_vocabulario("conversao", "A mula corria. Pagou 100$000 em réis.")
+        self.assertEqual(normalizar("Ele viu A MULA.", "pt-BR"), "Ele viu A mula.")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A casa.")
+        self.assertTrue(text_normalizer._livro_em_reis)
+
+        esquecer_vocabulario("conversao")
+        self.assertEqual(normalizar("Ele viu A MULA.", "pt-BR"), "Ele viu A eme u ele á.")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A casa.")
+        self.assertFalse(text_normalizer._livro_em_reis)
+        # Chave inexistente não gera erro nem afeta o livro restante.
+        esquecer_vocabulario("inexistente")
+        self.assertEqual(normalizar("Ele viu A CASA.", "pt-BR"), "Ele viu A casa.")
 
 
 class RomanosTest(unittest.TestCase):

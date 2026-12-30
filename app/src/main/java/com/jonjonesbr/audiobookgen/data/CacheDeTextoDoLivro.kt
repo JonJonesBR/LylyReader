@@ -19,14 +19,16 @@ object CacheDeTextoDoLivro {
     private const val PASTA = "texto_livros"
     private const val MAX_ARQUIVOS = 40
 
+    @Volatile
+    private var versaoInstalacaoCache: Long? = null
+
     /** Null quando o arquivo não existe (nada a guardar nem a ler). */
     fun chaveBruto(context: Context, caminho: String): String? {
         val arquivo = File(caminho)
         if (!arquivo.isFile) return null
-        // A instalação pode trazer regras de extração e limpeza diferentes.
-        val versao = runCatching {
+        val versao = versaoInstalacaoCache ?: runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        }.getOrDefault(0L)
+        }.getOrDefault(0L).also { versaoInstalacaoCache = it }
         return "bruto|$caminho|${arquivo.length()}|${arquivo.lastModified()}|$versao"
     }
 

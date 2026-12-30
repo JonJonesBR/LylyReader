@@ -114,6 +114,38 @@ class AudioCacheTest(unittest.TestCase):
         self.assertTrue(copy_cache_to(falso, "oi", "v", "e", destino))
         self.assertEqual(payload, destino.read_bytes())
 
+    def test_podar_uma_passada_expira_antigos_e_aplica_teto_em_unica_varredura(self):
+        self.cache.DIR.mkdir(parents=True, exist_ok=True)
+        agora = time.time()
+        expirado = self.cache.DIR / "expirado.bin"
+        velho = self.cache.DIR / "velho.bin"
+        medio = self.cache.DIR / "medio.bin"
+        recente = self.cache.DIR / "recente.bin"
+        # expirado: 10 dias; velho: 600s; medio: 300s; recente: 5s (protegido).
+        for idx, (arq, idade) in enumerate(((expirado, 10 * 86400), (velho, 600), (medio, 300), (recente, 5))):
+            arq.write_bytes(bytes([idx + 1]) * 500)
+            ts = agora - idade
+            os.utime(arq, (ts, ts))
+
+        with mock.patch("audio_cache.os.scandir", wraps=os.scandir) as scandir_spy:
+            removidos = self.cache._podar_uma_passada(max_age_days=7, max_bytes=1000, now=agora)
+
+        self.assertEqual(1, scandir_spy.call_count)
+        self.assertEqual(3, removidos)
+        self.assertFalse(expirado.exists())
+        self.assertFalse(velho.exists())
+        self.assertFalse(medio.exists())
+        self.assertTrue(recente.exists())
+
+    def test_maybe_trim_nao_varre_na_primeira_gravacao_e_dispara_no_limite(self):
+        payload = b"ID3" + (b"\x33" * 512)
+        with mock.patch.object(self.cache, "_podar_uma_passada", return_value=0) as podar_spy:
+            self.assertTrue(self.cache.put("t0", "v", "e", payload))
+            self.assertEqual(0, podar_spy.call_count)
+            for i in range(1, self.cache.TRIM_EVERY_WRITES):
+                self.assertTrue(self.cache.put(f"t{i}", "v", "e", payload))
+            self.assertEqual(1, podar_spy.call_count)
+
 
 if __name__ == "__main__":
     unittest.main()
