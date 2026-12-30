@@ -242,6 +242,7 @@ class ReaderActivity : BasePlayerActivity() {
                 ),
                 callbacks = GuidedReadingBarController.Callbacks(
                     abrirSeletorVozes = { voiceSelectionDelegate.abrirSeletorVozes() },
+                    usarVozDoAparelho = { voiceSelectionDelegate.usarVozDoAparelho() },
                     mostrarDialogoSleepTimer = { sonecaController.mostrarDialogoSleepTimer() },
                     atualizarFabs = { atualizarFabs() },
                     fecharPlayerService = { playerService?.fecharPlayer() },

@@ -65,7 +65,6 @@
     <string name="cd_ler_item_fila">Lectura guiada de este item de la cola</string>
     <string name="cd_reordenar_item_fila">Reordenar item de la cola</string>
     <string name="cd_warning">Aviso</string>
-    <string name="cd_ilustracao_tutorial">Ilustración del tutorial</string>
 
     <!-- Main Activity -->
     <string name="btn_leitura_guiada">Lectura guiada</string>
@@ -124,7 +123,6 @@
     <string name="notif_canal_motor_voz">Motor de voz</string>
     <string name="dialog_downloading_title">Descargando</string>
     <string name="toast_download_cancelled">Descarga cancelada.</string>
-    <string name="toast_download_voice_first">Seleccione y descargue la voz primero para escuchar la muestra.</string>
     <string name="btn_cancelar">Cancelar</string>
     <string name="dialog_audiobook_duplicado_title">El audiolibro ya existe</string>
     <string name="dialog_audiobook_duplicado_msg">Ya hay un audiolibro llamado \"%1$s\" en tu biblioteca. ¿Convertir de nuevo de todos modos?</string>
@@ -555,6 +553,11 @@
     <string name="offline_mensagem">Edge TTS y Gemini requieren internet. Usa el motor nativo de Android para continuar ahora.</string>
     <string name="offline_btn_ok">OK - volver</string>
     <string name="offline_btn_alternar">Cambiar a Android</string>
+    <!-- Leitura guiada sem internet: oferece a voz do próprio aparelho -->
+    <string name="guiada_sem_rede_msg">La voz elegida necesita internet. Usa la voz del propio teléfono, que funciona sin conexión, o elige una voz ya descargada.</string>
+    <string name="guiada_sem_rede_usar_voz">Usar voz del teléfono</string>
+    <string name="guiada_sem_rede_outra_voz">Elegir otra voz</string>
+    <string name="guiada_sem_rede_nenhuma_voz">No hay ninguna voz del teléfono lista para usar sin internet. Elige una voz ya descargada o conéctate.</string>
     <string name="fab_voz_desc">Seleccionar voz para narración</string>
 
     <!-- Tooltips Gerais -->
@@ -1323,7 +1326,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="onboarding_t4_titulo">Crea un audiolibro</string>
     <string name="onboarding_t4_descricao">En la pantalla del libro, elige la voz y la velocidad y toca Generar audiolibro. Aparece en la pestaña Audiolibros y suena incluso con la pantalla apagada.</string>
     <string name="onboarding_t5_titulo">Voces y apariencia</string>
-    <string name="onboarding_t5_descricao">Descarga voces sin conexión en la pestaña Descargas y elige el tema (Claro, Oscuro o Papel) con el icono de paleta.</string>
+    <string name="onboarding_t5_descricao">Descarga voces sin conexión en la pestaña Descargas y elige el tema (Claro, Oscuro o Papel) con el icono de paleta. En el lector también está OLED, con fondo negro.</string>
 
     <string name="bib_exemplo_botao">Probar con un libro de ejemplo</string>
 
@@ -1331,7 +1334,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="dica_bib_adicionar_titulo">Añade tus libros</string>
     <string name="dica_bib_adicionar_texto">Importa un archivo, busca libros gratuitos de dominio público o comparte un libro desde otra app hacia esta.</string>
     <string name="dica_bib_tema_titulo">Elige la apariencia</string>
-    <string name="dica_bib_tema_texto">Alterna entre Claro, Oscuro y Papel, el tema que imita una hoja de libro.</string>
+    <string name="dica_bib_tema_texto">Alterna entre Claro, Oscuro y Papel, el tema que imita una hoja de libro. En el lector también está OLED.</string>
     <string name="dica_livro_gerar_titulo">Crea un audiolibro</string>
     <string name="dica_livro_gerar_texto">Elige la voz y la velocidad y convierte este libro en un archivo de audio para escuchar en cualquier lugar.</string>
     <string name="dica_livro_voz_titulo">Una voz para cada libro</string>

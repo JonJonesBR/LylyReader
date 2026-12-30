@@ -6,11 +6,13 @@ import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineCache
 import com.jonjonesbr.audiobookgen.tts.AndroidTtsEngineDiscovery
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
+import com.jonjonesbr.audiobookgen.util.vozSemRede
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,6 +148,39 @@ class VoiceSelectionDelegate(
 
     /** Impede dois seletores abertos quando o usuário toca de novo enquanto a lista carrega. */
     private var abrindoSeletor = false
+
+    /** Impede duas escolhas de voz do celular quando o botão do aviso "sem internet" é tocado duas vezes. */
+    private var escolhendoVozDoAparelho = false
+
+    /** Aviso "sem internet" da guiada: escolhe uma voz do celular que lê sem rede e retoma o parágrafo com ela. */
+    fun usarVozDoAparelho() {
+        if (escolhendoVozDoAparelho) return
+        escolhendoVozDoAparelho = true
+        activity.lifecycleScope.launch {
+            try {
+                val engines = withContext(Dispatchers.IO) { AndroidTtsEngineDiscovery.listEngines(activity) }
+                if (engines.isEmpty()) {
+                    avisarSemMotorDeVoz(activity)
+                    return@launch
+                }
+                // Só o idioma do livro (o do app apenas se o do livro não for conhecido): sem voz nele, abre o seletor.
+                val vozes = mutableListOf<VoiceOption>()
+                for (engine in engines) vozes += AndroidTtsEngineCache.listVoices(activity, engine.packageName)
+                val idiomaDoLivro = withContext(Dispatchers.IO) { amostraDoLivro()?.idioma }
+                val idioma = idiomaDoLivro?.takeIf { it.isNotBlank() } ?: Locale.getDefault().toLanguageTag()
+                val escolhida = vozSemRede(vozes, listOf(idioma))
+                if (escolhida == null) {
+                    Toast.makeText(activity, R.string.guiada_sem_rede_nenhuma_voz, Toast.LENGTH_LONG).show()
+                    abrirSeletorVozes()
+                    return@launch
+                }
+                onVoiceSelected(escolhida)
+                if (escolhida.isGenerico) VozGenericaAvisoDialog.mostrarSeNecessario(activity)
+            } finally {
+                escolhendoVozDoAparelho = false
+            }
+        }
+    }
 
     private fun abrirFluxoVozAndroid(comparacao: Comparacao?) {
         val engines = AndroidTtsEngineDiscovery.listEngines(activity)

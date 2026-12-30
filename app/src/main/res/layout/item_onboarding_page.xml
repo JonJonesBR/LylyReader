@@ -4,6 +4,7 @@
      espaço disponível — sem isso o conteúdo era cortado. -->
 <ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -22,7 +23,7 @@
     android:paddingTop="48dp"
     android:paddingBottom="24dp">
 
-    <!-- Emoji / Ícone -->
+    <!-- Ícone: decorativo (o título já diz do que se trata), então sem descrição para o TalkBack. -->
     <ImageView
         android:id="@+id/ivOnboardingIcon"
         android:layout_width="96dp"
@@ -30,9 +31,10 @@
         android:padding="26dp"
         android:background="@drawable/bg_icon_circle"
         android:layout_marginBottom="32dp"
-        android:contentDescription="@string/cd_ilustracao_tutorial"/>
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"/>
 
-    <!-- Título -->
+    <!-- Título: cabeçalho para o TalkBack -->
     <TextView
         android:id="@+id/tvOnboardingTitulo"
         android:layout_width="match_parent"
@@ -42,7 +44,9 @@
         android:textStyle="bold"
         android:gravity="center"
         android:lineSpacingExtra="4dp"
-        android:layout_marginBottom="20dp"/>
+        android:layout_marginBottom="20dp"
+        android:accessibilityHeading="true"
+        tools:targetApi="p"/>
 
     <!-- Descrição (texto livre) -->
     <TextView
