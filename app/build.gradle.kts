@@ -44,6 +44,17 @@ val versionCodeOverride = versionCodeOverrideValue?.toIntOrNull()
 val versionNameOverride = providers.gradleProperty("versionNameOverride").orNull
 val chaquopyBuildPythonOverride = providers.gradleProperty("chaquopyBuildPython").orNull
 
+// ABIs nativas empacotadas. O APK publicado sai só com arm64-v8a: uns 50 MB dos 130 eram x86_64, que quase
+// nenhum celular usa (só emulador e alguns Chromebooks). O Chaquopy 17 lê os ABIs só de defaultConfig.ndk e de productFlavors, não de
+// buildTypes, então a escolha é feita pelas tarefas pedidas: qualquer tarefa "Publicada" leva só arm64-v8a;
+// o build debug e os UI Tests mantêm os dois. Abreviação de tarefa (aP) não conta; o verificar-apk-nativo.py confere.
+val abisEmpacotadas: Array<String> =
+    if (gradle.startParameter.taskNames.any { it.contains("Publicada") }) {
+        arrayOf("arm64-v8a")
+    } else {
+        arrayOf("arm64-v8a", "x86_64")
+    }
+
 android {
     namespace = "com.jonjonesbr.audiobookgen"
     compileSdk = 36
@@ -88,7 +99,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += arrayOf("arm64-v8a", "x86_64")
+            abiFilters += abisEmpacotadas
         }
 
         externalNativeBuild {
@@ -270,8 +281,8 @@ dependencies {
     // 2026-09-02 — ver PLANO_MELHORIAS_V6). Variante static-link-onnxruntime: onnxruntime
     // embutido no libsherpa-onnx-jni.so (sem libonnxruntime.so avulso — sem conflito de soname
     // com o ORT 1.26 dedicado do Supertonic; ver LylyApplication). AAR oficial k2-fsa v1.13.7,
-    // baixado do GitHub Releases (não existe no Maven Central). abiFilters (arm64-v8a, x86_64)
-    // já limitam o packaging.
+    // baixado do GitHub Releases (não existe no Maven Central). Os abiFilters (defaultConfig.ndk, ver
+    // abisEmpacotadas no topo) já limitam o packaging.
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-1.13.7.aar"))
 
     // JNA (versão no catálogo) em formato aar: o Phonon TTS chama a libptts_ffi.so por ele. A .so não é versionada:
