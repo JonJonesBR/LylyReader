@@ -13,6 +13,7 @@ import asyncio
 import bisect
 import collections
 import contextlib
+import gc
 import hashlib
 import json
 import os
@@ -1580,6 +1581,7 @@ async def _processar_nucleo(
                 ),
                 _cb, PCT_FIM_TIMBRE, msg_metadados,
             )
+        capa_bytes = None
         metricas.registrar_etapa("id3", ms_desde(inicio_etapa))
         if _cancelar_flag:
             return _retorno_cancelado(jh)
@@ -1690,6 +1692,12 @@ async def processar(
         # Fim da conversão (sucesso, erro ou pausa): a prévia só vale durante a geração.
         _zerar_job_ativo()
         _apagar_previa()
+        try:
+            from text_normalizer import esquecer_vocabulario
+            esquecer_vocabulario("conversao")
+        except Exception:
+            pass
+        gc.collect()
         try:
             logger.info(f"[METRICAS] {metricas.como_texto()}")
         except Exception:

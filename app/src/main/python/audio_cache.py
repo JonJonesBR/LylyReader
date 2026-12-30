@@ -32,7 +32,7 @@ class AudioCache:
         # Não cria o diretório aqui - espera o init() do config_android
         self._dir_ready: Optional[Path] = None
         self._writes_since_trim = 0
-        self._last_trim_ts = 0.0
+        self._last_trim_ts = time.monotonic()
 
     def _ensure_dir(self):
         """Garante que o diretório existe, evitando mkdir repetido enquanto DIR não muda."""
@@ -175,7 +175,8 @@ class AudioCache:
             destino = self._path(text, voice, engine)
             with tempfile.NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
                 temporario = Path(arquivo.name)
-            shutil.copyfile(origem, temporario)
+                with origem.open("rb") as src:
+                    shutil.copyfileobj(src, arquivo, length=65536)
             os.replace(temporario, destino)
             self._maybe_trim()
             return True
@@ -198,57 +199,70 @@ class AudioCache:
         self._writes_since_trim = 0
         self._last_trim_ts = agora
         try:
-            self.clear_old(days=self.MAX_AGE_DAYS)
-            if self.MAX_BYTES > 0:
-                self.trim_to_max_bytes(self.MAX_BYTES)
+            self._podar_uma_passada(self.MAX_AGE_DAYS, self.MAX_BYTES)
         except Exception:
             pass
 
-    def trim_to_max_bytes(self, max_bytes: int, now: Optional[float] = None) -> int:
-        """Apaga os arquivos .bin mais antigos até voltar a 80% de max_bytes, protegendo os recentes."""
-        if max_bytes <= 0 or not self.DIR.is_dir():
+    def _podar_uma_passada(
+        self,
+        max_age_days: int,
+        max_bytes: int,
+        now: Optional[float] = None,
+    ) -> int:
+        """Expira antigos e aplica o teto de tamanho em uma única varredura os.scandir."""
+        if not self.DIR.is_dir():
             return 0
         agora = time.time() if now is None else now
+        cutoff = (agora - max_age_days * 86400) if max_age_days >= 0 else None
         itens = []
         total = 0
-        for f in self.DIR.glob("*.bin"):
-            try:
-                st = f.stat()
-                total += st.st_size
-                itens.append((st.st_mtime, st.st_size, f))
-            except OSError:
-                pass
-        if total <= max_bytes:
-            return 0
+        removidos = 0
+        try:
+            with os.scandir(self.DIR) as entries:
+                for entry in entries:
+                    if not entry.name.endswith(".bin"):
+                        continue
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if cutoff is not None and st.st_mtime < cutoff:
+                        try:
+                            os.unlink(entry.path)
+                            removidos += 1
+                        except OSError:
+                            pass
+                        continue
+                    if max_bytes > 0:
+                        total += st.st_size
+                        itens.append((st.st_mtime, st.st_size, entry.path))
+        except OSError:
+            return removidos
+        if max_bytes <= 0 or total <= max_bytes:
+            return removidos
         alvo = int(max_bytes * 0.8)
         itens.sort(key=lambda item: item[0])
-        removidos = 0
-        for mtime, tamanho, f in itens:
+        for mtime, tamanho, caminho in itens:
             if total <= alvo:
                 break
             if (agora - mtime) < self.PROTECT_RECENT_S:
                 continue
             try:
-                f.unlink()
+                os.unlink(caminho)
                 total -= tamanho
                 removidos += 1
             except OSError:
                 pass
         return removidos
 
-    def clear_old(self, days: int = 7) -> int:
-        if not self.DIR.is_dir():
+    def trim_to_max_bytes(self, max_bytes: int, now: Optional[float] = None) -> int:
+        """Apaga os arquivos .bin mais antigos até voltar a 80% de max_bytes, protegendo os recentes."""
+        if max_bytes <= 0:
             return 0
-        cutoff = time.time() - days * 86400
-        removed = 0
-        for f in self.DIR.glob("*.bin"):
-            try:
-                if f.stat().st_mtime < cutoff:
-                    f.unlink()
-                    removed += 1
-            except Exception:
-                pass
-        return removed
+        return self._podar_uma_passada(max_age_days=-1, max_bytes=max_bytes, now=now)
+
+    def clear_old(self, days: int = 7) -> int:
+        return self._podar_uma_passada(max_age_days=days, max_bytes=0)
 
     def clear_all(self) -> int:
         return self.clear_old(days=0)

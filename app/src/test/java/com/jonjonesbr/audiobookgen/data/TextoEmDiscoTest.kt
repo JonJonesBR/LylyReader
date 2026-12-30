@@ -36,6 +36,7 @@ class TextoEmDiscoTest {
         val ctx = RuntimeEnvironment.getApplication()
         val livro = pasta.newFile("livro.txt").apply { writeText("teste") }
         val chave = CacheDeTextoDoLivro.chaveBruto(ctx, livro.path)
+        assertEquals(chave, CacheDeTextoDoLivro.chaveBruto(ctx, livro.path))
         val longo = "Amanhã o dia começa cedo. ".repeat(2000)
         val texto = TextoExtraido(emptyList(), listOf(Paragrafo(longo, 0, 0)), longo.length)
         CacheDeTextoDoLivro.gravar(ctx, chave, texto)

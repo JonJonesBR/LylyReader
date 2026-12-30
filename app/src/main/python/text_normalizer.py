@@ -1157,6 +1157,17 @@ def registrar_vocabulario(chave: str, texto: str) -> int:
     return len(palavras)
 
 
+def esquecer_vocabulario(chave: str) -> None:
+    """Remove o vocabulário de uma chave (ex.: fim de uma conversão) sem apagar outros livros abertos."""
+    global _grupos_de_palavras
+    removido = _vocabularios.pop(chave, None)
+    moeda = _moeda_dos_livros.pop(chave, None)
+    if removido is None and moeda is None:
+        return
+    _atualizar_livro_em_reis()
+    _grupos_de_palavras = tuple(grupo for grupo in reversed(_vocabularios.values()) if grupo)
+
+
 def esquecer_vocabularios() -> None:
     global _grupos_de_palavras
     _vocabularios.clear()

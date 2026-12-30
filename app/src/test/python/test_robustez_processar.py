@@ -350,6 +350,44 @@ class ErroInesperadoNoBlocoTest(unittest.TestCase):
         self.assertGreaterEqual(chamadas["n"], 2)
 
 
+@unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
+class LimpezaDeVocabularioAposConversaoTest(unittest.TestCase):
+    def tearDown(self):
+        import text_normalizer
+        text_normalizer.esquecer_vocabularios()
+        cpa._reset_cancelar()
+
+    def test_processar_libera_vocabulario_da_conversao_preservando_outros_livros(self):
+        import text_normalizer
+        text_normalizer.esquecer_vocabularios()
+        text_normalizer.registrar_vocabulario("guiada", "casa lobo estrada")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(cpa, "converter_tts_auto", _converter_mp3), \
+                mock.patch.object(cpa, "concatenar_grupo_com_pausa", _concatenar_falso):
+            resultado = _rodar(tmp, "Frase curta de teste com palavra exclusiva.", "supertonic-m1", "onnx")
+
+        self.assertTrue(resultado.get("ok"), resultado)
+        self.assertNotIn("conversao", text_normalizer._vocabularios)
+        self.assertIn("guiada", text_normalizer._vocabularios)
+
+    def test_processar_cancelado_tambem_libera_vocabulario_da_conversao(self):
+        import text_normalizer
+        text_normalizer.esquecer_vocabularios()
+        text_normalizer.registrar_vocabulario("guiada", "casa lobo estrada")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(cpa, "converter_tts_auto", _converter_mp3):
+            resultado = _rodar(
+                tmp, _TEXTO_LONGO, "supertonic-m1", "onnx",
+                extra={"progress_cb": lambda _pct, _msg: cpa.cancelar_e_descartar()},
+            )
+
+        self.assertFalse(resultado.get("ok"))
+        self.assertNotIn("conversao", text_normalizer._vocabularios)
+        self.assertIn("guiada", text_normalizer._vocabularios)
+
+
 async def _concatenar_falso(arquivos, saida, *_a, **_k):
     with open(saida, "wb") as f:
         f.write(mp3_falso(3000))
