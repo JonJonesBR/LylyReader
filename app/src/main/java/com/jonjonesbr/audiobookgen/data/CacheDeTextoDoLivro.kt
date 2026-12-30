@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.domain.IMPRESSAO_DAS_REGRAS_DE_TEXTO
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.domain.TextoExtraidoJson
 import com.jonjonesbr.audiobookgen.util.LanguageDetector.TAMANHO_AMOSTRA
@@ -11,25 +12,20 @@ import java.security.MessageDigest
 /**
  * Texto do livro já extraído (e já limpo para a narração) guardado no aparelho: abrir de novo o mesmo livro
  * não precisa do Python, e o leitor aparece quase na hora. A chave leva o arquivo (caminho, tamanho, data),
- * a instalação do app (regras novas de extração e limpeza invalidam tudo) e, no texto limpo, o formato, o idioma
- * e as palavras excluídas. Guarda os [MAX_ARQUIVOS] textos (bruto e limpo contam um cada) usados mais recentemente.
+ * as regras de extração e limpeza ([IMPRESSAO_DAS_REGRAS_DE_TEXTO]: atualizar o app sem mexer nelas mantém os
+ * textos) e, no texto limpo, o formato, o idioma e as palavras excluídas. Guarda os [MAX_ARQUIVOS] textos (bruto e
+ * limpo contam um cada) usados mais recentemente.
  */
 object CacheDeTextoDoLivro {
     private const val TAG = "CacheDeTextoDoLivro"
     private const val PASTA = "texto_livros"
     private const val MAX_ARQUIVOS = 40
 
-    @Volatile
-    private var versaoInstalacaoCache: Long? = null
-
     /** Null quando o arquivo não existe (nada a guardar nem a ler). */
-    fun chaveBruto(context: Context, caminho: String): String? {
+    fun chaveBruto(caminho: String): String? {
         val arquivo = File(caminho)
         if (!arquivo.isFile) return null
-        val versao = versaoInstalacaoCache ?: runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        }.getOrDefault(0L).also { versaoInstalacaoCache = it }
-        return "bruto|$caminho|${arquivo.length()}|${arquivo.lastModified()}|$versao"
+        return "bruto|$caminho|${arquivo.length()}|${arquivo.lastModified()}|$IMPRESSAO_DAS_REGRAS_DE_TEXTO"
     }
 
     fun chaveLimpo(chaveBruto: String, formato: String, idioma: String, blacklist: List<String>): String =
@@ -88,7 +84,7 @@ object CacheDeTextoDoLivro {
 
     /** Lê apenas os primeiros parágrafos do cache bruto para identificar o idioma. */
     fun amostraBruta(context: Context, caminho: String): String? {
-        val arquivo = chaveBruto(context, caminho)?.let { arquivoDa(context, it) }
+        val arquivo = chaveBruto(caminho)?.let { arquivoDa(context, it) }
         if (arquivo == null || !arquivo.isFile) return null
         return runCatching {
             arquivo.lerTextoCompacto { entrada ->

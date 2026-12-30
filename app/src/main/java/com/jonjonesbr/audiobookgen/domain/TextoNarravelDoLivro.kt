@@ -63,7 +63,7 @@ class TextoNarravelDoLivro(private val context: Context) {
          */
         val idioma = Locale.getDefault().language
         val blacklist = BlacklistStore(context).load()
-        val chave = CacheDeTextoDoLivro.chaveBruto(context, caminho)
+        val chave = CacheDeTextoDoLivro.chaveBruto(caminho)
             ?.let { CacheDeTextoDoLivro.chaveLimpo(it, formato, idioma, blacklist) }
         val cacheado = CacheDeTextoDoLivro.lerComRemovidas(context, chave, bruto)
         if (cacheado != null) return cacheado

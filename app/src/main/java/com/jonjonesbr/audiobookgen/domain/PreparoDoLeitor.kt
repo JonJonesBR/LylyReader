@@ -22,7 +22,7 @@ object PreparoDoLeitor {
         if (caminhoDoLivro.isBlank() || !preparados.add(caminhoDoLivro)) return
         val app = context.applicationContext
         escopo.launch {
-            val chave = CacheDeTextoDoLivro.chaveBruto(app, caminhoDoLivro)
+            val chave = CacheDeTextoDoLivro.chaveBruto(caminhoDoLivro)
             if (chave != null && !CacheDeTextoDoLivro.existe(app, chave)) {
                 ExtractTextUseCase(app).invoke(caminhoDoLivro)
             }

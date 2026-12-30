@@ -89,7 +89,7 @@ object LivroNoAparelho {
         val arquivo = File(app.filesDir, "ui/${UUID.randomUUID()}/$NOME.txt")
         arquivo.parentFile?.mkdirs()
         arquivo.writeText(textos.joinToString("\n\n"))
-        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(app, arquivo.absolutePath)) {
+        val bruto = requireNotNull(CacheDeTextoDoLivro.chaveBruto(arquivo.absolutePath)) {
             "Arquivo do teste ausente"
         }
         val limpo = CacheDeTextoDoLivro.chaveLimpo(
