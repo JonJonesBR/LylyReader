@@ -2,20 +2,16 @@ package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.Capitulo
-import com.jonjonesbr.audiobookgen.domain.EstiloDeRitmo
-import com.jonjonesbr.audiobookgen.domain.NavegacaoCapitulos
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.PausasNaturais
 import com.jonjonesbr.audiobookgen.domain.PerfilAudioLivro
 import com.jonjonesbr.audiobookgen.domain.ReadingStartDetector
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionResult
 import com.jonjonesbr.audiobookgen.domain.TipoParagrafo
-import com.jonjonesbr.audiobookgen.domain.inferirTipoParagrafo
 import com.jonjonesbr.audiobookgen.util.InicioRapidoEdge
 import com.jonjonesbr.audiobookgen.util.MapeadorPalavraEdge
 import com.jonjonesbr.audiobookgen.util.PalavraSincronizada
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
-import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.MigracaoDaPosicao
 import com.jonjonesbr.audiobookgen.data.StatsStore
@@ -49,20 +45,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.File
 
-data class GuidedState(
-    val index: Int,
-    val isPlaying: Boolean,
-    val isLoading: Boolean,
-    val progressPct: Float = 0f,
-    val error: String? = null,
-    // True só quando index == -1 pelo LIVRO TER ACABADO: fim do último livro da fila, ou de um livro avulso
-    // (último parágrafo concluído em next()). Distingue do usuário fechar a guiada manualmente (botão fechar,
-    // sair da tela), que também zera pra -1 mas com livroConcluido = false.
-    val livroConcluido: Boolean = false,
-    /** Intervalo da palavra falada no parágrafo atual (Edge WordBoundary), ou null nos demais motores. */
-    val palavraAtual: IntRange? = null
-)
-
 class GuidedPlayerManager(
     private val context: Context,
     private val pythonUseCase: PythonEngineUseCase,
@@ -71,12 +53,8 @@ class GuidedPlayerManager(
     private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 ) {
     companion object {
-        private const val NS_POR_MS_DIAGNOSTICO = 1_000_000L
         /** `ritmo` é percentual (100 = normal) — converte para multiplicador de velocidade. */
         private const val RITMO_BASE = 100f
-        // Texto mínimo e descartável só para forçar o carregamento da sessão ORT do kokoro
-        // (ver preAquecerKokoroSeConfigurado) — nunca chega ao usuário.
-        private const val TEXTO_PRE_AQUECIMENTO_KOKORO = "Preparando a leitura guiada."
 
         // Incrementa a cada instância — identifica de forma única cada sessão de leitura
         // guiada (um novo livro ou uma reinicialização do manager gera um token novo), para
@@ -91,7 +69,19 @@ class GuidedPlayerManager(
     private val TAG = "GuidedPlayerManager"
 
     private val appPrefs = AppPrefs(context)
-    private val transicoesDaNarracao = if (DiagnosticoSintese.ativo(context)) TransicoesDaNarracao() else null
+    private val diagnostico: DiagnosticoDaGuiada = DiagnosticoDaGuiada(
+        context,
+        appPrefs,
+        DiagnosticoDaGuiada.Callbacks(
+            indiceAtual = { currentIndex },
+            geracaoAtual = { geracaoDeReproducao },
+            comandosAtuais = { comandosDeReproducao },
+            vozEMotorAtual = { vozEMotorAtuais() },
+            velocidadeAtual = { speedMultiplier },
+            paragrafosAtuais = { paragraphs },
+            ajustesDeAudio = { ajustesDeAudio() }
+        )
+    )
 
     private val perfil: PerfilDaLeituraGuiada = PerfilDaLeituraGuiada(
         context,
@@ -99,7 +89,7 @@ class GuidedPlayerManager(
         PerfilDaLeituraGuiada.Callbacks(
             cancelarPreparo = { cancelarPreparo() },
             aplicarVelocidadeAoVivo = { mult ->
-                transicoesDaNarracao?.invalidar()
+                diagnostico.invalidar()
                 try { playerEngine?.setPlaybackSpeed(currentBaseSpeed * mult) } catch (e: Exception) {
                     Log.w(TAG, "Falha ao aplicar velocidade guiada", e)
                 }
@@ -139,7 +129,7 @@ class GuidedPlayerManager(
 
     /** Registra a voz escolhida pelo usuário para o livro em leitura (perfil por documento). */
     fun registrarVozEscolhida(vozId: String, motor: String) {
-        transicoesDaNarracao?.invalidar()
+        diagnostico.invalidar()
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
         perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
@@ -153,7 +143,7 @@ class GuidedPlayerManager(
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
         perfil.recarregarPerfilDoLivro(caminhoArquivo)
-        conferirConfigDaTransicao()
+        diagnostico.conferirConfig()
     }
 
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
@@ -173,7 +163,7 @@ class GuidedPlayerManager(
     // perfil de voz/velocidade salvo para este livro, se houver (T4.3).
     var caminhoArquivo: String = ""
         set(value) {
-            if (field != value) transicoesDaNarracao?.reiniciar()
+            if (field != value) diagnostico.reiniciar()
             field = value
             perfil.carregarPara(value)
             if (value.isNotBlank()) {
@@ -228,12 +218,11 @@ class GuidedPlayerManager(
             context, audioFile, "p$currentIndex", texto
         )
         val player = playerEngine
-        fimDoTrechoNs = null
-        inicioDoTrechoNs = null
+        diagnostico.trechoVaiComecar()
         player?.play(audioFile, velocidade)
         if (!trechoFalhou) {
             // Ambos os players iniciam no play() síncrono, inclusive no caminho de reserva.
-            if (transicoesDaNarracao != null && player != null) inicioDoTrechoNs = System.nanoTime()
+            diagnostico.trechoComecou(temPlayer = player != null)
             publicarTrecho(tocando = true)
         }
     }
@@ -278,7 +267,7 @@ class GuidedPlayerManager(
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
                 startProgressPolling()
-                registrarInicioDeParagrafo("inicio_rapido", "direta")
+                diagnostico.inicioDeParagrafo("inicio_rapido", "direta")
             },
             pausaEntrePartes = { textoParte, textoParagrafo, speedVal ->
                 pausaDepoisDe(textoParte, textoParagrafo, false, speedVal)
@@ -291,7 +280,7 @@ class GuidedPlayerManager(
             textoFinalDoParagrafo = { padrao -> paragraphs.getOrNull(currentIndex)?.texto ?: padrao },
             velocidadeEfetiva = { currentBaseSpeed * speedMultiplier },
             aguardarRetomada = { aguardarRetomada() },
-            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
+            aoPlanejarPausaFinal = { diagnostico.fimAntesDaPausa(it) },
             aoConcluirParagrafo = { minhaGeracao ->
                 if (geracaoDeReproducao == minhaGeracao) onPlaybackCompleted()
             },
@@ -324,7 +313,7 @@ class GuidedPlayerManager(
                 !trechoFalhou
             },
             publicarErro = { indice, mensagem ->
-                transicoesDaNarracao?.invalidar()
+                diagnostico.invalidar()
                 _state.update {
                     GuidedState(indice, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -365,7 +354,7 @@ class GuidedPlayerManager(
                 !trechoFalhou
             },
             aoIniciarPrimeiroSegmento = { speedVal ->
-                registrarTransicaoDeParagrafo("direta")
+                diagnostico.transicaoDeParagrafo("direta")
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
                 startProgressPolling()
@@ -373,9 +362,9 @@ class GuidedPlayerManager(
             pausaDepoisDoSegmento = { textoSegmento, textoParagrafo, ultimo, speedVal ->
                 pausaDepoisDe(textoSegmento, textoParagrafo, ultimo, speedVal)
             },
-            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
+            aoPlanejarPausaFinal = { diagnostico.fimAntesDaPausa(it) },
             publicarErro = { mensagem ->
-                transicoesDaNarracao?.invalidar()
+                diagnostico.invalidar()
                 _state.update {
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -447,7 +436,7 @@ class GuidedPlayerManager(
                 if (trechoFalhou) {
                     null
                 } else {
-                    val tocouMs = (System.nanoTime() - inicioTocarNs) / NS_POR_MS_DIAGNOSTICO
+                    val tocouMs = (System.nanoTime() - inicioTocarNs) / DiagnosticoDaGuiada.NS_POR_MS_DIAGNOSTICO
                     // Se o usuário pausou, mexeu na velocidade ou trocou o trecho no meio, a medida não vale.
                     val medicaoValida = comandosDeReproducao == comandosAntes &&
                         speedMultiplier == multiplicadorAntes
@@ -458,16 +447,16 @@ class GuidedPlayerManager(
                 currentBaseSpeed = speedVal
                 _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
                 startProgressPolling()
-                registrarInicioDeParagrafo("oracoes", origemDoAudio)
+                diagnostico.inicioDeParagrafo("oracoes", origemDoAudio)
             },
             pausaDepoisDe = { textoTrecho, textoParagrafo, ultimo, speedVal ->
                 pausaDepoisDe(textoTrecho, textoParagrafo, ultimo, speedVal)
             },
-            aoPlanejarPausaFinal = { registrarFimAntesDaPausa(it) },
+            aoPlanejarPausaFinal = { diagnostico.fimAntesDaPausa(it) },
             motorPlayerEmUso = { playerEngine?.motorEmUso },
             aguardarRetomada = { aguardarRetomada() },
             publicarErro = { mensagem ->
-                transicoesDaNarracao?.invalidar()
+                diagnostico.invalidar()
                 _state.update {
                     GuidedState(currentIndex, isPlaying = false, isLoading = false, error = mensagem)
                 }
@@ -504,10 +493,6 @@ class GuidedPlayerManager(
         }
         return onnxEngine!!
     }
-
-    private fun usaPipelineDeOracoes(engine: String): Boolean =
-        engine == "kokoro" || engine == "onnx" || engine == "pocket" ||
-            engine == "phonon" || engine == "moss" || engine == "neutts"
 
     private val prefetchParagrafos: PrefetchDeParagrafos = PrefetchDeParagrafos(
         coroutineScope,
@@ -623,9 +608,7 @@ class GuidedPlayerManager(
             // nem avançar a leitura quando a sessão já foi encerrada (stop() zera o índice) ou quando o player
             // é de outra geração (cada play() cria um player novo, e o antigo pode terminar depois).
             if (currentIndex < 0 || playerEngine !== playerDaGeracao) return@setCompletionListener
-            if (transicoesDaNarracao != null) {
-                fimDoTrechoNs = System.nanoTime()
-            }
+            diagnostico.trechoTerminou()
             palavrasDoTrecho = emptyList()
             _state.update { if (it.palavraAtual != null) it.copy(palavraAtual = null) else it }
             // O trecho acabou: a barra fica no fim, inclusive na pausa entre frases e na síntese da próxima.
@@ -640,7 +623,7 @@ class GuidedPlayerManager(
             }
         }
         playerDaGeracao?.setErrorListener { erroCru ->
-            if (playerEngine === playerDaGeracao) transicoesDaNarracao?.invalidar()
+            if (playerEngine === playerDaGeracao) diagnostico.invalidar()
             Log.e(TAG, "Player error: $erroCru")
             CrashLogWriter.log(null, "GuidedPlayerManager.playerError", message = erroCru)
             trechoFalhou = true
@@ -660,45 +643,11 @@ class GuidedPlayerManager(
         }
     }
 
-    /**
-     * Kokoro carrega uma sessão ORT de ~114MB no processo `:sherpa` só na 1ª síntese — sem
-     * isso, o primeiro play() da leitura guiada paga esse custo (bind ao processo + carregar
-     * o modelo) no caminho crítico, e o usuário percebe como demora pra começar a tocar.
-     * Dispara em background uma síntese mínima descartável assim que o manager é criado
-     * (ReaderActivity abre bem antes do usuário apertar play, dando tempo de sobra pro
-     * carregamento terminar antes do 1º play() real). Só roda quando a voz/motor
-     * configurados no momento JÁ SÃO kokoro e o bundle já foi baixado — nunca dispara
-     * download (contrato do KokoroModelManager) nem toca nos outros motores (edge/gemini/
-     * onnx/elevenlabs/android inalterados). Qualquer falha aqui é silenciosa: a 1ª síntese
-     * real tenta normalmente e reporta o erro de verdade, se houver.
-     */
+    /** Dispara o pré-aquecimento do Kokoro (ver [preAquecerKokoro]) com a voz/motor vigentes no momento do launch. */
     private fun preAquecerKokoroSeConfigurado() {
         coroutineScope.launch {
             val (voz, motor) = vozEMotorAtuais()
-            if (VoiceCatalog.effectiveEngine(voz, motor) != "kokoro") return@launch
-            // Vozes Paradee usam seu próprio pacote (`paradee-ptbr` ou `paradee-v13`), não o bundle Kokoro.
-            val prontoParaSintese = if (com.jonjonesbr.audiobookgen.tts.ParadeeVozes.ehParadee(voz)) {
-                com.jonjonesbr.audiobookgen.tts.ParadeeModelManager.isProntoParaVoz(context, voz)
-            } else if (com.jonjonesbr.audiobookgen.tts.TinyVocaVozes.ehTinyVoca(voz) ||
-                com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voz)
-            ) {
-                // Tiny-Voca e KittenTTS 2 têm pacotes próprios e sessão em processo isolado.
-                return@launch
-            } else {
-                com.jonjonesbr.audiobookgen.tts.KokoroModelManager.isReady(context)
-            }
-            if (!prontoParaSintese) return@launch
-            withContext(Dispatchers.IO) {
-                val tmp = File(context.cacheDir, "kokoro_preaquecimento_${System.nanoTime()}.wav")
-                try {
-                    com.jonjonesbr.audiobookgen.tts.KokoroTtsEngine(context)
-                        .synthesize(TEXTO_PRE_AQUECIMENTO_KOKORO, voz, tmp)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Pré-aquecimento do kokoro falhou (sem impacto na síntese real)", e)
-                } finally {
-                    tmp.delete()
-                }
-            }
+            preAquecerKokoro(context, voz, motor)
         }
     }
 
@@ -787,11 +736,10 @@ class GuidedPlayerManager(
     }
 
     fun setParagraphs(newParagraphs: List<Paragrafo>, capitulos: List<Capitulo> = emptyList()) {
-        atualizarCapitulosDaTransicao(newParagraphs, capitulos)
+        diagnostico.atualizarCapitulos(newParagraphs, capitulos)
         // Idempotente: se o conteúdo é o mesmo (ex.: reconexão ao reabrir o leitor), apenas
         // atualiza as referências sem limpar o prefetch já em andamento nem o índice atual.
-        val mesmoConteudo = newParagraphs === paragraphs || (newParagraphs.size == paragraphs.size &&
-            newParagraphs.indices.all { newParagraphs[it].texto == paragraphs[it].texto })
+        val mesmoConteudo = mesmoTexto(paragraphs, newParagraphs)
         if (!mesmoConteudo) {
             // Um prefetch em andamento lê `paragraphs`/índices da lista antiga (dentro do
             // mutex) — sem cancelar aqui, ele segue rodando sobre a lista nova assim
@@ -820,48 +768,8 @@ class GuidedPlayerManager(
         this.paragraphs = newParagraphs
     }
 
-    /**
-     * Onde fica, em [novos], o parágrafo [indice] de [antigos]. Procura, nesta ordem, o texto [ancora] (o parágrafo
-     * que play() começou a ler) e o texto antigo; primeiro iguais, depois iguais ignorando espaços, pontuação e
-     * maiúsculas (a limpeza costuma mexer só nisso); entre vários, o mais perto da mesma proporção do livro. Sem
-     * nenhum, a própria proporção. -1 quando [indice] já era inválido.
-     */
-    internal fun remapearIndice(antigos: List<String>, novos: List<String>, indice: Int, ancora: String? = null): Int {
-        if (indice !in antigos.indices || novos.isEmpty()) return -1
-        val estimado = (indice.toLong() * novos.size / antigos.size).toInt().coerceIn(0, novos.lastIndex)
-        val alvos = listOfNotNull(ancora, antigos[indice]).distinct()
-        for (alvo in alvos) {
-            maisPerto(novos, estimado) { it == alvo }?.let { return it }
-        }
-        for (alvo in alvos) {
-            val normalizado = normalizarParaComparar(alvo)
-            if (normalizado.isNotEmpty()) {
-                maisPerto(novos, estimado) { normalizarParaComparar(it) == normalizado }?.let { return it }
-            }
-        }
-        return estimado
-    }
-
-    /** Começa na posição provável. No empate vale a anterior, como na busca desde o começo. */
-    private inline fun maisPerto(novos: List<String>, estimado: Int, aceita: (String) -> Boolean): Int? {
-        for (distancia in 0..maxOf(estimado, novos.lastIndex - estimado)) {
-            val antes = estimado - distancia
-            val depois = estimado + distancia
-            val encontrado = when {
-                antes >= 0 && aceita(novos[antes]) -> antes
-                distancia > 0 && depois <= novos.lastIndex && aceita(novos[depois]) -> depois
-                else -> null
-            }
-            if (encontrado != null) return encontrado
-        }
-        return null
-    }
-
-    private fun normalizarParaComparar(texto: String): String =
-        texto.lowercase().filter { it.isLetterOrDigit() }
-
     fun setSpeakerAttribution(result: SpeakerAttributionResult?) {
-        transicoesDaNarracao?.invalidar()
+        diagnostico.invalidar()
         reproducaoPorFalantes.definirAtribuicao(result)
         if (caminhoArquivo.isNotBlank()) {
             reproducaoPorFalantes.vozesAtivas = appPrefs.vozesPersonagensAtivas(caminhoArquivo)
@@ -872,7 +780,7 @@ class GuidedPlayerManager(
 
     /** Alterna em tempo real entre vozes dos personagens e só narrador, preservando o elenco salvo. */
     fun definirVozesDePersonagensAtivas(ativo: Boolean) {
-        transicoesDaNarracao?.invalidar()
+        diagnostico.invalidar()
         reproducaoPorFalantes.vozesAtivas = ativo
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
@@ -918,10 +826,7 @@ class GuidedPlayerManager(
         pausaDaLeitura.limpar()
         trechoFalhou = false
         geracaoDeReproducao++
-        if (transicoesDaNarracao != null) {
-            conferirConfigDaTransicao()
-            transicoesDaNarracao.preparar(posicaoDaNarracao(), automatico, saltoDeCapitulo)
-        }
+        diagnostico.preparar(automatico, saltoDeCapitulo)
         // Zera já o estado da sequência anterior: a nova assume o controle agora.
         modoOracoes = false
         oracaoCompletada = null
@@ -968,13 +873,13 @@ class GuidedPlayerManager(
         }
 
         playJob = coroutineScope.launch {
-            inicioDoPlayNs = System.nanoTime()
+            diagnostico.playComecou()
             val ritmo = appPrefs.ritmo
             val speedVal = ritmo / RITMO_BASE
 
             val (vozNarrador, motorNarrador) = vozEMotorAtuais()
-            conferirConfigDaTransicao()
-            registrarConfigDaLeituraUmaVez(vozNarrador, motorNarrador)
+            diagnostico.conferirConfig()
+            diagnostico.configDaLeituraUmaVez(vozNarrador, motorNarrador)
 
             val motorEfetivoNarrador = VoiceCatalog.effectiveEngine(vozNarrador, motorNarrador)
 
@@ -1134,7 +1039,7 @@ class GuidedPlayerManager(
                         tocarTrecho(audioFile, speedVal * speedMultiplier * fatorFala, paragraphText)
                         // Erro ao começar o trecho: o estado já mostra o erro; não sobrescreve com "tocando".
                         if (trechoFalhou) return@launch
-                        registrarInicioDeParagrafo("unico", if (cachedPrefetch != null) "pronto" else "direta")
+                        diagnostico.inicioDeParagrafo("unico", if (cachedPrefetch != null) "pronto" else "direta")
                         // currentIndex, não o argumento: se o texto foi trocado (bruto → limpo) durante a síntese,
                         // o índice foi remapeado e o marcador tem de seguir o parágrafo que está tocando.
                         _state.update { GuidedState(currentIndex, isPlaying = true, isLoading = false) }
@@ -1144,7 +1049,7 @@ class GuidedPlayerManager(
                         // o mesmo handoff, aproveitando o áudio atual para preparar o próximo.
                         agendarProximoComNarrador(ritmo)
                     } else {
-                        transicoesDaNarracao?.invalidar()
+                        diagnostico.invalidar()
                         _state.update {
                             GuidedState(
                                 index,
@@ -1158,7 +1063,7 @@ class GuidedPlayerManager(
                     // synthesize() retornou null sem lançar exceção (ex.: timeout do motor,
                     // voz não encontrada) — registra mesmo assim, senão a causa raiz só aparece
                     // no logcat e nunca chega ao arquivo de log que o usuário consegue enviar.
-                    transicoesDaNarracao?.invalidar()
+                    diagnostico.invalidar()
                     val motivo = synthesizer.ultimoErro() ?: "motivo desconhecido"
                     CrashLogWriter.log(
                         null, "play",
@@ -1174,7 +1079,7 @@ class GuidedPlayerManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                transicoesDaNarracao?.invalidar()
+                diagnostico.invalidar()
                 Log.e(TAG, "Error in play workflow", e)
                 CrashLogWriter.log(e, "play", "index=$index, voz=$vozNarrador, motor=$motorEfetivoNarrador")
                 _state.update {
@@ -1232,98 +1137,6 @@ class GuidedPlayerManager(
 
     internal fun modoOracoesParaTeste(): Boolean = modoOracoes
 
-    // Marcas de tempo do diagnóstico (APK de teste): quando o parágrafo foi pedido e quando o anterior acabou.
-    private var inicioDoPlayNs = 0L
-    private var fimDoParagrafoAnteriorNs = 0L
-    private var configDaLeituraRegistrada = false
-    private var inicioDoTrechoNs: Long? = null
-    private var fimDoTrechoNs: Long? = null
-    private var configDaTransicao: ConfigDaTransicao? = null
-    private var capitulosDaTransicao: List<Capitulo> = emptyList()
-
-    private data class ConfigDaTransicao(
-        val vozEMotor: Pair<String, String>,
-        val ritmo: Int,
-        val velocidade: Float,
-        val estilo: EstiloDeRitmo
-    )
-
-    private fun atualizarCapitulosDaTransicao(novosParagrafos: List<Paragrafo>, capitulos: List<Capitulo>) {
-        val transicoes = transicoesDaNarracao ?: return
-        if (novosParagrafos != paragraphs || capitulos != capitulosDaTransicao) transicoes.invalidar()
-        capitulosDaTransicao = capitulos
-    }
-
-    private fun posicaoDaNarracao(): PosicaoDaNarracao {
-        val indice = NavegacaoCapitulos.indiceDoCapitulo(capitulosDaTransicao, currentIndex)
-        // O índice no parágrafo pode ter vindo do valor padrão 0 da extração. Exige um intervalo conhecido.
-        val intervalo = capitulosDaTransicao.getOrNull(indice)
-        val capitulo = indice.takeIf { intervalo != null && currentIndex <= intervalo.indiceParagrafoFim }
-        return PosicaoDaNarracao(currentIndex, capitulo, geracaoDeReproducao, comandosDeReproducao)
-    }
-
-    private fun conferirConfigDaTransicao() {
-        val transicoes = transicoesDaNarracao ?: return
-        val atual = ConfigDaTransicao(vozEMotorAtuais(), appPrefs.ritmo, speedMultiplier, appPrefs.estiloDeRitmo)
-        if (configDaTransicao != atual) transicoes.invalidar()
-        configDaTransicao = atual
-    }
-
-    private fun registrarFimAntesDaPausa(pausaPlanejadaMs: Int?) {
-        val transicoes = transicoesDaNarracao ?: return
-        val fimNs = fimDoTrechoNs ?: return
-        conferirConfigDaTransicao()
-        transicoes.terminar(posicaoDaNarracao(), fimNs, pausaPlanejadaMs)
-    }
-
-    private fun registrarTransicaoDeParagrafo(origem: String) {
-        val inicioNs = inicioDoTrechoNs ?: return
-        conferirConfigDaTransicao()
-        val medida = transicoesDaNarracao?.iniciar(posicaoDaNarracao(), inicioNs) ?: return
-        val campos: List<Pair<String, Any?>> = listOf(
-            "tipo" to medida.tipo.id, "intervalo_ms" to medida.intervaloMs,
-            "pausa_ms" to medida.pausaMs, "origem" to origem
-        ) + listOfNotNull(medida.excessoMs?.let { "excesso_ms" to it })
-        DiagnosticoSintese.registrarCampos(context, "guiada.transicao", campos)
-    }
-
-    /**
-     * Diagnóstico: o parágrafo começou a tocar. [caminho] é o jeito de tocar (oracoes ou unico) e [origem] diz se o
-     * áudio já estava pronto ou foi sintetizado na hora. `desde_play_ms` é o custo de começar; `desde_fim_ms` é o
-     * tempo desde o avanço do parágrafo anterior, que já vem depois da pausa final: é só o custo da virada,
-     * sem a pausa.
-     */
-    private fun registrarInicioDeParagrafo(caminho: String, origem: String) {
-        val agora = System.nanoTime()
-        registrarTransicaoDeParagrafo(origem)
-        val desdeFimMs = if (fimDoParagrafoAnteriorNs > 0L) {
-            (agora - fimDoParagrafoAnteriorNs) / NS_POR_MS_DIAGNOSTICO
-        } else {
-            null
-        }
-        com.jonjonesbr.audiobookgen.util.DiagnosticoSintese.registrar(
-            context, "guiada.inicio",
-            "paragrafo" to currentIndex, "caminho" to caminho, "origem" to origem,
-            "desde_play_ms" to (agora - inicioDoPlayNs) / NS_POR_MS_DIAGNOSTICO, "desde_fim_ms" to desdeFimMs
-        )
-    }
-
-    /** Diagnóstico: as opções que mudam a velocidade, o tom ou a pausa do áudio, uma vez por leitura. */
-    private fun registrarConfigDaLeituraUmaVez(voz: String, motor: String) {
-        if (configDaLeituraRegistrada) return
-        configDaLeituraRegistrada = true
-        val audio = ajustesDeAudio()
-        com.jonjonesbr.audiobookgen.util.DiagnosticoSintese.registrar(
-            context, "guiada.config",
-            "voz" to voz, "motor" to motor, "ritmo" to appPrefs.ritmo, "velocidade" to speedMultiplier,
-            "passos" to appPrefs.supertonicSteps, "passosPocket" to appPrefs.pocketPassos,
-            "estiloRitmo" to appPrefs.estiloDeRitmo.id, "fatorRitmo" to appPrefs.estiloDeRitmo.fator,
-            "dialogosVivos" to appPrefs.dialogosVivos, "tom" to audio.tomMeiosTons,
-            "tomFalas" to audio.tomNasFalasMeiosTons, "agudosDb" to audio.agudosDb,
-            "player" to FabricaDePlayer.nome(appPrefs.playerAudioTrack)
-        )
-    }
-
     /** Pausado pelo usuário, pela soneca, pelo fone ou pelo foco de áudio (o laço está segurado). */
     val estaPausado: Boolean get() = pausaDaLeitura.ativa
 
@@ -1347,7 +1160,7 @@ class GuidedPlayerManager(
 
     fun pause() {
         comandosDeReproducao++
-        transicoesDaNarracao?.invalidar()
+        diagnostico.invalidar()
         // A pausa guarda o progresso: com a tela apagada o último tick pode ter 500 ms de atraso. Lê o player agora.
         // Depois de um erro do player, não: o motor não pode mais ser lido.
         if (!trechoFalhou && playerEngine?.isPlaying() == true) atualizarProgresso()
@@ -1364,7 +1177,7 @@ class GuidedPlayerManager(
 
     fun resume() {
         comandosDeReproducao++
-        transicoesDaNarracao?.invalidar()
+        diagnostico.invalidar()
         // Troca de livro em andamento: a pessoa tocou em "tocar" enquanto o próximo livro carrega. Não há o que
         // tocar ainda; a troca segue sozinha quando o livro abrir.
         if (trocandoDeLivro) {
@@ -1402,7 +1215,7 @@ class GuidedPlayerManager(
 
     /** Para o áudio e os laços de síntese, sem mexer na sessão (bridge, estado, serviço). */
     private fun interromperAudio() {
-        transicoesDaNarracao?.reiniciar()
+        diagnostico.reiniciar()
         playJob?.cancel()
         pausaDaLeitura.limpar()
         stopProgressPolling()
@@ -1519,36 +1332,22 @@ class GuidedPlayerManager(
         get() = preparo.liberarAoFim
         set(valor) { preparo.liberarAoFim = valor }
 
-    /** Unidades (texto, voz) que [play] sintetizaria para o parágrafo [index] com a voz [voz]. */
-    private fun unidadesDoParagrafo(index: Int, voz: String, motorEfetivo: String): List<Pair<String, String>> {
-        val texto = paragraphs[index].texto
-        if (texto.none { it.isLetterOrDigit() }) return emptyList()
-        val plano = reproducaoPorFalantes.planoMultiVoz(index, voz)
-        if (plano != null) return plano.map { it.text to it.voiceId }
-        val vozEfetiva = reproducaoPorFalantes.vozUnicaDePersonagem(index, voz) ?: voz
-        val motorDaVoz = VoiceCatalog.effectiveEngine(vozEfetiva, motorEfetivo)
-        if (usaPipelineDeOracoes(motorDaVoz)) {
-            // Mesma divisão de play() (com a entonação contínua), senão o preparo gera trechos que a leitura não usa.
-            val oracoes = oracoesDoParagrafo(texto, vozEfetiva)
-            if (oracoes.size > 1) return oracoes.map { it.textoParaSintese to vozEfetiva }
-        }
-        return listOf(texto to vozEfetiva)
-    }
+    /** Montagem das unidades do preparo: parágrafos, voz/motor e as mesmas divisões de [play]. */
+    private val unidadesDaGuiada: UnidadesDaGuiada = UnidadesDaGuiada(
+        UnidadesDaGuiada.Callbacks(
+            paragrafos = { paragraphs },
+            vozEMotorAtual = { vozEMotorAtuais() },
+            planoMultiVoz = { indice, voz -> reproducaoPorFalantes.planoMultiVoz(indice, voz) },
+            vozUnicaDePersonagem = { indice, voz -> reproducaoPorFalantes.vozUnicaDePersonagem(indice, voz) },
+            oracoesDoParagrafo = { texto, voz -> oracoesDoParagrafo(texto, voz) }
+        )
+    )
 
     /** Quantas unidades o preparo de [desde]..[ate] sintetizaria (para estimar e confirmar com o usuário). */
-    fun contarUnidadesParaPreparo(desde: Int, ate: Int): Int {
-        if (paragraphs.isEmpty()) return 0
-        val (voz, motor) = vozEMotorAtuais()
-        val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
-        return (desde.coerceAtLeast(0)..ate.coerceAtMost(paragraphs.lastIndex))
-            .sumOf { unidadesDoParagrafo(it, voz, motorEfetivo).size }
-    }
+    fun contarUnidadesParaPreparo(desde: Int, ate: Int): Int = unidadesDaGuiada.contarUnidadesParaPreparo(desde, ate)
 
     /** Motor lento: o preparo só anda com a leitura parada. Só para a nota da confirmação (rb-25). */
-    fun preparoEsperaALeitura(): Boolean {
-        val (voz, motor) = vozEMotorAtuais()
-        return VoiceCatalog.effectiveEngine(voz, motor) == PreparoDeCapitulo.MOTOR_LENTO_PREPARO
-    }
+    fun preparoEsperaALeitura(): Boolean = unidadesDaGuiada.preparoEsperaALeitura()
 
     /** Leitura ao vivo sintetizando agora (carregando, orações pendentes, handoff ou prefetch). Só na Main. */
     private fun leituraSintetizando(): Boolean {
@@ -1569,9 +1368,9 @@ class GuidedPlayerManager(
         val ritmo = appPrefs.ritmo
         val (voz, motor) = vozEMotorAtuais()
         val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
-        val indices = (desde.coerceAtLeast(0)..ate.coerceAtMost(paragraphs.lastIndex)).toList()
-        val unidades = indices.flatMap { i -> unidadesDoParagrafo(i, voz, motorEfetivo).map { i to it } }
-        preparo.iniciar(unidades, voz, ritmo, motorEfetivo, titulo)
+        preparo.iniciar(
+            unidadesDaGuiada.unidadesDoCapitulo(desde, ate, voz, motorEfetivo), voz, ritmo, motorEfetivo, titulo
+        )
     }
 
     /**
@@ -1588,10 +1387,10 @@ class GuidedPlayerManager(
         val velocidade = speedVal * speedMultiplier
         val fator = appPrefs.estiloDeRitmo.fator
         return when {
-            fimDoParagrafo -> PausasNaturais.aposParagrafo(
-                paragrafo, velocidade, fator = fator, tipo = tipoEfetivoDe(paragraphs.getOrNull(currentIndex))
+            fimDoParagrafo -> pausaAposParagrafo(
+                paragrafo, velocidade, fator, tipoEfetivoDe(paragraphs.getOrNull(currentIndex))
             )
-            else -> PausasNaturais.aposTrecho(trecho, velocidade, fator = fator)
+            else -> pausaAposTrecho(trecho, velocidade, fator)
         }
     }
 
@@ -1605,17 +1404,17 @@ class GuidedPlayerManager(
         val paragrafo = paragraphs.getOrNull(indice)
         val texto = paragrafo?.texto
         if (texto == null) {
-            registrarFimAntesDaPausa(null)
+            diagnostico.fimAntesDaPausa(null)
             onPlaybackCompleted()
             return
         }
-        val pausaMs = PausasNaturais.aposParagrafo(
+        val pausaMs = pausaAposParagrafo(
             texto,
             currentBaseSpeed * speedMultiplier,
-            fator = appPrefs.estiloDeRitmo.fator,
-            tipo = tipoEfetivoDe(paragrafo)
+            appPrefs.estiloDeRitmo.fator,
+            tipoEfetivoDe(paragrafo)
         )
-        registrarFimAntesDaPausa(pausaMs)
+        diagnostico.fimAntesDaPausa(pausaMs)
         playJob = coroutineScope.launch {
             delay(pausaMs.toLong())
             aguardarRetomada()
@@ -1624,7 +1423,7 @@ class GuidedPlayerManager(
     }
 
     private fun onPlaybackCompleted() {
-        fimDoParagrafoAnteriorNs = System.nanoTime()
+        diagnostico.paragrafoTerminou()
         Log.d(TAG, "Playback completed for paragraph $currentIndex")
         if (segurarPelaSonecaDeCapitulo()) return
         avancarParagrafo(automatico = true)
@@ -1668,15 +1467,4 @@ class GuidedPlayerManager(
         playerEngine = null
         coroutineScope.cancel()
     }
-}
-
-/** Vista sem cópia usada apenas durante o remapeamento. */
-private class TextosDosParagrafos(private val paragrafos: List<Paragrafo>) : AbstractList<String>() {
-    override val size: Int get() = paragrafos.size
-    override fun get(index: Int): String = paragrafos[index].texto
-}
-
-private fun tipoEfetivoDe(par: Paragrafo?): TipoParagrafo {
-    par ?: return TipoParagrafo.CORPO
-    return if (par.tipo != TipoParagrafo.CORPO) par.tipo else inferirTipoParagrafo(par.texto)
 }
