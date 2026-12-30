@@ -2,9 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Service
 import android.content.Intent
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -13,7 +11,6 @@ import kotlin.concurrent.withLock
 
 /** Persistent, serialized native Pocket engine hosted outside the UI/player process. */
 class PocketSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val engineLock = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
     private var activePackId: String? = null
@@ -22,7 +19,14 @@ class PocketSynthService : Service() {
     private var activeTemperature = DEFAULT_TEMPERATURE
     private var activeThreads = PocketThreads.PADRAO
     private var engine: NativePocketTts? = null
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(engineLock, activeCalls, IDLE_RELEASE_DELAY_MS) {
+        if (engine != null) {
+            engine?.close()
+            engine = null
+            activePackId = null
+            Log.i(TAG, "Released idle Pocket model to reduce background memory use")
+        }
+    }
 
     // Primeiro plano do processo (rb-36): entra na primeira síntese e sai 60 s depois da última.
     // rb-37: o tipo é mediaPlayback quando a leitura guiada está ativa (paraReproducao), no Android 15+.
@@ -86,7 +90,7 @@ class PocketSynthService : Service() {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     engineLock.withLock {
-                        if (engine != null) scheduleIdleRelease()
+                        if (engine != null) alivio.agendar()
                     }
                 }
             }
@@ -101,9 +105,20 @@ class PocketSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
+        alivio.cancelar()
         engineLock.withLock {
             engine?.close()
             engine = null
@@ -119,8 +134,7 @@ class PocketSynthService : Service() {
         temperature: Float,
         threads: Int
     ): NativePocketTts {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
+        alivio.cancelar()
         // Passos, temperatura e threads só valem na criação do motor: mudar um deles recria o motor.
         val temCodificador = File(File(root, "models"), PocketEncoderManager.FILE_NAME).isFile
         engine?.takeIf {
@@ -145,21 +159,6 @@ class PocketSynthService : Service() {
             activeHasEncoder = temCodificador
         }
         return engine!!
-    }
-
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
-            // com síntese em andamento, o fim dela reagenda a liberação.
-            engineLock.liberarSeLivre(activeCalls) {
-                engine?.close()
-                engine = null
-                activePackId = null
-                idleRelease = null
-                Log.i(TAG, "Released idle Pocket model to reduce background memory use")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
     }
 
     private companion object {

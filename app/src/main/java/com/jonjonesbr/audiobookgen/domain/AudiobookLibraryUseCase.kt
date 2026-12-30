@@ -18,6 +18,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
 import com.jonjonesbr.audiobookgen.ui.AudiobookItem
 import com.jonjonesbr.audiobookgen.ui.CacheDeCapas
+import com.jonjonesbr.audiobookgen.ui.configPreferidaParaCapa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -303,7 +304,10 @@ object AudiobookLibraryUseCase {
                 while (menorLado / (amostra * 2) >= ladoPx) {
                     amostra *= 2
                 }
-                val opcoes = BitmapFactory.Options().apply { inSampleSize = amostra }
+                val opcoes = BitmapFactory.Options().apply {
+                    inSampleSize = amostra
+                    inPreferredConfig = configPreferidaParaCapa(limites.outMimeType)
+                }
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes)
                 if (bitmap != null) CapaEmbutida.Encontrada(bitmap) else CapaEmbutida.Ausente
             } catch (_: Exception) {

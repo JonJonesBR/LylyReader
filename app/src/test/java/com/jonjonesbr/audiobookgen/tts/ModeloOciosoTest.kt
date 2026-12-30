@@ -170,4 +170,49 @@ class ModeloOciosoTest {
         ultima.disparar()
         assertEquals(2, liberacoes)
     }
+
+    @Test
+    fun liberarAgoraSeOciosoDescarregaImediatamenteEMantemPrazoNaProximaSintese() {
+        val agendador = AgendadorFake()
+        var liberacoes = 0
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
+
+        modelo.iniciar()
+        modelo.terminar()
+        val ociosa = agendador.tarefas[0]
+
+        modelo.liberarAgoraSeOcioso()
+        assertTrue(ociosa.cancelada)
+        assertEquals(2, agendador.tarefas.size)
+        assertEquals(0L, agendador.tarefas[1].atraso)
+
+        agendador.tarefas[1].disparar()
+        assertEquals(1, liberacoes)
+
+        // Chamada repetida após já liberado não re-agenda.
+        modelo.liberarAgoraSeOcioso()
+        assertEquals(2, agendador.tarefas.size)
+
+        // Nova síntese segue com o prazo normal de ociosidade (não ficou marcado como encerrado).
+        modelo.iniciar()
+        modelo.terminar()
+        assertEquals(3L, agendador.tarefas.last().atraso)
+    }
+
+    @Test
+    fun liberarAgoraSeOciosoIgnoraEnquantoSinteseEstaEmUso() {
+        val agendador = AgendadorFake()
+        var liberacoes = 0
+        val modelo = ModeloOcioso(agendador::agendar) { liberacoes++ }
+
+        modelo.iniciar()
+        modelo.liberarAgoraSeOcioso()
+        assertTrue(agendador.tarefas.isEmpty())
+        assertEquals(0, liberacoes)
+
+        // Ao terminar a síntese, agenda o prazo normal (não imediato).
+        modelo.terminar()
+        assertEquals(1, agendador.tarefas.size)
+        assertEquals(3L, agendador.tarefas[0].atraso)
+    }
 }

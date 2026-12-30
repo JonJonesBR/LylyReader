@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.jonjonesbr.audiobookgen.ui.configPreferidaParaCapa
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.chaquo.python.Python
 import com.chaquo.python.PyObject
@@ -45,15 +46,15 @@ class CoverArtUseCase(private val context: Context) {
     fun carregarBitmap(caminhoCapa: File?, ladoMax: Int? = null): Bitmap? {
         if (caminhoCapa?.exists() != true) return null
         return runCatching {
-            if (ladoMax == null) {
-                BitmapFactory.decodeFile(caminhoCapa.absolutePath)
-            } else {
-                val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(caminhoCapa.absolutePath, limites)
-                val amostra = calcularAmostra(limites.outWidth, limites.outHeight, ladoMax)
-                val opcoes = BitmapFactory.Options().apply { inSampleSize = amostra }
-                BitmapFactory.decodeFile(caminhoCapa.absolutePath, opcoes)
+            val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(caminhoCapa.absolutePath, limites)
+            val opcoes = BitmapFactory.Options().apply {
+                inPreferredConfig = configPreferidaParaCapa(limites.outMimeType)
+                if (ladoMax != null) {
+                    inSampleSize = calcularAmostra(limites.outWidth, limites.outHeight, ladoMax)
+                }
             }
+            BitmapFactory.decodeFile(caminhoCapa.absolutePath, opcoes)
         }.onFailure { Log.w(tag, "Erro ao decodificar bitmap") }.getOrNull()
     }
 }

@@ -33,3 +33,14 @@ internal class CacheDeCapas(limiteKb: Int) : LruCache<String, Bitmap>(limiteKb) 
         }
     }
 }
+
+/**
+ * JPEGs são opacos: decodificar em `RGB_565` corta pela metade a RAM de capas (2 bytes/px em vez
+ * de 4) sem perda perceptível. Formatos que podem trazer alfa (PNG, WebP, etc.) mantêm `ARGB_8888`.
+ */
+internal fun configPreferidaParaCapa(mimeType: String?): Bitmap.Config =
+    if (mimeType.equals("image/jpeg", ignoreCase = true) || mimeType.equals("image/jpg", ignoreCase = true)) {
+        Bitmap.Config.RGB_565
+    } else {
+        Bitmap.Config.ARGB_8888
+    }

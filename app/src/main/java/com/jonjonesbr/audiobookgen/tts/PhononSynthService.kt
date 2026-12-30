@@ -2,9 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Service
 import android.content.Intent
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -13,7 +11,6 @@ import kotlin.concurrent.withLock
 
 /** Motor Phonon (libptts_ffi.so via JNA) hospedado no processo `:phonon`, fora da UI e do player. */
 class PhononSynthService : Service() {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val trava = ReentrantLock()
     private val activeCalls = AtomicInteger(0)
 
@@ -21,7 +18,12 @@ class PhononSynthService : Service() {
     private var modelo: PhononNative? = null
     private var idiomaAtual: String? = null
     private var vozAtual: String? = null
-    private var idleRelease: Runnable? = null
+    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
+        if (modelo != null) {
+            descartarModelo()
+            Log.i(TAG, "Modelo Phonon ocioso liberado para devolver memória")
+        }
+    }
 
     // Primeiro plano do processo: entra na primeira síntese e sai 60 s depois da última.
     private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
@@ -52,7 +54,7 @@ class PhononSynthService : Service() {
                 motor.terminar()
                 if (activeCalls.decrementAndGet() == 0) {
                     trava.withLock {
-                        if (modelo != null) scheduleIdleRelease()
+                        if (modelo != null) alivio.agendar()
                     }
                 }
             }
@@ -66,21 +68,28 @@ class PhononSynthService : Service() {
         motor.aoTimeout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        alivio.aoTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        alivio.liberarSeOciosoAgora()
+    }
+
     override fun onDestroy() {
         motor.encerrar()
-        idleRelease?.let(mainHandler::removeCallbacks)
-        trava.withLock {
-            descartarModelo()
-            idleRelease = null
-        }
+        alivio.cancelar()
+        trava.withLock { descartarModelo() }
         super.onDestroy()
     }
 
     /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSintesePhonon]. */
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = null
+        alivio.cancelar()
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintesePhonon("voz Phonon não reconhecida: $voiceId")
         if (modelo == null && !PhononModelManager.isReady(this)) {
             throw ErroDeSintesePhonon("pacote Phonon não está instalado")
@@ -151,19 +160,6 @@ class PhononSynthService : Service() {
         vozAtual = null
     }
 
-    private fun scheduleIdleRelease() {
-        idleRelease?.let(mainHandler::removeCallbacks)
-        idleRelease = Runnable {
-            // Roda na main thread do serviço: nunca espera a trava (risco de ANR) nem libera o motor em uso;
-            // com síntese em andamento, o fim dela reagenda a liberação.
-            trava.liberarSeLivre(activeCalls) {
-                descartarModelo()
-                idleRelease = null
-                Log.i(TAG, "Modelo Phonon ocioso liberado para devolver memória")
-            }
-        }.also { mainHandler.postDelayed(it, IDLE_RELEASE_DELAY_MS) }
-    }
-
     private companion object {
         const val TAG = "PhononSynthService"
         const val NOTIFICATION_ID = 2005
@@ -172,7 +168,6 @@ class PhononSynthService : Service() {
         const val SEMENTE = 0L
         const val SILENCIO_MS = 400
         const val MENSAGEM_ERRO_GENERICO = "erro na síntese Phonon"
-        const val IDLE_RELEASE_DELAY_MS = 5 * 60_000L
     }
 }
 
