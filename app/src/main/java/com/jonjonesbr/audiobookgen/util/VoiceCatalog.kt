@@ -510,6 +510,21 @@ object VoiceCatalog {
                 description = "MOSS Nano · fine-tune PT-BR Iasmin · offline")
         }
 
+    // NeuTTS Mini 1 (Neuphonic; offline, processo :neutts, word timings nativos, clonagem local).
+    // Pesos sob NeuTTS Open License 1.1 (repositório fechado no Hugging Face, fora da GPL-3.0).
+    private val neuTtsVoices: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.todas.map { v ->
+            val (locale, rotulo) = when (v.idioma) {
+                "pt" -> "pt-BR" to "Português"
+                "es" -> "es-ES" to "Español"
+                else -> "en-US" to "English"
+            }
+            VoiceOption(
+                v.voiceId, v.nome, locale, !v.feminina, "neutts",
+                description = "NeuTTS Mini 1 · $rotulo · offline · destaque palavra por palavra"
+            )
+        }
+
     private fun pacoteMoss(id: String, nomeExibicao: String, vozes: List<VoiceOption>): PacoteVozes {
         val total = com.jonjonesbr.audiobookgen.tts.MossModelManager.bytesDoPacote(id)
         return PacoteVozes(
@@ -651,6 +666,25 @@ object VoiceCatalog {
                 }
             },
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
+            idiomas = listOf("pt", "en", "es"),
+        ),
+        PacoteVozes(
+            id = com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.PACOTE_ID,
+            engine = "neutts",
+            nomeExibicao = "NeuTTS Mini 1 · Português, English e Español",
+            tamanhoDownloadMb = com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.TAMANHO_PACOTE_MB,
+            vozes = neuTtsVoices,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager.isReady(ctx) },
+            tamanhoOcupadoBytes = { ctx ->
+                com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager.tamanhoOcupado(ctx)
+            },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.bytesEstimadosPacote
+                com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager.download(ctx) { fracao ->
+                    progresso("Baixando NeuTTS Mini 1", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
         ),
         pacoteMoss(
@@ -914,8 +948,10 @@ object VoiceCatalog {
 
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
-        listOf("phonon", "moss", "onnx", "kokoro", "pocket", "edge", "gemini", "elevenlabs", "openai", "azure")
-            .flatMap(::forEngine)
+        listOf(
+            "phonon", "neutts", "moss", "onnx", "kokoro", "pocket",
+            "edge", "gemini", "elevenlabs", "openai", "azure"
+        ).flatMap(::forEngine)
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
 
@@ -978,31 +1014,36 @@ object VoiceCatalog {
             ?: locais.porVoz[id]?.vozes?.firstOrNull { it.id == id }
     }
 
+    private val PREFIXOS_MOTOR = listOf(
+        "supertonic-" to "onnx",
+        "kokoro-" to "kokoro",
+        "tinyvoca-" to "kokoro",
+        "kitten-" to "kokoro",
+        "pocket-" to "pocket",
+        "phonon-" to "phonon",
+        "moss-ptbr-" to "moss",
+        "neutts-" to "neutts",
+        "elevenlabs-" to "elevenlabs",
+        "openai-" to "openai",
+        "azure-" to "azure",
+    )
+
     /**
      * Resolve o motor que realmente vai sintetizar [voiceId], que pode divergir do motor salvo
      * em preferências ([fallbackMotor]). Vozes de pacote local resolvem pelo PACOTE (BYOM e
      * motores novos herdam isso automaticamente); nuvem/Android resolvem por prefixo.
      */
-    fun effectiveEngine(voiceId: String, fallbackMotor: String): String {
+    fun effectiveEngine(voiceId: String, fallbackMotor: String): String =
         // Pacote primeiro (cobre BYOM/motores novos sem prefixo); depois os prefixos legados
         // exatos do pré-T2.1 — equivalência ESTRITA também para ids de prefixo fora do
         // catálogo (ex.: voz supertonic salva em prefs de versão antiga com voz removida).
-        pacoteDaVoz(voiceId)?.let { return it.engine }
-        return when {
-            com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId) -> "android"
-            voiceId.startsWith("supertonic-") -> "onnx"
-            voiceId.startsWith("kokoro-") -> "kokoro"
-            voiceId.startsWith("tinyvoca-") -> "kokoro"
-            voiceId.startsWith("kitten-") -> "kokoro"
-            voiceId.startsWith("pocket-") -> "pocket"
-            voiceId.startsWith("phonon-") -> "phonon"
-            voiceId.startsWith("moss-ptbr-") -> "moss"
-            voiceId.startsWith("elevenlabs-") -> "elevenlabs"
-            voiceId.startsWith("openai-") -> "openai"
-            voiceId.startsWith("azure-") -> "azure"
-            else -> fallbackMotor
-        }
-    }
+        pacoteDaVoz(voiceId)?.engine
+            ?: if (com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(voiceId)) {
+                "android"
+            } else {
+                PREFIXOS_MOTOR.firstOrNull { (prefixo, _) -> voiceId.startsWith(prefixo) }?.second
+                    ?: fallbackMotor
+            }
 
     /** Retorna a raiz do modelo/pacote que a voz compartilha (ex.: kokoro-pf-dora → "paradee-ptbr"). */
     fun modelRootId(voiceId: String): String {

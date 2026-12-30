@@ -174,6 +174,7 @@ class AjustesMotorController(
             "pocket" -> "Pocket"
             "phonon" -> "Phonon"
             "moss" -> "MOSS Nano"
+            "neutts" -> "NeuTTS Mini 1"
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
             "openai" -> "OpenAI"
@@ -301,6 +302,7 @@ class AjustesMotorController(
             R.id.radioPocket to "pocket",
             R.id.radioPhonon to "phonon",
             R.id.radioMoss to "moss",
+            R.id.radioNeuTts to "neutts",
             R.id.radioAndroidTts to "android",
             R.id.radioElevenLabs to "elevenlabs",
             R.id.radioOpenAi to "openai",

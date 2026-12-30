@@ -397,6 +397,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- NeuTTS Mini 1 em processo isolado: libneutts.so roda fora da UI e do player. -->
+        <service
+            android:name=".tts.NeuTtsSynthService"
+            android:process=":neutts"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- Serviço do WorkManager que executa setForeground() da conversão (ConversionWorker).
              Mescla com o declarado pela biblioteca, trocando só o tipo de serviço. -->
         <service

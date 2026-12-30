@@ -1558,7 +1558,7 @@ def relatorio_normalizacao_json(texto: str, voz: str, falas_json=None) -> str:
                 # Mesmas flags de tts.converter_tts_auto: Pocket e Supertonic leem números soltos por extenso e
                 # Pocket/Piper não podem receber travessão no início do trecho.
                 numeros_soltos=numeros_soltos_para_voz(voz),
-                sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "moss-ptbr-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
+                sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
             )
             trocas.extend(comparar_textos(linha, final, linha=indice if falas is not None else None))
         return json.dumps({"ok": True, "trocas": trocas}, ensure_ascii=False)

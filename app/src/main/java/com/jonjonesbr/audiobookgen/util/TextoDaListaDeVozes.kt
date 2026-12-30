@@ -71,6 +71,7 @@ object TextoDaListaDeVozes {
         "pocket" -> "Pocket"
         "phonon" -> "Phonon"
         "moss" -> "MOSS Nano"
+        "neutts" -> "NeuTTS Mini 1"
         "kokoro" -> rotuloMotorKokoro(voice.id, rotuloImportada)
         else -> null
     }

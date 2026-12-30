@@ -332,21 +332,27 @@ object GuidedVoiceOptionsDialog {
         }
     }
 
-    private fun rotuloMotor(activity: AppCompatActivity, motor: String): String = when (motor) {
-        "onnx" -> "Supertonic"
-        "pocket" -> "Pocket TTS"
-        "phonon" -> "Phonon"
-        "moss" -> "MOSS Nano"
-        "kokoro" -> "Kokoro"
-        "piper" -> "Piper"
-        "gemini" -> "Gemini"
-        "elevenlabs" -> "ElevenLabs"
-        "openai" -> "OpenAI"
-        "azure" -> "Azure Speech"
-        "edge" -> "Edge"
-        "android" -> activity.getString(R.string.guided_options_engine_android)
-        else -> motor.replaceFirstChar { it.uppercase() }
-    }
+    private fun rotuloMotor(activity: AppCompatActivity, motor: String): String =
+        if (motor == "android") {
+            activity.getString(R.string.guided_options_engine_android)
+        } else {
+            ROTULOS_MOTOR[motor] ?: motor.replaceFirstChar { it.uppercase() }
+        }
+
+    private val ROTULOS_MOTOR = mapOf(
+        "onnx" to "Supertonic",
+        "pocket" to "Pocket TTS",
+        "phonon" to "Phonon",
+        "moss" to "MOSS Nano",
+        "neutts" to "NeuTTS Mini 1",
+        "kokoro" to "Kokoro",
+        "piper" to "Piper",
+        "gemini" to "Gemini",
+        "elevenlabs" to "ElevenLabs",
+        "openai" to "OpenAI",
+        "azure" to "Azure Speech",
+        "edge" to "Edge",
+    )
 
     /**
      * Linha com título, texto de ajuda, valor atual e deslizante; [aoSoltar] recebe o valor ao soltar o dedo,

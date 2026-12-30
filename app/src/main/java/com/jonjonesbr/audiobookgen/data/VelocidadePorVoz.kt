@@ -21,6 +21,7 @@ object VelocidadePorVoz {
     const val POCKET = "pocket"
     const val PHONON = "phonon"
     const val MOSS = "moss"
+    const val NEUTTS = "neutts"
     const val EDGE = "edge"
 
     private const val FAMILIA_NANO = "Nano"
@@ -42,22 +43,40 @@ object VelocidadePorVoz {
         POCKET to LENTA,
         PHONON to LENTA,
         MOSS to LENTA,
+        NEUTTS to NORMAL,
         EDGE to LENTA,
+    )
+
+    private val FAMILIA_POR_MOTOR = mapOf(
+        POCKET to POCKET,
+        PHONON to PHONON,
+        MOSS to MOSS,
+        NEUTTS to NEUTTS,
+        EDGE to EDGE,
+        "onnx" to SUPERTONIC,
+    )
+
+    private val FAMILIA_POR_PREFIXO = listOf(
+        "pocket-" to POCKET,
+        "moss-ptbr-" to MOSS,
+        "neutts-" to NEUTTS,
+        "supertonic-" to SUPERTONIC,
+        "piper-" to PIPER,
     )
 
     /** Família da voz para a velocidade: as listadas acima, ou o próprio motor (Kokoro, Android, Gemini…). */
     fun familia(motor: String, voz: String?): String {
         val id = voz.orEmpty()
-        return when {
-            motor == POCKET || id.startsWith("pocket-") -> POCKET
-            motor == PHONON || PhononVozes.ehPhonon(id) -> PHONON
-            motor == MOSS || id.startsWith("moss-ptbr-") -> MOSS
-            motor == EDGE -> EDGE
-            motor == "onnx" || id.startsWith("supertonic-") -> SUPERTONIC
-            id.startsWith("piper-") -> PIPER
-            ParadeeVozes.ehParadee(id) -> PARADEE
-            else -> familiaDoPacote(id) ?: motor
-        }
+        return FAMILIA_POR_PREFIXO.firstOrNull { (prefixo, _) -> id.startsWith(prefixo) }?.second
+            ?: FAMILIA_POR_MOTOR[motor]
+            ?: familiaEspecial(id)
+            ?: motor
+    }
+
+    private fun familiaEspecial(id: String): String? = when {
+        PhononVozes.ehPhonon(id) -> PHONON
+        ParadeeVozes.ehParadee(id) -> PARADEE
+        else -> familiaDoPacote(id)
     }
 
     private fun familiaDoPacote(id: String): String? = when {

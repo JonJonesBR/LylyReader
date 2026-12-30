@@ -95,6 +95,15 @@
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative$* { *; }
 
+# ── NeuTTS Mini 1 (JNA libneutts.so, Chaquopy bridge e AIDL do processo :neutts) ──
+-keep class com.jonjonesbr.audiobookgen.tts.NeuTtsSynthBridge {
+    public static *;
+}
+-keep class com.jonjonesbr.audiobookgen.tts.INeuTtsSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.INeuTtsSynthService$* { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.NeuTtsNative { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.NeuTtsNative$* { *; }
+
 # MOSS bridge e Binder são chamados por Chaquopy e pelo processo isolado.
 -keep class com.jonjonesbr.audiobookgen.tts.MossSynthBridge { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.IMossSynthService { *; }

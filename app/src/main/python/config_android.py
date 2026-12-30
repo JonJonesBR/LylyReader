@@ -151,7 +151,7 @@ def get_tts_workers(motor: Optional[str] = None) -> int:
         return OPENAI_TTS_WORKERS
     elif motor == "azure":
         return AZURE_TTS_WORKERS
-    elif motor in ("onnx", "android", "kokoro", "pocket", "phonon", "moss"):
+    elif motor in ("onnx", "android", "kokoro", "pocket", "phonon", "moss", "neutts"):
         return 1
     return TTS_WORKERS
 
@@ -170,7 +170,7 @@ def get_chunk_limite(motor: Optional[str] = None) -> int:
         return AZURE_CHUNK_LIMITE
     elif motor in ("onnx", "android", "kokoro"):
         return ONNX_CHUNK_LIMITE
-    elif motor in ("pocket", "phonon", "moss"):
+    elif motor in ("pocket", "phonon", "moss", "neutts"):
         return POCKET_CHUNK_LIMITE
     return CHUNK_LIMITE
 

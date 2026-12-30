@@ -86,6 +86,7 @@ interface TtsSynthesizer {
                 MotorTts.POCKET -> PocketTtsSynthesizer(context)
                 MotorTts.PHONON -> PhononTtsSynthesizer(context)
                 MotorTts.MOSS -> MossTtsSynthesizer(context)
+                MotorTts.NEUTTS -> NeuTtsTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
                 MotorTts.OPENAI -> OpenAiCompatibleTtsSynthesizer(context)
@@ -260,6 +261,35 @@ class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         if (cached != null) { lastError = null; return cached.absolutePath }
         lastError = synthesisError ?: "falha ao sintetizar áudio válido"
         Log.e("MossTtsSynthesizer", "MOSS synthesis error: $lastError")
+        return null
+    }
+}
+
+/** Síntese NeuTTS Mini 1 no processo isolado `:neutts`, preservando tempos palavra a palavra. */
+class NeuTtsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    private val engine = NeuTtsTtsEngine(context)
+    @Volatile private var lastError: String? = null
+
+    override fun ultimoErro(): String? = lastError
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var synthesisError: String? = null
+        val normalized = withContext(Dispatchers.IO) {
+            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
+            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
+        }
+        // Usa só equalização de volume (sem aparar bordas) para manter os tempos palavra a palavra exatos.
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, AcabamentoAudio.Modo.VOLUME
+        ) { temporary ->
+            engine.synthesize(normalized, voz, temporary).fold(
+                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
+            )
+        }
+        if (cached != null) { lastError = null; return cached.absolutePath }
+        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
+        Log.e("NeuTtsTtsSynthesizer", "NeuTTS synthesis error: $lastError")
         return null
     }
 }

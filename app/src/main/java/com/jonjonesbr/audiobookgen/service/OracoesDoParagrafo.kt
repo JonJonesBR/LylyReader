@@ -8,7 +8,8 @@ import com.jonjonesbr.audiobookgen.util.OracaoGuia
 /** Estes motores serializam os pedidos. A ordem da fila deve acompanhar a da leitura. */
 internal fun sintetizaEmSerie(voz: String): Boolean =
     voz.startsWith("supertonic-") || voz.startsWith("pocket-") ||
-        voz.startsWith("phonon-") || voz.startsWith("moss-ptbr-")
+        voz.startsWith("phonon-") || voz.startsWith("moss-ptbr-") ||
+        voz.startsWith("neutts-")
 
 /** "Entonação contínua": até quanto juntar frases (o mesmo limite por chamada do Supertonic). */
 private const val TETO_ENTONACAO_CONTINUA = TrechosSupertonic.MAX_CHARS
@@ -22,7 +23,8 @@ private const val TETO_ENTONACAO_CONTINUA = TrechosSupertonic.MAX_CHARS
  */
 internal fun oracoesDoParagrafo(texto: String, voz: String): List<OracaoGuia> {
     val oracoes = DivisorDeOracoes.dividirEmOracoes(texto)
-    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") || voz.startsWith("phonon-")
+    val continua = voz.startsWith("supertonic-") || voz.startsWith("pocket-") ||
+        voz.startsWith("phonon-") || voz.startsWith("neutts-")
     val agrupadas = if (continua) {
         DivisorDeOracoes.agruparOracoesCurta(oracoes, TETO_ENTONACAO_CONTINUA, TETO_ENTONACAO_CONTINUA)
     } else {

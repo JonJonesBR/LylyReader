@@ -5,8 +5,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * O texto da GPL-3.0 que o app mostra (Ajustes > Sobre > licença) é a cópia embutida nos assets. Ela tem de ser
- * idêntica ao LICENSE da raiz, para que o app traga o texto oficial e não uma versão editada ou desatualizada.
+ * Os textos de licença que o app mostra (Ajustes > Sobre > licença) são cópias embutidas nos assets.
+ * A GPL-3.0 e a exceção §7 (NeuTTS) precisam bater byte a byte com os arquivos da raiz, e os avisos do
+ * NeuTTS Open License 1.1 precisam estar presentes e não vazios.
  */
 class LicencaEmbutidaTest {
 
@@ -18,6 +19,33 @@ class LicencaEmbutidaTest {
             "copie o LICENSE para assets/licencas/GPL-3.0.txt",
             licenca.readBytes().contentEquals(raiz.readBytes()),
         )
+    }
+
+    @Test
+    fun excecaoGplNeuttsEIgualAoCopyingExceptionDaRaiz() {
+        val excecao = localizar(
+            "src/main/assets/licencas/NEUTTS-EXCECAO-GPL.txt",
+            "app/src/main/assets/licencas/NEUTTS-EXCECAO-GPL.txt",
+        )
+        val raiz = localizar("COPYING.EXCEPTION", "../COPYING.EXCEPTION")
+        assertTrue(
+            "copie COPYING.EXCEPTION para assets/licencas/NEUTTS-EXCECAO-GPL.txt",
+            excecao.readBytes().contentEquals(raiz.readBytes()),
+        )
+    }
+
+    @Test
+    fun textosDaLicencaNeuttsEstaoEmbutidos() {
+        val licencaNeutts = localizar(
+            "src/main/assets/licencas/NEUTTS-LICENSE.txt",
+            "app/src/main/assets/licencas/NEUTTS-LICENSE.txt",
+        )
+        val terceiros = localizar(
+            "src/main/assets/licencas/NEUTTS-THIRD-PARTY-NOTICES.md",
+            "app/src/main/assets/licencas/NEUTTS-THIRD-PARTY-NOTICES.md",
+        )
+        assertTrue("NEUTTS-LICENSE.txt vazio", licencaNeutts.readText().contains("NeuTTS Open License"))
+        assertTrue("NEUTTS-THIRD-PARTY-NOTICES.md vazio", terceiros.length() > 100L)
     }
 
     /** O Gradle roda os testes com o diretório do módulo `app`; a raiz do repositório também é aceita. */

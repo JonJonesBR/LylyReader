@@ -69,6 +69,15 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             voice.engine == "moss" -> onComplete()
+            voice.engine == "neutts" &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                NeuTtsSetupDialog.mostrar(
+                    activity = activity,
+                    incluirEncoder = false,
+                    aoProntoParaBaixar = { iniciarDownload(voice, onComplete) },
+                    aoImportarPronto = onComplete,
+                )
+            voice.engine == "neutts" -> onComplete()
             voice.engine == "kokoro" && voice.id.contains("::") &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
@@ -256,7 +265,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Result.failure(e)
             }
         }
-        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss")) {
+        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss", "neutts")) {
             return Result.failure(IllegalStateException(activity.getString(R.string.download_voz_indisponivel)))
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)

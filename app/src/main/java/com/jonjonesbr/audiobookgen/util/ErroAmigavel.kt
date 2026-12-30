@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.util
 
 import androidx.annotation.StringRes
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
@@ -32,9 +33,8 @@ fun mensagemDeErro(t: Throwable): Int {
 private fun categoriaDeErro(t: Throwable): Int? {
     val mensagem = t.message.orEmpty()
     return when {
-        t is UnknownHostException || t is ConnectException ||
-            t is SocketTimeoutException || t is SSLException ->
-            R.string.erro_amigavel_sem_conexao
+        t is NeuTtsModelManager.ErroAcessoHuggingFace -> erroHuggingFace(t)
+        ehErroDeRede(t) -> R.string.erro_amigavel_sem_conexao
         t is IOException && (mensagem.contains("ENOSPC") || mensagem.contains("No space left")) ->
             R.string.erro_amigavel_sem_espaco
         t is FileNotFoundException -> R.string.erro_amigavel_arquivo_ilegivel
@@ -43,3 +43,13 @@ private fun categoriaDeErro(t: Throwable): Int? {
         else -> null
     }
 }
+
+@StringRes
+private fun erroHuggingFace(erro: NeuTtsModelManager.ErroAcessoHuggingFace): Int = when (erro.tipo) {
+    NeuTtsModelManager.TipoErroHf.SEM_TOKEN -> R.string.neutts_erro_sem_token
+    NeuTtsModelManager.TipoErroHf.TOKEN_INVALIDO -> R.string.neutts_erro_token_invalido
+    NeuTtsModelManager.TipoErroHf.TERMOS_NAO_ACEITOS -> R.string.neutts_erro_termos_nao_aceitos
+}
+
+private fun ehErroDeRede(t: Throwable): Boolean =
+    t is UnknownHostException || t is ConnectException || t is SocketTimeoutException || t is SSLException

@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.EstimativaDeGeracao
 import com.jonjonesbr.audiobookgen.domain.RitmoMedidoMotor
 import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
+import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
@@ -419,6 +420,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
         } else if (MossCustomVoices.isCustom(voice.id)) {
             MossCustomVoices.remove(ctx, voice.id)
+        } else if (NeuTtsCustomVoices.isCustom(voice.id)) {
+            NeuTtsCustomVoices.remove(ctx, voice.id)
         } else {
             PocketCustomVoices.remove(ctx, voice.id)
         }
@@ -833,6 +836,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             // Pacote importado não tem download pelo catálogo (download == null).
             val pacote = com.jonjonesbr.audiobookgen.util.VoiceCatalog.pacoteDaVoz(voice.id)
             return PocketCustomVoices.isCustom(voice.id) || MossCustomVoices.isCustom(voice.id) ||
+                NeuTtsCustomVoices.isCustom(voice.id) ||
                 SupertonicCustomStyles.isCustom(voice.id) ||
                 (pacote != null && pacote.download == null)
         }
@@ -903,6 +907,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }
 
             val ehExcluivel = PocketCustomVoices.isCustom(voice.id) || MossCustomVoices.isCustom(voice.id) ||
+                NeuTtsCustomVoices.isCustom(voice.id) ||
                 SupertonicCustomStyles.isCustom(voice.id)
             holder.deleteBtn.visibility = if (ehExcluivel) View.VISIBLE else View.GONE
             holder.deleteBtn.setOnClickListener {
@@ -931,8 +936,9 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                 // Voz com clipe embarcado (assets/previas/) toca sem o pacote baixado.
                 val temClipeEmbarcado = comparador.trecho == null &&
                     com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
-                val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" || voice.engine == "pocket" ||
-                    voice.engine == "phonon" || voice.engine == "moss") &&
+                val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" ||
+                    voice.engine == "pocket" || voice.engine == "phonon" ||
+                    voice.engine == "moss" || voice.engine == "neutts") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
                 if (precisaBaixarAntes) {
