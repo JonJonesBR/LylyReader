@@ -214,7 +214,7 @@ class PacotesVozOfflineCard(
                 activity.getString(android.R.string.cancel)
             ) { _, _ ->
                 // Pausa pela Central: o parcial (.part) fica e dá para continuar de onde parou.
-                com.jonjonesbr.audiobookgen.service.DownloadCentral.pausar(pacote.id)
+                com.jonjonesbr.audiobookgen.service.DownloadCentral.pausar(activity, pacote.id)
             }
         }
         dialogosNativos.add(progressDialog)

@@ -2,9 +2,10 @@ package com.jonjonesbr.audiobookgen.domain
 
 /**
  * O que fazer com o download offline silencioso do primeiro acesso (pacote recomendado):
- * - [INICIAR]: enfileirar agora (fora de rede tarifada, com internet e espaço de sobra);
- * - [DEIXAR_PENDENTE]: não dá para agora; tenta de novo numa próxima abertura (ver MeusLivrosActivity);
- * - [LIMPAR_PENDENTE]: não precisa mais (já há voz baixada, ou download em andamento/na fila).
+ * - [INICIAR]: enfileirar agora como automático (fora de rede tarifada, com internet e espaço de sobra);
+ * - [DEIXAR_PENDENTE]: não dá para agora, ou já está na fila/baixando, ou falhou neste processo; tenta de
+ *   novo numa próxima abertura (ver MeusLivrosActivity);
+ * - [LIMPAR_PENDENTE]: não precisa mais (já há voz pronta para usar).
  */
 enum class DecisaoDownloadSilencioso { INICIAR, DEIXAR_PENDENTE, LIMPAR_PENDENTE }
 
@@ -22,16 +23,21 @@ object PoliticaDownloadSilencioso {
         idsDeVoz.any { estados[it] == EstadoDownload.NA_FILA || estados[it] == EstadoDownload.BAIXANDO }
 
     /**
-     * [temVozOuFila]: já há algum pacote de voz pronto ou um download em andamento/na fila (não precisa baixar).
+     * [temVozPronta]: algum pacote de voz já está pronto para usar (não precisa baixar nada).
+     * [vozNaFilaOuFalhou]: algum pacote de voz está na fila ou baixando (pode não terminar: a pendência fica, e a
+     * próxima avaliação vê a voz pronta), ou o recomendado deu ERRO neste processo (não rebaixa a cada volta à
+     * tela; na próxima abertura do app tenta de novo).
      * [redeTarifada] deve ser true também quando não há internet (o download não teria como começar).
      */
     fun decidir(
-        temVozOuFila: Boolean,
+        temVozPronta: Boolean,
+        vozNaFilaOuFalhou: Boolean,
         redeTarifada: Boolean,
         espacoLivreBytes: Long,
         tamanhoBytes: Long
     ): DecisaoDownloadSilencioso = when {
-        temVozOuFila -> DecisaoDownloadSilencioso.LIMPAR_PENDENTE
+        temVozPronta -> DecisaoDownloadSilencioso.LIMPAR_PENDENTE
+        vozNaFilaOuFalhou -> DecisaoDownloadSilencioso.DEIXAR_PENDENTE
         !redeTarifada && espacoSuficiente(espacoLivreBytes, tamanhoBytes) -> DecisaoDownloadSilencioso.INICIAR
         else -> DecisaoDownloadSilencioso.DEIXAR_PENDENTE
     }
