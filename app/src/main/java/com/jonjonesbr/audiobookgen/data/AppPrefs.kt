@@ -601,12 +601,18 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("aviso_compartilhar_log_visto", false)
         set(v) = p.edit().putBoolean("aviso_compartilhar_log_visto", v).apply()
 
-    /** Download silencioso do primeiro acesso (pacote recomendado) já enfileirado. Ver PoliticaDownloadSilencioso. */
+    /**
+     * Download silencioso do primeiro acesso (pacote recomendado) já decidido: baixado, ou a pessoa pausou, cancelou
+     * ou apagou. Com true, não baixa mais sozinho. Ver PoliticaDownloadSilencioso.
+     */
     var downloadOfflineSilenciosoIniciado: Boolean
         get() = p.getBoolean("download_offline_silencioso_iniciado", false)
         set(v) = p.edit().putBoolean("download_offline_silencioso_iniciado", v).apply()
 
-    /** Download silencioso não pôde começar (rede tarifada, sem internet, sem espaço): tenta de novo em Meus livros. */
+    /**
+     * Download silencioso ainda não decidido (rede tarifada, sem internet, sem espaço, pausa do sistema ou falha):
+     * tenta de novo em Meus livros. Pausa ou cancelamento feitos pela pessoa limpam esta pendência.
+     */
     var downloadOfflineSilenciosoPendente: Boolean
         get() = p.getBoolean("download_offline_silencioso_pendente", false)
         set(v) = p.edit().putBoolean("download_offline_silencioso_pendente", v).apply()
