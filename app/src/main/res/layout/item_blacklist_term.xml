@@ -29,6 +29,6 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_delete"
         app:tint="@color/color_error"
-        android:contentDescription="@string/cd_remover_item_fila"/>
+        android:contentDescription="@string/cd_remover_palavra_excluida"/>
 
 </LinearLayout>

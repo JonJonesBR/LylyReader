@@ -47,7 +47,7 @@
             android:background="@android:color/transparent"
             android:src="@android:drawable/ic_menu_delete"
             app:tint="@color/color_error"
-            android:contentDescription="@string/btn_limpar_fila"/>
+            android:contentDescription="@string/logs_cd_apagar_todos"/>
 
     </LinearLayout>
 

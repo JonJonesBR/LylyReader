@@ -119,7 +119,7 @@ class ErrorLogsActivity : AppCompatActivity() {
 
     private fun mostrarConfirmacaoLimparTudo() {
         AlertDialog.Builder(this)
-            .setTitle(R.string.btn_limpar_fila)
+            .setTitle(R.string.logs_cd_apagar_todos)
             .setMessage(R.string.logs_confirmar_apagar_todos)
             .setPositiveButton(R.string.logs_btn_apagar_todos) { _, _ ->
                 lifecycleScope.launch {
