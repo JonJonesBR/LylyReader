@@ -30,7 +30,6 @@ import com.jonjonesbr.audiobookgen.service.PedidoVideo
 import com.jonjonesbr.audiobookgen.service.PlaybackProgressStore
 import com.jonjonesbr.audiobookgen.service.VideoExportBridge
 import com.jonjonesbr.audiobookgen.service.VideoExportService
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
@@ -137,8 +136,8 @@ class LibraryActivity : BasePlayerActivity() {
     // Sem essa permissão o MediaStore só devolve arquivos que o app "possui" no momento —
     // pedida aqui (não só no onboarding) porque instalações já existentes, atualizando pra
     // essa versão, nunca passam pelo onboarding de novo.
-    private val permissaoMidia = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    // A mesma das boas-vindas: no Android 8 e 9 é a de gravação, que também salva em Downloads.
+    private val permissaoMidia = PermissoesDoApp.permissaoAudios
 
     private var exclusaoPendente: AudiobookItem? = null
 

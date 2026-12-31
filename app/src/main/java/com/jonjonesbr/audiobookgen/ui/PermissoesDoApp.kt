@@ -35,13 +35,18 @@ object PermissoesDoApp {
      *  uma tela do sistema (volta no onResume) ou nada (o aparelho não tem a tela). */
     enum class Pedido { DIALOGO, TELA, NADA }
 
-    /** Ler os áudios do aparelho: lista os audiobooks da pasta pública na aba Audiobooks. */
+    /** Ler os áudios do aparelho: lista os audiobooks da pasta pública na aba Audiobooks. No Android 8 e 9 é
+     *  a permissão de gravação (ela inclui a leitura), que também cobre salvar os audiobooks em Downloads. */
     val permissaoAudios: String
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
+        get() = permissaoDeAudiosPara(Build.VERSION.SDK_INT)
+
+    /** A permissão de áudios de cada nível: até o Android 9 (API 28), WRITE_EXTERNAL_STORAGE (inclui a leitura);
+     *  do 10 ao 12L (29 a 32), READ_EXTERNAL_STORAGE; do 13 em diante (33+), READ_MEDIA_AUDIO. */
+    internal fun permissaoDeAudiosPara(sdk: Int): String = when {
+        sdk >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.READ_MEDIA_AUDIO
+        sdk > Build.VERSION_CODES.P -> Manifest.permission.READ_EXTERNAL_STORAGE
+        else -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+    }
 
     fun notificacoesLiberadas(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
