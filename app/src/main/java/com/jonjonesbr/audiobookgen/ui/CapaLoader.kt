@@ -9,6 +9,21 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 /**
+ * Devolve a URL da capa a baixar, sempre em https: "http://" vira "https://"; qualquer outro
+ * esquema (ou URL sem host, vazia, inválida) devolve null.
+ */
+internal fun urlSeguraDaCapa(url: String): String? {
+    val candidata = if (url.startsWith("http://", ignoreCase = true)) {
+        "https://" + url.substring("http://".length)
+    } else {
+        url
+    }
+    val uri = runCatching { URI(candidata) }.getOrNull() ?: return null
+    val seguro = uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+    return if (seguro) candidata else null
+}
+
+/**
  * Miniaturas de capa da busca de livros. Imagens de ~2–10 KB: cache em memória e carga simples (sem
  * biblioteca de imagens, que seria dependência nova). Falha = sem capa, nunca erro para o usuário.
  */
@@ -28,7 +43,11 @@ object CapaLoader {
     suspend fun carregar(url: String): Bitmap? = cache.get(url) ?: withContext(downloads) {
         try {
             cache.get(url)?.let { return@withContext it }
-            val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            // Capa só por https; http vira https e o que não for https (ftp, lixo) nem é baixado.
+            val segura = urlSeguraDaCapa(url) ?: return@withContext null
+            // Sem instanceFollowRedirects=false: o HttpURLConnection já não segue redirecionamento
+            // de https para http, então a resposta vira não-200 e a capa fica sem imagem.
+            val conn = (URI(segura).toURL().openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)

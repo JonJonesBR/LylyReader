@@ -182,16 +182,30 @@ private fun copiarStreamParaRaf(entrada: InputStream, raf: RandomAccessFile, onB
     }
 }
 
+/**
+ * Só envia o token ao Hugging Face, e só por https: o domínio exato ou um subdomínio dele
+ * (não casa "evilhuggingface.co"). URLs pré-assinadas do CDN ficam sem token.
+ */
+internal fun deveEnviarTokenHf(url: URL): Boolean {
+    val host = url.host.lowercase()
+    return url.protocol == "https" && (host == "huggingface.co" || host.endsWith(".huggingface.co"))
+}
+
+/** Recusa qualquer passo do download que não seja https (inclusive a URL inicial e cada redirecionamento). */
+internal fun exigirHttps(url: URL) {
+    if (url.protocol != "https") throw IOException("Download do NeuTTS recusado: só https é aceito.")
+}
+
 private fun abrirConexaoComToken(urlInicial: String, token: String, offset: Long): HttpURLConnection {
     var atual = urlInicial
     repeat(MAX_REDIRECIONAMENTOS + 1) {
         val url = URL(atual)
+        exigirHttps(url)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = TIMEOUT_CONEXAO_MS
             readTimeout = TIMEOUT_LEITURA_MS
-            // Só envia Bearer ao domínio do Hugging Face (não vaza token para URLs pré-assinadas do CDN).
-            if (url.host.endsWith("huggingface.co")) {
+            if (deveEnviarTokenHf(url)) {
                 setRequestProperty("Authorization", "Bearer $token")
             }
             if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
