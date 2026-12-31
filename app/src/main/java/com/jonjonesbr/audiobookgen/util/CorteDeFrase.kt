@@ -93,8 +93,8 @@ object CorteDeFrase {
     private fun categoriaDoCorte(palavras: List<String>, fim: Int): Int {
         val anterior = palavras[fim - 1]
         return when {
-            semPontuacaoFinal(anterior) in NAO_TERMINA_PARTE -> PROIBIDO
-            anterior.last() in PONTUACAO_DE_CORTE -> CATEGORIA_PONTUACAO
+            semPontuacaoFinal(anterior) in NAO_TERMINA_PARTE || ehAbreviacaoOuInicial(anterior) -> PROIBIDO
+            terminaEmPausa(anterior) -> CATEGORIA_PONTUACAO
             semPontuacaoFinal(palavras[fim]) in ABRE_ORACAO -> CATEGORIA_CONJUNCAO
             else -> CATEGORIA_NEUTRA
         }
@@ -151,9 +151,6 @@ object CorteDeFrase {
     private const val CATEGORIA_CONJUNCAO = 1
     private const val CATEGORIA_NEUTRA = 2
 
-    /** Pontuação de pausa depois da qual o corte é preferido (travessões incluídos). */
-    private const val PONTUACAO_DE_CORTE = ",;:—–"
-
     /** Palavras que abrem oração ou relativo: o corte cai logo antes delas. */
     private val ABRE_ORACAO = setOf(
         "e", "mas", "ou", "que", "quando", "porque", "pois", "onde", "como", "enquanto", "embora", "se"
@@ -182,3 +179,29 @@ object CorteDeFrase {
         "me", "te", "lhe", "lhes", "nos", "vos"
     )
 }
+
+/** "Sr.", "Dra.", "Prof." ou inicial ("J."), mesmo depois de aspas ou travessão: o nome vem logo depois. */
+private fun ehAbreviacaoOuInicial(palavra: String): Boolean {
+    if (!palavra.endsWith('.') || palavra.endsWith("...")) return false
+    val base = palavra.trim { !it.isLetterOrDigit() }.lowercase()
+    return (base.length == 1 && base[0].isLetter()) || base in ABREVIACOES_ANTES_DE_NOME
+}
+
+/** Vírgula, ponto e vírgula, dois-pontos, travessão ou reticências, mesmo antes de aspas ou parêntese. */
+private fun terminaEmPausa(palavra: String): Boolean {
+    val semFecho = palavra.trimEnd { it in FECHAMENTOS }
+    return semFecho.lastOrNull()?.let { it in PONTUACAO_DE_CORTE } == true ||
+        semFecho.endsWith("...") || semFecho.endsWith("…")
+}
+
+/** Pontuação de pausa depois da qual o corte é preferido (travessões incluídos; reticências à parte). */
+private const val PONTUACAO_DE_CORTE = ",;:—–"
+
+/** Aspas e parênteses que fecham depois da pontuação ("corre," ou (ou seja,)). */
+private const val FECHAMENTOS = "\"'”’»›)]"
+
+/** Abreviações que vêm antes de um nome, sem o ponto e em minúsculas. */
+private val ABREVIACOES_ANTES_DE_NOME = setOf(
+    "sr", "sra", "srta", "srs", "sras", "dr", "dra", "drs", "dras", "prof", "profa", "profs",
+    "eng", "gen", "cel", "cap", "ten", "pe", "fr", "sto", "sta", "exmo", "exma", "mr", "mrs", "ms", "st"
+)
