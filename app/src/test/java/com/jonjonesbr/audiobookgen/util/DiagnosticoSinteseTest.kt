@@ -27,7 +27,7 @@ class DiagnosticoSinteseTest {
     @Test
     fun linhaGravadaNaoTrazAChaveDeApi() {
         val chave = "sk_" + "0123456789abcdef0123"
-        val linha = DiagnosticoSintese.linhaParaGravar("h", 1, "t", listOf("texto" to "use $chave agora"), "")
+        val linha = DiagnosticoSintese.montarLinha("h", 1, "t", listOf("texto" to "use $chave agora"), "")
         assertFalse(linha.contains(chave))
         assertTrue(linha.contains("texto=\"use *** agora\""))
     }
