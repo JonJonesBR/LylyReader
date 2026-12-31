@@ -119,7 +119,12 @@ internal class PreparoDeCapitulo(
 
         PreRenderBridge.state.value = PreRenderState(0, unidades.size, titulo)
         PreRenderBridge.cancelar = cancelarPeloBridge
-        PreRenderService.start(context)
+        if (!PreRenderService.start(context)) {
+            // Recusado em segundo plano: o preparo não roda. Volta ao ocioso (sem estado) e a leitura segue normal.
+            soltarCancelamentoDoBridge()
+            PreRenderBridge.state.value = null
+            return
+        }
 
         preRenderJob = coroutineScope.launch {
             // Identidade deste preparo: o finally só solta o cancelamento se nenhum preparo novo o tiver assumido.
