@@ -86,7 +86,7 @@ class GuidedReadingBarController(
         val esconderMiniPlayer: () -> Unit,
         val obterCaminhoArquivo: () -> String,
         /** A fila "Ler tudo" passou a narrar outro livro: esta tela segue para ele (ver
-         * ReaderActivity.abrirLeitorDoLivroDaFila). */
+         * ReaderSessaoGuiadaController.abrirLeitorDoLivroDaFila). */
         val aoMudarDeLivroNaFila: () -> Unit = {},
         /** "Pré-carregar capítulo" das opções do player. */
         val prepararCapitulo: () -> Unit = {},

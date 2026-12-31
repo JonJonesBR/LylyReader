@@ -250,9 +250,10 @@ class TrocaDeModoNoLeitorTest {
     private fun modeloDe(a: ReaderActivity): ReaderViewModel = ViewModelProvider(a)[ReaderViewModel::class.java]
 
     private fun managerDe(a: ReaderActivity): GuidedPlayerManager? =
-        ReaderActivity::class.java.getDeclaredField("guidedPlayerManager")
+        // A sessão foi para o ReaderSessaoGuiadaController; a Activity só tem o getter.
+        ReaderActivity::class.java.getDeclaredMethod("getGuidedPlayerManager")
             .apply { isAccessible = true }
-            .get(a) as GuidedPlayerManager?
+            .invoke(a) as GuidedPlayerManager?
 
     private fun esperarNaTela(
         controle: ActivityController<ReaderActivity>,

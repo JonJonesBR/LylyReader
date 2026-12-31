@@ -1,7 +1,6 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import com.jonjonesbr.audiobookgen.domain.RegraDaRolagemDoLeitor
-import com.jonjonesbr.audiobookgen.domain.RegraDeReconexaoGuiada
 import com.jonjonesbr.audiobookgen.service.GuidedState
 import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
@@ -15,7 +14,6 @@ import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.marcarComoBotao
 import com.jonjonesbr.audiobookgen.util.limitarLarguraEmTelaAmpla
-import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -71,7 +69,7 @@ class ReaderActivity : BasePlayerActivity() {
          *  NÃO incluindo o arquivo atual — usado pelo botão "Ler tudo" da fila de conversão
          *  (tela Conversões). Quem avança é o GuidedPlayerManager: ele guarda a fila e troca de
          *  livro sozinho, inclusive com a tela apagada. Esta Activity só segue o livro que está
-         *  sendo narrado (ver abrirLeitorDoLivroDaFila). */
+         *  sendo narrado (ver ReaderSessaoGuiadaController.abrirLeitorDoLivroDaFila). */
         const val EXTRA_FILA_SEQUENCIA = "extra_fila_sequencia"
         const val ACAO_CONVERTER = "converter"
         const val ACAO_MANTER_EDICOES = "manter_edicoes"
@@ -123,16 +121,28 @@ class ReaderActivity : BasePlayerActivity() {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> if (uri != null) conversaoController.exportarCapitulosPara(uri) }
 
-    /** Nulo no modo "Ler sem áudio" (o manager nunca é criado). Todo acesso trata o nulo. */
-    private var guidedPlayerManager: GuidedPlayerManager? = null
+    /**
+     * Nulo no modo "Ler sem áudio" (o manager nunca é criado). Todo acesso trata o nulo.
+     * A sessão mora em [sessaoGuiada].
+     */
+    private val guidedPlayerManager: GuidedPlayerManager? get() = sessaoGuiada.manager
     private val somenteLeitura: Boolean by lazy { intent.getBooleanExtra(EXTRA_SOMENTE_LEITURA, false) }
     private var ultimoTextoExibido: List<Paragrafo>? = null
     private var autoStartGuidedTriggered = false
-    private var reconectandoGuided = false
     private var continuarGuiadaTriggered = false
-    // A fila "Ler tudo" já abriu o livro seguinte nesta tela: ela está fechando e não grava mais nada.
-    private var livroTrocadoPelaFila = false
     private val appPrefs by lazy { com.jonjonesbr.audiobookgen.data.AppPrefs(this) }
+
+    // Sessão da leitura guiada: reconexão ao manager vivo, fila "Ler tudo" e troca de livro
+    // (ver ReaderSessaoGuiadaController).
+    private val sessaoGuiada: ReaderSessaoGuiadaController by lazy {
+        ReaderSessaoGuiadaController(
+            activity = this,
+            callbacks = ReaderSessaoGuiadaController.Callbacks(
+                obterCaminhoArquivo = { caminhoArquivo },
+                somenteLeitura = { somenteLeitura },
+            ),
+        )
+    }
 
     // Barra de capítulos, progresso de leitura e painel de capítulos (rb-7). Lazy: só é montado no vincularViews.
     private val capitulosController: ReaderCapitulosController by lazy {
@@ -169,7 +179,7 @@ class ReaderActivity : BasePlayerActivity() {
                 obterBarraGuiada = { guidedReadingBarController },
                 obterIndiceGuiada = { guidedPlayerManager?.state?.value?.index ?: -1 },
                 obterAdapter = { if (::adapter.isInitialized) adapter else null },
-                reconectandoGuiada = { reconectandoGuided },
+                reconectandoGuiada = { sessaoGuiada.reconectando },
                 guiadaIniciaSozinha = {
                     intent.getBooleanExtra(EXTRA_AUTO_START_GUIDED, false) ||
                         intent.getBooleanExtra(EXTRA_CONTINUAR_GUIADA, false)
@@ -251,7 +261,7 @@ class ReaderActivity : BasePlayerActivity() {
                     mostrarMiniPlayer = { reavaliarMiniPlayer() },
                     esconderMiniPlayer = { reavaliarMiniPlayer() },
                     obterCaminhoArquivo = { caminhoArquivo },
-                    aoMudarDeLivroNaFila = { guidedPlayerManager?.let(::abrirLeitorDoLivroDaFila) },
+                    aoMudarDeLivroNaFila = { guidedPlayerManager?.let { sessaoGuiada.abrirLeitorDoLivroDaFila(it) } },
                     prepararCapitulo = { preparoController.abrir() },
                     aoEncerrarGuiada = { rolagemController.aoEncerrarGuiada(it) },
                 ),
@@ -470,7 +480,7 @@ class ReaderActivity : BasePlayerActivity() {
         configurarMiniPlayerBotoes()
 
         caminhoArquivo = intent.getStringExtra(EXTRA_CAMINHO) ?: run { finish(); return }
-        if (redirecionarSeAFilaAvancou(savedInstanceState)) return
+        if (sessaoGuiada.redirecionarSeAFilaAvancou(savedInstanceState?.getLong(STATE_TOKEN_SESSAO_GUIADA, -1L))) return
         // Livro da biblioteca: registra a abertura (ordena "recentes" e alimenta o cartão Continuar).
         lifecycleScope.launch {
             try { com.jonjonesbr.audiobookgen.data.BibliotecaStore.marcarAberto(applicationContext, caminhoArquivo) }
@@ -485,7 +495,12 @@ class ReaderActivity : BasePlayerActivity() {
         // primeiro acesso (configurarGuidedPlayerBotoes()). Se ainda for nulo nesse
         // momento, o lazy fixa null e a barra guiada nunca se conecta ao manager deste livro.
         val pythonUseCase = PythonEngineUseCase(applicationContext)
-        conectarLeituraGuiada(savedInstanceState, tituloCompleto, pythonUseCase)
+        sessaoGuiada.conectar(
+            recriada = savedInstanceState != null,
+            tituloCompleto = tituloCompleto,
+            pythonUseCase = pythonUseCase,
+            filaDaIntent = intent.getStringArrayListExtra(EXTRA_FILA_SEQUENCIA),
+        )
 
         vincularViews()
         configurarRecyclerView()
@@ -515,69 +530,6 @@ class ReaderActivity : BasePlayerActivity() {
         // VIEWMODEL já tem o texto carregado (sobrevive à rotação, não à morte de processo).
         if (viewModel.uiState.value.texto == null) {
             viewModel.carregarArquivo(caminhoArquivo)
-        }
-    }
-
-    /**
-     * Tela recriada de um livro que a fila já deixou para trás: vai para o livro narrado, antes de criar um manager
-     * para o velho. Devolve true quando abriu o livro da fila; o onCreate para aqui.
-     */
-    private fun redirecionarSeAFilaAvancou(savedInstanceState: Bundle?): Boolean {
-        if (savedInstanceState != null && !somenteLeitura) {
-            val sessao = GuidedPlaybackBridge.manager
-            if (sessao != null && savedInstanceState.getLong(STATE_TOKEN_SESSAO_GUIADA, -1L) == sessao.sessionToken &&
-                RegraDeReconexaoGuiada.leitorFicouParaTras(
-                    caminhoArquivo, sessao.caminhoArquivo, sessao.state.value.index, sessao.livrosDeixadosNaFila
-                )
-            ) {
-                abrirLeitorDoLivroDaFila(sessao)
-                return true
-            }
-        }
-        return false
-    }
-
-    /** Liga o manager deste livro (ou reconecta ao que já narra este documento). Fora do modo "Ler sem áudio". */
-    private fun conectarLeituraGuiada(
-        savedInstanceState: Bundle?, tituloCompleto: String, pythonUseCase: PythonEngineUseCase,
-    ) {
-        // Modo "Ler sem áudio": nenhum manager é criado nem conectado (nem o bridge é tocado).
-        if (!somenteLeitura) {
-            // Reconecta ao manager em execução se já houver leitura guiada ativa para ESTE documento
-            // (ex.: usuário voltou ao menu e reabriu pelo indicador/notificação). Senão, cria um novo.
-            // Usa applicationContext para o manager poder sobreviver ao fim desta Activity.
-            // A regra (mesmo documento e index >= 0) fica em RegraDeReconexaoGuiada, testada na JVM.
-            val managerExistente = RegraDeReconexaoGuiada.managerParaReconectar(
-                GuidedPlaybackBridge.manager,
-                { GuidedPlaybackBridge.caminhoArquivo },
-                caminhoArquivo
-            ) { it.state.value.index }
-            val manager: GuidedPlayerManager = if (managerExistente != null) {
-                reconectandoGuided = true
-                managerExistente
-            } else {
-                // A leitura guiada de OUTRO livro continua tocando: só abrir este livro para ler não a interrompe.
-                // Ela é encerrada no primeiro play() deste livro (ver GuidedPlayerManager.play).
-                GuidedPlayerManager(applicationContext, pythonUseCase)
-            }
-            guidedPlayerManager = manager
-            manager.trackName = tituloCompleto
-            manager.caminhoArquivo = caminhoArquivo
-            // Reconectando a uma sessão já ativa: os campos acima foram atualizados diretamente no
-            // manager (sem passar por play()), então republica a mesma escrita atômica no bridge
-            // para não deixar trackName/caminho desalinhados com o token/manager já publicados.
-            if (GuidedPlaybackBridge.manager === manager) {
-                GuidedPlaybackBridge.activate(manager, tituloCompleto, caminhoArquivo)
-            }
-            // Fila "Ler tudo": a intent traz os próximos livros. Girando com a guiada tocando, vale a fila que o
-            // manager já andou (a da intent original está desatualizada); abrindo de novo pela fila, vale a da intent.
-            val filaDaIntent = intent.getStringArrayListExtra(EXTRA_FILA_SEQUENCIA)
-            val usaFila = RegraDeReconexaoGuiada.usaFilaDaIntent(
-                temFila = filaDaIntent != null,
-                recriada = savedInstanceState != null,
-                reconectando = reconectandoGuided,
-            )
-            if (usaFila) filaDaIntent?.let { manager.filaSequencia = it.toList() }
         }
     }
 
@@ -631,7 +583,7 @@ class ReaderActivity : BasePlayerActivity() {
         // Livro já trocado pela fila: o manager gravou a posição final do livro concluído;
         // esta tela não grava por cima.
         if (::adapter.isInitialized && retornoController.trocandoModo) return
-        if (!livroTrocadoPelaFila && ::recyclerView.isInitialized && caminhoArquivo.isNotEmpty()) {
+        if (!sessaoGuiada.livroTrocadoPelaFila && ::recyclerView.isInitialized && caminhoArquivo.isNotEmpty()) {
             rolagemController.paragrafoParaSalvar()
                 ?.let {
                     // Total de parágrafos: dá a porcentagem lida (progresso = scroll / total) na biblioteca.
@@ -811,7 +763,9 @@ class ReaderActivity : BasePlayerActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 val filtro = FiltroDeProgresso()
                 viewModel.uiState.collect { state ->
-                    if (filtro.soProgresso(state) && !guiadaEmOutroLivro() && adapter.modo == AdapterModo.LEITURA) {
+                    if (filtro.soProgresso(state) && !sessaoGuiada.guiadaEmOutroLivro() &&
+                        adapter.modo == AdapterModo.LEITURA
+                    ) {
                         adapter.atualizarProgresso(state.progressPct)
                     } else atualizarUI(state)
                 }
@@ -821,8 +775,8 @@ class ReaderActivity : BasePlayerActivity() {
 
     private fun atualizarUI(state: ReaderUiState) {
         // A fila já narra outro livro: esta tela não pode entregar o texto dela ao manager (setParagraphs).
-        if (guiadaEmOutroLivro()) {
-            guidedPlayerManager?.let(::abrirLeitorDoLivroDaFila)
+        if (sessaoGuiada.guiadaEmOutroLivro()) {
+            guidedPlayerManager?.let { sessaoGuiada.abrirLeitorDoLivroDaFila(it) }
             return
         }
 
@@ -881,7 +835,7 @@ class ReaderActivity : BasePlayerActivity() {
                 continuar = intent.getBooleanExtra(EXTRA_CONTINUAR_GUIADA, false),
             ),
             jaResolvidos = InicioDaGuiada(autoStartGuidedTriggered, continuarGuiadaTriggered),
-            reconectando = reconectandoGuided && !intent.hasExtra(EXTRA_INICIO_EXPLICITO),
+            reconectando = sessaoGuiada.reconectando && !intent.hasExtra(EXTRA_INICIO_EXPLICITO),
         )
         if (decisao.abrirDialogo) {
             autoStartGuidedTriggered = true
@@ -894,36 +848,6 @@ class ReaderActivity : BasePlayerActivity() {
             val inicio = intent.inicioDaNarracao(texto) { appPrefs.posicaoLeitura(caminhoArquivo, -1) }
             controlador.iniciarSozinha(inicio, exigirMesmoParagrafo = explicito)
         }
-    }
-
-    /**
-     * A guiada (fila "Ler tudo") narra outro livro: a tela deste livro cede o lugar ao livro que está sendo narrado.
-     */
-    private fun guiadaEmOutroLivro(): Boolean {
-        val caminhoDaGuiada = guidedPlayerManager?.caminhoArquivo ?: return false
-        return caminhoDaGuiada.isNotEmpty() && caminhoDaGuiada != caminhoArquivo
-    }
-
-    /**
-     * Fecha esta tela e abre o livro que o manager está narrando, com o restante da fila. A nova tela reconecta ao
-     * manager vivo (mesmo documento e index >= 0), então não recomeça a leitura: só mostra o livro atual.
-     * Chamado só com a tela visível ou ao voltar a ela, nunca em segundo plano (o Android bloqueia abrir tela de lá).
-     */
-    private fun abrirLeitorDoLivroDaFila(manager: GuidedPlayerManager) {
-        if (livroTrocadoPelaFila || isFinishing) return
-        livroTrocadoPelaFila = true
-        val proximaIntent = Intent(this, ReaderActivity::class.java)
-            .putExtra(EXTRA_CAMINHO, manager.caminhoArquivo)
-            .putStringArrayListExtra(EXTRA_FILA_SEQUENCIA, ArrayList(manager.filaSequencia))
-        // BUG REAL (relatado pelo usuário): ReaderActivity é `launchMode="singleTop"` — como
-        // esta Activity É a instância no topo da pilha, startActivity() ANTES de finish()
-        // fazia o Android tratar como "reentrega de intent" (onNewIntent, não implementado
-        // aqui) em vez de abrir o próximo livro. finish() PRIMEIRO marca esta instância como
-        // finalizando antes do startActivity() seguinte resolver — o sistema já não a considera
-        // "topo da pilha" e cria uma instância nova de verdade (com onCreate rodando do zero
-        // pro novo caminho), como esperado.
-        finish()
-        startActivity(proximaIntent)
     }
 
     /** Extraído de [atualizarUI] (modo do adapter + atualização). O modo vem do cálculo da tela ([modoAdapter]). */
