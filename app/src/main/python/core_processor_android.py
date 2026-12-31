@@ -631,7 +631,7 @@ def _montar_capitulos_info(texto: str, chunk_limite: int):
 
     Retorna (capitulos_info, limites_chunks, total_chunks_estimado, total_caps) quando há
     mais de um capítulo detectável, ou None caso contrário. Usado para (a) progresso por
-    capítulo no callback e (b) chapter marks no MP3 (via adicionar_chapter_marks).
+    capítulo no callback e (b) chapter marks no MP3 (via adicionar_metadados_e_capitulos_mp3).
     """
     capitulos = dividir_em_capitulos(texto)
     total_caps = len(capitulos)
@@ -871,7 +871,7 @@ def _calcular_timestamps_capitulos(
     """
     Calcula os timestamps reais de cada capítulo (posição dos chunks: ver `_inicios_dos_chunks`).
     Retorna lista de {"titulo", "inicio_ms", "fim_ms"} pronta para
-    adicionar_chapter_marks().
+    adicionar_metadados_e_capitulos_mp3().
     """
     inicios = _inicios_dos_chunks(temp_files, arquivos_validos, saida_mp3, duracoes_ms, pausas_apos)
     return _capitulos_na_linha_do_tempo(capitulos_info, temp_files, inicios)

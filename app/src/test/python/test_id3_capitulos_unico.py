@@ -50,25 +50,16 @@ class AdicionarMetadadosECapitulosTest(unittest.TestCase):
     def _arquivo(self, nome: str) -> str:
         return gravar(os.path.join(self.pasta, nome), self.dados)
 
-    def test_gravacao_unica_produz_as_mesmas_tags_que_as_duas_funcoes_antigas(self):
-        a = self._arquivo("separado.mp3")
+    def test_gravacao_unica_grava_metadados_e_capitulos(self):
         b = self._arquivo("combinado.mp3")
-        self.assertTrue(tts.adicionar_metadados_mp3(a, titulo="Livro", album="Livro"))
-        self.assertTrue(tts.adicionar_chapter_marks(a, CAPITULOS))
         self.assertTrue(tts.adicionar_metadados_e_capitulos_mp3(
             b, titulo="Livro", album="Livro", capitulos=CAPITULOS,
         ))
-        self.assertEqual(_resumo_tags(a), _resumo_tags(b))
         self.assertIn("CTOC:toc", _resumo_tags(b))
         self.assertIn("CHAP:ch1", _resumo_tags(b))
 
-    def test_combinada_grava_o_arquivo_uma_vez_e_as_antigas_duas(self):
-        a = self._arquivo("separado.mp3")
+    def test_com_capitulos_grava_o_arquivo_uma_vez(self):
         b = self._arquivo("combinado.mp3")
-        with patch.object(ID3, "save", autospec=True, side_effect=ID3.save) as salvar:
-            tts.adicionar_metadados_mp3(a, titulo="Livro")
-            tts.adicionar_chapter_marks(a, CAPITULOS)
-            self.assertEqual(2, salvar.call_count)
         with patch.object(ID3, "save", autospec=True, side_effect=ID3.save) as salvar:
             tts.adicionar_metadados_e_capitulos_mp3(b, titulo="Livro", capitulos=CAPITULOS)
             self.assertEqual(1, salvar.call_count)

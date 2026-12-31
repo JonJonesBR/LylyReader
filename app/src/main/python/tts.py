@@ -2108,49 +2108,13 @@ def _padding_id3(info) -> int:
     return max(info.get_default_padding(), _ID3_PADDING_MINIMO)
 
 
-def adicionar_metadados_mp3(
-    filepath: str, titulo: str = "", artista: str = "LylyReader",
-    album: str = "Audiobook", genero: str = "Audiobook", comentario: str = "",
-    capa_bytes: bytes = None, marcador: str = "",
-):
-    try:
-        # WAV disfarçado de .mp3 (Gemini sem FFmpeg): ID3 corromperia o RIFF header
-        with open(filepath, 'rb') as _f:
-            if _f.read(4) == b'RIFF':
-                return False
-        tags = _carregar_tags_mp3(filepath)
-        _aplicar_metadados(tags, titulo, artista, album, genero, comentario, capa_bytes, marcador)
-        tags.save(filepath)
-        return True
-    except Exception as e:
-        logger.warning(f"Falha ao adicionar metadados: {e}")
-        return False
-
-
-def adicionar_chapter_marks(filepath: str, capitulos: list) -> bool:
-    if not capitulos:
-        return False
-    try:
-        # WAV disfarçado de .mp3: pula chapter marks (ID3 corromperia o RIFF header)
-        with open(filepath, 'rb') as _f:
-            if _f.read(4) == b'RIFF':
-                return False
-        tags = _carregar_tags_mp3(filepath)
-        _aplicar_capitulos(tags, capitulos)
-        tags.save(filepath)
-        return True
-    except Exception as e:
-        logger.warning(f"Falha ao adicionar chapter marks: {e}")
-        return False
-
-
 def adicionar_metadados_e_capitulos_mp3(
     filepath: str, titulo: str = "", artista: str = "LylyReader",
     album: str = "Audiobook", genero: str = "Audiobook", comentario: str = "",
     capa_bytes: bytes = None, capitulos: list = None, marcador: str = "",
 ) -> bool:
     """Grava metadados e chapter marks numa única passada de tags (P3.4): o arquivo inteiro é
-    reescrito uma vez, e não duas, como ocorria com adicionar_metadados_mp3 + adicionar_chapter_marks.
+    reescrito uma vez, e não duas.
     Sem capítulos, grava só os metadados. Reserva padding (_padding_id3) para updates futuros.
     Com `marcador`, grava-o no compositor (TCOM); vazio não grava nada.
     WAV disfarçado de .mp3 é ignorado (não recebe ID3)."""
