@@ -538,7 +538,7 @@
     <string name="help_queue_step3">Open Conversions (⋮ menu on the Audiobooks tab, or the Generating card). The queue is below what is being generated: drag the handle to change the order</string>
     <string name="help_queue_step4">Tap \"Start the queue\": the app generates one by one and notifies when done. \"Read all\" reads the queue in guided reading, and the ⋮ at the top clears the queue</string>
     <string name="help_settings_title">Customizing the app</string>
-    <string name="help_settings_step1">Voices: on the book screen, tap Change to pick a voice. Groups: Recommended offline (Phonon — best currently for guided reading and audiobooks), Extra offline (Supertonic, Kokoro, Pocket, Piper), On the device (Android voices) or Online (Edge, Gemini, ElevenLabs)</string>
+    <string name="help_settings_step1">Voices: on the book screen, tap Change to pick a voice. Groups: Recommended offline (Phonon — best currently for guided reading and audiobooks), Extra offline (Supertonic, Paradee, Pocket, Piper), On the device (Android voices) or Online (Edge, Gemini, ElevenLabs)</string>
     <string name="help_settings_step2">Voice and speed: adjust on the book screen, in Generate audiobook</string>
     <string name="help_settings_step3">Output folder: in Generate audiobook › Advanced options, choose where the MP3 files are saved</string>
     <string name="help_settings_step4">In Settings: Sound has pauses and voice pitch; Data makes backups and frees up space</string>
@@ -771,7 +771,7 @@
 
     <!-- Vozes Offline Settings Section -->
     <string name="label_vozes_offline">Offline Voices</string>
-    <string name="desc_vozes_offline">Voice model packages downloaded for offline use (Phonon — recommended for guided reading and audiobooks, Supertonic, Kokoro, Pocket TTS, Piper). Removing one frees up storage but requires a new download.</string>
+    <string name="desc_vozes_offline">Voice model packages downloaded for offline use (Phonon — recommended for guided reading and audiobooks, Supertonic, Paradee, Pocket TTS, Piper). Removing one frees up storage but requires a new download.</string>
     <string name="pacote_offline_baixar">Download</string>
     <string name="pacote_offline_apagar">Delete</string>
     <string name="pacote_offline_nao_baixado">Not downloaded · ~%1$dMB</string>
@@ -1753,7 +1753,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     </plurals>
     <!-- Ajuda: vozes, pronúncia e recursos da leitura -->
     <string name="help_voices_title">Voices</string>
-    <string name="help_voices_step1">Online voices (Edge, Gemini, ElevenLabs) need internet; offline voices (Phonon — best currently for guided reading and audiobooks, plus Supertonic, Kokoro, Piper, Pocket) are downloaded once in the Downloads tab and work without internet</string>
+    <string name="help_voices_step1">Online voices (Edge, Gemini, ElevenLabs) need internet; offline voices (Phonon — best currently for guided reading and audiobooks, plus Supertonic, Paradee, Piper, Pocket) are downloaded once in the Downloads tab and work without internet</string>
     <string name="help_voices_step2">Each book can have its own voice: on the book screen, tap Change. During guided reading, the microphone button changes the voice without stopping</string>
     <string name="help_voices_step3">Create a voice from a recording: in the voice picker, tap \"Clone my voice\", or go to Downloads › Create cloned voice</string>
     <string name="help_voices_step4">To free up space, tap the trash can next to a downloaded voice in the voice picker or in Downloads</string>
@@ -1863,7 +1863,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_motor_sub">Voices on the device or over the internet</string>
     <string name="aj_motor_intro">The text being read is sent to the chosen service, except for offline and on-device voices.</string>
     <string name="aj_motor_nome_onnx">Supertonic</string>
-    <string name="aj_motor_nome_kokoro">Kokoro</string>
+    <string name="aj_motor_nome_kokoro">Paradee and Piper</string>
     <string name="aj_motor_nome_pocket">Pocket</string>
     <string name="aj_motor_nome_android">Android voices</string>
     <string name="aj_motor_nome_edge">Microsoft Edge</string>
@@ -1925,7 +1925,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="piper_variacao_padrao">Default</string>
     <string name="piper_variacao_viva">Lively</string>
     <string name="piper_variacao_bem_viva">Very lively</string>
-    <string name="aj_grupo_kokoro">Kokoro</string>
+    <string name="aj_grupo_kokoro">Paradee and Piper</string>
     <string name="aj_pocket_expr_titulo">Expressiveness</string>
     <string name="aj_pocket_expr_desc">Higher: livelier, more varied intonation, with a greater risk of small glitches. Lower: calmer and steadier.</string>
     <string name="aj_kokoro_vozes_titulo">How many voices at once</string>

@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/85d1265c-99d0-4d1c-a38f-a593696509f6
 ## Destacados
 
 - **Audiolibro de cualquier libro:** importa un archivo o busca libros gratuitos de dominio público (Proyecto Gutenberg, Wikisource, Internet Archive) sin salir de la app.
-- **Voces neuronales, en línea y sin conexión:** Edge, Gemini, ElevenLabs, Azure Speech y servidores compatibles con OpenAI en línea/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee/Kokoro, Piper, Tiny-Voca, KittenTTS 2 y voces del sistema Android sin conexión, en el propio dispositivo.
+- **Voces neuronales, en línea y sin conexión:** Edge, Gemini, ElevenLabs, Azure Speech y servidores compatibles con OpenAI en línea/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee, Piper, Tiny-Voca, KittenTTS 2 y voces del sistema Android sin conexión, en el propio dispositivo.
 - **Lectura guiada:** el texto sigue la narración frase a frase, sigue sonando en segundo plano y retoma donde lo dejaste.
 - **Cola de conversiones:** convierte varios libros seguidos; la cola sigue aunque cierres la app.
 - **Voz por libro y presets de reparto:** cada libro guarda su voz, velocidad y tono, puedes asignar voces y perfiles de timbre a los personajes y exportar/importar presets ligeros del reparto en JSON.
@@ -55,7 +55,7 @@ https://github.com/user-attachments/assets/85d1265c-99d0-4d1c-a38f-a593696509f6
 - Los libros con voces de personajes usan esas voces también en las conversiones de la cola y de la biblioteca, no solo en la lectura guiada, y puedes exportar o importar presets ligeros del reparto en JSON (referencias de voz y ajustes de tono/agudos/velocidad, sin pesos de modelos).
 - **Comprobar cómo se leerá el texto:** antes de convertir, mira qué cambia (números, abreviaturas, siglas y tus pronunciaciones) para la voz elegida.
 - Cada libro mantiene su voz, velocidad y tono; puedes escuchar una muestra de la voz antes de una conversión larga.
-- Las muestras de voz vienen dentro de la app: fragmentos cortos de las voces Supertonic, Kokoro y Piper suenan sin descargar el paquete de voz.
+- Las muestras de voz vienen dentro de la app: fragmentos cortos de las voces Supertonic, Paradee y Piper suenan sin descargar el paquete de voz.
 - Exporta el audiolibro en MP3, los capítulos en .txt o el audiolibro como video MP4 (dividido en partes para YouTube). Si el EPUB tiene portada, la app la incluye en el MP3.
 - Reproducción con continuación donde la dejaste, temporizador con desvanecimiento, retroceso automático, reproducción en segundo plano y controles en la notificación.
 - Cambio de capítulo desde la notificación, controles Bluetooth, relojes y **Android Auto**.
@@ -96,7 +96,7 @@ Las voces en línea gratuitas vienen de Microsoft Edge TTS. También puedes cone
 | MOSS Nano PT-BR | Portugués de Brasil | Motor nativo C++/NEON con 4 voces nativas, paquete Iasmin y clonación de voz local |
 | Pocket TTS 3.3 | Portugués de Brasil, inglés, español | Presets públicos fijos y clonación de voz opcional en el dispositivo |
 | Phonon | Portugués de Brasil, inglés, español | Voces neuronales ligeras sin conexión |
-| Paradee-8M / Kokoro (Sherpa-ONNX) | Portugués de Brasil, inglés (EE. UU./Reino Unido), español | Paquetes compactos Paradee-8M (~9–17 MB) y Sherpa-ONNX/Kokoro |
+| Paradee-8M / Piper (Sherpa-ONNX) | Portugués de Brasil, inglés (EE. UU./Reino Unido), español | Paquetes compactos Paradee-8M (~9–17 MB) y Sherpa-ONNX/Piper |
 | Tiny-Voca y KittenTTS 2 | Portugués de Brasil (Tiny-Voca), inglés (KittenTTS 2 Pico/Nano) | Modelos ultraligeros para síntesis rápida en CPU |
 | Piper | Portugués (Helena, Cadu, Edresson, Faber, Jeff, Dii, Miro), inglés (Norman, LJSpeech), español (Claude) | La licencia varía según la voz; Dii y Miro son CC BY-NC-SA |
 | Voces del sistema Android | Según el motor instalado | Cero MB extra; usa motores ya instalados en el dispositivo (Google TTS, Vocalizer, etc.) |

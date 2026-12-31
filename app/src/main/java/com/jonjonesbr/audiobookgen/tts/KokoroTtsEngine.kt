@@ -233,12 +233,12 @@ class KokoroTtsEngine(
             }
             val params = kokoroVoiceParams(voiceId)
             if (params == null) {
-                val msg = "Voice ID '$voiceId' não reconhecido pelo motor Kokoro."
+                val msg = "Voice ID '$voiceId' não reconhecido pelo motor de voz."
                 Log.w(TAG, msg)
                 return@withContext Result.failure(IllegalArgumentException(msg))
             }
             if (!isModelDownloaded(voiceId)) {
-                val msg = "Modelo Kokoro não baixado. Acesse Configurações → Vozes Offline."
+                val msg = "Modelo de voz não baixado. Acesse Configurações → Vozes Offline."
                 Log.w(TAG, msg)
                 return@withContext Result.failure(IllegalStateException(msg))
             }
@@ -252,7 +252,7 @@ class KokoroTtsEngine(
 
             val engine = engine()
             if (engine == null) {
-                val msg = lastChunkErrorReason ?: "falha ao inicializar o motor Kokoro"
+                val msg = lastChunkErrorReason ?: "falha ao inicializar o motor de voz"
                 return@withContext Result.failure(RuntimeException(msg))
             }
 

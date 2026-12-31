@@ -79,7 +79,7 @@ class ElevenLabsTtsEngine {
     private fun sintetizarCom(modelo: String, pedido: Pedido) {
         val conn = abrirConexao(pedido.voiceId, pedido.apiKey)
         enviarCorpo(conn, modelo, pedido.texto, pedido.ritmo)
-        verificarResposta(conn)?.let { throw it }
+        verificarResposta(conn, pedido.apiKey)?.let { throw it }
         salvarAudio(conn, pedido.outFile)
     }
 
@@ -108,10 +108,10 @@ class ElevenLabsTtsEngine {
         conn.outputStream.use { it.write(payload) }
     }
 
-    private fun verificarResposta(conn: HttpURLConnection): IOException? {
+    private fun verificarResposta(conn: HttpURLConnection, apiKey: String): IOException? {
         val code = conn.responseCode
         if (code == HttpURLConnection.HTTP_OK) return null
-        val erro = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+        val erro = lerCorpoDeErroHttp(conn.errorStream, apiKey)
         return ErroHttp(code, "elevenlabs http $code: $erro")
     }
 

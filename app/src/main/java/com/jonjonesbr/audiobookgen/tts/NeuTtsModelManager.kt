@@ -216,15 +216,18 @@ internal object NeuTtsModelManager {
     private fun importarUmArquivo(ctx: Context, uri: Uri, nome: String) {
         val destino = File(pastaDoModelo(ctx), nome)
         val temp = File(pastaDoModelo(ctx), "$nome.import")
-        copiarUriParaTemp(ctx, uri, nome, temp)
-        if (nome.endsWith(".gguf") && !NeuTtsDownloader.validarCabecalhoGguf(temp)) {
+        try {
+            copiarUriParaTemp(ctx, uri, nome, temp)
+            if (nome.endsWith(".gguf") && !NeuTtsDownloader.validarCabecalhoGguf(temp)) {
+                throw IOException("Arquivo $nome não é um modelo GGUF válido.")
+            }
+            if (destino.exists()) destino.delete()
+            if (!temp.renameTo(destino)) {
+                throw IOException("Não foi possível salvar $nome no armazenamento do app.")
+            }
+        } finally {
+            // Qualquer falha (cópia, cabeçalho ou rename) apaga o temporário; depois do rename ele já não existe.
             temp.delete()
-            throw IOException("Arquivo $nome não é um modelo GGUF válido.")
-        }
-        if (destino.exists()) destino.delete()
-        if (!temp.renameTo(destino)) {
-            temp.delete()
-            throw IOException("Não foi possível salvar $nome no armazenamento do app.")
         }
     }
 

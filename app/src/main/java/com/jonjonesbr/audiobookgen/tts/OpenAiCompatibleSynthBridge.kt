@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
+import com.jonjonesbr.audiobookgen.util.ocultarSegredos
 import java.io.File
 
 /** Ponte Python para síntese compatível com OpenAI na conversão, com cache compartilhado com a guiada. */
@@ -38,7 +39,7 @@ object OpenAiCompatibleSynthBridge {
             val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, text, File(outPath)) { temporary ->
                 val result = engine.synthesizeSync(text, voiceId, config, ritmo, temporary)
                 if (result.isFailure) {
-                    ultimoMotivo = result.exceptionOrNull()?.message ?: "motivo desconhecido"
+                    ultimoMotivo = ocultarSegredos(result.exceptionOrNull()?.message ?: "motivo desconhecido")
                 }
                 result.isSuccess
             }
@@ -49,8 +50,10 @@ object OpenAiCompatibleSynthBridge {
             }
             ok
         } catch (t: Throwable) {
-            ultimoMotivo = t.message ?: "motivo desconhecido"
-            Log.e(TAG, "Erro na síntese ($voiceId): ${t.message}", t)
+            // Sem o Throwable no log: a mensagem dele pode trazer a chave da API, então passa por ocultarSegredos.
+            val motivo = ocultarSegredos(t.message ?: t.javaClass.simpleName)
+            ultimoMotivo = motivo
+            Log.e(TAG, "Erro na síntese ($voiceId): $motivo")
             false
         }
     }

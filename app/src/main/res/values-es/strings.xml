@@ -543,7 +543,7 @@
     <string name="help_queue_step3">Abre Conversiones (menú ⋮ de la pestaña Audiolibros, o la tarjeta de generación). La cola queda debajo de lo que se está generando: arrastra el asa para cambiar el orden</string>
     <string name="help_queue_step4">Toca \"Iniciar la cola\": la app genera uno por uno y avisa al terminar. \"Leer todo\" lee la cola en lectura guiada, y el ⋮ de arriba limpia la cola</string>
     <string name="help_settings_title">Personalizando la app</string>
-    <string name="help_settings_step1">Voces: en la pantalla del libro, toca Cambiar para elegir una voz. Categorías: Sin conexión recomendada (Phonon — las mejores actualmente para lectura guiada y audiolibros), Extras sin conexión (Supertonic, Kokoro, Pocket, Piper), En el dispositivo (voces de Android) o En línea (Edge, Gemini, ElevenLabs)</string>
+    <string name="help_settings_step1">Voces: en la pantalla del libro, toca Cambiar para elegir una voz. Categorías: Sin conexión recomendada (Phonon — las mejores actualmente para lectura guiada y audiolibros), Extras sin conexión (Supertonic, Paradee, Pocket, Piper), En el dispositivo (voces de Android) o En línea (Edge, Gemini, ElevenLabs)</string>
     <string name="help_settings_step2">Voz y velocidad: ajusta en la pantalla del libro, en Generar audiolibro</string>
     <string name="help_settings_step3">Carpeta de salida: en Generar audiolibro › Opciones avanzadas, elige dónde se guardan los MP3</string>
     <string name="help_settings_step4">En Ajustes: Sonido tiene pausas y tono de la voz; Datos hace copias y libera espacio</string>
@@ -751,7 +751,7 @@
 
     <!-- Vozes Offline Settings Section -->
     <string name="label_vozes_offline">Voces sin Conexión</string>
-    <string name="desc_vozes_offline">Paquetes de voz descargados para uso sin conexión (Phonon — recomendadas para lectura guiada y audiolibros, Supertonic, Kokoro, Pocket TTS y Piper). Eliminar uno libera espacio, pero requiere una nueva descarga.</string>
+    <string name="desc_vozes_offline">Paquetes de voz descargados para uso sin conexión (Phonon — recomendadas para lectura guiada y audiolibros, Supertonic, Paradee, Pocket TTS y Piper). Eliminar uno libera espacio, pero requiere una nueva descarga.</string>
     <string name="pacote_offline_baixar">Descargar</string>
     <string name="pacote_offline_apagar">Eliminar</string>
     <string name="pacote_offline_nao_baixado">No descargado · ~%1$dMB</string>
@@ -1746,7 +1746,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     </plurals>
     <!-- Ajuda: vozes, pronúncia e recursos da leitura -->
     <string name="help_voices_title">Voces</string>
-    <string name="help_voices_step1">Las voces en línea (Edge, Gemini, ElevenLabs) necesitan internet; las sin conexión (Phonon — las mejores actualmente para lectura guiada y audiolibros, además de Supertonic, Kokoro, Piper y Pocket) se descargan una vez en la pestaña Descargas y funcionan sin internet</string>
+    <string name="help_voices_step1">Las voces en línea (Edge, Gemini, ElevenLabs) necesitan internet; las sin conexión (Phonon — las mejores actualmente para lectura guiada y audiolibros, además de Supertonic, Paradee, Piper y Pocket) se descargan una vez en la pestaña Descargas y funcionan sin internet</string>
     <string name="help_voices_step2">Cada libro puede tener su voz: en la pantalla del libro, toca Cambiar. En la lectura guiada, el botón del micrófono cambia la voz sin parar</string>
     <string name="help_voices_step3">Crea una voz a partir de una grabación: en el selector de voces, toca \"Clonar mi voz\", o ve a Descargas › Crear voz clonada</string>
     <string name="help_voices_step4">Para liberar espacio, toca la papelera junto a una voz descargada, en el selector de voces o en Descargas</string>
@@ -1856,7 +1856,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="aj_motor_sub">Voces en el dispositivo o por internet</string>
     <string name="aj_motor_intro">El texto que se lee se envía al servicio elegido, excepto en las voces offline y del dispositivo.</string>
     <string name="aj_motor_nome_onnx">Supertonic</string>
-    <string name="aj_motor_nome_kokoro">Kokoro</string>
+    <string name="aj_motor_nome_kokoro">Paradee y Piper</string>
     <string name="aj_motor_nome_pocket">Pocket</string>
     <string name="aj_motor_nome_android">Voces de Android</string>
     <string name="aj_motor_nome_edge">Microsoft Edge</string>
@@ -1918,7 +1918,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="piper_variacao_padrao">Predeterminada</string>
     <string name="piper_variacao_viva">Viva</string>
     <string name="piper_variacao_bem_viva">Muy viva</string>
-    <string name="aj_grupo_kokoro">Kokoro</string>
+    <string name="aj_grupo_kokoro">Paradee y Piper</string>
     <string name="aj_pocket_expr_titulo">Expresividad</string>
     <string name="aj_pocket_expr_desc">Más alta: entonación más viva y variada, con más riesgo de pequeños fallos. Más baja: más contenida y estable.</string>
     <string name="aj_kokoro_vozes_titulo">Cuántas voces a la vez</string>
