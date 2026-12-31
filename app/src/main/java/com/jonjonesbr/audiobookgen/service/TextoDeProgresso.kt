@@ -7,6 +7,7 @@ import com.jonjonesbr.audiobookgen.domain.ProgressoDaConversao
 import com.jonjonesbr.audiobookgen.domain.ProgressoEstruturado
 import com.jonjonesbr.audiobookgen.domain.TempoRestante
 import com.jonjonesbr.audiobookgen.util.formatarDuracao
+import com.jonjonesbr.audiobookgen.util.tamanhoMbParaExibir
 
 /**
  * Frase de progresso no idioma do app ("18% · faltam cerca de 2 min"), montada a partir dos números que o Python manda.
@@ -39,7 +40,7 @@ object TextoDeProgresso {
             "pronto" -> context.getString(
                 R.string.conv_etapa_pronto,
                 formatarDuracao(inteiro("duracao_s") * MS_POR_SEGUNDO),
-                valores["tamanho_mb"].orEmpty(),
+                tamanhoMbParaExibir(valores["tamanho_mb"].orEmpty(), context.resources.configuration.locales[0]),
             )
             "resumo" -> resumo(context, valores)
             else -> textoSemValores(context, etapa.nome)
