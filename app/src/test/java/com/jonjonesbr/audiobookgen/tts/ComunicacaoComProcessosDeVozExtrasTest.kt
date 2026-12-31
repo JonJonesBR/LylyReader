@@ -2,6 +2,9 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -13,6 +16,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+private const val CHAMADAS_SIMULTANEAS = 3
+private const val DURACAO_FALSA_MS = 30L
 
 /**
  * Casos do processo isolado que dependem de mais de um motor ou só do NeuTTS (criação de voz).
@@ -53,6 +60,34 @@ class ComunicacaoComProcessosDeVozExtrasTest {
         assertEquals("[Paradee] vínculo ocioso não foi solto", 0, contexto.vivosDe(paradee.classe))
         assertEquals("[Phonon] vínculo não ficou vivo", 1, contexto.vivosDe(phonon.classe))
         soltarNoTeste(contexto, phonon)
+    }
+
+    /** Duas chamadas ao mesmo tempo no mesmo motor: a segunda espera a primeira terminar. */
+    @Test
+    fun `chamadas simultaneas no mesmo motor sintetizam uma por vez`() {
+        for (motor in motoresDeTeste()) {
+            val emCurso = AtomicInteger(0)
+            val maximo = AtomicInteger(0)
+            servico.resposta = {
+                val agora = emCurso.incrementAndGet()
+                maximo.accumulateAndGet(agora) { a, b -> maxOf(a, b) }
+                Thread.sleep(DURACAO_FALSA_MS)
+                emCurso.decrementAndGet()
+                ""
+            }
+            val antes = contexto.vinculosFeitos
+            val erros = runBlocking {
+                withTimeout(TIMEOUT_DE_TESTE_MS) {
+                    List(CHAMADAS_SIMULTANEAS) {
+                        async(Dispatchers.IO) { motor.sintetizar(contexto, ARQUIVO_DE_TESTE) }
+                    }.awaitAll()
+                }
+            }
+            assertEquals("[${motor.nome}] alguma síntese falhou", emptyList<String>(), erros.filterNotNull())
+            assertEquals("[${motor.nome}] sintetizou em paralelo", 1, maximo.get())
+            assertEquals("[${motor.nome}] vinculou mais de uma vez", 1, contexto.vinculosFeitos - antes)
+            soltarNoTeste(contexto, motor)
+        }
     }
 
     /** Criação de voz é exclusiva do NeuTTS: morte, prefixos WARN/ERR e religação. */

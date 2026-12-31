@@ -1,97 +1,44 @@
 package com.jonjonesbr.audiobookgen.tts
 
-import android.app.Service
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.IBinder
 import android.util.Log
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /** Motor Paradee (espeak-ng + ONNX Runtime) hospedado no processo `:paradee`, fora da UI e do player. */
-class ParadeeSynthService : Service() {
-    private val trava = ReentrantLock()
-    private val activeCalls = AtomicInteger(0)
-
+class ParadeeSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
     // Uma sessão ONNX por voz, em ordem de uso (LRU): passando de MAX_SESSOES, a menos usada é fechada.
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
     private var vozEspeakAtual: String? = null
-    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
-        if (sessoes.isNotEmpty()) {
-            sessoes.values.forEach { NativeParadee.fecharSessao(it) }
-            sessoes.clear()
-            Log.i(TAG, "Sessões Paradee ociosas liberadas para devolver memória")
-        }
-    }
-
-    // Primeiro plano do processo (rb-36): entra na primeira síntese e sai 60 s depois da última.
-    private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
     private val binder = object : IParadeeSynthService.Stub() {
-        @Suppress("TooGenericExceptionCaught")
         override fun synthesize(
             text: String,
             voiceId: String,
             outPath: String,
             speed: Float,
             paraReproducao: Boolean
-        ): String {
-            activeCalls.incrementAndGet()
-            val cancelarVigia = vigiarSintese(this@ParadeeSynthService)
-            motor.comecar(paraReproducao)
-            return try {
-                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath, speed) } }
-                ""
-            } catch (error: ErroDeSintese) {
-                error.message.orEmpty()
-            } catch (error: Throwable) {
-                Log.e(TAG, "Paradee synthesis failed (voice=$voiceId): ${error.message}", error)
-                error.message ?: error.javaClass.simpleName
-            } finally {
-                cancelarVigia()
-                motor.terminar()
-                if (activeCalls.decrementAndGet() == 0) {
-                    trava.withLock {
-                        if (sessoes.isNotEmpty()) alivio.agendar()
-                    }
-                }
-            }
+        ): String = executar(paraReproducao, "síntese Paradee (voz=$voiceId)") {
+            sintetizarNoMotor(text, voiceId, outPath, speed)
+            ""
         }
     }
+
+    override val nomeParaLog = TAG
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    // Android 15+: limite de tempo do dataSync atingido. Sai do primeiro plano sem parar o serviço.
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        motor.aoTimeout()
+    override fun temModeloCarregado(): Boolean = sessoes.isNotEmpty()
+
+    override fun liberarModelo() {
+        sessoes.values.forEach { NativeParadee.fecharSessao(it) }
+        sessoes.clear()
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        alivio.aoTrimMemory(level)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onLowMemory() {
-        super.onLowMemory()
-        alivio.liberarSeOciosoAgora()
-    }
-
-    override fun onDestroy() {
-        motor.encerrar()
-        alivio.cancelar()
-        trava.withLock {
-            sessoes.values.forEach { NativeParadee.fecharSessao(it) }
-            sessoes.clear()
-        }
-        super.onDestroy()
-    }
-
-    /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSintese]. */
+    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
-        alivio.cancelar()
+        cancelarAlivio()
         val spec = ParadeeVozes.spec(voiceId) ?: throw ErroDeSintese("voz Paradee não reconhecida: $voiceId")
         if (spec.arquivo !in sessoes && !ParadeeModelManager.isReady(this, spec.pacoteId)) {
             throw ErroDeSintese("pacote Paradee não está instalado")
@@ -191,6 +138,3 @@ private fun conferirSaidaParadee(output: File) {
         throw ErroDeSintese("WAV Paradee inválido (size=${output.length()})")
     }
 }
-
-/** Erro esperado da síntese: a mensagem vai ao cliente como texto de erro. */
-private class ErroDeSintese(mensagem: String) : Exception(mensagem)
