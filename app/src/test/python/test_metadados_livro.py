@@ -191,6 +191,55 @@ class MobiTest(unittest.TestCase):
         self.assertEqual({"titulo": None, "autor": None, "capa": None}, dados)
 
 
+class EpubTituloEAutorTest(unittest.TestCase):
+    CONTAINER = (
+        '<?xml version="1.0"?>'
+        '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'
+    )
+
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(self.pasta.cleanup)
+
+    def _epub(self, container: str) -> str:
+        caminho = Path(self.pasta.name) / "livro.epub"
+        opf = (
+            '<?xml version="1.0"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            "<metadata><dc:title>Dom Casmurro</dc:title>"
+            "<dc:creator>Machado de Assis</dc:creator></metadata></package>"
+        )
+        with zipfile.ZipFile(caminho, "w") as zf:
+            zf.writestr("META-INF/container.xml", container)
+            zf.writestr("OEBPS/content.opf", opf)
+        return str(caminho)
+
+    def test_epub_normal_devolve_titulo_e_autor(self):
+        caminho = self._epub(self.CONTAINER)
+
+        self.assertEqual(("Dom Casmurro", "Machado de Assis"), metadados_livro._titulo_e_autor_do_epub(caminho))
+
+    def test_container_acima_do_teto_devolve_nulos_sem_ler_a_entrada(self):
+        from audiobook_android import _LeitorZipSeguro
+
+        caminho = self._epub(self.CONTAINER + " " * 5000)
+        with mock.patch.object(_LeitorZipSeguro, "LIMITE_ENTRADA", 1000), \
+                mock.patch.object(zipfile.ZipFile, "open") as abrir:
+            resultado = metadados_livro._titulo_e_autor_do_epub(caminho)
+
+        self.assertEqual((None, None), resultado)
+        abrir.assert_not_called()
+
+    def test_opf_acima_do_teto_devolve_nulos(self):
+        from audiobook_android import _LeitorZipSeguro
+
+        caminho = self._epub(self.CONTAINER)
+        with mock.patch.object(_LeitorZipSeguro, "LIMITE_ENTRADA", 100):
+            self.assertEqual((None, None), metadados_livro._titulo_e_autor_do_epub(caminho))
+
+
 class FormatoDesconhecidoTest(unittest.TestCase):
     def test_formato_sem_leitura_devolve_nulos(self):
         dados = _ler(metadados_json("/qualquer/livro.txt", "txt"))
