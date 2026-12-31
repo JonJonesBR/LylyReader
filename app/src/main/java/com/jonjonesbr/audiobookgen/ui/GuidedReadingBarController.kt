@@ -157,6 +157,12 @@ class GuidedReadingBarController(
         activity.intent.removeExtra(EXTRA_INICIO_EXPLICITO)
     }
 
+    /** O áudio mudou enquanto se esperava: não começa, mas a lista vai ao ponto, que será a posição salva ao sair. */
+    private fun desistirDoInicio(indice: Int) {
+        encerrarInicioPendente()
+        (recyclerView.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(indice, 0)
+    }
+
     fun onParagrafoToque(indice: Int) {
         val state = viewModel.uiState.value
         if (state.selecaoInicio == null && !state.modoEdicao && !state.mostrandoAlteracoes) {
@@ -221,7 +227,7 @@ class GuidedReadingBarController(
                 com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho != caminho ||
                 !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             ) {
-                encerrarInicioPendente()
+                if (inicioPendente) desistirDoInicio(indice)
                 return@launch
             }
             tocarDesde(ponto?.indice ?: indice, false, ponto?.inicio ?: 0)
