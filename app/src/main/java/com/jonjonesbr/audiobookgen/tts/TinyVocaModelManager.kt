@@ -15,8 +15,8 @@ import java.io.IOException
 internal object TinyVocaModelManager {
     private const val TAG = "TinyVocaModelManager"
     private const val SUFIXO_PARCIAL = ".part"
-    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
-    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Tiny-Voca")
+    /** Nome do motor na mensagem de download corrompido (R.string.erro_vozes_corrompidas); não se traduz. */
+    private const val NOME_DO_MOTOR = "Tiny-Voca"
 
     fun dir(ctx: Context, pacote: TinyVocaVozes.Pacote): File = File(ctx.filesDir, pacote.subdir)
 
@@ -87,7 +87,7 @@ internal object TinyVocaModelManager {
             Log.e(TAG, "Arquivo ${destino.name} não confere com o SHA256SUMS")
             destino.delete()
             File(destino.parentFile, destino.name + SUFIXO_PARCIAL).delete()
-            throw IOException(mensagemCorrompido(ctx))
+            throw IOException(ctx.getString(R.string.erro_vozes_corrompidas, NOME_DO_MOTOR))
         }
     }
 

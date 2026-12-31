@@ -17,8 +17,8 @@ internal object ParadeeModelManager {
     private const val SUBDIR_PTBR = "paradee/ptbr"
     private const val SUBDIR_V13 = "paradee/v13"
     private const val SUFIXO_PARCIAL = ".part"
-    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
-    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Paradee")
+    /** Nome do motor na mensagem de download corrompido (R.string.erro_vozes_corrompidas); não se traduz. */
+    private const val NOME_DO_MOTOR = "Paradee"
 
     private fun subdir(pacoteId: String): String = when (pacoteId) {
         ParadeeVozes.PACOTE_ID_V13 -> SUBDIR_V13
@@ -85,7 +85,7 @@ internal object ParadeeModelManager {
             if (destino.length() != spec.bytes || sha256Hex(destino) != spec.sha256) {
                 Log.e(TAG, "Arquivo ${spec.arquivo} não confere: tamanho=${destino.length()} esperado=${spec.bytes}")
                 destino.delete()
-                throw IOException(mensagemCorrompido(ctx))
+                throw IOException(ctx.getString(R.string.erro_vozes_corrompidas, NOME_DO_MOTOR))
             }
             concluido += spec.bytes
         }
