@@ -1,98 +1,52 @@
 package com.jonjonesbr.audiobookgen.tts
 
-import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /** Motor Phonon (libptts_ffi.so via JNA) hospedado no processo `:phonon`, fora da UI e do player. */
-class PhononSynthService : Service() {
-    private val trava = ReentrantLock()
-    private val activeCalls = AtomicInteger(0)
-
+class PhononSynthService : ServicoDeVozIsolada(
+    NOTIFICATION_ID,
+    descartarEmErroInesperado = true,
+    textoPadrao = MENSAGEM_ERRO_GENERICO,
+) {
     // Um modelo carregado por vez. Voz e idioma atuais evitam reconfigurar a cada síntese.
     private var modelo: PhononNative? = null
     private var idiomaAtual: String? = null
     private var vozAtual: String? = null
-    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
-        if (modelo != null) {
-            descartarModelo()
-            Log.i(TAG, "Modelo Phonon ocioso liberado para devolver memória")
-        }
-    }
-
-    // Primeiro plano do processo: entra na primeira síntese e sai 60 s depois da última.
-    private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
     private val binder = object : IPhononSynthService.Stub() {
-        @Suppress("TooGenericExceptionCaught")
         override fun synthesize(
             text: String,
             voiceId: String,
             outPath: String,
             paraReproducao: Boolean
-        ): String {
-            activeCalls.incrementAndGet()
-            val cancelarVigia = vigiarSintese(this@PhononSynthService)
-            motor.comecar(paraReproducao)
-            return try {
-                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath) } }
-                ""
-            } catch (error: ErroDeSintesePhonon) {
-                error.message ?: MENSAGEM_ERRO_GENERICO
-            } catch (error: Throwable) {
-                Log.e(TAG, "Phonon synthesis failed (voice=$voiceId): ${error.message}", error)
-                // Erro nativo ou de JNA: o modelo pode ter ficado inconsistente; a próxima síntese carrega de novo.
-                trava.withLock { descartarModelo() }
-                error.message ?: error.javaClass.simpleName
-            } finally {
-                cancelarVigia()
-                motor.terminar()
-                if (activeCalls.decrementAndGet() == 0) {
-                    trava.withLock {
-                        if (modelo != null) alivio.agendar()
-                    }
-                }
-            }
+        ): String = executar(paraReproducao, "síntese Phonon (voz=$voiceId)") {
+            sintetizarNoMotor(text, voiceId, outPath)
+            ""
         }
     }
 
+    override val nomeParaLog = TAG
+
     override fun onBind(intent: Intent?): IBinder = binder
 
-    // Android 15+: limite de tempo do dataSync atingido. Sai do primeiro plano sem parar o serviço.
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        motor.aoTimeout()
+    override fun temModeloCarregado(): Boolean = modelo != null
+
+    override fun liberarModelo() {
+        runCatching { modelo?.close() }
+        modelo = null
+        idiomaAtual = null
+        vozAtual = null
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        alivio.aoTrimMemory(level)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onLowMemory() {
-        super.onLowMemory()
-        alivio.liberarSeOciosoAgora()
-    }
-
-    override fun onDestroy() {
-        motor.encerrar()
-        alivio.cancelar()
-        trava.withLock { descartarModelo() }
-        super.onDestroy()
-    }
-
-    /** Sintetiza no motor (chamar com [trava]). Erros esperados saem como [ErroDeSintesePhonon]. */
+    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
-        alivio.cancelar()
-        val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintesePhonon("voz Phonon não reconhecida: $voiceId")
+        cancelarAlivio()
+        val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
         if (modelo == null && !PhononModelManager.isReady(this)) {
-            throw ErroDeSintesePhonon("pacote Phonon não está instalado")
+            throw ErroDeSintese("pacote Phonon não está instalado")
         }
         val output = File(outPath)
         output.parentFile?.mkdirs()
@@ -117,7 +71,7 @@ class PhononSynthService : Service() {
         }
         if (!gerouAudio) {
             output.delete()
-            throw ErroDeSintesePhonon("o Phonon não gerou áudio válido")
+            throw ErroDeSintese("o Phonon não gerou áudio válido")
         }
         conferirSaida(output)
     }
@@ -149,15 +103,8 @@ class PhononSynthService : Service() {
     private fun conferirSaida(output: File) {
         if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
             output.delete()
-            throw ErroDeSintesePhonon("WAV Phonon inválido (size=${output.length()})")
+            throw ErroDeSintese("WAV Phonon inválido (size=${output.length()})")
         }
-    }
-
-    private fun descartarModelo() {
-        runCatching { modelo?.close() }
-        modelo = null
-        idiomaAtual = null
-        vozAtual = null
     }
 
     private companion object {
@@ -170,6 +117,3 @@ class PhononSynthService : Service() {
         const val MENSAGEM_ERRO_GENERICO = "erro na síntese Phonon"
     }
 }
-
-/** Erro esperado da síntese: a mensagem vai ao cliente como texto de erro. */
-private class ErroDeSintesePhonon(mensagem: String) : Exception(mensagem)

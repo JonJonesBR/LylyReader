@@ -1,107 +1,53 @@
 package com.jonjonesbr.audiobookgen.tts
 
-import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /**
  * Motor KittenTTS 2 (ONNX Runtime + espeak-ng 1.52) hospedado no processo `:kitten`,
  * fora da UI e do player.
  */
-@Suppress("TooManyFunctions") // espelha o TinyVocaSynthService (ciclo de vida + síntese em um só serviço)
-class KittenSynthService : Service() {
-    private val trava = ReentrantLock()
-    private val activeCalls = AtomicInteger(0)
-
+class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
     private val sessoes = LinkedHashMap<String, Long>(CAPACIDADE_INICIAL, FATOR_DE_CARGA, true)
     private val vocabs = HashMap<String, Map<Char, Long>>()
     private val estilos = HashMap<String, Pair<FloatArray, Int>>()
     private var vozEspeakAtual: String? = null
 
-    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
-        if (sessoes.isNotEmpty() || vocabs.isNotEmpty() || estilos.isNotEmpty()) {
-            sessoes.values.forEach { NativeKitten.fecharSessao(it) }
-            sessoes.clear()
-            vocabs.clear()
-            estilos.clear()
-            Log.i(TAG, "Sessões KittenTTS 2 ociosas liberadas para devolver memória")
-        }
-    }
-    private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
-
     private val binder = object : IKittenSynthService.Stub() {
-        @Suppress("TooGenericExceptionCaught")
         override fun synthesize(
             text: String,
             voiceId: String,
             outPath: String,
             speed: Float,
             paraReproducao: Boolean,
-        ): String {
-            activeCalls.incrementAndGet()
-            val cancelarVigia = vigiarSintese(this@KittenSynthService)
-            motor.comecar(paraReproducao)
-            return try {
-                trava.withLock { comPrioridadeDeSintese { sintetizarNoMotor(text, voiceId, outPath, speed) } }
-                ""
-            } catch (error: ErroDeSinteseKitten) {
-                error.message.orEmpty()
-            } catch (error: Throwable) {
-                Log.e(TAG, "KittenTTS 2 synthesis failed (voice=$voiceId): ${error.message}", error)
-                error.message ?: error.javaClass.simpleName
-            } finally {
-                cancelarVigia()
-                motor.terminar()
-                if (activeCalls.decrementAndGet() == 0) {
-                    trava.withLock {
-                        if (sessoes.isNotEmpty()) alivio.agendar()
-                    }
-                }
-            }
+        ): String = executar(paraReproducao, "síntese KittenTTS 2 (voz=$voiceId)") {
+            sintetizarNoMotor(text, voiceId, outPath, speed)
+            ""
         }
     }
+
+    override val nomeParaLog = TAG
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        motor.aoTimeout()
-    }
+    override fun temModeloCarregado(): Boolean =
+        sessoes.isNotEmpty() || vocabs.isNotEmpty() || estilos.isNotEmpty()
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        alivio.aoTrimMemory(level)
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onLowMemory() {
-        super.onLowMemory()
-        alivio.liberarSeOciosoAgora()
-    }
-
-    override fun onDestroy() {
-        motor.encerrar()
-        alivio.cancelar()
-        trava.withLock {
-            sessoes.values.forEach { NativeKitten.fecharSessao(it) }
-            sessoes.clear()
-            vocabs.clear()
-            estilos.clear()
-        }
-        super.onDestroy()
+    override fun liberarModelo() {
+        sessoes.values.forEach { NativeKitten.fecharSessao(it) }
+        sessoes.clear()
+        vocabs.clear()
+        estilos.clear()
     }
 
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
-        alivio.cancelar()
+        cancelarAlivio()
         val spec = KittenVozes.spec(voiceId)
-            ?: throw ErroDeSinteseKitten("voz KittenTTS 2 não reconhecida: $voiceId")
+            ?: throw ErroDeSintese("voz KittenTTS 2 não reconhecida: $voiceId")
         val pacote = KittenVozes.pacote(spec.pacoteId)
             ?.takeIf { it.id in sessoes || KittenModelManager.isReady(this, it.id) }
-            ?: throw ErroDeSinteseKitten("pacote KittenTTS 2 ausente ou não instalado")
+            ?: throw ErroDeSintese("pacote KittenTTS 2 ausente ou não instalado")
 
         iniciarEspeak(spec.vozEspeak)
         val vocab = vocabs.getOrPut(pacote.id) {
@@ -135,7 +81,7 @@ class KittenSynthService : Service() {
         if (vozEspeakAtual == vozEspeak) return
         val dadosEspeak = EspeakDados.garantir(this)
         val erro = NativeKitten.espeakIniciar(dadosEspeak.absolutePath, vozEspeak)
-        if (erro.isNotEmpty()) throw ErroDeSinteseKitten(erro)
+        if (erro.isNotEmpty()) throw ErroDeSintese(erro)
         vozEspeakAtual = vozEspeak
     }
 
@@ -158,13 +104,13 @@ class KittenSynthService : Service() {
         val style = KittenVozesNpz.extrairLinha(dadosEstilo, styleIdx)
         val handle = sessoes[pacote.id] ?: criarSessao(pacote)
         return NativeKitten.sintetizar(handle, ids, style, velocidade, manterInicio)
-            ?: throw ErroDeSinteseKitten("o KittenTTS 2 não gerou áudio válido")
+            ?: throw ErroDeSintese("o KittenTTS 2 não gerou áudio válido")
     }
 
     private fun conferirSaida(output: File) {
         if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
             output.delete()
-            throw ErroDeSinteseKitten("WAV KittenTTS 2 inválido (size=${output.length()})")
+            throw ErroDeSintese("WAV KittenTTS 2 inválido (size=${output.length()})")
         }
     }
 
@@ -174,7 +120,7 @@ class KittenSynthService : Service() {
         val handle = NativeKitten.criarSessaoOpcoes(
             modelo.absolutePath, threads, usarXnnpack = false, usarArena = pacote.usarArena,
         )
-        if (handle == 0L) throw ErroDeSinteseKitten("não foi possível criar a sessão do modelo KittenTTS 2")
+        if (handle == 0L) throw ErroDeSintese("não foi possível criar a sessão do modelo KittenTTS 2")
         sessoes[pacote.id] = handle
         while (sessoes.size > MAX_SESSOES) {
             val maisAntiga = sessoes.keys.first()
@@ -198,5 +144,3 @@ class KittenSynthService : Service() {
         const val VELOCIDADE_MAX = 2f
     }
 }
-
-private class ErroDeSinteseKitten(mensagem: String) : Exception(mensagem)
