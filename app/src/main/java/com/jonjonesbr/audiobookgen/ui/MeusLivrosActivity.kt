@@ -36,7 +36,6 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.EstadoAudioDoLivro
 import com.jonjonesbr.audiobookgen.data.ResolutorAudioDoLivro
-import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.domain.AbaBiblioteca
 import com.jonjonesbr.audiobookgen.domain.FormatoDeLivro
@@ -768,30 +767,13 @@ class MeusLivrosActivity : BasePlayerActivity() {
     }
 
     /** Pares (uri, nome conhecido ou null → pergunta ao provedor). Copia para a biblioteca, em 2º plano. */
-    @Suppress("TooGenericExceptionCaught")
     private fun importar(itens: List<Pair<Uri, String?>>) {
         progresso.visibility = View.VISIBLE
         Toast.makeText(this, R.string.bib_importando, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            var ok = 0
-            var falhas = 0
-            withContext(Dispatchers.IO) {
-                for ((uri, nomeConhecido) in itens) {
-                    try {
-                        val nome = nomeConhecido ?: DocumentRepository(this@MeusLivrosActivity).extrairMetadadosArquivo(uri).nome
-                        BibliotecaStore.importarDeUri(applicationContext, uri, nome)
-                        ok++
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        falhas++
-                    }
-                }
-            }
+            val resultado = importarEmLote(this@MeusLivrosActivity, itens)
             progresso.visibility = View.GONE
-            val texto = getString(R.string.bib_importados, ok) +
-                if (falhas > 0) "\n" + getString(R.string.bib_importados_falha, falhas) else ""
-            Toast.makeText(this@MeusLivrosActivity, texto, Toast.LENGTH_LONG).show()
+            avisarResultadoDaImportacao(resultado)
             carregar()
         }
     }
