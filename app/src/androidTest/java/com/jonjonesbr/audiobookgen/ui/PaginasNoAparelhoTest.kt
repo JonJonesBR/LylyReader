@@ -17,6 +17,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.RegraDasPaginasDoLeitor
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.ui.apoio.Capturas
+import com.jonjonesbr.audiobookgen.ui.apoio.FONTE_GRANDE
 import com.jonjonesbr.audiobookgen.ui.apoio.Gestos
 import com.jonjonesbr.audiobookgen.ui.apoio.LivroNoAparelho
 import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
@@ -24,6 +25,7 @@ import com.jonjonesbr.audiobookgen.ui.apoio.TEMPO_LIMITE_ESPERA_MS
 import com.jonjonesbr.audiobookgen.ui.apoio.VozFalsa
 import com.jonjonesbr.audiobookgen.ui.apoio.abrirLeitorComGuiada
 import com.jonjonesbr.audiobookgen.ui.apoio.arrastarAlcaFinalAte
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarPalavraVisivel
 import com.jonjonesbr.audiobookgen.ui.apoio.fundoParaEscolherPalavra
@@ -887,7 +889,7 @@ class PaginasNoAparelhoTest {
     @Test
     fun p15_voltarPaginaComFonteGrandeNaoRepeteLinha() {
         comPaginas {
-            regras.comandoDoShell("settings put system font_scale 1.3")
+            regras.definirFonteDoSistema(FONTE_GRANDE)
             val scenario = abrirNoPaginado()
             regras.fecharDialogosDoSistema()
             var atual = medirPagina(scenario)

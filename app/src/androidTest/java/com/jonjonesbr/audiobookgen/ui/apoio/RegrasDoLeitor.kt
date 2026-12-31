@@ -120,6 +120,8 @@ class RegrasDoLeitor : TestRule {
             restaurarAjuste("global", "stay_on_while_plugged_in", ficarAcesaOriginal)
             restaurarAjuste("system", "screen_off_timeout", timeoutDeTelaOriginal)
             restaurarAjuste("system", "font_scale", fonteOriginal)
+            // Sem esperar, a mudança chegava no meio do teste seguinte e recriava o Leitor.
+            esperarFonteDoSistema(fonteOriginal?.trim()?.toFloatOrNull() ?: 1f)
         }
     }
 

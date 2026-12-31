@@ -12,9 +12,11 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 import com.jonjonesbr.audiobookgen.ui.apoio.Capturas
+import com.jonjonesbr.audiobookgen.ui.apoio.FONTE_AMPLIADA
 import com.jonjonesbr.audiobookgen.ui.apoio.Gestos
 import com.jonjonesbr.audiobookgen.ui.apoio.LivroNoAparelho
 import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.rolarListaComODedo
 import org.junit.Assert.assertEquals
@@ -67,7 +69,7 @@ class ProgressoDiscretoNoAparelhoTest {
         val contexto = InstrumentationRegistry.getInstrumentation().targetContext
         AppPrefs(contexto).readerRolagemHorizontal = true
         AppPrefs(contexto).readerTema = TemaLeitura.SEPIA.ordinal
-        regras.comandoDoShell("settings put system font_scale 1.5")
+        regras.definirFonteDoSistema(FONTE_AMPLIADA)
         val scenario = abrirSoLer(contexto)
 
         esperarAte(scenario, "percentual à vista no modo páginas") { a -> naTela(a) }

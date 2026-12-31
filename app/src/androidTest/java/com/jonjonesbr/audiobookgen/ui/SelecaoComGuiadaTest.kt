@@ -13,12 +13,14 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.service.GuidedState
 import com.jonjonesbr.audiobookgen.ui.apoio.Capturas
+import com.jonjonesbr.audiobookgen.ui.apoio.FONTE_GRANDE
 import com.jonjonesbr.audiobookgen.ui.apoio.Gestos
 import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
 import com.jonjonesbr.audiobookgen.ui.apoio.Selecao
 import com.jonjonesbr.audiobookgen.ui.apoio.VozFalsa
 import com.jonjonesbr.audiobookgen.ui.apoio.abrirLeitorComGuiada
 import com.jonjonesbr.audiobookgen.ui.apoio.arrastarAlcaFinalAte
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.garantirPalavraVisivel
 import com.jonjonesbr.audiobookgen.ui.apoio.rolarListaComODedo
@@ -435,7 +437,7 @@ class SelecaoComGuiadaTest {
      */
     @Test
     fun c04b_barraComAudioTemSeisBotoesComFonteMaior() {
-        regras.comandoDoShell("settings put system font_scale 1.3")
+        regras.definirFonteDoSistema(FONTE_GRANDE)
         val fonteAplicada = regras.comandoDoShell("settings get system font_scale").trim()
         val scenario = abrirTocando()
         selecionarPalavra(scenario, regras, 0, PALAVRA_PARAGRAFO_0, "c04b")

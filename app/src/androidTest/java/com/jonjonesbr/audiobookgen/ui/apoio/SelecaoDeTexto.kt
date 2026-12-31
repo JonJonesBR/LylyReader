@@ -130,8 +130,11 @@ private class MedidaDeVisibilidade(
  * Garante que a palavra [palavra] do parágrafo [indiceParagrafo] esteja num lugar onde um toque pega o texto, e
  * devolve o ponto já validado. Mede na thread principal: o ponto tem de ficar abaixo do topo útil da lista (ou do
  * fundo da barra de seleção, se ela estiver visível), acima da barra da guiada com uma folga, fora do botão
- * "Voltar à narração" e fora de um Snackbar. Se não estiver, arrasta a lista com um dedo de verdade (até três
- * arrastes): o arraste passa por DRAGGING, então a guiada para de puxar a lista de volta ao parágrafo atual.
+ * "Voltar à narração" e fora de um Snackbar. O Snackbar empurra esse botão para cima; quando sai, o botão desce e
+ * pode cobrir o ponto já medido, então com os dois na tela a medida espera o Snackbar sair.
+ *
+ * Se a palavra não estiver em lugar seguro, arrasta a lista com um dedo de verdade (até três arrastes): o arraste
+ * passa por DRAGGING, então a guiada para de puxar a lista de volta ao parágrafo atual.
  *
  * Com o ponto em lugar seguro, espera a lista parar ([esperarMedidaEstavel]) antes de devolvê-lo: a guiada rola a
  * lista para acompanhar o trecho, e um ponto medido no meio dessa rolagem cai uma linha abaixo (rb-46 U4).
@@ -218,6 +221,10 @@ private fun areaDaLista(a: ReaderActivity): AreaDaLista {
     return AreaDaLista(listaRect, topoUtil, fundoUtil, lista.resources.displayMetrics.density)
 }
 
+/** O Snackbar cobre o ponto, ou empurrou para cima o botão "Voltar à narração", que vai descer quando ele sair. */
+private fun snackbarAtrapalha(snackbar: Rect?, botaoVoltar: Rect?, ponto: PointF): Boolean =
+    snackbar != null && (botaoVoltar != null || snackbar.contains(ponto.x.toInt(), ponto.y.toInt()))
+
 /** A conta da medida, na thread principal. Ver [garantirPalavraVisivel] para as regras. */
 private fun medirNaTela(a: ReaderActivity, indiceParagrafo: Int, palavra: String): MedidaDeVisibilidade {
     val lista = a.findViewById<RecyclerView>(R.id.recyclerViewParagrafos)
@@ -253,8 +260,8 @@ private fun medirNaTela(a: ReaderActivity, indiceParagrafo: Int, palavra: String
             problemas += "coberta pelo botão Voltar à narração"
             precisaSubir = ponto.y > area.listaRect.centerY()
         }
-        if (snackbar?.contains(ponto.x.toInt(), ponto.y.toInt()) == true) {
-            problemas += "coberta pelo Snackbar"
+        if (snackbarAtrapalha(snackbar, botaoVoltar, ponto)) {
+            problemas += "coberta pelo Snackbar, ou pelo botão Voltar à narração quando ele sair"
             obstaculoTemporario = true
         }
     }
