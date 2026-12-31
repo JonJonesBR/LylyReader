@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import tempfile
 import time
 from pathlib import Path
@@ -198,7 +199,10 @@ def _arquivos_da_previa() -> list:
             if not _bloco_disponivel(caminho):
                 break
             if not duracoes.get(i):
-                duracoes[i] = _duracao_ms_bloco(caminho) or 0
+                # Bloco ilegível não entra como 0: estima pelos blocos já medidos do job (sem gravar no checkpoint).
+                medida = _duracao_ms_bloco(caminho)
+                duracoes[i] = medida if medida is not None else _estimar_duracao_ms_bloco(
+                    caminho, _referencia_do_job(pasta, duracoes))
             caminhos.append(caminho)
             yield i
 
@@ -424,8 +428,11 @@ def _salvar_progresso(jh: str, completed: set, duracoes: Optional[dict] = None, 
         with open(temporario, "w") as f:
             f.write(json.dumps(dados, separators=(",", ":")))
         os.replace(temporario, pf)
-    except Exception:
-        pass
+    except Exception as e:
+        # Sem progresso gravado, a retomada refaz os blocos desde o último checkpoint bom: avisar, não parar a conversão.
+        logger.warning(f"Progresso da conversão não gravado: {e}")
+        with contextlib.suppress(OSError):
+            os.remove(pf + ".tmp")
 
 def _limpar_job(jh: str):
     d = _job_dir(jh)
@@ -461,10 +468,97 @@ def _duracao_ms_bloco(caminho: str) -> Optional[int]:
         with open(caminho, 'rb') as fh:
             magic = fh.read(4)
         if magic == b'RIFF':
-            return int(_duracao_wav(caminho) * 1000)  # só o chunk 'data' (0 se o cabeçalho não for válido)
+            segundos = _duracao_wav(caminho)  # só o chunk 'data'; 0.0 se o cabeçalho não tiver fmt/data válidos
+            return None if segundos == 0.0 else int(segundos * 1000)
         return int(_MutagenMP3(caminho).info.length * 1000)
     except Exception:
         return None
+
+
+# Estimativa de bloco ilegível, em ordem: (a) WAV: byteRate do chunk fmt do próprio bloco; (b) razão bytes/ms dos
+# blocos legíveis do mesmo job com o mesmo conteúdo (WAV ou MP3: todos se chamam part_N.mp3); (c) constante. As constantes são o último recurso: MP3 de
+# 24 kHz 48 kbps (6000 bytes/s, o que Edge e Azure gravam) e WAV a 48000 bytes/s. Os motores gravam WAV em taxas
+# diferentes (Supertonic 44,1 kHz, MOSS 48 kHz, Gemini 24 kHz), por isso a constante não é a primeira escolha.
+_BYTES_POR_SEGUNDO_MP3 = 6_000
+_BYTES_POR_SEGUNDO_WAV = 48_000
+_CABECALHO_WAV = 44
+
+
+def _byte_rate_do_wav(caminho: str) -> int:
+    """byteRate do chunk 'fmt ' de um WAV, mesmo com o chunk 'data' faltando ou truncado. 0 se não achar."""
+    try:
+        with open(caminho, 'rb') as fh:
+            cabecalho = fh.read(12)
+            if len(cabecalho) < 12 or cabecalho[:4] != b'RIFF' or cabecalho[8:12] != b'WAVE':
+                return 0
+            pos = 12
+            while True:
+                fh.seek(pos)
+                cabecalho_chunk = fh.read(8)
+                if len(cabecalho_chunk) < 8:
+                    return 0
+                tamanho_chunk = struct.unpack('<I', cabecalho_chunk[4:8])[0]
+                if cabecalho_chunk[:4] == b'fmt ':
+                    fmt = fh.read(12)
+                    return struct.unpack('<I', fmt[8:12])[0] if len(fmt) == 12 else 0
+                pos += 8 + tamanho_chunk + (tamanho_chunk % 2)  # chunks RIFF são word-aligned
+    except (OSError, struct.error):
+        return 0
+
+
+def _estimar_duracao_ms_bloco(caminho: str, referencia: list) -> int:
+    """Duração aproximada (ms) de um bloco ilegível. `referencia` é uma lista de (caminho, ms) de blocos já medidos
+    do job. Devolve 0 só se nem o tamanho do arquivo der para ler."""
+    try:
+        tamanho = os.path.getsize(caminho)
+        with open(caminho, "rb") as fh:
+            e_wav = fh.read(4) == b"RIFF"
+    except OSError:
+        return 0
+    taxa = _byte_rate_do_wav(caminho) if e_wav else 0
+    if taxa > 0:
+        return max(tamanho - _CABECALHO_WAV, 0) * 1000 // taxa
+    soma_bytes = soma_ms = 0
+    for outro, ms in referencia:
+        if ms > 0 and _e_wav(outro) == e_wav:
+            try:
+                soma_bytes += os.path.getsize(outro)
+                soma_ms += ms
+            except OSError:
+                continue
+    if soma_bytes > 0 and soma_ms > 0:
+        return tamanho * soma_ms // soma_bytes
+    if e_wav:
+        return max(tamanho - _CABECALHO_WAV, 0) * 1000 // _BYTES_POR_SEGUNDO_WAV
+    return tamanho * 1000 // _BYTES_POR_SEGUNDO_MP3
+
+
+def _e_wav(caminho: str) -> Optional[bool]:
+    """True se o bloco traz WAV (RIFF), False se outra coisa (MP3); None se não der para ler."""
+    try:
+        with open(caminho, "rb") as fh:
+            return fh.read(4) == b"RIFF"
+    except OSError:
+        return None
+
+
+def _referencia_do_job(pasta: str, duracoes: dict) -> list:
+    """(caminho, ms) dos blocos do job com duração conhecida, para a estimativa por razão."""
+    return [(os.path.join(pasta, f"part_{i}.mp3"), ms) for i, ms in duracoes.items() if ms]
+
+
+def _duracoes_ou_estimativas(caminhos: list, conhecidas: dict) -> dict:
+    """Duração (ms) de cada bloco de `caminhos`: a medida, ou, se ilegível, a estimativa pelos blocos já conhecidos
+    (`conhecidas`, caminho -> ms, e os medidos aqui), com aviso no log. Nunca 0 calado."""
+    medidas = {f: _duracao_ms_bloco(f) for f in caminhos}
+    referencia = [(f, ms) for f, ms in {**conhecidas, **medidas}.items() if ms]
+    resultado = {}
+    for f, ms in medidas.items():
+        if ms is None:
+            ms = _estimar_duracao_ms_bloco(f, referencia)
+            logger.warning(f"Bloco ilegível ({os.path.basename(f)}): duração estimada em {ms} ms.")
+        resultado[f] = ms
+    return resultado
 
 
 def descartar_job(jh: str) -> bool:
@@ -796,13 +890,16 @@ def _inicios_dos_chunks(
     As posições saem em ms com fração (o silêncio pode não caber em ms inteiros); quem grava converte.
     """
     # Duração de cada chunk válido
-    chunk_dur_map: dict = {}
+    conhecidas: dict = {}
+    a_medir: list = []
     for i, f in enumerate(temp_files):
         if _bloco_disponivel(f):
-            if duracoes_ms and i in duracoes_ms:
-                chunk_dur_map[f] = duracoes_ms[i]
+            # 0 vindo de checkpoint antigo (bloco ilegível gravado como 0) é medido de novo
+            if duracoes_ms and duracoes_ms.get(i):
+                conhecidas[f] = duracoes_ms[i]
             else:
-                chunk_dur_map[f] = _duracao_ms_bloco(f) or 0
+                a_medir.append(f)
+    chunk_dur_map: dict = {**conhecidas, **_duracoes_ou_estimativas(a_medir, conhecidas)}
 
     # Ordem real de concatenação
     concat_order = [(f, chunk_dur_map.get(f, 0)) for f in arquivos_validos]
