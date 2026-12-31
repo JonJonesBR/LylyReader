@@ -42,7 +42,6 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
             cfg.TEXTO_PRONTO,
             cfg.MOTOR_TTS_PADRAO,
             cfg.SEMAFORO_TTS,
-            cfg._RATE_LOCK,
             audio_cache.CACHE.DIR,
         )
         aa.init(files_dir, cache_dir)
@@ -61,7 +60,6 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
             cfg.TEXTO_PRONTO,
             cfg.MOTOR_TTS_PADRAO,
             cfg.SEMAFORO_TTS,
-            cfg._RATE_LOCK,
             audio_cache.CACHE.DIR,
         ) = self._estado_anterior
         self._tmp.cleanup()

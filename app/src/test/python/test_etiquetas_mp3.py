@@ -79,7 +79,7 @@ class GravacaoDeEtiquetasTest(unittest.TestCase):
 
     def test_marcador_vazio_nao_grava_compositor(self):
         f = self._arquivo("marcador_vazio.mp3")
-        self.assertTrue(tts.adicionar_metadados_mp3(f, titulo="Livro", marcador=""))
+        self.assertTrue(tts.adicionar_metadados_e_capitulos_mp3(f, titulo="Livro", marcador=""))
         self.assertNotIn("TCOM", ID3(f))
 
     def test_wav_disfarcado_devolve_false_e_nao_recebe_tags(self):

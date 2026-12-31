@@ -399,7 +399,6 @@ async def _executar_lote(
     tts_mod.zerar_diagnostico_edge()
     tts_mod._limpar_edge_ipv4()
     cfg_mod.SEMAFORO_TTS = None
-    cfg_mod._RATE_LOCK = None
 
     limitador = cfg_mod.LimiteAdaptativo(
         inicial=cfg_mod.TTS_WORKERS,

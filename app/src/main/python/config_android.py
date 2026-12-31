@@ -49,7 +49,6 @@ def init(files_dir: str, cache_dir: str):
     SEMAFORO_TTS = None  # Resetar para o novo event loop
     with _PRIMITIVAS_LOCK:
         _SEMAFOROS_POR_LOOP.clear()
-        _RATE_LOCKS_POR_LOOP.clear()
     _reconfigure_cache()
 
 # Valores default (substituídos após init())
@@ -191,11 +190,8 @@ CONVERSION_TIMEOUT   = 3600
 # loop" em livros grandes / 2ª conversão.
 SEMAFORO_TTS: Optional[asyncio.Semaphore] = None
 _SEM_LOOP = None
-_RATE_LOCK: Optional[asyncio.Lock] = None
-_RATE_LOCK_LOOP = None
 _PRIMITIVAS_LOCK = threading.Lock()
 _SEMAFOROS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
-_RATE_LOCKS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _LAST_TTS_CALL: dict[str, float] = {"edge": 0.0, "gemini": 0.0, "openrouter": 0.0}
 _SLOT_TTS_LOCK = threading.Lock()
 
@@ -303,23 +299,6 @@ class LimiteAdaptativo:
             # Acorda só o necessário (notify_all é quadrático com muitos blocos esperando).
             cond.notify(max(1, self.limite - self._em_uso))
         return False
-
-def _get_rate_lock() -> asyncio.Lock:
-    global _RATE_LOCK, _RATE_LOCK_LOOP
-    loop = _running_loop()
-    if loop is None:
-        if _RATE_LOCK is None or _RATE_LOCK_LOOP is not loop:
-            _RATE_LOCK = asyncio.Lock()
-            _RATE_LOCK_LOOP = loop
-        return _RATE_LOCK
-    with _PRIMITIVAS_LOCK:
-        lock = _RATE_LOCKS_POR_LOOP.get(loop)
-        if lock is None:
-            lock = asyncio.Lock()
-            _RATE_LOCKS_POR_LOOP[loop] = lock
-        _RATE_LOCK = lock
-        _RATE_LOCK_LOOP = loop
-        return lock
 
 async def wait_for_tts_slot(motor: str):
     """Aplica espaçamento conservador entre requisições reais por motor.
