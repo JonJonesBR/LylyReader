@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +22,14 @@ class DiagnosticoSinteseTest {
         val linha = DiagnosticoSintese.montarLinha("h", 1, "t", listOf("texto" to "disse \"oi\"\nfim"), "")
         assertEquals(1, linha.count { it == '\n' })
         assertTrue(linha.contains("\"disse 'oi' fim\""))
+    }
+
+    @Test
+    fun linhaGravadaNaoTrazAChaveDeApi() {
+        val chave = "sk_" + "0123456789abcdef0123"
+        val linha = DiagnosticoSintese.linhaParaGravar("h", 1, "t", listOf("texto" to "use $chave agora"), "")
+        assertFalse(linha.contains(chave))
+        assertTrue(linha.contains("texto=\"use *** agora\""))
     }
 
     @Test

@@ -64,7 +64,7 @@ object DiagnosticoSintese {
         val instanteMs = System.currentTimeMillis()
         executor.execute {
             runCatching {
-                val linha = montarLinha(
+                val linha = linhaParaGravar(
                     hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(instanteMs)),
                     processo = Process.myPid(),
                     assunto = assunto,
@@ -94,7 +94,7 @@ object DiagnosticoSintese {
                 // O áudio mantém a extensão de origem: vozes do Python (Edge etc.) entregam MP3, não WAV.
                 val nome = "lyly_diag_${hora}_$rotulo.${arquivo.extension.ifBlank { "wav" }}"
                 if (copiarParaDownloads(app, arquivo, nome)) {
-                    registrar(app, "audio.export", "nome" to nome, "texto" to texto)
+                    registrar(app, "audio.export", "nome" to nome, "texto" to texto?.let { ocultarSegredos(it) })
                     apararAudios(app)
                 }
             }.onFailure { Log.w(TAG, "Falha ao exportar o áudio de diagnóstico", it) }
@@ -137,6 +137,18 @@ object DiagnosticoSintese {
             }
         }
     }
+
+    /**
+     * Linha que vai para o arquivo, já sem chave de API: o arquivo pode sair junto com os logs de erro, que
+     * também passam por [ocultarSegredos].
+     */
+    internal fun linhaParaGravar(
+        hora: String,
+        processo: Int,
+        assunto: String,
+        campos: List<Pair<String, Any?>>,
+        aparelho: String
+    ): String = ocultarSegredos(montarLinha(hora, processo, assunto, campos, aparelho))
 
     internal fun montarLinha(
         hora: String,
