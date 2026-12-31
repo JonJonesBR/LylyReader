@@ -287,7 +287,9 @@ class ReaderRolagemController(
 
     /** Parágrafo a gravar ao sair da tela (ver RegraDaRolagemDoLeitor.paragrafoParaSalvar). Nulo: nada a gravar. */
     fun paragrafoParaSalvar(): Int? {
-        if (!podeSalvarPosicao(scrollRestaurado, callbacks.obterIndiceGuiada())) return null
+        // "Continuar" sem ter começado: a lista ainda está no topo, e gravar agora perderia o ponto de onde continuar.
+        val inicioPendente = callbacks.obterBarraGuiada()?.inicioPendente == true
+        if (inicioPendente || !podeSalvarPosicao(scrollRestaurado, callbacks.obterIndiceGuiada())) return null
         return RegraDaRolagemDoLeitor.paragrafoParaSalvar(
             paragrafoGuiadoAoEncerrar,
             viewModel.uiState.value.paragrafoSyncAtual,

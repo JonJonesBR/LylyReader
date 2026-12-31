@@ -26,6 +26,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
@@ -137,6 +138,25 @@ class GuidedReadingBarController(
     var dialogoInicioPendente = false
         private set
 
+    /**
+     * True desde o "Continuar" até a leitura começar. Nesse meio-tempo, girar a tela repete o início na tela nova, e
+     * a posição salva não é trocada pela do topo da lista, que ainda não foi até o parágrafo.
+     */
+    var inicioPendente = false
+        private set
+
+    /** Início automático do "Continuar", depois do layout da lista. */
+    fun iniciarSozinha(indice: Int, exigirMesmoParagrafo: Boolean) {
+        inicioPendente = true
+        recyclerView.post { continuarDoAudio(indice, exigirMesmoParagrafo) }
+    }
+
+    /** O pedido de parágrafo da intent só é consumido aqui: até a leitura começar, a tela nova ainda precisa dele. */
+    private fun encerrarInicioPendente() {
+        inicioPendente = false
+        activity.intent.removeExtra(EXTRA_INICIO_EXPLICITO)
+    }
+
     fun onParagrafoToque(indice: Int) {
         val state = viewModel.uiState.value
         if (state.selecaoInicio == null && !state.modoEdicao && !state.mostrandoAlteracoes) {
@@ -195,10 +215,15 @@ class GuidedReadingBarController(
         val caminho = com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho
         trocaPendente = activity.lifecycleScope.launch {
             val ponto = viewModel.pontoDoAudioAtual()?.takeIf { !exigirMesmoParagrafo || it.indice == indice }
+            // Tela apagada ou em segundo plano antes do primeiro som: o "Continuar" começa quando a pessoa voltar.
+            if (inicioPendente) activity.lifecycle.withStarted { }
             if (guidedPlayerManager.comandosDeReproducao != comandos ||
                 com.jonjonesbr.audiobookgen.util.PlayerStateHolder.state.value.caminho != caminho ||
                 !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            ) return@launch
+            ) {
+                encerrarInicioPendente()
+                return@launch
+            }
             tocarDesde(ponto?.indice ?: indice, false, ponto?.inicio ?: 0)
         }
     }
@@ -209,6 +234,7 @@ class GuidedReadingBarController(
     }
 
     private fun tocarDesde(indice: Int, saltoDeCapitulo: Boolean, inicioFrase: Int) {
+        encerrarInicioPendente()
         callbacks.fecharPlayerService()
         desligarRolagemManual()
         // rb-65: o toque ou o capítulo pode cair no parágrafo que já está sendo narrado; então a lista pode subir até
