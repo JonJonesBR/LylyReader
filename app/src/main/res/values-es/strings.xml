@@ -1331,6 +1331,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="conv_pausada_bloqueia">Continúa o descarta la conversión en pausa antes de iniciar otra.</string>
     <string name="conv_retomar">Reanudar</string>
     <string name="conv_pausada_arquivo_ausente">El archivo de origen ya no existe. Descarta esta conversión en pausa y empieza de nuevo.</string>
+    <string name="conv_arquivo_sumiu">El archivo del libro ya no está en el dispositivo. Elige el libro de nuevo para convertirlo.</string>
     <string name="conv_ajustes_mudaram">Los ajustes de voz cambiaron</string>
     <string name="conv_ajustes_opcoes">Continúa con los ajustes originales para conservar el audio generado o vuelve a empezar con los nuevos. Las preferencias de la aplicación se mantendrán.</string>
     <string name="conv_ajustes_antigos">Esta versión no admite los ajustes anteriores. Reiniciar borrará el audio generado. Cancela para mantenerlo en pausa.</string>

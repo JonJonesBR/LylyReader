@@ -1342,6 +1342,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="conv_pausada_bloqueia">Continue ou descarte a conversão pausada antes de iniciar outra.</string>
     <string name="conv_retomar">Retomar</string>
     <string name="conv_pausada_arquivo_ausente">O arquivo de origem não existe mais. Descarte esta conversão pausada e comece de novo.</string>
+    <string name="conv_arquivo_sumiu">O arquivo do livro não está mais no aparelho. Escolha o livro de novo para converter.</string>
     <string name="conv_ajustes_mudaram">Os ajustes de voz mudaram</string>
     <string name="conv_ajustes_opcoes">Continue com os ajustes originais para aproveitar o áudio pronto ou recomece do zero com os novos ajustes. As preferências do app serão mantidas.</string>
     <string name="conv_ajustes_antigos">Esta versão não reproduz os ajustes antigos. Recomeçar apaga o áudio pronto. Cancele para mantê-lo pausado.</string>

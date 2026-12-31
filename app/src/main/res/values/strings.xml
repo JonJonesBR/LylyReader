@@ -1341,6 +1341,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="conv_pausada_bloqueia">Resume or discard the paused conversion first.</string>
     <string name="conv_retomar">Resume</string>
     <string name="conv_pausada_arquivo_ausente">The source file is gone. Discard this paused conversion and start again.</string>
+    <string name="conv_arquivo_sumiu">The book file is no longer on the device. Choose the book again to convert it.</string>
     <string name="conv_ajustes_mudaram">Voice settings changed</string>
     <string name="conv_ajustes_opcoes">Continue with the original settings to keep the audio already generated, or start over with the new settings. Your app preferences will stay the same.</string>
     <string name="conv_ajustes_antigos">This version cannot use the old settings. Starting over deletes the existing audio. Cancel to keep it paused.</string>
