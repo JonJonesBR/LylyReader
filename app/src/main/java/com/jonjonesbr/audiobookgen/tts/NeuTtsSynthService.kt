@@ -1,31 +1,19 @@
 package com.jonjonesbr.audiobookgen.tts
 
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
 import com.jonjonesbr.audiobookgen.util.MarcaPalavraEdge
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 import kotlin.math.roundToLong
 
 /** Motor NeuTTS Mini 1 (`libneutts.so` via JNA) hospedado no processo isolado `:neutts`. */
-class NeuTtsSynthService : Service() {
-    private val trava = ReentrantLock()
-    private val activeCalls = AtomicInteger(0)
-
+class NeuTtsSynthService : ServicoDeVozIsolada(
+    NOTIFICATION_ID,
+    descartarEmErroInesperado = true,
+    textoPadrao = MENSAGEM_ERRO_GENERICO,
+) {
     private var modelo: NeuTtsNative? = null
-    private val alivio = AlivioOciosoDeMotor(trava, activeCalls) {
-        if (modelo != null) {
-            descartarModelo()
-            Log.i(TAG, "Modelo NeuTTS ocioso liberado para devolver memória")
-        }
-    }
-
-    private val motor = PrimeiroPlanoDoMotor(this, NOTIFICATION_ID)
 
     private val binder = object : INeuTtsSynthService.Stub() {
         override fun synthesize(
@@ -33,7 +21,7 @@ class NeuTtsSynthService : Service() {
             voiceId: String,
             outPath: String,
             paraReproducao: Boolean,
-        ): String = executarNoServico(paraReproducao, "síntese (voz=$voiceId)") {
+        ): String = executar(paraReproducao, "síntese (voz=$voiceId)") {
             sintetizarNoMotor(text, voiceId, outPath)
             ""
         }
@@ -44,64 +32,34 @@ class NeuTtsSynthService : Service() {
             language: String,
             outMtvPath: String,
             paraReproducao: Boolean,
-        ): String = executarNoServico(paraReproducao, "clonagem (idioma=$language)") {
+        ): String = executar(paraReproducao, "clonagem (idioma=$language)") {
             val avisos = criarVozNoMotor(wav24kPath, transcript, language, outMtvPath)
             if (avisos == 0) "" else "$PREFIXO_AVISO$avisos"
         }
     }
 
+    override val nomeParaLog = TAG
+
     override fun onBind(intent: Intent?): IBinder = binder
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        motor.aoTimeout()
+    override fun temModeloCarregado(): Boolean = modelo != null
+
+    override fun liberarModelo() {
+        runCatching { modelo?.close() }
+        modelo = null
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        alivio.aoTrimMemory(level)
-    }
+    // O protocolo do NeuTTS marca erros com o prefixo ERR: (e avisos com WARN:).
+    override fun textoDoErroEsperado(mensagem: String?): String = PREFIXO_ERRO + super.textoDoErroEsperado(mensagem)
 
-    @Suppress("DEPRECATION")
-    override fun onLowMemory() {
-        super.onLowMemory()
-        alivio.liberarSeOciosoAgora()
-    }
-
-    override fun onDestroy() {
-        motor.encerrar()
-        alivio.cancelar()
-        trava.withLock { descartarModelo() }
-        super.onDestroy()
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private fun executarNoServico(paraReproducao: Boolean, rotulo: String, bloco: () -> String): String {
-        activeCalls.incrementAndGet()
-        val cancelarVigia = vigiarSintese(this)
-        motor.comecar(paraReproducao)
-        return try {
-            trava.withLock { comPrioridadeDeSintese(bloco) }
-        } catch (error: ErroDeSinteseNeuTts) {
-            "$PREFIXO_ERRO${error.message ?: MENSAGEM_ERRO_GENERICO}"
-        } catch (error: Throwable) {
-            Log.e(TAG, "NeuTTS falhou em $rotulo: ${error.message}", error)
-            trava.withLock { descartarModelo() }
-            "$PREFIXO_ERRO${error.message ?: error.javaClass.simpleName}"
-        } finally {
-            cancelarVigia()
-            motor.terminar()
-            if (activeCalls.decrementAndGet() == 0) {
-                trava.withLock { if (modelo != null) alivio.agendar() }
-            }
-        }
-    }
+    override fun textoDoErroInesperado(error: Throwable): String = PREFIXO_ERRO + super.textoDoErroInesperado(error)
 
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
-        alivio.cancelar()
+        cancelarAlivio()
         val voz = resolverVozNeuTts(this, voiceId)
         if (modelo == null && !NeuTtsModelManager.isModeloBasePronto(this)) {
-            throw ErroDeSinteseNeuTts("o pacote NeuTTS Mini 1 não está instalado")
+            throw ErroDeSintese("o pacote NeuTTS Mini 1 não está instalado")
         }
         val output = File(outPath)
         output.parentFile?.mkdirs()
@@ -117,7 +75,7 @@ class NeuTtsSynthService : Service() {
         if (!gerouAudio) {
             output.delete()
             NeuTtsWordMarks.sidecarDe(output).delete()
-            throw ErroDeSinteseNeuTts("o NeuTTS não gerou áudio válido")
+            throw ErroDeSintese("o NeuTTS não gerou áudio válido")
         }
         conferirSaidaNeuTts(output)
         NeuTtsWordMarks.gravarSidecar(output, marcas)
@@ -130,17 +88,17 @@ class NeuTtsSynthService : Service() {
         language: String,
         outMtvPath: String,
     ): Int {
-        alivio.cancelar()
+        cancelarAlivio()
         if (!NeuTtsModelManager.isModeloBasePronto(this)) {
-            throw ErroDeSinteseNeuTts("baixe o modelo NeuTTS Mini 1 antes de clonar uma voz")
+            throw ErroDeSintese("baixe o modelo NeuTTS Mini 1 antes de clonar uma voz")
         }
         if (!NeuTtsModelManager.isEncoderReady(this)) {
-            throw ErroDeSinteseNeuTts("baixe o encoder de voz do NeuTTS Mini 1 para clonar vozes")
+            throw ErroDeSintese("baixe o encoder de voz do NeuTTS Mini 1 para clonar vozes")
         }
         val wavFile = File(wav24kPath)
-        if (!wavFile.isFile) throw ErroDeSinteseNeuTts("arquivo de referência não encontrado")
+        if (!wavFile.isFile) throw ErroDeSintese("arquivo de referência não encontrado")
         val amostras = runCatching { NeuTtsCustomVoices.wav24kParaFloats(wavFile.readBytes()) }
-            .getOrElse { throw ErroDeSinteseNeuTts(it.message ?: "referência WAV inválida") }
+            .getOrElse { throw ErroDeSintese(it.message ?: "referência WAV inválida") }
         File(outMtvPath).parentFile?.mkdirs()
         val motorAtivo = garantirModelo()
         return motorAtivo.createVoice(
@@ -163,11 +121,6 @@ class NeuTtsSynthService : Service() {
         )
         modelo = novo
         return novo
-    }
-
-    private fun descartarModelo() {
-        runCatching { modelo?.close() }
-        modelo = null
     }
 
     companion object {
@@ -228,13 +181,13 @@ private fun resolverVozNeuTts(context: Context, voiceId: String): VozResolvidaNe
     val fixa = NeuTtsVozes.spec(voiceId)
     if (fixa != null) {
         val arquivo = NeuTtsModelManager.garantirVozFixa(context, fixa)
-            ?: throw ErroDeSinteseNeuTts("arquivo da voz ${fixa.nome} não encontrado")
+            ?: throw ErroDeSintese("arquivo da voz ${fixa.nome} não encontrado")
         return VozResolvidaNeuTts(arquivo.absolutePath, fixa.transcript, fixa.idioma)
     }
     val clonada = NeuTtsCustomVoices.find(context, voiceId)
-        ?: throw ErroDeSinteseNeuTts("voz NeuTTS não reconhecida: $voiceId")
+        ?: throw ErroDeSintese("voz NeuTTS não reconhecida: $voiceId")
     val arquivo = NeuTtsCustomVoices.file(context, clonada.id)
-        ?: throw ErroDeSinteseNeuTts("perfil clonado não encontrado: ${clonada.name}")
+        ?: throw ErroDeSintese("perfil clonado não encontrado: ${clonada.name}")
     return VozResolvidaNeuTts(arquivo.absolutePath, clonada.transcript, clonada.codigoIdioma)
 }
 
@@ -242,9 +195,6 @@ private fun conferirSaidaNeuTts(output: File) {
     if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
         output.delete()
         NeuTtsWordMarks.sidecarDe(output).delete()
-        throw ErroDeSinteseNeuTts("WAV NeuTTS inválido (size=${output.length()})")
+        throw ErroDeSintese("WAV NeuTTS inválido (size=${output.length()})")
     }
 }
-
-/** Erro esperado da síntese/clonagem: a mensagem vai ao cliente como texto de erro. */
-private class ErroDeSinteseNeuTts(mensagem: String) : Exception(mensagem)
