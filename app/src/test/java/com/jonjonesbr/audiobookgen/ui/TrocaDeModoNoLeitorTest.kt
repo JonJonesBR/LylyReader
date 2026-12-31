@@ -40,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.lang.reflect.Modifier
 import java.time.Duration
@@ -193,6 +194,7 @@ class TrocaDeModoNoLeitorTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // com a altura real do texto, os dez parágrafos não cabem na tela
     fun audioTrocadoAntesDeVoltarNaoComecaMasGuardaAPosicao() {
         val livro = gravarLivroNoCache()
         AppPrefs(app).salvarPosicaoLeitura(livro.absolutePath, 2, TEXTOS.size)
