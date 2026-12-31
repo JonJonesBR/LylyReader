@@ -10,8 +10,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
 class PreRenderService : Service() {
 
     companion object {
+        private const val TAG = "PreRenderService"
         private const val CHANNEL_ID = "lylyreader_prerender"
         // IDs únicos no app (ver ConversionNotificationManager): repetidos, a notificação de um serviço apagava ou
         // sobrescrevia a de outro (ex.: o "concluído" do download por cima do progresso da conversão).
@@ -33,9 +36,18 @@ class PreRenderService : Service() {
         private const val NOTIF_ID_FIM = 1011
         private const val ACTION_CANCEL = "com.jonjonesbr.audiobookgen.PRERENDER_CANCEL"
 
-        fun start(context: Context) {
+        /**
+         * Devolve false se o sistema recusou o serviço em primeiro plano (app em 2º plano, tela apagada). Nunca lança:
+         * o preparo é só antecipação, e quem chama decide o que fazer com a recusa.
+         */
+        fun start(context: Context): Boolean {
             val intent = Intent(context, PreRenderService::class.java)
-            context.startForegroundService(intent)
+            return runCatching {
+                context.startForegroundService(intent)
+            }.onFailure { e ->
+                Log.w(TAG, "Recusa ao iniciar PreRenderService em primeiro plano", e)
+                CrashLogWriter.log(e, "PreRenderService.start")
+            }.isSuccess
         }
     }
 
