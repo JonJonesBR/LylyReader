@@ -19,8 +19,7 @@ fun resolverNomePastaSaf(context: Context, uri: Uri): String {
  * antes). Sem dois-pontos, ou na raiz do volume (nada depois), devolve o [fallback].
  */
 internal fun nomePastaSaf(segmento: String?, fallback: String): String {
-    if (segmento == null) return fallback
-    val indice = segmento.indexOf(':')
-    if (indice < 0) return fallback
+    val indice = segmento?.indexOf(':') ?: -1
+    if (segmento == null || indice < 0) return fallback
     return segmento.substring(indice + 1).split("/").last().ifBlank { fallback }
 }
