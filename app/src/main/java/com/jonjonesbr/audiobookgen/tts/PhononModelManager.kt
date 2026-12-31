@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import com.jonjonesbr.audiobookgen.R
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -12,7 +13,8 @@ internal object PhononModelManager {
     private const val TAG = "PhononModelManager"
     private const val SUBDIR = "phonon/40m"
     private const val SUFIXO_PARCIAL = ".part"
-    private const val MENSAGEM_CORROMPIDO = "As vozes Phonon chegaram corrompidas. Tente baixar de novo."
+    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
+    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Phonon")
 
     /** Pasta no formato de checkpoint do ptts. */
     fun pastaDoModelo(ctx: Context): File = File(ctx.filesDir, SUBDIR)
@@ -65,7 +67,7 @@ internal object PhononModelManager {
             if (!confere) {
                 Log.e(TAG, "Arquivo ${item.caminho} não confere: tamanho=${destino.length()} esperado=${item.bytes}")
                 destino.delete()
-                throw IOException(MENSAGEM_CORROMPIDO)
+                throw IOException(mensagemCorrompido(ctx))
             }
             concluido += item.bytes
         }

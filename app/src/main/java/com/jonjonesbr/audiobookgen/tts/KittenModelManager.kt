@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import com.jonjonesbr.audiobookgen.R
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -14,7 +15,8 @@ import java.io.IOException
 internal object KittenModelManager {
     private const val TAG = "KittenModelManager"
     private const val SUFIXO_PARCIAL = ".part"
-    private const val MENSAGEM_CORROMPIDO = "As vozes KittenTTS 2 chegaram corrompidas. Tente baixar de novo."
+    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
+    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "KittenTTS 2")
 
     fun dir(ctx: Context, pacote: KittenVozes.Pacote): File = File(ctx.filesDir, pacote.subdir)
 
@@ -58,19 +60,19 @@ internal object KittenModelManager {
                         progresso((baixado.toFloat() / total).coerceIn(0f, LIMITE_ANTES_DE_CONCLUIR))
                     }
                 }
-                conferir(pacote, destino)
+                conferir(ctx, pacote, destino)
             }
             progresso(1f)
         }
 
-    private fun conferir(pacote: KittenVozes.Pacote, destino: File) {
+    private fun conferir(ctx: Context, pacote: KittenVozes.Pacote, destino: File) {
         val esperado = pacote.sha256Arquivos[destino.name] ?: return
         val obtido = sha256Hex(destino)
         if (obtido != esperado) {
             Log.e(TAG, "Arquivo ${destino.name} não confere com o SHA-256 esperado")
             destino.delete()
             File(destino.parentFile, destino.name + SUFIXO_PARCIAL).delete()
-            throw IOException(MENSAGEM_CORROMPIDO)
+            throw IOException(mensagemCorrompido(ctx))
         }
     }
 
