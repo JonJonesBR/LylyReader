@@ -211,6 +211,7 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo:
     saida = os.path.join(_cfg.TEMP_DIR, f"preview_{uuid.uuid4().hex[:8]}.mp3")
 
     _cfg.SEMAFORO_TTS = None
+    _cfg._RATE_LOCK = None
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -312,6 +313,7 @@ def sintetizar_paragrafo_sync(
     _cfg.set_gemini_keys(chave_gemini)
 
     _cfg.SEMAFORO_TTS = None
+    _cfg._RATE_LOCK = None
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -1423,10 +1425,12 @@ def processar_arquivo_sync(
                 pass
 
     import config_android as _cfg
-    # Primitiva asyncio (semáforo) é vinculada ao event loop em que foi criada. Como abrimos um
-    # loop novo a cada conversão, ela PRECISA ser zerada — senão a 2ª conversão (ou um livro
-    # grande retomado do cache) falha com "Lock is bound to a different event loop".
+    # Primitivas asyncio (semáforo e rate lock) são vinculadas ao event loop em que foram
+    # criadas. Como abrimos um loop novo a cada conversão, ambas PRECISAM ser zeradas — senão
+    # a 2ª conversão (ou um livro grande retomado do cache, cujos blocos novos chamam
+    # wait_for_tts_slot) falha com "Lock is bound to a different event loop".
     _cfg.SEMAFORO_TTS = None
+    _cfg._RATE_LOCK = None
 
     etiquetas = {"titulo": titulo_etiqueta or "", "autor": autor_etiqueta or "", "album": album_etiqueta or ""}
 
@@ -1492,6 +1496,7 @@ def processar_texto_sync(
 
     import config_android as _cfg
     _cfg.SEMAFORO_TTS = None
+    _cfg._RATE_LOCK = None
 
     etiquetas = {"titulo": titulo_etiqueta or "", "autor": autor_etiqueta or "", "album": album_etiqueta or ""}
 
