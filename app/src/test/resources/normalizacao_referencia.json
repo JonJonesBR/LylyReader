@@ -1,0 +1,450 @@
+[
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Primeira linha\nSegunda linha.",
+    "saida": "Primeira linha Segunda linha."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "A pala-\nvra inteira ficou aqui.",
+    "saida": "A palavra inteira ficou aqui."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Texto\n\n\n\nDepois de muitas quebras.",
+    "saida": "Texto Depois de muitas quebras."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Primeira frase.\n— Segunda frase.",
+    "saida": "Primeira frase. Segunda frase."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele disse que não.\nSegunda linha de fala.",
+    "saida": "Ele disse que não. Segunda linha de fala."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Guarda-chuva na mão.",
+    "saida": "Guarda-chuva na mão."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Palavra com­invisível.",
+    "saida": "Palavra cominvisível."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "﻿Texto​ limpo.",
+    "saida": "Texto limpo."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "​ ",
+    "saida": ""
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Palavra colada.",
+    "saida": "Palavra colada."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Era uma vez... fim.",
+    "saida": "Era uma vez. fim."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele parou... disse ela.",
+    "saida": "Ele parou. disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Hmm... será?",
+    "saida": "Hmm. será?"
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele foi embora...",
+    "saida": "Ele foi embora."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Ele parou… — disse ela.",
+    "saida": "Ele parou… disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "— Olá — disse ela.",
+    "saida": "— Olá — disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "— Olá — disse ela.",
+    "saida": "Olá, disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "— Olá! — disse ela.",
+    "saida": "Olá! disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "— Sim, claro — respondeu Maria.",
+    "saida": "Sim, claro, respondeu Maria."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "O sol nasceu — e o vento parou.",
+    "saida": "O sol nasceu, e o vento parou."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Pausa com meia-risca – aqui.",
+    "saida": "Pausa com meia-risca — aqui."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Pausa com meia-risca – aqui.",
+    "saida": "Pausa com meia-risca, aqui."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele disse - não vou.",
+    "saida": "Ele disse - não vou."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Ele disse - não vou.",
+    "saida": "Ele disse, não vou."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "- Começa com hífen.",
+    "saida": "- Começa com hífen."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "- Começa com hífen.",
+    "saida": "Começa com hífen."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Ele disse: - Vamos!",
+    "saida": "Ele disse: Vamos!"
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "“Pare!” — gritou Ana.",
+    "saida": "\"Pare!\" gritou Ana."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "— O quê?! — perguntou ele.",
+    "saida": "O quê?! perguntou ele."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Ela disse:“Sério?!” Depois saiu.",
+    "saida": "Ela disse: \"Sério?!\" Depois saiu."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Sério?!Então vamos!",
+    "saida": "Sério?! Então vamos!"
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Pare!Agora.",
+    "saida": "Pare! Agora."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele disse 'olá'.",
+    "saida": "Ele disse 'olá'."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Era uma casa (muito antiga) na colina.",
+    "saida": "Era uma casa (muito antiga) na colina."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Era uma casa (muito antiga) na colina.",
+    "saida": "Era uma casa, muito antiga, na colina."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "(Nota importante) veja depois.",
+    "saida": "Nota importante, veja depois."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Ele saiu [cansado].",
+    "saida": "Ele saiu, cansado."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Texto (com parênteses), e mais.",
+    "saida": "Texto, com parênteses, e mais."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Fim do capítulo (fim).",
+    "saida": "Fim do capítulo, fim."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Dr. Silva chegou cedo.",
+    "saida": "doutor Silva chegou cedo."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "O Sr. João e a Profa. Ana saíram.",
+    "saida": "O senhor João e a professora Ana saíram."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "A Pça. central e a Av. larga.",
+    "saida": "A praça central e a avenida larga."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Tudo etc. acabou.",
+    "saida": "Tudo etcetera acabou."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Frutas, legumes, etc.",
+    "saida": "Frutas, legumes, etcetera."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Frutas, etc. Depois veio o café.",
+    "saida": "Frutas, etcetera. Depois veio o café."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "O Cap. Nemo observou o mar.",
+    "saida": "O capitão Nemo observou o mar."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Capítulo Primeiro começa aqui.",
+    "saida": "Capítulo Primeiro começa aqui."
+  },
+  {
+    "idioma": "en",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "I went home early.",
+    "saida": "I went home early."
+  },
+  {
+    "idioma": "en-US",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "I went home early.",
+    "saida": "I went home early."
+  },
+  {
+    "idioma": "en",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Then I told Mr. Holmes and Dr. Watson.",
+    "saida": "Then I told mister Holmes and doctor Watson."
+  },
+  {
+    "idioma": "en",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "Good vs. evil in St. Albans.",
+    "saida": "Good versus evil in saint Albans."
+  },
+  {
+    "idioma": "en",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Mrs. Dalloway walked on.",
+    "saida": "missus Dalloway walked on."
+  },
+  {
+    "idioma": "en",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "He said I was right, and I agreed.",
+    "saida": "He said I was right, and I agreed."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Frase com   espaços  extras , sim.",
+    "saida": "Frase com espaços extras, sim."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Texto   com\tTab  e espaço.",
+    "saida": "Texto com Tab e espaço."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele sorriu;depois saiu!",
+    "saida": "Ele sorriu; depois saiu!"
+  }
+]
