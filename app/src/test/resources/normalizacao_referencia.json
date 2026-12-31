@@ -446,5 +446,29 @@
     },
     "entrada": "Ele sorriu;depois saiu!",
     "saida": "Ele sorriu; depois saiu!"
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "“Olá,” disse ela.",
+    "saida": "\"Olá,\" disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": true
+    },
+    "entrada": "“Olá,” disse ela.",
+    "saida": "\"Olá,\" disse ela."
+  },
+  {
+    "idioma": "pt",
+    "opcoes": {
+      "semTravessoes": false
+    },
+    "entrada": "Ele respondeu: “Sim;” e foi embora.",
+    "saida": "Ele respondeu: \"Sim;\" e foi embora."
   }
 ]

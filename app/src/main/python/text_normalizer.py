@@ -264,7 +264,7 @@ def _sanitizar(texto: str, lang: str = "pt") -> str:
     # Espaço depois de pontuação colada; horas "7:45" (dígito:dígito) ficam intactas.
     if re.search(r"[!?;:]", t):
         t = re.sub(
-            rf"([;:]|[!?]{_SEM_FECHAMENTO})(?=\S)(?!(?<=\d[!?;:])\d)",
+            rf"([;:!?]){_SEM_FECHAMENTO}(?=\S)(?!(?<=\d[!?;:])\d)",
             r"\1 ",
             t,
         )
@@ -1461,8 +1461,9 @@ def _expandir_siglas(texto: str, idioma: str = "pt") -> str:
 def _normalizar_pontuacao(texto: str) -> str:
     """Garante espaçamento consistente ao redor de pontuação."""
     texto = re.sub(r"\s+([,.;:!?])", r"\1", texto)
+    # Pontuação antes de aspa ou parêntese de fechamento fica colada nele ("“Olá,” disse" não vira "Olá, ").
     # Entre dígitos o ponto ou a vírgula é parte do número ("2,5 milhões", "1.234"): não separar.
-    texto = re.sub(rf"([,;:]|[.!?]{_SEM_FECHAMENTO})(?=\S)(?!(?<=\d[.,:])\d)", r"\1 ", texto)
+    texto = re.sub(rf"([,;:.!?]){_SEM_FECHAMENTO}(?=\S)(?!(?<=\d[.,:])\d)", r"\1 ", texto)
     texto = re.sub(r"\s+", " ", texto)
     return texto.strip()
 
