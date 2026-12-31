@@ -189,8 +189,8 @@ internal class FilaNaTelaDeConversoes(
     // o arquivo de origem de cada item continua disponível mesmo já convertido/com erro).
     // Abre o 1º arquivo com o restante da lista em EXTRA_FILA_SEQUENCIA. Quem avança de livro
     // é o GuidedPlayerManager (com a tela apagada também), que guarda a fila; a tela só segue
-    // o livro que está sendo narrado (ver ReaderActivity.abrirLeitorDoLivroDaFila). Esta
-    // tela não fica observando o progresso.
+    // o livro que está sendo narrado (ver ReaderSessaoGuiadaController.abrirLeitorDoLivroDaFila).
+    // Esta tela não fica observando o progresso.
     fun lerTudo() {
         val caminhos = QueueManager.items.map { it.caminhoLocal }
         if (caminhos.isEmpty()) return

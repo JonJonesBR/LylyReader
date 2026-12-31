@@ -26,7 +26,7 @@ object RegraDeReconexaoGuiada {
 
     /**
      * A intent traz a fila "Ler tudo" e ela vale quando a tela não está sendo recriada com uma leitura guiada já
-     * ligada. Nesse caso vale a fila que o manager já andou (ver ReaderActivity.conectarLeituraGuiada).
+     * ligada. Nesse caso vale a fila que o manager já andou (ver ReaderSessaoGuiadaController.conectar).
      */
     fun usaFilaDaIntent(temFila: Boolean, recriada: Boolean, reconectando: Boolean): Boolean =
         temFila && (!recriada || !reconectando)
