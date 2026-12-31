@@ -14,6 +14,7 @@ import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.domain.AtalhoDoIcone
 import com.jonjonesbr.audiobookgen.domain.atalhoDoId
 import com.jonjonesbr.audiobookgen.domain.chaveDosAtalhos
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Atalhos do ícone do app (ao pressionar o ícone). São atalhos dinâmicos, publicados em código: o `shortcuts.xml`
@@ -24,21 +25,40 @@ object AtalhosDoIcone {
     const val ACAO = "com.jonjonesbr.audiobookgen.action.ATALHO"
     private const val EXTRA_ATALHO = "extra_atalho"
 
+    /**
+     * Idioma já publicado (ou em publicação) neste processo: girar a tela não cria outra thread, mas trocar o idioma
+     * do sistema com o app aberto publica de novo. Volta a null quando o sistema recusa, para tentar outra vez.
+     */
+    private val idiomaPublicado = AtomicReference<String?>(null)
+
     /** Publica numa thread própria (não na principal) e só quando a versão ou o idioma mudou desde a última vez. */
     fun publicarSePreciso(context: Context) {
         val app = context.applicationContext
-        Thread({ publicar(app) }, "atalhos-do-icone").start()
+        val idioma = idiomaDe(app)
+        if (idiomaPublicado.getAndSet(idioma) == idioma) return
+        Thread({
+            var concluido = false
+            try {
+                concluido = publicar(app)
+            } finally {
+                if (!concluido) idiomaPublicado.compareAndSet(idioma, null)
+            }
+        }, "atalhos-do-icone").start()
     }
 
-    private fun publicar(context: Context) {
+    /** Devolve false quando o sistema recusou, para liberar uma nova tentativa. */
+    private fun publicar(context: Context): Boolean {
         val prefs = AppPrefs(context)
-        val idioma = context.resources.configuration.locales[0].toLanguageTag()
-        val chave = chaveDosAtalhos(versaoDoApp(context), idioma)
-        if (prefs.atalhosPublicados == chave) return
+        val chave = chaveDosAtalhos(versaoDoApp(context), idiomaDe(context))
+        if (prefs.atalhosPublicados == chave) return true
         val atalhos = AtalhoDoIcone.entries.mapIndexed { posicao, atalho -> montar(context, atalho, posicao) }
         // Sem gravar a chave quando o sistema recusa: a próxima abertura tenta de novo.
-        if (publicarNoSistema(context, atalhos)) prefs.atalhosPublicados = chave
+        val publicou = publicarNoSistema(context, atalhos)
+        if (publicou) prefs.atalhosPublicados = chave
+        return publicou
     }
+
+    private fun idiomaDe(context: Context): String = context.resources.configuration.locales[0].toLanguageTag()
 
     /** Devolve false quando o sistema recusa (limite de atalhos, usuário bloqueado) em vez de lançar exceção. */
     private fun publicarNoSistema(context: Context, atalhos: List<ShortcutInfoCompat>): Boolean =
