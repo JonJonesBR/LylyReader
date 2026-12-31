@@ -46,6 +46,7 @@ import com.jonjonesbr.audiobookgen.util.BatteryOptimizationHelper
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.mostrarErro
+import com.jonjonesbr.audiobookgen.util.tamanhoMbParaExibir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -652,6 +653,11 @@ class ConversoesActivity : AppCompatActivity() {
         resultadoLocal = null
         if (!viewModel.tentarNovamente()) {
             findViewById<Button>(R.id.btnConvTentarNovamente).visibility = View.GONE
+            // O arquivo sumiu depois do erro: avisa e leva à biblioteca para escolher o livro de novo.
+            mostrarErro(
+                R.string.conv_arquivo_sumiu,
+                getString(R.string.conv_ir_biblioteca) to { irParaAba(MeusLivrosActivity::class.java) },
+            )
         }
     }
 
@@ -670,7 +676,12 @@ class ConversoesActivity : AppCompatActivity() {
             ?: TextosDeNotificacao.nomeDaConversao(evento.caminho)
             ?: File(evento.caminho).nameWithoutExtension
         findViewById<TextView>(R.id.tvConvProntoInfo).text =
-            getString(R.string.conv_pronto_info, nome, evento.duracao, evento.tamanhoMb)
+            getString(
+                R.string.conv_pronto_info,
+                nome,
+                evento.duracao,
+                tamanhoMbParaExibir(evento.tamanhoMb, resources.configuration.locales[0]),
+            )
         val aviso = findViewById<TextView>(R.id.tvConvProntoAviso)
         val exportou = evento.exportStatus is ExportStatus.Sucesso
         aviso.visibility = if (exportou) View.GONE else View.VISIBLE
