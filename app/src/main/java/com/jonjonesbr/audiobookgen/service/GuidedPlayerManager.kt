@@ -346,6 +346,19 @@ class GuidedPlayerManager(
         )
     )
 
+    // Uma oração tocada e medida (ver UnidadeDeOracaoNaGuiada): o estado da leitura entra só por lambdas.
+    private val unidadeDeOracao: UnidadeDeOracaoNaGuiada = UnidadeDeOracaoNaGuiada(
+        player,
+        sequencia,
+        perfil,
+        UnidadeDeOracaoNaGuiada.Callbacks(
+            comandos = { comandosDeReproducao },
+            multiplicadorVelocidade = { speedMultiplier },
+            vozEMotorAtuais = { vozEMotorAtuais() },
+            aguardarRetomada = { aguardarRetomada() }
+        )
+    )
+
     private val reproducaoPorOracoes: ReproducaoPorOracoes = ReproducaoPorOracoes(
         context,
         coroutineScope,
@@ -363,44 +376,7 @@ class GuidedPlayerManager(
             agendarProximoParagrafo = { _, ritmo, _ ->
                 agendarProximoComNarrador(ritmo)
             },
-            reproduzirUnidade = { unidade, aoIniciar ->
-                val (_, motorAtual) = vozEMotorAtuais()
-                sequencia.apontarTrecho(
-                    unidade.oracao.charsAcumulados,
-                    unidade.oracao.texto.length,
-                    carregarPalavrasEdge(
-                        motorAtual, unidade.arquivo, unidade.oracao.texto, unidade.oracao.charsAcumulados
-                    )
-                )
-                aguardarRetomada()
-                sequencia.criarEspera()
-                val fatorFala = perfil.fatorDaFala(
-                    unidade.perfilVozPersonagem,
-                    unidade.partesDasFalas,
-                    unidade.oracao.charsAcumulados,
-                    unidade.oracao.texto.length,
-                    unidade.totalDasOracoes
-                )
-                val comandosAntes = comandosDeReproducao
-                // Só o multiplicador muda ao vivo (ação do usuário); speedVal é fixo dentro do parágrafo.
-                // Não usar currentBaseSpeed aqui: ele é trocado logo abaixo, no 1º trecho do parágrafo.
-                val multiplicadorAntes = speedMultiplier
-                val inicioTocarNs = System.nanoTime()
-                // A velocidade com que o trecho começou: uma mudança ao vivo durante o trecho não vale para ele.
-                val velocidadeAplicada = unidade.speedVal * speedMultiplier * fatorFala
-                val tocou = player.tocarEAguardarFim(
-                    unidade.arquivo, velocidadeAplicada, unidade.oracao.texto, aoIniciar
-                )
-                if (!tocou) {
-                    null
-                } else {
-                    val tocouMs = (System.nanoTime() - inicioTocarNs) / DiagnosticoDaGuiada.NS_POR_MS_DIAGNOSTICO
-                    // Se o usuário pausou, mexeu na velocidade ou trocou o trecho no meio, a medida não vale.
-                    val medicaoValida = comandosDeReproducao == comandosAntes &&
-                        speedMultiplier == multiplicadorAntes
-                    ResultadoDaUnidade(velocidadeAplicada, tocouMs, medicaoValida)
-                }
-            },
+            reproduzirUnidade = { unidade, aoIniciar -> unidadeDeOracao.tocar(unidade, aoIniciar) },
             aoIniciarPrimeiraOracao = { speedVal, origemDoAudio ->
                 comecouATocar(speedVal)
                 diagnostico.inicioDeParagrafo("oracoes", origemDoAudio)

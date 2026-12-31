@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.data
 
+import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
 import com.jonjonesbr.audiobookgen.domain.CoresApp
 import com.jonjonesbr.audiobookgen.domain.CoresLeitura
 import com.jonjonesbr.audiobookgen.domain.PaletaFavorita
@@ -895,6 +896,38 @@ class AppPrefs(context: Context) {
 
     /** Total de parágrafos gravado pelo leitor para o livro; 0 se nunca gravado. */
     fun totalParagrafosLeitura(caminhoLivro: String): Int = p.getInt("reader_total_$caminhoLivro", 0)
+
+    /** Troca de caminho: a posição fica com a mais adiantada (ver [ChavesDeLivro.maiorInteiro]). */
+    fun unirPosicaoLeitura(antigo: String, novo: String) {
+        if (!p.contains("reader_scroll_$antigo")) return
+        val existente = if (p.contains("reader_scroll_$novo")) p.getInt("reader_scroll_$novo", -1) else null
+        val resultado = ChavesDeLivro.maiorInteiro(p.getInt("reader_scroll_$antigo", -1), existente) as Int
+        synchronized(travaLeitura) { p.edit().putInt("reader_scroll_$novo", resultado).apply() }
+    }
+
+    /** Se já há um total de parágrafos gravado para o livro. */
+    fun temTotalParagrafosLeitura(caminho: String): Boolean = p.contains("reader_total_$caminho")
+
+    /** Grava só o total de parágrafos do livro (troca de caminho); a posição fica como está. */
+    fun salvarTotalParagrafosLeitura(caminho: String, total: Int) = synchronized(travaLeitura) {
+        p.edit().putInt("reader_total_$caminho", total).apply()
+    }
+
+    /** Grava só a versão da limpeza da posição do livro (troca de caminho). */
+    fun salvarVersaoLimpeza(caminho: String, versao: Int) = synchronized(travaLeitura) {
+        p.edit().putInt("reader_limpeza_versao_$caminho", versao).apply()
+    }
+
+    /** Se já há escolha gravada de vozes dos personagens para o livro (ver [vozesPersonagensAtivas]). */
+    fun temVozesPersonagensAtivasSalvas(caminho: String): Boolean = p.contains("reader_personagens_ativos_$caminho")
+
+    /** Apaga o que a leitura guarda do livro (posição, total, versões e vozes dos personagens). */
+    fun apagarDadosDeLeitura(caminho: String) {
+        p.edit()
+            .remove("reader_scroll_$caminho").remove("reader_total_$caminho")
+            .remove("reader_limpeza_versao_$caminho").remove("reader_personagens_versao_$caminho")
+            .remove("reader_personagens_ativos_$caminho").apply()
+    }
 
     /** Borda lateral onde o botão flutuante de conversão está ancorado. */
     var botaoConversaoBorda: BordaLateral

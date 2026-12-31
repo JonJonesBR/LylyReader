@@ -1,7 +1,6 @@
 package com.jonjonesbr.audiobookgen.data
 
 import android.content.Context
-import com.jonjonesbr.audiobookgen.domain.ChavesDeLivro
 import com.jonjonesbr.audiobookgen.domain.SpeakerAiStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerAttributionStore
 import com.jonjonesbr.audiobookgen.domain.SpeakerEditsStore
@@ -18,12 +17,6 @@ import java.io.File
  * O MP3 gerado do livro e o progresso dele (`PlaybackProgressStore`, `ChapterMarksStore`) NÃO são tocados.
  */
 object DadosDoLivro {
-    private const val PREFIXO_SCROLL = "reader_scroll_"
-    private const val PREFIXO_TOTAL = "reader_total_"
-    private const val PREFIXO_VERSAO_LIMPEZA = "reader_limpeza_versao_"
-    private const val PREFIXO_VERSAO_PERSONAGENS = "reader_personagens_versao_"
-    private const val PREFIXO_PERSONAGENS_ATIVOS = "reader_personagens_ativos_"
-
     private fun pastaPersonagens(ctx: Context) = File(ctx.filesDir, "speaker_attribution")
 
     private fun pastaPronuncias(ctx: Context) = File(ctx.filesDir, "pronuncias_livro")
@@ -39,20 +32,18 @@ object DadosDoLivro {
         RecentReadingsStore.renomear(ctx, antigo, novo)
         StatsStore.renomearLivroConcluido(ctx, antigo, novo)
 
-        val prefs = ctx.getSharedPreferences(AppPrefs.NAME, Context.MODE_PRIVATE)
-        val posicaoAntiga = prefs.getInt(PREFIXO_SCROLL + antigo, -1)
-        val posicaoNova = prefs.getInt(PREFIXO_SCROLL + novo, -1)
+        val appPrefs = AppPrefs(ctx)
+        val posicaoAntiga = appPrefs.posicaoLeitura(antigo, -1)
+        val posicaoNova = appPrefs.posicaoLeitura(novo, -1)
         // A posição fica com a mais adiantada. Total e versão da limpeza seguem a posição que ficou: se a do caminho
         // antigo venceu, vêm dele; senão, ficam as do caminho novo.
         val antigoVence = posicaoAntiga >= 0 && (posicaoNova < 0 || posicaoAntiga > posicaoNova)
-        migrarInteiro(prefs, PREFIXO_SCROLL, antigo, novo, ChavesDeLivro.maiorInteiro)
-        if (antigoVence || !prefs.contains(PREFIXO_TOTAL + novo)) {
-            copiarSeExistir(prefs, PREFIXO_TOTAL, antigo, novo)
+        appPrefs.unirPosicaoLeitura(antigo, novo)
+        val copiarTotal = antigoVence || !appPrefs.temTotalParagrafosLeitura(novo)
+        if (copiarTotal && appPrefs.temTotalParagrafosLeitura(antigo)) {
+            appPrefs.salvarTotalParagrafosLeitura(novo, appPrefs.totalParagrafosLeitura(antigo))
         }
-        if (antigoVence) {
-            val versao = prefs.getInt(PREFIXO_VERSAO_LIMPEZA + antigo, 1)
-            prefs.edit().putInt(PREFIXO_VERSAO_LIMPEZA + novo, versao).apply()
-        }
+        if (antigoVence) appPrefs.salvarVersaoLimpeza(novo, appPrefs.versaoLimpeza(antigo))
 
         val pasta = pastaPersonagens(ctx)
         // Os personagens têm versão própria: ela só vem junto se algum arquivo deles foi de fato copiado.
@@ -63,47 +54,17 @@ object DadosDoLivro {
             SpeakerEditsStore(pasta).migrarIdentidade(antigo, novo),
         ).any { it }
         if (personagensCopiados) {
-            val doAntigo = prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + antigo, 1)
+            val doAntigo = appPrefs.versaoPersonagens(antigo)
             // Mistura dos dois caminhos: vale a menor versão, para a migração não deixar nada para trás.
-            val versao = if (novoJaTinha) {
-                minOf(doAntigo, prefs.getInt(PREFIXO_VERSAO_PERSONAGENS + novo, 1))
-            } else {
-                doAntigo
-            }
-            prefs.edit().putInt(PREFIXO_VERSAO_PERSONAGENS + novo, versao).apply()
+            val versao = if (novoJaTinha) minOf(doAntigo, appPrefs.versaoPersonagens(novo)) else doAntigo
+            appPrefs.salvarVersaoPersonagens(novo, versao)
         }
-        if (prefs.contains(PREFIXO_PERSONAGENS_ATIVOS + antigo) && !prefs.contains(PREFIXO_PERSONAGENS_ATIVOS + novo)) {
-            prefs.edit().putBoolean(
-                PREFIXO_PERSONAGENS_ATIVOS + novo,
-                prefs.getBoolean(PREFIXO_PERSONAGENS_ATIVOS + antigo, true)
-            ).apply()
+        if (appPrefs.temVozesPersonagensAtivasSalvas(antigo) && !appPrefs.temVozesPersonagensAtivasSalvas(novo)) {
+            appPrefs.salvarVozesPersonagensAtivas(novo, appPrefs.vozesPersonagensAtivas(antigo))
         }
         PronunciationBookStore(pastaPronuncias(ctx)).migrarIdentidade(antigo, novo)
         // O texto reconstruído do mapa é recriado a cada conversão; o do caminho antigo não tem mais dono.
         ArquivoComPersonagens.apagar(ctx, antigo)
-    }
-
-    private fun migrarInteiro(
-        prefs: android.content.SharedPreferences,
-        prefixo: String,
-        antigo: String,
-        novo: String,
-        resolver: (Any?, Any?) -> Any?
-    ) {
-        val todos = prefs.all
-        val resultado = ChavesDeLivro.migrarMapa(todos, antigo, novo, prefixo, resolver)[prefixo + novo] as? Int ?: return
-        if (todos[prefixo + novo] != resultado) prefs.edit().putInt(prefixo + novo, resultado).apply()
-    }
-
-    /** Copia o inteiro de [prefixo] + [antigo] para [prefixo] + [novo], se o caminho antigo tiver um. */
-    private fun copiarSeExistir(
-        prefs: android.content.SharedPreferences,
-        prefixo: String,
-        antigo: String,
-        novo: String,
-    ) {
-        if (!prefs.contains(prefixo + antigo)) return
-        prefs.edit().putInt(prefixo + novo, prefs.getInt(prefixo + antigo, 0)).apply()
     }
 
     /** Apaga os dados do livro de [caminho] (exceto o histórico de "livros concluídos" e o MP3). */
@@ -115,11 +76,7 @@ object DadosDoLivro {
         GuidedBookAudioStore.remover(ctx, caminho)
         LinkedBookStore.removerPorTexto(ctx, caminho)
         RecentReadingsStore.remove(ctx, caminho)
-        ctx.getSharedPreferences(AppPrefs.NAME, Context.MODE_PRIVATE).edit()
-            .remove(PREFIXO_SCROLL + caminho).remove(PREFIXO_TOTAL + caminho)
-            .remove(PREFIXO_VERSAO_LIMPEZA + caminho)
-            .remove(PREFIXO_VERSAO_PERSONAGENS + caminho)
-            .remove(PREFIXO_PERSONAGENS_ATIVOS + caminho).apply()
+        AppPrefs(ctx).apagarDadosDeLeitura(caminho)
         val pasta = pastaPersonagens(ctx)
         SpeakerAttributionStore(pasta).apagarIdentidade(caminho)
         SpeakerAiStore(pasta).clear(caminho)

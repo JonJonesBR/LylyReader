@@ -134,6 +134,16 @@ class DadosDoLivroTest {
     }
 
     @Test
+    fun migrarLevaADesativacaoDasVozesDosPersonagensParaOCaminhoNovo() {
+        prefs().edit().putBoolean("reader_personagens_ativos_$antigo", false).apply()
+
+        DadosDoLivro.migrar(ctx, antigo, novo)
+
+        assertEquals(false, prefs().getBoolean("reader_personagens_ativos_$novo", true))
+        assertTrue(prefs().contains("reader_personagens_ativos_$antigo"))
+    }
+
+    @Test
     fun removerApagaSoOsDadosDoLivroRemovido() {
         BookmarkStore.adicionar(ctx, antigo, "Cap. 1", 7)
         BookmarkStore.adicionar(ctx, novo, "Outro livro", 1)
