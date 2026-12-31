@@ -29,9 +29,12 @@ data class LivroEncontrado(
 
     val permiteBaixarEmLote: Boolean get() = !indiceWikisource && bytesPdf == null
 
+    /** Ponto inicial faria o arquivo ficar oculto no Android; por isso sai junto com os espaços do começo. */
     private fun nomeSeguro(texto: String): String =
         texto.replace(Regex("""[\/:*?"<>|\u0000-\u001F]"""), " ")
-            .replace(Regex("""\s+"""), " ").trim().take(NOME_MAX).trim().ifEmpty { "livro" }
+            .replace(Regex("""\s+"""), " ").trim()
+            .trimStart { it == '.' || it.isWhitespace() }
+            .take(NOME_MAX).trim().ifEmpty { "livro" }
 
     private companion object {
         const val NOME_MAX = 80
