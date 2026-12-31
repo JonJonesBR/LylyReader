@@ -8,11 +8,18 @@ import com.jonjonesbr.audiobookgen.R
  * segmento do path apos os dois pontos, ou usa um nome generico se nao conseguir. */
 fun resolverNomePastaSaf(context: Context, uri: Uri): String {
     return try {
-        val path = uri.lastPathSegment ?: return context.getString(R.string.folder_custom)
-        val partes = path.split(":")
-        if (partes.size >= 2) partes.last().split("/").last()
-        else context.getString(R.string.folder_custom)
+        nomePastaSaf(uri.lastPathSegment, context.getString(R.string.folder_custom))
     } catch (_: Exception) {
         context.getString(R.string.folder_custom)
     }
+}
+
+/**
+ * Parte pura de [resolverNomePastaSaf]: o nome é o último segmento depois do primeiro dois-pontos (o volume fica
+ * antes). Sem dois-pontos, ou na raiz do volume (nada depois), devolve o [fallback].
+ */
+internal fun nomePastaSaf(segmento: String?, fallback: String): String {
+    val indice = segmento?.indexOf(':') ?: -1
+    if (segmento == null || indice < 0) return fallback
+    return segmento.substring(indice + 1).split("/").last().ifBlank { fallback }
 }
