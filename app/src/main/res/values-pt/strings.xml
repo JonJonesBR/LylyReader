@@ -873,7 +873,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Novas vozes sem internet: NeuTTS Mini 1 em português, inglês e espanhol, com destaque palavra por palavra e clonagem de voz. Para baixar, é preciso uma conta gratuita no Hugging Face.\n• Escolher a voz ficou mais fácil: as recomendadas aparecem primeiro e as opções menos usadas ficam em Mais motores.\n• App mais leve: abre mais rápido, usa menos memória e gasta menos bateria com a tela apagada.\n• Azure Speech: acompanhe em Ajustes quanto da cota grátis do mês você já usou.\n• Servidores compatíveis com OpenAI: teste a conexão e carregue as vozes com um toque.</string>
+    <string name="release_notes_corpo">• Primeira abertura mais simples: sem internet, a leitura guiada já oferece a voz do celular no idioma do livro, e a voz recomendada é baixada sozinha quando houver Wi-Fi.\n• Livros abrem mais rápido depois de atualizar o app.\n• O Continuar não perde mais a posição ao girar a tela ou sair antes do primeiro som.\n• Leitura mais natural: pausas certas em reticências e aspas, e frases que não se partem entre “Sr.” e o nome.\n• Ao adicionar vários livros, o app diz quais não entraram e por quê.\n• Capítulos do audiobook mais precisos e mais estabilidade com a tela apagada.\n• App menor para baixar.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>
