@@ -138,6 +138,10 @@ object DiagnosticoSintese {
         }
     }
 
+    /**
+     * Linha que vai para o arquivo, já sem chave de API: o arquivo pode sair junto com os logs de erro, que
+     * também passam por [ocultarSegredos].
+     */
     internal fun montarLinha(
         hora: String,
         processo: Int,
@@ -146,7 +150,7 @@ object DiagnosticoSintese {
         aparelho: String
     ): String {
         val corpo = campos.joinToString(" ") { (k, v) -> "$k=${formatar(v)}" }
-        return "$hora p$processo $assunto $corpo | $aparelho\n"
+        return ocultarSegredos("$hora p$processo $assunto $corpo | $aparelho\n")
     }
 
     private fun formatar(v: Any?): String = when (v) {

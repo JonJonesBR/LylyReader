@@ -21,6 +21,8 @@ import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
 import com.jonjonesbr.audiobookgen.util.calcularRecuoAutoRewind
 import com.jonjonesbr.audiobookgen.util.capituloAnteriorMs
 import com.jonjonesbr.audiobookgen.util.caminhoPermitido
+import com.jonjonesbr.audiobookgen.util.ehUriSafDoApp
+import com.jonjonesbr.audiobookgen.util.uriSafPermitidaNoAparelho
 import com.jonjonesbr.audiobookgen.util.podeNavegar
 import com.jonjonesbr.audiobookgen.util.proximoCapituloMs
 import android.content.Intent
@@ -890,7 +892,8 @@ class AudioPlayerService : MediaLibraryService() {
 
     /**
      * Valida o caminho recebido em ACTION_INICIAR. Aceita arquivo sob filesDir ou Downloads,
-     * URI do MediaStore e a árvore SAF escolhida pelo usuário (pastaDestino). Qualquer outra
+     * URI do MediaStore, livro vinculado e documento SAF dentro de uma árvore (ou com permissão
+     * própria) que o app ainda tem persistida (ver [uriSafPermitidaNoAparelho]). Qualquer outra
      * coisa (inclusive `..` e `file://` fora das raízes) é recusada.
      */
     private fun caminhoAceitoParaTocar(caminho: String): Boolean {
@@ -899,12 +902,9 @@ class AudioPlayerService : MediaLibraryService() {
             if (com.jonjonesbr.audiobookgen.data.LinkedBookStore.textoVinculado(this, caminho) != null) {
                 return true
             }
-            val raizesContent = buildList {
-                add("content://media")
-                add("content://com.android.externalstorage.documents")
-                appPrefs.pastaDestino?.let { Uri.parse(it).authority }?.let { add("content://$it") }
-            }
-            return caminhoPermitido(caminho, raizesContent)
+            val pastaDestino = appPrefs.pastaDestino?.let { Uri.parse(it) }
+            if (ehUriSafDoApp(uri, pastaDestino)) return uriSafPermitidaNoAparelho(contentResolver, uri)
+            return caminhoPermitido(caminho, listOf("content://media"))
         }
         val caminhoArquivo = when (uri.scheme) {
             null -> caminho
