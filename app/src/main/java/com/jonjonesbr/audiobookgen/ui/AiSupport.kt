@@ -14,6 +14,7 @@ import com.jonjonesbr.audiobookgen.domain.AiProvider
 import com.jonjonesbr.audiobookgen.domain.AiTextClient
 import com.jonjonesbr.audiobookgen.domain.GeminiSpeakerClient
 import com.jonjonesbr.audiobookgen.domain.OpenAiStyleClient
+import com.jonjonesbr.audiobookgen.util.mostrarErro
 
 /** IA escolhida pelo usuário para as análises (personagens, pronúncias): cria o cliente e deixa trocar. */
 object AiSupport {
@@ -116,9 +117,15 @@ object AiSupport {
             .setTitle(R.string.ia_custom_title)
             .setView(conteudo)
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                // Grava a chave antes da URL e do modelo: falha com chave digitada não deixa nada pela metade
+                val chaveDigitada = chave.text.toString().trim()
+                val resultado = SecurePreferences.setIaPersonalizadaChave(activity, chaveDigitada)
+                if (chaveDigitada.isNotEmpty() && resultado == SecurePreferences.SaveResult.FAILED) {
+                    activity.mostrarErro(R.string.toast_key_secure_save_failed)
+                    return@setPositiveButton
+                }
                 prefs.iaPersonalizadaUrl = url.text.toString()
                 prefs.iaPersonalizadaModelo = modelo.text.toString()
-                SecurePreferences.setIaPersonalizadaChave(activity, chave.text.toString().trim())
                 onDone()
             }
             .setNegativeButton(android.R.string.cancel, null))

@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import com.jonjonesbr.audiobookgen.R
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -16,7 +17,8 @@ internal object ParadeeModelManager {
     private const val SUBDIR_PTBR = "paradee/ptbr"
     private const val SUBDIR_V13 = "paradee/v13"
     private const val SUFIXO_PARCIAL = ".part"
-    private const val MENSAGEM_CORROMPIDO = "As vozes Paradee chegaram corrompidas. Tente baixar de novo."
+    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
+    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Paradee")
 
     private fun subdir(pacoteId: String): String = when (pacoteId) {
         ParadeeVozes.PACOTE_ID_V13 -> SUBDIR_V13
@@ -83,7 +85,7 @@ internal object ParadeeModelManager {
             if (destino.length() != spec.bytes || sha256Hex(destino) != spec.sha256) {
                 Log.e(TAG, "Arquivo ${spec.arquivo} não confere: tamanho=${destino.length()} esperado=${spec.bytes}")
                 destino.delete()
-                throw IOException(MENSAGEM_CORROMPIDO)
+                throw IOException(mensagemCorrompido(ctx))
             }
             concluido += spec.bytes
         }

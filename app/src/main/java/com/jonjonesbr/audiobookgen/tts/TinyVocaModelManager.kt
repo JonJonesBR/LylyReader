@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.tts
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import com.jonjonesbr.audiobookgen.R
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -14,7 +15,8 @@ import java.io.IOException
 internal object TinyVocaModelManager {
     private const val TAG = "TinyVocaModelManager"
     private const val SUFIXO_PARCIAL = ".part"
-    private const val MENSAGEM_CORROMPIDO = "As vozes Tiny-Voca chegaram corrompidas. Tente baixar de novo."
+    /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
+    private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Tiny-Voca")
 
     fun dir(ctx: Context, pacote: TinyVocaVozes.Pacote): File = File(ctx.filesDir, pacote.subdir)
 
@@ -68,14 +70,14 @@ internal object TinyVocaModelManager {
                     }
                 }
                 if (nome == TinyVocaVozes.ARQUIVO_SHA256SUMS) somas = lerSomas(destino)
-                else conferir(pacote, destino, somas)
+                else conferir(ctx, pacote, destino, somas)
             }
             progresso(1f)
         }
 
     private fun lerSomas(arquivo: File): Map<String, String> = parseSha256Sums(arquivo.readText())
 
-    private fun conferir(pacote: TinyVocaVozes.Pacote, destino: File, somas: Map<String, String>) {
+    private fun conferir(ctx: Context, pacote: TinyVocaVozes.Pacote, destino: File, somas: Map<String, String>) {
         val esperado = somas[destino.name]
         val obtido = sha256Hex(destino)
         val fixo = if (destino.name == pacote.modelo) pacote.sha256Modelo else null
@@ -85,7 +87,7 @@ internal object TinyVocaModelManager {
             Log.e(TAG, "Arquivo ${destino.name} não confere com o SHA256SUMS")
             destino.delete()
             File(destino.parentFile, destino.name + SUFIXO_PARCIAL).delete()
-            throw IOException(MENSAGEM_CORROMPIDO)
+            throw IOException(mensagemCorrompido(ctx))
         }
     }
 

@@ -1188,6 +1188,8 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="bib_importando">Adicionando livros…</string>
     <string name="bib_importados">Livros adicionados: %1$d</string>
     <string name="bib_importados_falha">Não foi possível adicionar: %1$d</string>
+    <string name="bib_importacao_falhas_titulo">Alguns livros não foram adicionados</string>
+    <string name="bib_importacao_mais">+%1$d a mais</string>
     <string name="bib_nenhum_suportado">Nenhum arquivo compatível encontrado.</string>
     <string name="bib_det_autor">Autor</string>
     <string name="bib_det_formato">Formato</string>
@@ -1636,6 +1638,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="erro_amigavel_arquivo_ilegivel">Não foi possível ler o arquivo.</string>
     <string name="erro_amigavel_formato">O arquivo não está no formato esperado.</string>
     <string name="erro_amigavel_generico">Algo deu errado. Tente de novo.</string>
+    <string name="erro_vozes_corrompidas">As vozes %1$s chegaram corrompidas. Tente baixar de novo.</string>
     <!-- Menu de ações do leitor (lista agrupada) -->
     <string name="acoes_secao_voz">Voz e pronúncia</string>
     <string name="acoes_secao_audiobook">Audiobook</string>

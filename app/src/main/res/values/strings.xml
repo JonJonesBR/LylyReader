@@ -1187,6 +1187,8 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="bib_importando">Adding books…</string>
     <string name="bib_importados">Books added: %1$d</string>
     <string name="bib_importados_falha">Could not add: %1$d</string>
+    <string name="bib_importacao_falhas_titulo">Some books were not added</string>
+    <string name="bib_importacao_mais">+%1$d more</string>
     <string name="bib_nenhum_suportado">No supported files found.</string>
     <string name="bib_det_autor">Author</string>
     <string name="bib_det_formato">Format</string>
@@ -1631,6 +1633,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="erro_amigavel_arquivo_ilegivel">Could not read the file.</string>
     <string name="erro_amigavel_formato">The file is not in the expected format.</string>
     <string name="erro_amigavel_generico">Something went wrong. Try again.</string>
+    <string name="erro_vozes_corrompidas">The %1$s voices arrived corrupted. Try downloading again.</string>
     <!-- Menu de ações do leitor (lista agrupada) -->
     <string name="acoes_secao_voz">Voice &amp; pronunciation</string>
     <string name="acoes_secao_audiobook">Audiobook</string>

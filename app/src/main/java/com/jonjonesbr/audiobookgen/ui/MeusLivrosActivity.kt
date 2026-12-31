@@ -39,6 +39,7 @@ import com.jonjonesbr.audiobookgen.data.ResolutorAudioDoLivro
 import com.jonjonesbr.audiobookgen.data.DocumentRepository
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.domain.AbaBiblioteca
+import com.jonjonesbr.audiobookgen.domain.FalhaDeImportacaoEmLote
 import com.jonjonesbr.audiobookgen.domain.FormatoDeLivro
 import com.jonjonesbr.audiobookgen.domain.LivroDeExemploRegras
 import com.jonjonesbr.audiobookgen.domain.LivroBiblioteca
@@ -47,6 +48,7 @@ import com.jonjonesbr.audiobookgen.domain.continuar
 import com.jonjonesbr.audiobookgen.domain.ehFormatoSuportado
 import com.jonjonesbr.audiobookgen.domain.filtrar
 import com.jonjonesbr.audiobookgen.domain.ordenar
+import com.jonjonesbr.audiobookgen.domain.resumirFalhasDeImportacao
 import com.jonjonesbr.audiobookgen.service.DownloadSilenciosoDaVoz
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -774,26 +776,48 @@ class MeusLivrosActivity : BasePlayerActivity() {
         Toast.makeText(this, R.string.bib_importando, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             var ok = 0
-            var falhas = 0
+            val falhas = mutableListOf<FalhaDeImportacaoEmLote>()
             withContext(Dispatchers.IO) {
                 for ((uri, nomeConhecido) in itens) {
+                    // Sem o nome extraído (erro na leitura), o último segmento do uri identifica o arquivo
+                    var nomeArquivo = nomeConhecido ?: uri.lastPathSegment.orEmpty()
                     try {
                         val nome = nomeConhecido ?: DocumentRepository(this@MeusLivrosActivity).extrairMetadadosArquivo(uri).nome
+                        nomeArquivo = nome
                         BibliotecaStore.importarDeUri(applicationContext, uri, nome)
                         ok++
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        falhas++
+                        Log.w("MeusLivrosActivity", "Falha ao importar arquivo em lote", e)
+                        falhas += FalhaDeImportacaoEmLote(nomeArquivo, getString(mensagemDeErro(e)))
                     }
                 }
             }
             progresso.visibility = View.GONE
-            val texto = getString(R.string.bib_importados, ok) +
-                if (falhas > 0) "\n" + getString(R.string.bib_importados_falha, falhas) else ""
-            Toast.makeText(this@MeusLivrosActivity, texto, Toast.LENGTH_LONG).show()
+            if (falhas.isEmpty()) {
+                val texto = getString(R.string.bib_importados, ok)
+                Toast.makeText(this@MeusLivrosActivity, texto, Toast.LENGTH_LONG).show()
+            } else {
+                mostrarFalhasDaImportacao(ok, falhas)
+            }
             carregar()
         }
+    }
+
+    /** Diálogo com o resumo adicionados/falharam e a lista "nome — motivo" (até 10 itens, depois "+N"). */
+    private fun mostrarFalhasDaImportacao(ok: Int, falhas: List<FalhaDeImportacaoEmLote>) {
+        val resumo = resumirFalhasDeImportacao(falhas)
+        val mais = if (resumo.restantes > 0) "\n" + getString(R.string.bib_importacao_mais, resumo.restantes) else ""
+        val mensagem = getString(R.string.bib_importados, ok) + "\n" +
+            getString(R.string.bib_importados_falha, falhas.size) + "\n\n" +
+            resumo.linhas.joinToString("\n") + mais
+        mostrarDialogo(
+            AlertDialog.Builder(this)
+                .setTitle(R.string.bib_importacao_falhas_titulo)
+                .setMessage(mensagem)
+                .setPositiveButton(android.R.string.ok, null)
+        )
     }
 
     private fun importarPasta(arvore: Uri) {
