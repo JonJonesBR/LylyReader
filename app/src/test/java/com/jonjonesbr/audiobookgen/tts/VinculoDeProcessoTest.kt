@@ -10,7 +10,6 @@ import android.os.IInterface
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -88,21 +87,26 @@ class VinculoDeProcessoTest {
     @Test
     fun cancelamentoDuranteOBindDesfazOVinculoRecemFeito() {
         val vinculo = criarVinculo()
+        // Como no sistema: o vínculo só existe depois que o bind termina; um unbind antes disso não desfaz nada.
+        val vivos = mutableSetOf<ServiceConnection>()
+        every { contexto.unbindService(any()) } answers {
+            vivos.remove(firstArg<ServiceConnection>())
+            Unit
+        }
         runBlocking {
             lateinit var espera: Job
             every { contexto.bindService(any<Intent>(), any<ServiceConnection>(), any<Int>()) } answers {
-                conexoes += secondArg<ServiceConnection>()
                 espera.cancel()
+                vivos += secondArg<ServiceConnection>()
+                conexoes += secondArg<ServiceConnection>()
                 true
             }
             espera = launch(start = CoroutineStart.LAZY) { vinculo.garantirLigado(contexto) }
             espera.join()
         }
 
-        verifyOrder {
-            contexto.bindService(any<Intent>(), any<ServiceConnection>(), any<Int>())
-            contexto.unbindService(conexoes[0])
-        }
+        assertEquals(1, conexoes.size)
+        assertEquals(emptySet<ServiceConnection>(), vivos)
     }
 
     private companion object {
