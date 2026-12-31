@@ -148,11 +148,16 @@ def _xml(dados: bytes):
 
 
 def _titulo_e_autor_do_epub(caminho_epub: str) -> tuple:
+    # Container e OPF passam pelo leitor com teto do extrator de EPUB (import local, como em utils.py):
+    # uma entrada que descomprime demais estoura aqui, antes de qualquer leitura, e vira (None, None).
     try:
+        from audiobook_android import _LeitorZipSeguro
+
         with zipfile.ZipFile(caminho_epub) as zf:
-            container = _xml(zf.read("META-INF/container.xml"))
+            leitor = _LeitorZipSeguro(zf)
+            container = _xml(leitor.ler("META-INF/container.xml"))
             raiz_opf = next(e for e in container.iter() if _nome_da_tag(e.tag) == "rootfile")
-            opf = _xml(zf.read(raiz_opf.get("full-path")))
+            opf = _xml(leitor.ler(raiz_opf.get("full-path")))
     except Exception:
         return None, None
     return _primeiro_texto(opf, "title"), _primeiro_texto(opf, "creator")
