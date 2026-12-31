@@ -3,6 +3,7 @@
 package com.jonjonesbr.audiobookgen.util
 
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.MotorTts
@@ -891,11 +892,31 @@ object VoiceCatalog {
     private fun aguardarReidratacao() {
         val latch = reidratacao ?: return
         if (latch.count == 0L || Thread.currentThread() === threadReidratadora) return
+        val inicio = System.nanoTime()
+        var estourou = false
         try {
-            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            estourou = !latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+        // Só medição: a espera continua igual. Espera longa ou estouro de tempo deixa rastro no arquivo de erro.
+        val esperaMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - inicio)
+        // Um registro por processo basta para medir; várias leituras seguidas não enchem a pasta de erros.
+        if (deveRegistrarEspera(esperaMs, estourou) && esperaJaRegistrada.compareAndSet(false, true)) {
+            registrarEsperaReidratacao(esperaMs, estourou)
+        }
+    }
+
+    private val esperaJaRegistrada = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Grava no arquivo de erro quanto durou a espera pela reidratação, se foi na thread principal e se estourou. */
+    private fun registrarEsperaReidratacao(esperaMs: Long, estourou: Boolean) {
+        val naThreadPrincipal = Looper.myLooper() == Looper.getMainLooper()
+        CrashLogWriter.log(
+            null,
+            "esperaReidratacaoVozes",
+            "espera=${esperaMs}ms, naThreadPrincipal=$naThreadPrincipal, estourou=$estourou"
+        )
     }
 
     /** Registra um pacote de vozes local em runtime (Parte B — BYOM). Copy-on-write. */
@@ -1217,6 +1238,13 @@ object VoiceCatalog {
     }
 }
 
+
+/** Acima disso, uma leitura do catálogo que espera a reidratação deixa rastro no arquivo de erro. */
+private const val LIMITE_ESPERA_REIDRATACAO_MS = 300L
+
+/** Regra pura: registra se a espera passou de 300 ms ou se estourou o tempo máximo. */
+internal fun deveRegistrarEspera(esperaMs: Long, estourou: Boolean): Boolean =
+    estourou || esperaMs > LIMITE_ESPERA_REIDRATACAO_MS
 
 private fun tamanhoDiretorioEmBytes(diretorio: java.io.File): Long {
     if (!diretorio.exists()) return 0L
