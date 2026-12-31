@@ -90,7 +90,10 @@ internal class MotorDeTeste(
 internal val ARQUIVO_DE_TESTE = File("saida-de-teste.wav")
 
 /** Tabela dos sete motores com síntese pela API pública do cliente. */
-internal fun motoresDeTeste(): List<MotorDeTeste> = listOf(
+internal fun motoresDeTeste(): List<MotorDeTeste> =
+    motoresComVelocidade() + motoresSemVelocidade() + motoresComProtocoloProprio()
+
+private fun motoresComVelocidade(): List<MotorDeTeste> = listOf(
     MotorDeTeste(
         nome = "Paradee",
         classe = ParadeeSynthService::class.java,
@@ -132,7 +135,10 @@ internal fun motoresDeTeste(): List<MotorDeTeste> = listOf(
             }
         },
         sintetizar = { ctx, saida -> KittenProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida, 1f) }
-    ),
+    )
+)
+
+private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
     MotorDeTeste(
         nome = "Phonon",
         classe = PhononSynthService::class.java,
@@ -162,7 +168,11 @@ internal fun motoresDeTeste(): List<MotorDeTeste> = listOf(
             }
         },
         sintetizar = { ctx, saida -> MossProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
-    ),
+    )
+)
+
+/** NeuTTS (prefixos e criação de voz) e Pocket (passos, temperatura e threads). */
+private fun motoresComProtocoloProprio(): List<MotorDeTeste> = listOf(
     MotorDeTeste(
         nome = "NeuTTS",
         classe = NeuTtsSynthService::class.java,
