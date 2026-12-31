@@ -60,6 +60,7 @@
     <string name="cd_ajuda_pausa">Pause Help</string>
     <string name="cd_repetir_item_fila">Retry queue item</string>
     <string name="cd_remover_item_fila">Remove queue item</string>
+    <string name="cd_remover_palavra_excluida">Remove excluded word</string>
     <string name="cd_ler_item_fila">Guided reading of this queue item</string>
     <string name="cd_reordenar_item_fila">Reorder queue item</string>
     <string name="cd_warning">Warning</string>
@@ -318,7 +319,7 @@
     <!-- Audiobook Item -->
     <string name="btn_ouvir">▶ Play</string>
     <string name="btn_compartilhar">Share</string>
-    <string name="btn_deletar"> Delete</string>
+    <string name="btn_deletar">Delete</string>
 
     <!-- Appearance Bottom Sheet -->
     <string name="titulo_aparencia">Appearance</string>
@@ -837,6 +838,7 @@
     <string name="logs_btn_fechar">Close</string>
     <string name="logs_confirmar_exclusao">Delete this error report?</string>
     <string name="logs_confirmar_apagar_todos">Delete all error reports?</string>
+    <string name="logs_cd_apagar_todos">Delete all error reports</string>
     <string name="logs_btn_apagar_todos">Delete</string>
     <string name="logs_btn_excluir">Delete</string>
     <string name="logs_explicacao_avancado">For advanced users: these records help fix errors. You can share them in the problem reports of the project on GitHub.</string>
@@ -1538,9 +1540,9 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="acessibilidade_papel_link">Link</string>
     <string name="primeiro_livro_exemplo">Use the sample book</string>
     <string name="primeiro_livro_agora_nao">Not now</string>
-    <string name="notif_reproduzir">Reproduzir</string>
-    <string name="notif_anterior">Anterior</string>
-    <string name="notif_recuar">Recuar</string>
+    <string name="notif_reproduzir">Play</string>
+    <string name="notif_anterior">Previous</string>
+    <string name="notif_recuar">Rewind</string>
     <string name="notif_avancar">Forward</string>
     <string name="notif_paragrafo">Paragraph %1$d</string>
     <string name="notif_soneca_minutos">Sleep %1$dmin</string>

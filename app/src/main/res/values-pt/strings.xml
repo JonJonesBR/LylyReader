@@ -60,6 +60,7 @@
     <string name="cd_ajuda_pausa">Ajuda Pausa</string>
     <string name="cd_repetir_item_fila">Repetir item da fila</string>
     <string name="cd_remover_item_fila">Remover item da fila</string>
+    <string name="cd_remover_palavra_excluida">Remover palavra excluída</string>
     <string name="cd_ler_item_fila">Leitura guiada deste item da fila</string>
     <string name="cd_reordenar_item_fila">Reordenar item da fila</string>
     <string name="cd_warning">Aviso</string>
@@ -137,7 +138,7 @@
     <!-- Library Activity -->
     <string name="library_progress_listened">%1$d%% ouvido</string>
     <string name="library_progress_done">✓ Concluído</string>
-    <string name="library_search_hint">Buscar audiolivros</string>
+    <string name="library_search_hint">Buscar audiobooks</string>
     <string name="library_search_no_results">Nenhum resultado para a busca</string>
     <string name="theme_system">Padrão do sistema</string>
     <string name="theme_light">Claro</string>
@@ -301,7 +302,7 @@
     <string name="label_openai_voices">Vozes personalizadas (opcional, separadas por vírgula)</string>
     <string name="hint_openai_voices">Vazio = padrão OpenAI (alloy, coral, nova…)</string>
     <string name="label_openai_instructions">Instruções de estilo (opcional)</string>
-    <string name="hint_openai_instructions">Ex.: Narração calma e expressiva de audiolivro</string>
+    <string name="hint_openai_instructions">Ex.: Narração calma e expressiva de audiobook</string>
     <string name="btn_salvar_openai_config">Salvar configuração do servidor</string>
     <string name="toast_openai_config_saved">Configuração do servidor salva</string>
     <string name="toast_openai_config_removed">Configuração do servidor limpa</string>
@@ -828,6 +829,7 @@
     <string name="logs_btn_fechar">Fechar</string>
     <string name="logs_confirmar_exclusao">Apagar este relatório de erro?</string>
     <string name="logs_confirmar_apagar_todos">Apagar todos os relatórios de erro?</string>
+    <string name="logs_cd_apagar_todos">Apagar todos os relatórios de erro</string>
     <string name="logs_btn_apagar_todos">Apagar</string>
     <string name="logs_btn_excluir">Apagar</string>
     <string name="logs_explicacao_avancado">Para usuários avançados: estes registros ajudam a corrigir erros. Você pode compartilhá-los nos relatos de problema do projeto no GitHub.</string>
