@@ -47,8 +47,8 @@ class PlayAudioUseCase(
     val tocando: StateFlow<Boolean> = _tocando.asStateFlow()
 
     fun iniciarPreview(caminho: String) {
-        runCatching { previewPlayer?.release() }
-        previewPlayer = null
+        // Para a prévia anterior (com stop e release) antes de criar a nova
+        pararPreview()
         var novoPlayer: MediaPlayer? = null
         try {
             val criado = criarMediaPlayer()
@@ -62,15 +62,11 @@ class PlayAudioUseCase(
                 )
                 setDataSource(caminho)
                 prepare()
-                setOnCompletionListener {
-                    previewPlayer?.release()
-                    previewPlayer = null
-                    _tocando.value = false
-                }
-                setOnErrorListener { _, _, _ ->
-                    previewPlayer?.release()
-                    previewPlayer = null
-                    _tocando.value = false
+                // Libera o próprio player do callback; o campo só é zerado se ainda for ele
+                // (uma prévia nova pode já ter começado e não deve ser afetada)
+                setOnCompletionListener { mp -> liberarDoCallback(mp) }
+                setOnErrorListener { mp, _, _ ->
+                    liberarDoCallback(mp)
                     true
                 }
                 start()
@@ -86,14 +82,25 @@ class PlayAudioUseCase(
     }
 
     fun pararPreview() {
-        try {
-            previewPlayer?.let {
-                if (it.isPlaying) it.stop()
-                it.release()
-            }
-        } catch (e: Exception) { Log.w(TAG, "Falha ao parar preview: ${e.message}") }
+        // Pega a referência e zera o campo antes de qualquer chamada nativa, para que uma falha
+        // no stop não deixe o player sem release()
+        val atual = previewPlayer
         previewPlayer = null
         _tocando.value = false
+        if (atual == null) return
+        runCatching { if (atual.isPlaying) atual.stop() }
+            .onFailure { Log.w(TAG, "Falha ao parar preview: ${it.message}") }
+        runCatching { atual.release() }
+            .onFailure { Log.w(TAG, "Falha ao liberar preview: ${it.message}") }
+    }
+
+    /** Callback de fim ou erro: libera o player que disparou e só mexe no estado se ele ainda for o atual. */
+    private fun liberarDoCallback(mp: MediaPlayer) {
+        if (previewPlayer === mp) {
+            previewPlayer = null
+            _tocando.value = false
+        }
+        runCatching { mp.release() }
     }
 
     /** Deve ser chamado em ViewModel.onCleared() para liberar recursos. */
