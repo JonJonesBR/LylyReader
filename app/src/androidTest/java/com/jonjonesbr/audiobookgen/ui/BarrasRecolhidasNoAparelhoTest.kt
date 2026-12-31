@@ -23,6 +23,7 @@ import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
 import com.jonjonesbr.audiobookgen.ui.apoio.TEMPO_LIMITE_ESPERA_MS
 import com.jonjonesbr.audiobookgen.ui.apoio.VozFalsa
 import com.jonjonesbr.audiobookgen.ui.apoio.abrirLeitorComGuiada
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.rolarListaComODedo
 import com.jonjonesbr.audiobookgen.ui.apoio.selecionarPalavra
@@ -224,7 +225,7 @@ class BarrasRecolhidasNoAparelhoTest {
         AppPrefs(contexto).readerBarraDeCima = "TEMPO"
         AppPrefs(contexto).readerBarraDeBaixo = "TEMPO"
         // A regra restaura a escala depois do teste.
-        regras.comandoDoShell("settings put system font_scale $fonte")
+        regras.definirFonteDoSistema(fonte.toFloat())
         regras.usarVoz(VozFalsa.longa(contexto))
         val scenario = abrirLeitorComGuiada(regras, contexto)
         esperarAte(scenario, "leitura guiada tocando o parágrafo 0") { _ ->

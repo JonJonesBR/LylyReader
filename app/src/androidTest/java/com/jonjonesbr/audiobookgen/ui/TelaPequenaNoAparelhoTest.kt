@@ -14,12 +14,14 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
 import com.jonjonesbr.audiobookgen.ui.apoio.Capturas
+import com.jonjonesbr.audiobookgen.ui.apoio.FONTE_GRANDE
 import com.jonjonesbr.audiobookgen.ui.apoio.Gestos
 import com.jonjonesbr.audiobookgen.ui.apoio.LivroNoAparelho
 import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
 import com.jonjonesbr.audiobookgen.ui.apoio.TEMPO_LIMITE_ESPERA_MS
 import com.jonjonesbr.audiobookgen.ui.apoio.VozFalsa
 import com.jonjonesbr.audiobookgen.ui.apoio.abrirLeitorComGuiada
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarPalavraVisivel
 import com.jonjonesbr.audiobookgen.ui.apoio.fundoParaEscolherPalavra
@@ -570,7 +572,7 @@ class TelaPequenaNoAparelhoTest {
      * fechamento do Leitor.
      */
     private fun comFonteGrande(corpo: () -> Unit) {
-        regras.comandoDoShell("settings put system font_scale 1.3")
+        regras.definirFonteDoSistema(FONTE_GRANDE)
         corpo()
     }
 

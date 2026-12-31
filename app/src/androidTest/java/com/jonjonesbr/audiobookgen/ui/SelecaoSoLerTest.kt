@@ -17,12 +17,14 @@ import androidx.test.uiautomator.UiDevice
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.ui.apoio.Capturas
 import com.jonjonesbr.audiobookgen.ui.apoio.DiagnosticoDoArraste
+import com.jonjonesbr.audiobookgen.ui.apoio.FONTE_GRANDE
 import com.jonjonesbr.audiobookgen.ui.apoio.Gestos
 import com.jonjonesbr.audiobookgen.ui.apoio.JanelasDaTela
 import com.jonjonesbr.audiobookgen.ui.apoio.LivroNoAparelho
 import com.jonjonesbr.audiobookgen.ui.apoio.RegrasDoLeitor
 import com.jonjonesbr.audiobookgen.ui.apoio.Selecao
 import com.jonjonesbr.audiobookgen.ui.apoio.arrastarAlcaFinalAte
+import com.jonjonesbr.audiobookgen.ui.apoio.definirFonteDoSistema
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarAte
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarFimMaiorQue
 import com.jonjonesbr.audiobookgen.ui.apoio.esperarInicioMenorQue
@@ -730,7 +732,7 @@ class SelecaoSoLerTest {
      */
     @Test
     fun c04_barraCabeComFonteMaior() {
-        regras.comandoDoShell("settings put system font_scale 1.3")
+        regras.definirFonteDoSistema(FONTE_GRANDE)
         val fonteAplicada = regras.comandoDoShell("settings get system font_scale").trim()
         val scenario = abrirSoLer(removidas = 3)
         // A pílula some quando a barra abre (BarraDaSelecaoDeTexto.mostrar): o retângulo dela antes da seleção vai
