@@ -31,6 +31,19 @@ object VoiceReferenceAudio {
 
     data class Result(val seconds: Float)
 
+    /** O que fazer com o retorno de `AudioRecord.read`: gravar as amostras, tentar de novo ou encerrar por erro. */
+    internal enum class AcaoDaLeitura { GRAVAR, TENTAR_DE_NOVO, ENCERRAR }
+
+    /**
+     * Regra da leitura do microfone. Um código de erro (negativo, ex.: microfone tomado por uma ligação)
+     * encerra a gravação; tratá-lo como "tentar de novo" deixava o laço girando sem fim.
+     */
+    internal fun acaoDaLeitura(n: Int): AcaoDaLeitura = when {
+        n > 0 -> AcaoDaLeitura.GRAVAR
+        n == 0 -> AcaoDaLeitura.TENTAR_DE_NOVO
+        else -> AcaoDaLeitura.ENCERRAR
+    }
+
     /** Decodifica qualquer áudio que o Android abra (mp3, m4a, ogg, wav, flac…) para o WAV de referência. */
     fun converterArquivo(context: Context, uri: Uri, destino: File): Result {
         val extractor = MediaExtractor()
@@ -209,11 +222,43 @@ object VoiceReferenceAudio {
         }
     }
 
+    /**
+     * Uma captura: o microfone e a thread que o lê. Cada uma tem o próprio estado, para uma captura antiga
+     * (que não saiu a tempo do join) não mexer na nova. O microfone só é liberado com a thread fora do read().
+     */
+    private class Sessao(val rec: AudioRecord) {
+        @Volatile var gravando = true
+        @Volatile var thread: Thread? = null
+        private val trava = Any()
+        private var threadTerminou = false // guardado por trava
+        private var liberarAoSair = false // guardado por trava
+
+        /**
+         * Chamado pela própria thread ao sair do laço. Libera o microfone se quem parou pediu e não pôde liberar.
+         */
+        fun aoSairDaThread() {
+            synchronized(trava) {
+                threadTerminou = true
+                if (liberarAoSair) liberarMicrofone()
+            }
+        }
+
+        /** Chamado depois do join: libera agora se a thread já saiu; senão, deixa a liberação para ela. */
+        fun liberarQuandoSair() {
+            synchronized(trava) {
+                if (threadTerminou) liberarMicrofone() else liberarAoSair = true
+            }
+        }
+
+        private fun liberarMicrofone() {
+            runCatching { rec.release() }
+        }
+    }
+
     /** Gravação pelo microfone (exige a permissão RECORD_AUDIO já concedida). */
     class Gravador {
-        private var gravador: AudioRecord? = null
-        private var thread: Thread? = null
-        @Volatile private var gravando = false
+        /** Captura em andamento; null quando não há gravação ativa. */
+        private var sessao: Sessao? = null
         private val acumulado = ByteArrayOutputStream()
         private var taxa = TARGET_RATE
         @Volatile var nivel = 0f
@@ -235,39 +280,84 @@ object VoiceReferenceAudio {
                     continue
                 }
                 taxa = tentativa
-                gravador = rec
-                acumulado.reset()
-                gravando = true
-                rec.startRecording()
-                thread = Thread {
-                    val buf = ShortArray(2048)
-                    val bytes = ByteBuffer.allocate(buf.size * Short.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-                    while (gravando) {
-                        val n = rec.read(buf, 0, buf.size)
-                        if (n <= 0) continue
-                        var pico = 0
-                        bytes.clear()
-                        for (i in 0 until n) {
-                            bytes.putShort(buf[i])
-                            pico = maxOf(pico, abs(buf[i].toInt()))
-                        }
-                        synchronized(acumulado) { acumulado.write(bytes.array(), 0, bytes.position()) }
-                        nivel = pico / 32768f
-                        if (segundos >= PocketCustomVoices.MAX_RECORD_SECONDS) gravando = false
-                    }
-                }.also { it.start() }
+                synchronized(acumulado) { acumulado.reset() }
+                val nova = Sessao(rec)
+                // Falha ao abrir o microfone: libera aqui, porque sem thread a sessão não teria quem liberasse.
+                try {
+                    rec.startRecording()
+                } catch (e: IllegalStateException) {
+                    rec.release()
+                    throw e
+                }
+                sessao = nova
+                nova.thread = Thread { lacoDeLeitura(nova) }.also { it.start() }
                 return true
             }
             return false
         }
 
-        val terminouSozinho: Boolean get() = gravador != null && !gravando
+        /** Laço da thread de gravação. Usa só a [Sessao] recebida, nunca a atual do Gravador. */
+        private fun lacoDeLeitura(s: Sessao) {
+            val buf = ShortArray(2048)
+            val bytes = ByteBuffer.allocate(buf.size * Short.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            try {
+                while (s.gravando) {
+                    val n = s.rec.read(buf, 0, buf.size)
+                    when (acaoDaLeitura(n)) {
+                        AcaoDaLeitura.TENTAR_DE_NOVO -> Unit
+                        AcaoDaLeitura.ENCERRAR -> encerrarPorErro(s, n)
+                        AcaoDaLeitura.GRAVAR -> gravarAmostras(s, buf, bytes, n)
+                    }
+                }
+            } finally {
+                s.aoSairDaThread()
+            }
+        }
+
+        /** Fim do laço pela leitura: ao parar de propósito o gravando já está false; só erro real vai para o log. */
+        private fun encerrarPorErro(s: Sessao, codigo: Int) {
+            if (s.gravando) Log.w(TAG, "Leitura do microfone falhou (código $codigo); gravação encerrada")
+            s.gravando = false
+        }
+
+        /**
+         * Junta as [n] amostras lidas ao áudio. Uma captura já encerrada (thread antiga que não saiu a
+         * tempo do join) não grava nada: o teste de [Sessao.gravando] fica dentro da trava, junto com o
+         * reset feito por [iniciar].
+         */
+        private fun gravarAmostras(s: Sessao, buf: ShortArray, bytes: ByteBuffer, n: Int) {
+            var pico = 0
+            bytes.clear()
+            for (i in 0 until n) {
+                bytes.putShort(buf[i])
+                pico = maxOf(pico, abs(buf[i].toInt()))
+            }
+            synchronized(acumulado) {
+                if (!s.gravando) return
+                acumulado.write(bytes.array(), 0, bytes.position())
+            }
+            nivel = pico / 32768f
+            if (segundos >= PocketCustomVoices.MAX_RECORD_SECONDS) s.gravando = false
+        }
+
+        /**
+         * Para a captura: marca o fim, desbloqueia `read()` com `stop()` e só então espera a thread.
+         * O microfone é liberado aqui se a thread já saiu; senão, a própria thread o libera ao sair.
+         */
+        private fun encerrarCaptura() {
+            val s = sessao ?: return
+            s.gravando = false
+            runCatching { s.rec.stop() }
+            s.thread?.join(1500)
+            s.liberarQuandoSair()
+            sessao = null
+        }
+
+        /** Terminou sozinha: a gravação acabou (limite ou erro do microfone) sem o usuário apertar Parar. */
+        val terminouSozinho: Boolean get() = sessao?.let { !it.gravando } ?: false
 
         fun parar(destino: File): Result? {
-            gravando = false
-            thread?.join(1500)
-            gravador?.let { runCatching { it.stop() }; it.release() }
-            gravador = null
+            encerrarCaptura()
             val bytes = synchronized(acumulado) { acumulado.toByteArray() }
             if (bytes.size < 2) return null
             val curtas = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
@@ -276,10 +366,7 @@ object VoiceReferenceAudio {
         }
 
         fun cancelar() {
-            gravando = false
-            thread?.join(1500)
-            gravador?.let { runCatching { it.stop() }; it.release() }
-            gravador = null
+            encerrarCaptura()
         }
 
         /** Taxa em que o áudio está sendo gravado (pode não ser 24 kHz, conforme o aparelho). */
@@ -294,10 +381,7 @@ object VoiceReferenceAudio {
 
         /** Para a captura sem salvar nada; o áudio continua disponível em [copiaAmostras]. */
         fun pararCaptura() {
-            gravando = false
-            thread?.join(1500)
-            gravador?.let { runCatching { it.stop() }; it.release() }
-            gravador = null
+            encerrarCaptura()
         }
 
         /** Descarta o que foi gravado e começa uma captura nova. Devolve false se o microfone não abrir. */
