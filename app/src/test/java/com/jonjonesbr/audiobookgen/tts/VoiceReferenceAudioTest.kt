@@ -24,6 +24,41 @@ class VoiceReferenceAudioTest {
     }
 
     @Test
+    fun `leitura com amostras grava`() {
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.GRAVAR, VoiceReferenceAudio.acaoDaLeitura(2048))
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.GRAVAR, VoiceReferenceAudio.acaoDaLeitura(1))
+    }
+
+    @Test
+    fun `leitura sem amostras tenta de novo`() {
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.TENTAR_DE_NOVO, VoiceReferenceAudio.acaoDaLeitura(0))
+    }
+
+    @Test
+    fun `erro generico do microfone encerra a gravacao`() {
+        // AudioRecord.ERROR
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.ENCERRAR, VoiceReferenceAudio.acaoDaLeitura(-1))
+    }
+
+    @Test
+    fun `parametro invalido do microfone encerra a gravacao`() {
+        // AudioRecord.ERROR_BAD_VALUE
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.ENCERRAR, VoiceReferenceAudio.acaoDaLeitura(-2))
+    }
+
+    @Test
+    fun `operacao invalida do microfone encerra a gravacao`() {
+        // AudioRecord.ERROR_INVALID_OPERATION
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.ENCERRAR, VoiceReferenceAudio.acaoDaLeitura(-3))
+    }
+
+    @Test
+    fun `microfone morto encerra a gravacao`() {
+        // AudioRecord.ERROR_DEAD_OBJECT
+        assertEquals(VoiceReferenceAudio.AcaoDaLeitura.ENCERRAR, VoiceReferenceAudio.acaoDaLeitura(-6))
+    }
+
+    @Test
     fun `audio curto fica como esta`() {
         val curto = sinal(6, 0..5)
         assertEquals(curto.size, VoiceReferenceAudio.melhorTrecho(curto).size)
