@@ -74,13 +74,13 @@ private const val ASPAS_SIMPLES_ABRE = '\u2018'
 private const val ASPAS_SIMPLES_FECHA = '\u2019'
 
 // Mantém a pontuação junto das aspas finais e preserva "?!", como em text_normalizer.py.
-private const val SEM_FECHAMENTO = """(?![!?»›)\]]|["'](?!\w))"""
+private const val SEM_FECHAMENTO = """(?![!?»›)\]]|["'](?![\p{L}\p{N}_]))"""
 private const val INICIO_PALAVRA = """(?<![\p{L}\p{N}_])"""
 private const val CLASSE_TRACOS = """[\u2014\u2013\u2015\u2012\u2212]"""
 
 private val REGEX_ESPACO_ANTES_PONTUACAO = Regex("[ \\t]+([,.;:!?])")
 private val REGEX_ESPACO_FINAL_ANTES_PONTUACAO = Regex("\\s+([,.;:!?])")
-private val REGEX_PONTUACAO_FORTE_COLADA = Regex("""([;:]|[!?]$SEM_FECHAMENTO)(?=\S)""")
+private val REGEX_PONTUACAO_FORTE_COLADA = Regex("""([;:!?])$SEM_FECHAMENTO(?=\S)""")
 private val REGEX_TRAVESSAO_OU_MEIA_RISCA = Regex("[ \\t]*[\\u2013\\u2014][ \\t]*")
 private val REGEX_QUEBRA_HIFENIZADA = Regex("""(?<=[\p{L}\p{N}_])-[ \t]*\n[ \t]*(?=[\p{L}\p{N}_])""")
 private val REGEX_QUEBRA_ENTRE_PALAVRAS = Regex("""(?<=[\p{L}\p{N}_])[ \t]*\n[ \t]*(?=[\p{L}\p{N}_])""")
@@ -109,7 +109,7 @@ private val REGEX_VIRGULA_ANTES_PONTUACAO_OU_FIM = Regex(
     RegexOption.MULTILINE
 )
 
-private val REGEX_PONTUACAO_COLADA = Regex("""([,;:]|[.!?]$SEM_FECHAMENTO)(?=\S)""")
+private val REGEX_PONTUACAO_COLADA = Regex("""([,;:.!?])$SEM_FECHAMENTO(?=\S)""")
 private val REGEX_ESPACOS = Regex("\\s+")
 
 private val REGEX_ETC_FIM_PT = Regex("""$INICIO_PALAVRA[Ee]tc\.(?=\s*$|\s+[A-ZÀ-Ú"“—])""", RegexOption.MULTILINE)
