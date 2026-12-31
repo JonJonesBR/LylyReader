@@ -57,9 +57,7 @@
     <string name="toast_nenhum_player_instalado">No se encontró ninguna app de audio</string>
     <string name="toast_erro_abrir_externo">No se pudo abrir el audiolibro en otra app.</string>
     <string name="chooser_abrir_audiobook">Abrir audiolibro con</string>
-    <string name="cd_ajuda_motor_tts">Ayuda Motor TTS</string>
     <string name="cd_ajuda_pausa">Ayuda Pausa</string>
-    <string name="cd_ajuda_cache">Ayuda Caché</string>
     <string name="cd_repetir_item_fila">Repetir item de la cola</string>
     <string name="cd_remover_item_fila">Eliminar item de la cola</string>
     <string name="cd_ler_item_fila">Lectura guiada de este item de la cola</string>
@@ -100,17 +98,9 @@
     <string name="pron_add">Añadir</string>
     <string name="pron_remove">Quitar</string>
     <string name="pron_close">Cerrar</string>
-    <string name="settings_pron_title">Diccionario de pronunciación</string>
-    <string name="settings_pron_desc">Enseña a la app cómo decir nombres y palabras difíciles. Funciona con cualquier voz, en la lectura guiada y en los audiolibros.</string>
-    <string name="btn_pron_manage">Gestionar pronunciaciones</string>
     <string name="cd_guided_voz_motor">Voz y motor</string>
-    <string name="cd_seek_supertonic_passos">Pasos de síntesis Supertonic</string>
-    <string name="cd_seek_pocket_passos">Pasos de decodificación Pocket TTS</string>
-    <string name="cd_seek_pausa_frase">Pausa entre oraciones</string>
-    <string name="cd_seek_buffer_paragrafos">Anticipación de la lectura guiada</string>
     <string name="cd_seek_teto_cache">Límite de la caché de audio</string>
     <string name="cd_posicao_audio">Posición de reproducción</string>
-    <string name="cache_teto_desc">Límite del audio que las voces guardan para reutilizarlo. Al superarlo, la app borra el audio usado hace más tiempo; lo borrado se vuelve a sintetizar si hace falta.</string>
     <string name="cache_teto_sem_limite">sin límite</string>
     <string name="cache_teto_mb">%1$d MB</string>
     <string name="cache_teto_gb">%1$d GB</string>
@@ -149,9 +139,6 @@
     <string name="library_progress_done">✓ Terminado</string>
     <string name="library_search_hint">Buscar audiolibros</string>
     <string name="library_search_no_results">Sin resultados para la búsqueda</string>
-    <string name="recent_continue">Continuar</string>
-    <string name="recent_remove">Quitar de la lista</string>
-    <string name="settings_appearance">Apariencia</string>
     <string name="theme_system">Predeterminado del sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
@@ -216,18 +203,6 @@
     <string name="label_elevenlabs_key">Clave API de ElevenLabs</string>
     <string name="btn_salvar_chave">Guardar clave</string>
     <string name="desc_pausa_blocos">Silencio entre un bloque de frases y el siguiente. Más pausa: habla más espaciada.</string>
-    <string name="label_cache">CACHÉ</string>
-    <string name="desc_cache">Los fragmentos de audio en caché evitan la re-síntesis al reanudar procesamientos.</string>
-    <string name="label_auto_rewind">RETROCESO AUTOMÁTICO</string>
-    <string name="desc_auto_rewind">Al reanudar tras una pausa, retrocede unos segundos para retomar el hilo de la narración. Apagado lo desactiva.</string>
-    <string name="btn_auto_rewind_off">Apagado</string>
-    <string name="btn_auto_rewind_curto">Corto</string>
-    <string name="btn_auto_rewind_longo">Largo</string>
-    <string name="label_player_conversao_concluida">REPRODUCTOR DEL AUDIOLIBRO LISTO</string>
-    <string name="desc_player_conversao_concluida">Qué reproductor se abre al tocar la notificación de "conversión completa".</string>
-    <string name="btn_player_conversao_perguntar">Preguntar</string>
-    <string name="btn_player_conversao_app">Esta app</string>
-    <string name="btn_player_conversao_sistema">Otra app</string>
     <string name="label_estatisticas">Estadísticas de lectura</string>
     <string name="desc_estatisticas_privacidade">100% local y privado — nada aquí se envía a ningún servidor.</string>
     <string name="stats_minutos_ouvidos">Minutos escuchados</string>
@@ -284,7 +259,6 @@
     <string name="settings_tab_dados">Datos</string>
     <string name="settings_tab_ajuda">Ayuda</string>
     <string name="cache_calculando">Calculando…</string>
-    <string name="label_sobre">ACERCA DE</string>
     <string name="label_creditos_voz">Créditos de voz y modelos</string>
     <string-array name="creditos_voz_entradas">
         <item>Piper PT-BR Cadu, Faber y Jeff — modelos Piper con licencia MIT; conjuntos de datos CC0. Derechos de sus autores. https://github.com/rhasspy/piper-voices</item>
@@ -332,8 +306,6 @@
     <string name="toast_openai_config_removed">Configuración del servidor borrada</string>
     <string name="settings_help_pause_title">Pausa entre bloques</string>
     <string name="settings_help_pause_message">Controla el silencio insertado entre párrafos durante la narración.\n\n• 0ms: sin pausa, lectura continua.\n• 300-600ms: pausa natural, recomendada para la mayoría de textos.\n• 900-1500ms: pausas largas, útiles para textos técnicos o estudio.\n\nPausas mayores aumentan ligeramente el tiempo de generación del audio.</string>
-    <string name="settings_help_cache_title">Caché de audio</string>
-    <string name="settings_help_cache_message">La app almacena fragmentos de audio sintetizados en caché.\n\nEsto evita reprocesar secciones idénticas al convertir el mismo archivo de nuevo o reanudar una conversión interrumpida.\n\nLimpia la caché para liberar espacio o forzar una nueva síntesis completa.</string>
     <string name="dialog_ok">OK</string>
     <string name="toast_key_saved">Clave guardada</string>
     <string name="toast_key_removed">Clave eliminada</string>
@@ -457,7 +429,6 @@
     <string name="hint_paragrafo_edit">Editar párrafo…</string>
 
     <!-- Fase 2 - Motor TTS e Configuração de Vozes -->
-    <string name="motor_android_descricao">Android - sin conexión, usa voces instaladas</string>
     <string name="vozes_titulo">Seleccionar voz</string>
     <string name="preview_voz_btn_desc">Escuchar muestra de voz</string>
     <string name="preview_voz_carregando_desc">Preparando muestra de voz</string>
@@ -577,16 +548,11 @@
     </plurals>
 
     <!-- Blacklist Strings -->
-    <string name="label_blacklist">PALABRAS EXCLUIDAS</string>
     <string name="desc_blacklist">Palabras o frases que se eliminan automáticamente durante la limpieza del texto.</string>
-    <string name="btn_gerenciar_blacklist">Gestionar</string>
     <string name="title_blacklist">Palabras que la voz omite</string>
     <string name="hint_novo_termo">Nueva palabra o frase</string>
     <string name="btn_adicionar">Añadir</string>
     <string name="blacklist_empty">Ninguna palabra excluida.</string>
-    <string name="cd_ajuda_blacklist">Ayuda: palabras que la voz omite</string>
-    <string name="settings_help_blacklist_title">Palabras excluidas</string>
-    <string name="settings_help_blacklist_message">Puedes definir palabras o frases que se eliminarán automáticamente de los libros durante la limpieza de texto.\n\nEs útil para quitar encabezados o pies de página repetitivos, errores de formato o términos no deseados en la narración.</string>
     <plurals name="blacklist_terms_count">
         <item quantity="one">%d palabra</item>
         <item quantity="other">%d palabras</item>
@@ -608,9 +574,6 @@
     <string name="fab_converter_principal">Generar audiolibro</string>
     <string name="sheet_section_reading">Lectura</string>
     <string name="action_help_tutorial">Ayuda</string>
-    <string name="label_ajuda">Ayuda</string>
-    <string name="desc_settings_tutorial">Aprende a usar todas las funciones de LylyReader — conversión, lector, biblioteca, cola y ajustes.</string>
-    <string name="btn_ver_tutorial">Ver Tutorial</string>
     <string name="label_brilho">Brillo</string>
     <string name="modo_edicao_label">✏️ Modo edición</string>
     <string name="modo_comparacao_label">🔍 Comparar cambios</string>
@@ -661,7 +624,6 @@
     <string name="character_gender_male">probablemente masculino</string>
     <string name="character_gender_female">probablemente femenino</string>
     <string name="character_gender_unknown">género incierto</string>
-    <string name="character_voices_suggest">Sugerir voces</string>
     <string name="character_voices_suggest_title">Voces sugeridas</string>
     <string name="character_voices_suggest_message">Las sugerencias usan solo voces listas para usar, dando preferencia al motor del narrador. Nada cambia hasta que las apliques.\n\n%1$s</string>
     <string name="character_voices_suggest_line">%1$s (%2$s) → %3$s</string>
@@ -676,8 +638,6 @@
     <string name="character_voice_use_narrator">Usar la voz del narrador</string>
     <string name="character_voice_choose">Elegir una voz</string>
     <string name="character_voice_saved">Se guardó la voz del personaje.</string>
-    <string name="character_voices_mode_cast">Modo: Voces de los personajes (toca para solo narrador)</string>
-    <string name="character_voices_mode_narrator_only">Modo: Solo narrador (toca para voces de los personajes)</string>
     <string name="character_voices_mode_cast_toast">Voces de los personajes activadas para este libro.</string>
     <string name="character_voices_mode_narrator_only_toast">Usando solo la voz del narrador (elenco guardado).</string>
     <string name="elenco_titulo">Elenco del libro</string>
@@ -750,8 +710,6 @@
     <string name="toast_leitura_pausada_soneca">Lectura pausada por el temporizador</string>
 
     <!-- Vozes Offline Settings Section -->
-    <string name="label_vozes_offline">Voces sin Conexión</string>
-    <string name="desc_vozes_offline">Paquetes de voz descargados para uso sin conexión (Phonon — recomendadas para lectura guiada y audiolibros, Supertonic, Paradee, Pocket TTS y Piper). Eliminar uno libera espacio, pero requiere una nueva descarga.</string>
     <string name="pacote_offline_baixar">Descargar</string>
     <string name="pacote_offline_apagar">Eliminar</string>
     <string name="pacote_offline_nao_baixado">No descargado · ~%1$dMB</string>
@@ -760,7 +718,6 @@
     <string name="pacote_nome_supertonic_ingles">Supertonic (inglés)</string>
     <string name="toast_vozes_apagadas">¡Voces sin conexión eliminadas con éxito!</string>
     <string name="toast_erro_apagar_vozes">No se pudieron eliminar las voces sin conexión. Inténtelo de nuevo o libere espacio en el dispositivo.</string>
-    <string name="btn_importar_voz">Importar voz (archivo)</string>
     <string name="dialog_byom_licenca_titulo">Antes de importar</string>
     <string name="dialog_byom_licenca_mensagem">LylyReader no verifica el origen ni la licencia de los archivos de voz importados. Usted es responsable de asegurarse de tener derecho a usar el modelo que va a importar. Importe solo archivos en los que confíe.</string>
     <string name="btn_continuar">Continuar</string>
@@ -769,8 +726,6 @@
     <string name="toast_erro_importar_voz">No se pudo abrir el selector de archivos.</string>
     <string name="toast_erro_importar_voz_motivo">Error al importar la voz: %1$s</string>
     <!-- Logs de Erro Settings Section -->
-    <string name="desc_logs_erro">Consulte o comparta informes de errores generados localmente por la aplicación. Los informes se guardan de forma privada y no ocupan la carpeta pública de descargas.</string>
-    <string name="btn_visualizar_logs">Ver Logs</string>
     <string name="logs_erro_calculando">Calculando…</string>
     <string name="logs_erro_vazio">Ningún log de error</string>
     <string name="logs_erro_nenhum">Ningún error</string>
@@ -831,18 +786,12 @@
     <string name="cd_widget_proximo_capitulo">Próximo capítulo</string>
 
     <!-- Settings Backup -->
-    <string name="label_backup">Copia de Seguridad</string>
-    <string name="desc_backup">Exporte sus preferencias a un archivo JSON o impórtelas de nuevo. Las claves de API, el destino de la IA (proveedor, URL y modelo personalizados) y el progreso de lectura no se incluyen por razones de seguridad.</string>
-    <string name="btn_importar_config">Importar</string>
-    <string name="btn_exportar_config">Exportar</string>
     <string name="toast_backup_exportado">¡Configuraciones exportadas con éxito!</string>
     <string name="toast_erro_exportar_null">No se pudo escribir el archivo.</string>
     <string name="toast_erro_exportar">Error al exportar configuraciones: %1$s. Verifique el espacio y permisos de escritura.</string>
     <string name="toast_erro_importar">Error al importar configuraciones: %1$s. Verifique si el archivo de copia de seguridad es válido.</string>
     <string name="dialog_importar_sucesso_titulo">Configuraciones Importadas</string>
     <string name="dialog_importar_sucesso_mensagem">Las configuraciones han sido restauradas. Reinicie la aplicación para aplicar todos los cambios.</string>
-    <string name="label_backup_completo">Copia de Seguridad Completa</string>
-    <string name="desc_backup_completo">Guarde el progreso de lectura, marcadores, resaltados, estadísticas y configuraciones en un solo archivo, o restáurelos en este u otro dispositivo. Las claves de API y el destino de la IA (proveedor, URL y modelo personalizados) nunca se incluyen. Restaurar nunca sobrescribe ni borra nada que ya exista en el dispositivo — solo agrega lo que falta.</string>
     <string name="toast_backup_completo_exportado">¡Copia de seguridad completa exportada con éxito!</string>
     <string name="toast_erro_exportar_backup">Error al exportar la copia de seguridad: %1$s. Verifique el espacio y permisos de escritura.</string>
     <string name="toast_erro_importar_backup">Error al importar la copia de seguridad: %1$s. Verifique si el archivo es una copia de seguridad válida de LylyReader.</string>
@@ -901,15 +850,6 @@
     <string name="mini_player_data_hora">%1$s a las %2$s</string>
     <string name="mini_player_recuar">-15s</string>
     <string name="sleep_timer_label">Temporizador</string>
-    <string name="label_permissao_notificacao">Permiso de notificaciones</string>
-    <string name="desc_permissao_notificacao">Android solo pide permiso de notificaciones una vez. Si se deniega, las notificaciones de conversión y reproducción desaparecen silenciosamente. Revisa el estado actual y abre la configuración del sistema para activarlo.</string>
-    <string name="permissao_notificacao_ativada">Habilitado</string>
-    <string name="permissao_notificacao_desativada">Deshabilitado</string>
-    <string name="btn_abrir_config_notificacoes">Abrir configuración</string>
-    <string name="desc_otimizacao_bateria">Los avisos automáticos del sistema se han eliminado. Cambia esta opción solo si se interrumpe la síntesis en segundo plano.</string>
-    <string name="otimizacao_bateria_desativada">Sin restricción de batería</string>
-    <string name="otimizacao_bateria_ativada">Optimización de batería activa</string>
-    <string name="btn_config_otimizacao_bateria">Configurar</string>
     <string name="toast_config_bateria_indisponivel">La configuración de batería no está disponible en este dispositivo.</string>
     <string name="bateria_motivo_conversao">Para convertir libros largos con la pantalla apagada, Android no debe pausar la app.</string>
     <string name="bateria_explica_pergunta">Va a aparecer una pregunta de Android: toca Permitir.</string>
@@ -932,13 +872,6 @@
     <string name="timbre_treble_value">−%1$d dB</string>
     <string name="timbre_reset">Restaurar valores</string>
     <string name="timbre_close">Cerrar</string>
-    <string name="settings_timbre_title">Tono de la voz</string>
-    <string name="settings_timbre_desc">Voces más graves o más agudas y agudos más suaves, a tu gusto. Funciona con cualquier voz.</string>
-    <string name="btn_timbre">Ajustar timbre</string>
-    <string name="clone_title">Voces clonadas (Pocket TTS)</string>
-    <string name="clone_desc">Crea una voz para Pocket TTS, MOSS TTS o NeuTTS Mini 1 a partir de una grabación corta o de un archivo de audio tuyo (mp3, m4a, ogg, wav, flac…). La referencia nunca sale de este dispositivo.</string>
-    <string name="btn_clone_create">Crear una voz clonada</string>
-    <string name="btn_clone_manage">Mis voces clonadas</string>
     <string name="clone_consent_title">Antes de clonar una voz</string>
     <string name="clone_consent_message">La grabación o el archivo de audio que uses como referencia se queda solo en este dispositivo: no se envía a ningún servidor. Usa únicamente una voz sobre la que tengas derechos o el consentimiento explícito y legal de su dueño. Está prohibido imitar a una persona sin su consentimiento. El audio creado así es sintético y no puede presentarse como una grabación real de esa persona.</string>
     <string name="clone_consent_check">Soy dueño de esta voz o tengo el consentimiento explícito y legal del dueño para usarla.</string>
@@ -1028,7 +961,6 @@
     <string name="clone_rename">Renombrar</string>
     <string name="clone_delete">Borrar</string>
     <string name="clone_delete_message">¿Borrar "%1$s"? Su audio de referencia se elimina de este dispositivo.</string>
-    <string name="action_prepare_chapter">Precargar capítulo (sin esperas)</string>
     <string name="prerender_confirm_title">Precargar capítulo</string>
     <string name="prerender_confirm_message">La app leerá %1$d fragmentos de "%2$s" con la voz actual y los guardará en este dispositivo, para que la lectura guiada suene sin esperas. Puede tardar; una notificación muestra el avance y permite cancelar. Cambiar la voz o la velocidad cancela la preparación. Con \"Preparar y escuchar\", la lectura empieza ya y la preparación avanza por delante.</string>
     <string name="prerender_confirm_start">Solo preparar</string>
@@ -1090,7 +1022,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="pron_menu_more">Importar o exportar</string>
     <string name="pron_import">Importar un diccionario</string>
     <string name="pron_export">Exportar el diccionario</string>
-    <string name="pron_ai_suggest">Sugerir pronunciaciones de este libro con IA</string>
     <string name="pron_ai_suggest_button">Sugerir con IA</string>
     <string name="pron_import_done">%1$d pronunciaciones importadas.</string>
     <string name="pron_import_empty">No se encontraron pronunciaciones en el archivo. Usa JSON o líneas como palabra=hablada.</string>
@@ -1141,7 +1072,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="character_edit_done">Corrección guardada.</string>
 
     <!-- Central de downloads (Fase I) -->
-    <string name="dl_central_abrir">Centro de descargas</string>
     <string name="dl_central_estado_nao_baixado">No descargado · ~%1$d MB</string>
     <string name="dl_central_estado_fila">En la cola</string>
     <string name="dl_central_estado_baixando">Descargando · %1$s de %2$s (%3$d%%)</string>
@@ -1315,8 +1245,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="previa_inicio_enviar">Enviar</string>
     <string name="gerar_agora">Generar ahora</string>
 
-    <string name="dl_buscar_livros">Buscar libros gratuitos</string>
-
     <string name="onboarding_t1_titulo">Tus libros, leídos en voz alta</string>
     <string name="onboarding_t1_descricao">LylyReader lee cualquier libro con voces neuronales, incluso sin conexión. Sin cuenta y sin anuncios.</string>
     <string name="onboarding_t2_titulo">Arma tu biblioteca</string>
@@ -1354,7 +1282,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="dica_leitor_painel_tira_titulo">Panel de la lectura guiada</string>
     <string name="dica_leitor_painel_tira_texto">El panel se reduce a una franja. Toca la flecha para ver todos los controles. Puedes cambiarlo en Apariencia.</string>
 
-    <string name="label_aprender">Aprender</string>
     <string name="aprender_titulo">Aprender la app</string>
     <string name="aprender_ajustes_desc">Lecciones breves y prácticas con un libro de ejemplo.</string>
     <string name="aprender_rever_dicas">Mostrar los consejos de nuevo</string>
@@ -1706,7 +1633,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="marcacoes_editar_nota">Editar nota</string>
     <string name="marcacoes_adicionar_nota">Añadir nota</string>
     <string name="marcacoes_exportar_qtd">Exportar (%1$d)</string>
-    <string name="marcacoes_sem_itens">Todavía no hay marcadores ni destacados en este libro</string>
     <string name="marcacoes_exportar">Exportar</string>
     <string name="marcacoes_exportar_chooser">Compartir marcadores y destacados</string>
     <string name="marcacoes_exportar_rotulo_nota">Nota</string>
@@ -1788,7 +1714,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="st3_estilo_erro_indice">El índice de estilos personalizados está dañado y no se sobrescribió.</string>
     <string name="settings_avancado_mostrar">Mostrar ajustes avanzados</string>
     <string name="settings_avancado_esconder">Ocultar ajustes avanzados</string>
-    <string name="settings_avancado_desc">Para quien entiende de motores de voz: calidad del audio, pasos de síntesis, pausa entre bloques y buffering. Los valores predeterminados funcionan bien para la mayoría.</string>
     <!-- Aba Downloads em seções -->
     <string name="dl_espaco_livre">%1$s libres</string>
     <string name="dl_menu_baixar_todas">Descargar todas las voces</string>
@@ -1969,7 +1894,6 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="perm_audios_desc">Para listar tus audiolibros en la pestaña Audiolibros.</string>
     <string name="perm_bateria_titulo">Funcionar en segundo plano</string>
     <string name="perm_bateria_desc">Opcional. En la pantalla de Android, toca Permitir (o elige “Sin restricciones”) para que las conversiones largas no se detengan.</string>
-    <string name="perm_permitir">Permitir</string>
     <string name="perm_liberado">✓ Permitido</string>
     <string name="perm_aviso_titulo">¿Activar las notificaciones?</string>
     <string name="perm_aviso_msg">Con ellas sigues las conversiones y las descargas y sabes cuándo un audiolibro está listo, incluso fuera de la app.</string>
