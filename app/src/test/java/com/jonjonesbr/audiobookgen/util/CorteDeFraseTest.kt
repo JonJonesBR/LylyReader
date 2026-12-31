@@ -32,8 +32,7 @@ class CorteDeFraseTest {
     }
 
     @Test
-    fun `reticencias no fim da palavra nao contam como pausa e o corte segue`() {
-        // Comportamento atual: "..." não é pontuação de corte; o corte acontece na mesma posição neutra.
+    fun `reticencias no fim da palavra contam como pausa`() {
         assertEquals(
             listOf("o menino correu pela estrada larga...", "até a velha ponte de madeira"),
             CorteDeFrase.partir("o menino correu pela estrada larga... até a velha ponte de madeira", 40)
@@ -41,7 +40,7 @@ class CorteDeFraseTest {
     }
 
     @Test
-    fun `aspas no fim da palavra nao impedem o corte`() {
+    fun `virgula antes de aspas de fecho conta como pausa`() {
         assertEquals(
             listOf("o menino correu pela estrada \"larga,\"", "até a velha ponte de madeira"),
             CorteDeFrase.partir("o menino correu pela estrada \"larga,\" até a velha ponte de madeira", 40)
@@ -49,12 +48,64 @@ class CorteDeFraseTest {
     }
 
     @Test
-    fun `abreviacoes sao palavras comuns e o texto volta inteiro`() {
-        // Sr., Dr., Sra. e etc. não têm tratamento próprio: o teste só garante que nada se perde nem passa do limite.
+    fun `abreviacoes nao perdem texto nem passam do limite`() {
         val texto = "o Dr. Silva e a Sra. Lima foram ao mercado comprar pão etc. e voltaram cedo"
         val partes = CorteDeFrase.partir(texto, 40)
         assertEquals(texto, partes.joinToString(" "))
         assertTrue(partes.all { it.length <= 40 })
+    }
+
+    @Test
+    fun `abreviacao de tratamento nunca fecha parte`() {
+        // Sem a regra, a 2ª parte terminava em "Sra." e "Cardoso" ia para a seguinte.
+        assertEquals(
+            listOf("ontem à tarde", "encontramos a Sra. Cardoso", "na feira da cidade"),
+            CorteDeFrase.partir("ontem à tarde encontramos a Sra. Cardoso na feira da cidade", 28)
+        )
+    }
+
+    @Test
+    fun `abreviacao depois de parentese ou aspas tambem nao fecha parte`() {
+        // Sem aparar o "(" do início, a 1ª parte terminava em "(Sr.".
+        assertEquals(
+            listOf("ontem à noite vimos", "o (Sr. Almeida) perto", "da praça central"),
+            CorteDeFrase.partir("ontem à noite vimos o (Sr. Almeida) perto da praça central", 30)
+        )
+    }
+
+    @Test
+    fun `inicial do nome nunca fecha parte`() {
+        // Sem a regra, a 1ª parte era "o livro de J. R.".
+        assertEquals(
+            listOf("o livro de J. R. Tolkien", "ficou na estante", "da sala principal"),
+            CorteDeFrase.partir("o livro de J. R. Tolkien ficou na estante da sala principal", 25)
+        )
+    }
+
+    @Test
+    fun `virgula dentro das aspas ganha do corte neutro`() {
+        val texto = "naquela tarde cinzenta ele parou na porta e gritou \"corre,\" " +
+            "depois ficou muito tempo olhando a rua vazia lá fora"
+        assertEquals(
+            listOf(
+                "naquela tarde cinzenta ele parou na porta e gritou \"corre,\"",
+                "depois ficou muito tempo olhando a rua vazia lá fora"
+            ),
+            CorteDeFrase.partir(texto, 60)
+        )
+    }
+
+    @Test
+    fun `reticencias ganham do corte neutro`() {
+        val texto = "naquela tarde cinzenta ele parou na porta e pensou talvez... " +
+            "depois ficou muito tempo olhando a rua vazia lá fora"
+        assertEquals(
+            listOf(
+                "naquela tarde cinzenta ele parou na porta e pensou talvez...",
+                "depois ficou muito tempo olhando a rua vazia lá fora"
+            ),
+            CorteDeFrase.partir(texto, 60)
+        )
     }
 
     @Test
