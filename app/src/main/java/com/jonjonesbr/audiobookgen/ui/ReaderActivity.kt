@@ -452,8 +452,9 @@ class ReaderActivity : BasePlayerActivity() {
         // Só marca como resolvido se o diálogo já teve escolha; aberto na hora da rotação, reaparece.
         outState.putBoolean(STATE_AUTO_START_RESOLVIDO,
             autoStartGuidedTriggered && guidedReadingBarController?.dialogoInicioPendente != true)
-        // "Continuar" já iniciou a guiada: ao girar a tela, não recomeça uma leitura que o usuário já fechou.
-        outState.putBoolean(STATE_CONTINUAR_GUIADA_RESOLVIDO, continuarGuiadaTriggered)
+        // "Continuar" já iniciou a guiada: girar não recomeça uma leitura já fechada. Sem ter começado, girar repete.
+        outState.putBoolean(STATE_CONTINUAR_GUIADA_RESOLVIDO,
+            continuarGuiadaTriggered && guidedReadingBarController?.inicioPendente != true)
         // Sessão da leitura guiada a que esta tela estava ligada (-1 se nenhuma). Só ela volta para o livro da fila.
         outState.putLong(
             STATE_TOKEN_SESSAO_GUIADA,
@@ -891,7 +892,7 @@ class ReaderActivity : BasePlayerActivity() {
             continuarGuiadaTriggered = true
             val explicito = intent.hasExtra(EXTRA_INICIO_EXPLICITO) || intent.hasExtra(EXTRA_FILA_SEQUENCIA)
             val inicio = intent.inicioDaNarracao(texto) { appPrefs.posicaoLeitura(caminhoArquivo, -1) }
-            recyclerView.post { controlador.continuarDoAudio(inicio, exigirMesmoParagrafo = explicito) }
+            controlador.iniciarSozinha(inicio, exigirMesmoParagrafo = explicito)
         }
     }
 

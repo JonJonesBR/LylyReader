@@ -8,6 +8,8 @@ import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.ViewModelProvider
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.jonjonesbr.audiobookgen.R
@@ -16,22 +18,30 @@ import com.jonjonesbr.audiobookgen.data.BlacklistStore
 import com.jonjonesbr.audiobookgen.data.CacheDeTextoDoLivro
 import com.jonjonesbr.audiobookgen.domain.Capitulo
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
+import com.jonjonesbr.audiobookgen.domain.PlayerState
+import com.jonjonesbr.audiobookgen.domain.ReaderUiState
 import com.jonjonesbr.audiobookgen.domain.TextoExtraido
 import com.jonjonesbr.audiobookgen.service.AudioPlayerService
 import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
+import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
+import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
 import com.jonjonesbr.audiobookgen.util.PythonInicio
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.lang.reflect.Modifier
 import java.time.Duration
@@ -85,6 +95,7 @@ class TrocaDeModoNoLeitorTest {
         Thread.setDefaultUncaughtExceptionHandler(handlerOriginal)
         // A costura e a ponte da guiada são estáticas: não podem vazar para o próximo teste.
         TtsSynthesizer.substitutoParaTestes = null
+        PlayerStateHolder.update(PlayerState())
         GuidedPlaybackBridge.manager?.let { it.release(); GuidedPlaybackBridge.deactivate(it) }
         zerarFabricaDeViewModel()
     }
@@ -134,6 +145,127 @@ class TrocaDeModoNoLeitorTest {
             }
         }
         verificarSemFalhas()
+    }
+
+    @Test
+    fun girarAntesDoPrimeiroSomMantemOInicioNoParagrafoPedido() {
+        val livro = gravarLivroNoCache()
+        AppPrefs(app).salvarPosicaoLeitura(livro.absolutePath, 2, TEXTOS.size)
+        val controle = abrirComInicioDecidido(livro, pedido = 5)
+        val managerAntigo = managerDe(controle.get())
+
+        controle.recreate()
+
+        esperarNaTela(controle, "guiada no parágrafo pedido (5) depois do giro") {
+            GuidedPlaybackBridge.manager?.state?.value?.index == 5
+        }
+        assertEquals("a leitura começou antes do giro", -1, managerAntigo?.state?.value?.index)
+        // Já começou: outro giro não repete o início.
+        controle.recreate()
+        esperarNaTela(controle, "guiada segue no mesmo parágrafo") {
+            GuidedPlaybackBridge.manager?.state?.value?.index == 5
+        }
+        assertFalse(controle.get().intent.hasExtra(EXTRA_INICIO_EXPLICITO))
+        // Leitura fechada pela pessoa: girar não a traz de volta.
+        managerDe(controle.get())?.stop()
+        controle.recreate()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals("o giro reabriu a leitura fechada", -1, managerDe(controle.get())?.state?.value?.index)
+        controle.pause().stop().destroy()
+        verificarSemFalhas()
+    }
+
+    @Test
+    fun sairAntesDoPrimeiroSomGuardaAPosicaoEComecaAoVoltar() {
+        val livro = gravarLivroNoCache()
+        AppPrefs(app).salvarPosicaoLeitura(livro.absolutePath, 2, TEXTOS.size)
+        val controle = abrirComInicioDecidido(livro, pedido = null)
+
+        controle.pause().stop()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals("a leitura começou em segundo plano", -1, managerDe(controle.get())?.state?.value?.index)
+        assertEquals("a posição salva se perdeu", 2, AppPrefs(app).posicaoLeitura(livro.absolutePath, -1))
+
+        controle.start().resume()
+        esperarNaTela(controle, "guiada no parágrafo salvo (2) ao voltar") {
+            GuidedPlaybackBridge.manager?.state?.value?.index == 2
+        }
+        controle.pause().stop().destroy()
+        verificarSemFalhas()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // com a altura real do texto, os dez parágrafos não cabem na tela
+    fun audioTrocadoAntesDeVoltarNaoComecaMasGuardaAPosicao() {
+        val livro = gravarLivroNoCache()
+        AppPrefs(app).salvarPosicaoLeitura(livro.absolutePath, 2, TEXTOS.size)
+        val controle = abrirComInicioDecidido(livro, pedido = null)
+
+        controle.pause().stop()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        PlayerStateHolder.update(PlayerState(caminho = "/outro.mp3"))
+        controle.start().resume()
+        esperarNaTela(controle, "lista no parágrafo salvo (2)") { a ->
+            (listaDe(a).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 2
+        }
+        assertEquals("a leitura começou", -1, managerDe(controle.get())?.state?.value?.index)
+
+        controle.pause().stop()
+        assertEquals("a posição salva se perdeu", 2, AppPrefs(app).posicaoLeitura(livro.absolutePath, -1))
+        controle.destroy()
+        verificarSemFalhas()
+    }
+
+    /**
+     * Leitor com o texto na tela, a lista no topo e o "Continuar" já decidido, mas sem a leitura ter começado: a main
+     * looper não anda depois da decisão, então o começo segue na fila dela.
+     */
+    private fun abrirComInicioDecidido(livro: File, pedido: Int?): ActivityController<ReaderActivity> {
+        TtsSynthesizer.substitutoParaTestes = { vozQueEspera() }
+        val intent = Intent(app, ReaderActivity::class.java)
+            .putExtra(ReaderActivity.EXTRA_CAMINHO, livro.absolutePath)
+        val controle = Robolectric.buildActivity(ReaderActivity::class.java, intent).setup()
+        esperarNaTela(controle, "texto limpo na tela") { a ->
+            modeloDe(a).uiState.value.textoLimpo != null && listaDe(a).childCount > 0
+        }
+        listaDe(controle.get()).scrollToPosition(0)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val tela = controle.get()
+        tela.intent.putExtra(ReaderActivity.EXTRA_CONTINUAR_GUIADA, true)
+        pedido?.let { tela.intent.putExtra(EXTRA_INICIO_EXPLICITO, it) }
+        ReaderActivity::class.java.getDeclaredMethod("atualizarUI", ReaderUiState::class.java)
+            .apply { isAccessible = true }
+            .invoke(tela, modeloDe(tela).uiState.value)
+        val decidido = ReaderActivity::class.java.getDeclaredField("continuarGuiadaTriggered")
+            .apply { isAccessible = true }
+            .getBoolean(tela)
+        assertTrue("o Continuar não foi decidido", decidido)
+        assertEquals("a leitura já começou", -1, managerDe(tela)?.state?.value?.index)
+        return controle
+    }
+
+    private fun listaDe(a: ReaderActivity): RecyclerView = a.findViewById(R.id.recyclerViewParagrafos)
+
+    private fun modeloDe(a: ReaderActivity): ReaderViewModel = ViewModelProvider(a)[ReaderViewModel::class.java]
+
+    private fun managerDe(a: ReaderActivity): GuidedPlayerManager? =
+        ReaderActivity::class.java.getDeclaredField("guidedPlayerManager")
+            .apply { isAccessible = true }
+            .get(a) as GuidedPlayerManager?
+
+    private fun esperarNaTela(
+        controle: ActivityController<ReaderActivity>,
+        descricao: String,
+        condicao: (ReaderActivity) -> Boolean,
+    ) {
+        val fim = System.nanoTime() + TEMPO_LIMITE_MS * 1_000_000L
+        while (System.nanoTime() < fim) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            if (condicao(controle.get())) return
+            Thread.sleep(10)
+        }
+        fail("Tempo esgotado esperando: $descricao")
     }
 
     private fun intencaoDaTroca(livro: File, pedido: Int): Intent =
