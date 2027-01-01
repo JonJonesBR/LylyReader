@@ -865,7 +865,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Primer uso más sencillo: sin internet, la lectura guiada ofrece la voz del teléfono en el idioma del libro, y la voz recomendada se descarga sola cuando hay Wi-Fi.\n• Los libros se abren más rápido después de actualizar la app.\n• Continuar ya no pierde tu posición al girar la pantalla o salir antes del primer sonido.\n• Lectura más natural: pausas correctas en puntos suspensivos y comillas, y frases que ya no se cortan entre «Sr.» y el nombre.\n• Al añadir varios libros, la app te dice cuáles no se añadieron y por qué.\n• Capítulos del audiolibro más precisos y más estabilidad con la pantalla apagada.\n• Descarga más pequeña.</string>
+    <string name="release_notes_corpo">• Nuevas voces sin conexión: ZONOS3-Mini, Pokka (en dos modelos) y Phonon solo en portugués.\n• Lectura guiada y generación de audiolibros más rápidas, con inicio más ágil y menos espera entre fragmentos.\n• Tutoriales y ayuda ampliados dentro de la app, con nuevos temas y acceso directo a la guía completa en Aprender la app.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>

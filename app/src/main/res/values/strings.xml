@@ -872,7 +872,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• Simpler first launch: without internet, guided reading offers the phone\'s own voice in the book\'s language, and the recommended voice downloads by itself on Wi-Fi.\n• Books open faster after updating the app.\n• Continue no longer loses your place when you rotate the screen or leave before the first sound.\n• More natural reading: proper pauses at ellipses and quotes, and sentences no longer split between “Mr.” and the name.\n• When adding several books, the app tells you which ones failed and why.\n• More accurate audiobook chapters and better stability with the screen off.\n• Smaller download.</string>
+    <string name="release_notes_corpo">• New offline voices: ZONOS3-Mini, Pokka (in two models) and Portuguese-only Phonon.\n• Faster guided reading and audiobook generation, with quicker startup and less waiting between parts.\n• Expanded in-app help and tutorials, with new topics and a direct shortcut to the full guide in Learn the app.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
