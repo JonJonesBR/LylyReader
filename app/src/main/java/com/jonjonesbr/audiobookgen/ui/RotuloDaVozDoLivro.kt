@@ -14,11 +14,13 @@ internal fun rotuloDaVozDoLivro(vozId: String, motor: String, android: String): 
     else -> rotuloDoMotor(motor, android)
 }
 
+@Suppress("CyclomaticComplexMethod") // um `when` plano por motor
 private fun rotuloDoMotor(motor: String, android: String): String? = when (motor) {
     "pocket" -> "Pocket TTS"
     "phonon" -> "Phonon"
     "moss" -> "MOSS Nano"
     "neutts" -> "NeuTTS Mini 1"
+    "zonos" -> "ZONOS3-Mini"
     "onnx" -> "Supertonic 2"
     "kokoro" -> "Paradee / Piper"
     "edge" -> "Edge"

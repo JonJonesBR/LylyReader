@@ -464,6 +464,7 @@
     <string name="voice_perfil_equilibrado">Equilibrado</string>
     <string name="voice_perfil_expressivo_ptbr">Expressivo PT-BR</string>
     <string name="voice_perfil_ultraleve">Ultraleve</string>
+    <string name="voice_perfil_premium">Mais natural · 1,1 GB</string>
     <string name="voice_section_online">Online</string>
     <string name="voice_motor_importada">Importada</string>
     <string name="voice_offline">offline</string>
@@ -1748,6 +1749,7 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="dl_tipo_phonon">melhores vozes para leitura guiada e audiobooks</string>
     <string name="dl_tipo_moss">vozes PT-BR e clonagem offline</string>
     <string name="dl_tipo_neutts">vozes naturais offline com destaque por palavra e clonagem</string>
+    <string name="dl_tipo_zonos">as vozes mais naturais; pede celular potente</string>
     <string name="dl_tipo_piper">leve e rápida</string>
     <string name="dl_tipo_pocket">expressiva, permite clonar</string>
     <string name="dl_tipo_mms">voz simples</string>
@@ -1817,6 +1819,11 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="aj_motor_desc_pocket">Voz expressiva em português, inglês e espanhol; permite clonar uma voz. Baixa %1$d MB por idioma na primeira vez.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
     <string name="aj_motor_desc_phonon">Melhores vozes atualmente para leitura guiada e audiobooks: 37 vozes naturais em português, inglês e espanhol. Uso gratuito só não comercial. Baixa cerca de 84 MB na primeira vez.</string>
+    <string name="aj_motor_nome_zonos">ZONOS3-Mini</string>
+    <string name="aj_motor_desc_zonos">As vozes offline mais naturais do app: 22 vozes em português, inglês e espanhol. Ideal para audiobooks; na leitura guiada, um celular intermediário pode fazer pausas entre as frases. Baixa cerca de 1,1 GB na primeira vez e ocupa 860 MB.</string>
+    <string name="zonos_incompativel">O ZONOS3-Mini precisa de um celular mais potente (processador ARMv8.2 e 6 GB de memória).</string>
+    <string name="zonos_sem_espaco">Falta espaço para instalar o ZONOS3-Mini: libere mais %1$s.</string>
+    <string name="zonos_corrompido">O download do ZONOS3-Mini chegou corrompido. Tente novamente.</string>
     <string name="aj_motor_nome_moss">MOSS Nano · Português</string>
     <string name="aj_motor_desc_moss">Clonagem de voz offline em português do Brasil, com áudio de referência local. Apache-2.0. Baixa o modelo no primeiro uso.</string>
     <string name="aj_motor_nome_neutts">NeuTTS Mini 1 · Offline</string>

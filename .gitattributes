@@ -20,3 +20,4 @@ gradlew text eol=lf
 *.jpg binary
 *.png binary
 *.ico binary
+*.f32 binary

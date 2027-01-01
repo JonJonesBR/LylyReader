@@ -485,16 +485,16 @@ private class DialogoProgressoConversao(
 
 /**
  * Motor pronto para sintetizar sem internet: Android só com voz do dispositivo válida, Supertonic sempre,
- * Kokoro se o modelo estiver baixado (lido só nesse caso, por [kokoroPronto]).
+ * os outros do aparelho se o pacote da voz estiver baixado (lido só nesse caso, por [modeloPronto]).
  */
 internal fun motorProntoOffline(
     motorEfetivo: String,
     temVozAndroidValida: Boolean,
-    kokoroPronto: () -> Boolean,
+    modeloPronto: () -> Boolean,
 ): Boolean = when (motorEfetivo) {
     "android" -> temVozAndroidValida
     "onnx" -> true // Supertonic sintetiza offline
-    "kokoro" -> kokoroPronto()
+    "kokoro", "pocket", "phonon", "moss", "neutts", "zonos" -> modeloPronto()
     else -> false
 }
 

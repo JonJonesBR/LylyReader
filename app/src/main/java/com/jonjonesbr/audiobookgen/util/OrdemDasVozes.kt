@@ -12,7 +12,7 @@ enum class SecaoDaVoz {
 }
 
 /** Perfil curado de destaque na seção [SecaoDaVoz.RECOMENDADAS]. */
-enum class PerfilRecomendacao { EQUILIBRADO, EXPRESSIVO_PT_BR, ULTRALEVE }
+enum class PerfilRecomendacao { EQUILIBRADO, EXPRESSIVO_PT_BR, ULTRALEVE, PREMIUM }
 
 data class VozesDaSecao(val secao: SecaoDaVoz, val vozes: List<VoiceOption>)
 
@@ -35,12 +35,22 @@ object OrdemDasVozes {
         "kokoro-en-am-puck",
         "kokoro-em-alex"
     )
+    // Vozes do ZONOS3-Mini mais naturais (pacote de ~1,1 GB): ficam depois das outras recomendadas.
+    private val IDS_PREMIUM = setOf(
+        "zonos3-pt-leonor",
+        "zonos3-pt-thiago",
+        "zonos3-en-savannah",
+        "zonos3-en-wyatt",
+        "zonos3-es-ximena",
+        "zonos3-es-rodrigo"
+    )
 
     /** Perfil recomendado para destacar os principais motores offline sem sobrecarregar a primeira escolha. */
     fun perfilRecomendado(voz: VoiceOption): PerfilRecomendacao? = when (voz.id) {
         in IDS_EQUILIBRADO -> PerfilRecomendacao.EQUILIBRADO
         in IDS_EXPRESSIVO_PT_BR -> PerfilRecomendacao.EXPRESSIVO_PT_BR
         in IDS_ULTRALEVE -> PerfilRecomendacao.ULTRALEVE
+        in IDS_PREMIUM -> PerfilRecomendacao.PREMIUM
         else -> null
     }
 
@@ -81,7 +91,17 @@ object OrdemDasVozes {
                 else -> SecaoDaVoz.MAIS_MOTORES
             }
         }
-        return SecaoDaVoz.values().mapNotNull { secao -> porSecao[secao]?.let { VozesDaSecao(secao, it) } }
+        return SecaoDaVoz.values().mapNotNull { secao ->
+            porSecao[secao]?.let { vozes ->
+                // Premium vai depois das outras recomendadas; sortedBy é estável, então a ordem de dentro não muda.
+                val ordenadas = if (secao == SecaoDaVoz.RECOMENDADAS) {
+                    vozes.sortedBy { perfilRecomendado(it) == PerfilRecomendacao.PREMIUM }
+                } else {
+                    vozes
+                }
+                VozesDaSecao(secao, ordenadas)
+            }
+        }
     }
 
     private fun prontasAntes(vozes: List<VoiceOption>, estaPronta: (VoiceOption) -> Boolean): List<VoiceOption> {

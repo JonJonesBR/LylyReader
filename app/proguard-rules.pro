@@ -110,6 +110,12 @@
 -keep class com.jonjonesbr.audiobookgen.tts.IMossSynthService$* { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.MossJni { *; }
 
+# ZONOS3-Mini: bridge e Binder chamados por Chaquopy e pelo processo :zonos; ZonosJni é a ponte JNI.
+-keep class com.jonjonesbr.audiobookgen.tts.ZonosSynthBridge { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IZonosSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IZonosSynthService$* { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.ZonosJni { *; }
+
 # ── Room Database ────────────────────────────────────────────────────────────
 # Room entities and DAOs — annotation processor generates code that uses reflection.
 -keep class com.jonjonesbr.audiobookgen.data.QueueItemEntity { *; }

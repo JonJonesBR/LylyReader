@@ -456,6 +456,7 @@
     <string name="voice_perfil_equilibrado">Balanced</string>
     <string name="voice_perfil_expressivo_ptbr">Expressive PT-BR</string>
     <string name="voice_perfil_ultraleve">Ultra-light</string>
+    <string name="voice_perfil_premium">Most natural · 1.1 GB</string>
     <string name="voice_section_online">Online</string>
     <string name="voice_motor_importada">Imported</string>
     <string name="voice_offline">offline</string>
@@ -1742,6 +1743,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="dl_tipo_phonon">best voices for guided reading and audiobooks</string>
     <string name="dl_tipo_moss">offline Brazilian Portuguese voices and cloning</string>
     <string name="dl_tipo_neutts">natural offline voices with word highlight and cloning</string>
+    <string name="dl_tipo_zonos">the most natural voices; needs a powerful phone</string>
     <string name="dl_tipo_piper">light and fast</string>
     <string name="dl_tipo_pocket">expressive, allows cloning</string>
     <string name="dl_tipo_mms">simple voice</string>
@@ -1811,6 +1813,11 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_motor_desc_pocket">Expressive voice in Portuguese, English and Spanish; can clone a voice. Downloads %1$d MB per language the first time.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
     <string name="aj_motor_desc_phonon">Best voices currently for guided reading and audiobooks: 37 natural voices in Portuguese, English and Spanish. Free for non-commercial use. Downloads about 84 MB the first time.</string>
+    <string name="aj_motor_nome_zonos">ZONOS3-Mini</string>
+    <string name="aj_motor_desc_zonos">The most natural offline voices in the app: 22 voices in Portuguese, English and Spanish. Ideal for audiobooks; in guided reading, a mid-range phone may pause between sentences. Downloads about 1.1 GB on first use and takes up 860 MB.</string>
+    <string name="zonos_incompativel">ZONOS3-Mini needs a more powerful phone (ARMv8.2 processor and 6 GB of memory).</string>
+    <string name="zonos_sem_espaco">Not enough space to install ZONOS3-Mini: free up %1$s more.</string>
+    <string name="zonos_corrompido">The ZONOS3-Mini download arrived corrupted. Try again.</string>
     <string name="aj_motor_nome_moss">MOSS Nano · Portuguese</string>
     <string name="aj_motor_desc_moss">Offline Brazilian Portuguese voice cloning, with local reference audio. Apache-2.0. Downloads the model on first use.</string>
     <string name="aj_motor_nome_neutts">NeuTTS Mini 1 · Offline</string>

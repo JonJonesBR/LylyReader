@@ -939,7 +939,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     com.jonjonesbr.audiobookgen.util.VoiceCatalog.previewAssetName(voice.id) != null
                 val precisaBaixarAntes = ((voice.engine == "onnx" || voice.engine == "kokoro" ||
                     voice.engine == "pocket" || voice.engine == "phonon" ||
-                    voice.engine == "moss" || voice.engine == "neutts") &&
+                    voice.engine == "moss" || voice.engine == "neutts" || voice.engine == "zonos") &&
                     !isModeloPronto(voice) && !temClipeEmbarcado) ||
                     (voice.engine == "android" && voice.precisaBaixarNoSistema)
                 if (precisaBaixarAntes) baixarParaAmostra(voice) else iniciarAmostra(voice)
@@ -999,5 +999,6 @@ private fun rotuloDePerfilRecomendado(
     PerfilRecomendacao.EQUILIBRADO -> context.getString(R.string.voice_perfil_equilibrado)
     PerfilRecomendacao.EXPRESSIVO_PT_BR -> context.getString(R.string.voice_perfil_expressivo_ptbr)
     PerfilRecomendacao.ULTRALEVE -> context.getString(R.string.voice_perfil_ultraleve)
+    PerfilRecomendacao.PREMIUM -> context.getString(R.string.voice_perfil_premium)
     null -> null
 }

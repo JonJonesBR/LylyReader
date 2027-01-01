@@ -9,7 +9,7 @@ enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIV
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
 enum class TipoPacote {
-    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, NEUTTS, MMS,
+    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, NEUTTS, ZONOS, MMS,
     CLONADA, IMPORTADA, LIVRO, OUTRO,
 }
 
@@ -56,6 +56,7 @@ object SecoesDownload {
         id.startsWith("phonon-") -> TipoPacote.PHONON
         id.startsWith("moss-") -> TipoPacote.MOSS
         id.startsWith("neutts-") -> TipoPacote.NEUTTS
+        id.startsWith("zonos3-") -> TipoPacote.ZONOS
         id.startsWith("mms-") -> TipoPacote.MMS
         else -> TipoPacote.OUTRO
     }
@@ -82,6 +83,7 @@ object SecoesDownload {
         TipoPacote.PHONON -> "Phonon"
         TipoPacote.MOSS -> "MOSS Nano"
         TipoPacote.NEUTTS -> "NeuTTS Mini 1"
+        TipoPacote.ZONOS -> "ZONOS3-Mini"
         TipoPacote.MMS -> "MMS-TTS"
         TipoPacote.CLONADA, TipoPacote.IMPORTADA, TipoPacote.LIVRO, TipoPacote.OUTRO -> null
     }

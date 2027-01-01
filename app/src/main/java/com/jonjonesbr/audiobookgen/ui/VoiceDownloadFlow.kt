@@ -69,6 +69,10 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             voice.engine == "moss" -> onComplete()
+            voice.engine == "zonos" &&
+                !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
+                mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
+            voice.engine == "zonos" -> onComplete()
             voice.engine == "neutts" &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 NeuTtsSetupDialog.mostrar(
@@ -124,7 +128,9 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             else if (voice.engine == "phonon") com.jonjonesbr.audiobookgen.tts.PhononVozes.LICENCA
             else if (voice.engine == "moss") {
                 com.jonjonesbr.audiobookgen.tts.MossVozes.licencaDoPacote(pacote.id)
-            } else ""
+            }
+            else if (voice.engine == "zonos") com.jonjonesbr.audiobookgen.tts.ZonosVozes.LICENCA
+            else ""
         val mobileNotice = if (NetworkStatus.isOnWifi(activity)) ""
             else "\n\n" + activity.getString(R.string.dialog_download_piper_mobile_notice)
         AlertDialog.Builder(activity)
@@ -265,7 +271,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Result.failure(e)
             }
         }
-        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss", "neutts")) {
+        if (voice.engine in setOf("kokoro", "pocket", "phonon", "moss", "neutts", "zonos")) {
             return Result.failure(IllegalStateException(activity.getString(R.string.download_voz_indisponivel)))
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)

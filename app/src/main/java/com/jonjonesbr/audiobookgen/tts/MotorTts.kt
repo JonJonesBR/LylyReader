@@ -12,6 +12,7 @@ enum class MotorTts(val id: String) {
     PHONON("phonon"),
     NEUTTS("neutts"),
     MOSS("moss"),
+    ZONOS("zonos"),
     ANDROID("android"),
     ELEVENLABS("elevenlabs"),
     OPENAI("openai"),

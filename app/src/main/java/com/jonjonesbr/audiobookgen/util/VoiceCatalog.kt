@@ -124,7 +124,9 @@ data class PacoteVozes(
      * Motivo (string res) pelo qual o pacote não fica pronto com um download agora — ex.: voz clonada
      * cujo codificador o usuário ainda não preparou. Null = baixar resolve.
      */
-    val bloqueio: (Context) -> Int? = { null }
+    val bloqueio: (Context) -> Int? = { null },
+    /** O aparelho atende ao que o motor exige; se não, o pacote some das listas. */
+    val compativel: () -> Boolean = { true }
 )
 
 /** Vozes separadas pela correspondência com o idioma atual do app. */
@@ -499,6 +501,22 @@ object VoiceCatalog {
             )
         }
 
+    // ZONOS3-Mini (Zyphra; offline, processo :zonos). Um pacote cobre pt, en e es; só aparece em
+    // celular compatível (ZonosCompatibilidade, via PacoteVozes.compativel).
+    private val zonosVoices: List<VoiceOption> =
+        com.jonjonesbr.audiobookgen.tts.ZonosVozes.todas.map { v ->
+            val rotulo = when (v.idioma) {
+                "pt" -> "Português do Brasil"
+                "es" -> "Español"
+                else -> "English"
+            }
+            val estilo = v.estilo?.let { " · $it" }.orEmpty()
+            VoiceOption(
+                v.voiceId, v.nome, v.locale, !v.feminina, "zonos",
+                description = "ZONOS3-Mini · $rotulo$estilo · offline"
+            )
+        }
+
     private val mossVoices4: List<VoiceOption> =
         com.jonjonesbr.audiobookgen.tts.MossVozes.vozes4.map { v ->
             VoiceOption(v.voiceId, v.nome, "pt-BR", !v.feminina, "moss",
@@ -669,6 +687,24 @@ object VoiceCatalog {
             },
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
+        ),
+        PacoteVozes(
+            id = com.jonjonesbr.audiobookgen.tts.ZonosVozes.PACOTE_ID,
+            engine = "zonos",
+            nomeExibicao = "ZONOS3-Mini · Português, English e Español",
+            tamanhoDownloadMb = 1115,
+            vozes = zonosVoices,
+            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.ZonosModelManager.isReady(ctx) },
+            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.ZonosModelManager.tamanhoOcupado(ctx) },
+            download = { ctx, progresso ->
+                val total = com.jonjonesbr.audiobookgen.tts.ZonosModelManager.bytesDoPacote
+                com.jonjonesbr.audiobookgen.tts.ZonosModelManager.download(ctx) { fracao ->
+                    progresso("Baixando ZONOS3-Mini", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.ZonosModelManager.delete(ctx) },
+            idiomas = listOf("pt", "en", "es"),
+            compativel = { com.jonjonesbr.audiobookgen.tts.ZonosCompatibilidade.suportado },
         ),
         PacoteVozes(
             id = com.jonjonesbr.audiobookgen.tts.NeuTtsVozes.PACOTE_ID,
@@ -971,7 +1007,7 @@ object VoiceCatalog {
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
         listOf(
-            "phonon", "neutts", "moss", "onnx", "kokoro", "pocket",
+            "phonon", "zonos", "neutts", "moss", "onnx", "kokoro", "pocket",
             "edge", "gemini", "elevenlabs", "openai", "azure"
         ).flatMap(::forEngine)
 
@@ -1043,6 +1079,7 @@ object VoiceCatalog {
         "kitten-" to "kokoro",
         "pocket-" to "pocket",
         "phonon-" to "phonon",
+        "zonos3-" to "zonos",
         "moss-ptbr-" to "moss",
         "neutts-" to "neutts",
         "elevenlabs-" to "elevenlabs",
@@ -1096,17 +1133,25 @@ object VoiceCatalog {
     fun visivelParaDownload(ocultoSemInstalacao: Boolean, instalado: () -> Boolean): Boolean =
         !ocultoSemInstalacao || instalado()
 
+    /**
+     * Regra de catálogo (pura, testável): pacote incompatível com o aparelho (ex.: ZONOS3-Mini sem
+     * processador ou memória) some das listas, mesmo que tenha sido baixado. Fora isso vale
+     * [visivelParaDownload].
+     */
+    fun visivelNoCatalogo(compativel: Boolean, ocultoSemInstalacao: Boolean, instalado: () -> Boolean): Boolean =
+        compativel && visivelParaDownload(ocultoSemInstalacao, instalado)
+
     /** Pacotes que a Central de downloads e o card "Vozes offline" de Ajustes exibem. */
     fun pacotesVisiveis(context: Context): List<PacoteVozes> =
         pacotesRegistrados().filter { pacote ->
-            visivelParaDownload(pacote.ocultoSemInstalacao) { pacote.isPronto(context) }
+            visivelNoCatalogo(pacote.compativel(), pacote.ocultoSemInstalacao) { pacote.isPronto(context) }
         }
 
-    /** Remove do seletor as vozes de pacotes ocultos e ainda não instalados (ver [visivelParaDownload]). */
+    /** Remove do seletor as vozes de pacotes incompatíveis ou ocultos e não instalados ([visivelNoCatalogo]). */
     fun vozesVisiveis(vozes: List<VoiceOption>, context: Context): List<VoiceOption> {
         val idsOcultos = pacotesRegistrados()
             .filterNot { pacote ->
-                visivelParaDownload(pacote.ocultoSemInstalacao) { pacote.isPronto(context) }
+                visivelNoCatalogo(pacote.compativel(), pacote.ocultoSemInstalacao) { pacote.isPronto(context) }
             }
             .flatMap { pacote -> pacote.vozes.map { it.id } }
             .toSet()
@@ -1148,6 +1193,8 @@ object VoiceCatalog {
      *   kokoro-preview-pf-dora.mp3).
      * - Tiny-Voca (`tinyvoca-*` em [TinyVocaVozes]): `tinyvoca-preview-<id sem "tinyvoca-">.mp3`
      *   (ex.: tinyvoca-haple-f → tinyvoca-preview-haple-f.mp3).
+     * - ZONOS3-Mini (`zonos3-*` em [ZonosVozes]): `zonos-preview-<id sem "zonos3-">.mp3`
+     *   (ex.: zonos3-pt-leonor → zonos-preview-pt-leonor.mp3).
      * - MMS-por (`mms-por::main-pt`): `mms-preview-main-pt.mp3`.
      * - Piper (`<idDoPacote>::main` ou `::main-pt`, pacotes de [PiperVitsModelManager.models]):
      *   `piper-preview-<idDoPacote>.mp3`.
@@ -1172,6 +1219,9 @@ object VoiceCatalog {
         if (com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(vozId)) {
             return "kitten-preview-${vozId.removePrefix("kitten-")}.mp3"
         }
+        if (com.jonjonesbr.audiobookgen.tts.ZonosVozes.ehZonos(vozId)) {
+            return "zonos-preview-${vozId.removePrefix("zonos3-")}.mp3"
+        }
         if (vozId == ID_VOZ_MMS_PT) return "mms-preview-main-pt.mp3"
         val pacote = vozId.substringBefore("::", missingDelimiterValue = "")
         if (pacote.isNotEmpty() &&
@@ -1187,7 +1237,7 @@ object VoiceCatalog {
     /**
      * Decide se o ▶ toca primeiro o clipe embarcado (`assets/previas/`) em vez de sintetizar.
      * Sem asset para a voz (Pocket, desconhecidos) = false. Kokoro e MMS-por sempre tocam o clipe
-     * primeiro (já era o comportamento). Supertonic, Piper e Tiny-Voca só tocam o clipe quando o
+     * primeiro (já era o comportamento). Supertonic, Piper, Tiny-Voca e ZONOS3-Mini só tocam o clipe quando o
      * pacote ainda não está baixado: com pacote pronto, a síntese local preserva ritmo e texto do usuário.
      */
     fun usarClipeEmbarcadoPrimeiro(vozId: String, pacotePronto: Boolean): Boolean {

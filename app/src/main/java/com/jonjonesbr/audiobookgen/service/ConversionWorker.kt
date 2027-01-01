@@ -22,6 +22,8 @@ import com.jonjonesbr.audiobookgen.domain.RenovacaoDeTrava
 import com.jonjonesbr.audiobookgen.domain.TextosDeNotificacao
 import com.jonjonesbr.audiobookgen.domain.TipoServicoConversao
 import com.jonjonesbr.audiobookgen.tts.ProcessosDeSintese
+import com.jonjonesbr.audiobookgen.tts.ZonosCompatibilidade
+import com.jonjonesbr.audiobookgen.tts.ZonosVozes
 import com.jonjonesbr.audiobookgen.util.ConversionWakeLock
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
@@ -514,6 +516,12 @@ class ConversionWorker(
         }
         // O Python zera a flag de cancelamento ao iniciar: se a pausa já foi pedida, não inicia o motor.
         if (devePausar()) return pausar(notif, arquivo, ultimoPct.get(), runToken)
+        // Voz ZONOS3-Mini que veio de outro celular (backup): avisa já, em vez de falhar trecho a trecho.
+        if (ZonosVozes.ehZonos(voz) && !ZonosCompatibilidade.suportado) {
+            notif.cancelar()
+            val mensagem = applicationContext.getString(R.string.zonos_incompativel)
+            return encerrarComErro(inputData.getString(KEY_FILA_ITEM_ID), runToken, mensagem)
+        }
         // Etiquetas do MP3 (título e autor do livro). O título interno (nome do arquivo de entrada) não muda.
         val etiquetas = metadados?.etiquetas(nomeDaConversao ?: TextosDeNotificacao.tituloDoArquivo(arquivo))
         val retomada = inputData.getString(KEY_REINICIAR_JOB)

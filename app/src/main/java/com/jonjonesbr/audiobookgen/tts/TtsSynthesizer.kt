@@ -86,6 +86,7 @@ interface TtsSynthesizer {
                 MotorTts.POCKET -> PocketTtsSynthesizer(context)
                 MotorTts.PHONON -> PhononTtsSynthesizer(context)
                 MotorTts.MOSS -> MossTtsSynthesizer(context)
+                MotorTts.ZONOS -> ZonosTtsSynthesizer(context)
                 MotorTts.NEUTTS -> NeuTtsTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
@@ -261,6 +262,34 @@ class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         if (cached != null) { lastError = null; return cached.absolutePath }
         lastError = synthesisError ?: "falha ao sintetizar áudio válido"
         Log.e("MossTtsSynthesizer", "MOSS synthesis error: $lastError")
+        return null
+    }
+}
+
+/** Síntese ZONOS3-Mini no processo isolado :zonos. Mesmo caminho do MOSS: números ficam com o motor. */
+class ZonosTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    private val engine = ZonosTtsEngine(context)
+    @Volatile private var lastError: String? = null
+
+    override fun ultimoErro(): String? = lastError
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var synthesisError: String? = null
+        val normalized = withContext(Dispatchers.IO) {
+            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
+            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
+        }
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
+        ) { temporary ->
+            engine.synthesize(normalized, voz, temporary).fold(
+                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
+            )
+        }
+        if (cached != null) { lastError = null; return cached.absolutePath }
+        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
+        Log.e("ZonosTtsSynthesizer", "ZONOS3-Mini synthesis error: $lastError")
         return null
     }
 }

@@ -212,6 +212,29 @@ class AmostraVozUseCase(
             }
         }
 
+        if (motorEfetivo == "zonos") {
+            // Sem comparação e sem o pacote baixado, toca o clipe embarcado (como o Kokoro); senão sintetiza.
+            if (!comparar) {
+                val pacotePronto = withContext(Dispatchers.IO) {
+                    VoiceCatalog.modeloProntoParaVoz(voz, app)
+                }
+                val clipeAsset = if (VoiceCatalog.usarClipeEmbarcadoPrimeiro(voz, pacotePronto)) {
+                    clipeEmbarcado(voz)
+                } else {
+                    null
+                }
+                if (clipeAsset != null) return ResultadoAmostra.Pronta(clipeAsset)
+            }
+            val sampleText = texto.ifBlank {
+                VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)
+                    ?: "Olá, esta é uma amostra da voz ZONOS3-Mini."
+            }
+            val synthesizer = com.jonjonesbr.audiobookgen.tts.ZonosTtsSynthesizer(app)
+            val caminho = withContext(Dispatchers.IO) { synthesizer.synthesize(sampleText, voz, ritmo) }
+            return if (caminho != null) ResultadoAmostra.Pronta(caminho)
+            else falhaDaVozLocal(voz, "zonos", synthesizer.ultimoErro())
+        }
+
         if (motorEfetivo == "moss") {
             val sampleText = texto.ifBlank {
                 VoiceCatalog.findAny(voz)?.let(VoiceCatalog::previewSampleText)

@@ -88,6 +88,8 @@ Cada prévia segue a licença da voz que a gerou, **não a GPL do app**:
 - `piper-preview-piper-esmx-claude-high`: Piper, dataset Apache-2.0.
 - `piper-preview-piper-ptbr-dii`, `-miro`: CC BY-NC-SA 4.0 (**uso não comercial**).
 - `mms-preview-main-pt`: MMS-TTS (Meta), CC BY-NC 4.0 (**uso não comercial**).
+- `zonos-preview-*`: ZONOS3-Mini (pesos Apache-2.0); as vozes criadas a partir do CML-TTS seguem a CC BY 4.0
+  (ver a seção do ZONOS3-Mini).
 
 Quem redistribuir o app ou estes arquivos para fins comerciais deve remover as prévias de uso não
 comercial. As fontes e atribuições de cada voz estão em `PiperVitsModelManager.kt` e na seção abaixo.
@@ -182,6 +184,19 @@ que importa.
   e o [codec da OpenMOSS](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX),
   ambos Apache-2.0. O app converte os pesos lineares de BF16 para INT8 localmente.
   O script `scripts/preparar_moss.py` reproduz os grafos e o mapa de pesos do APK.
+
+## ZONOS3-Mini (Zyphra)
+
+- Código: [ZONOS3-Mini](https://github.com/Zyphra/ZONOS3-Mini), MIT, commit
+  `9d9dfaae33f8b8303f22966e7b047fb976f261b2`. O APK contém uma cópia parcial de `servers/ggml`
+  (modelo de linguagem, tokenizador e guarda LACI) em `app/src/main/cpp/third_party/zonos3/`, com a licença em `LICENSE`.
+- Pesos: Apache-2.0, revisão `8843977b1f3340c2bd8d7082692809ad5189e33c`, de
+  [Zyphra/ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini). O aparelho baixa os dois arquivos GGUF e os
+  converte localmente; eles não vão no APK.
+- ggml (MIT) e nlohmann/json (MIT), baixados pelo CMake com SHA-256 fixo; pocketfft (BSD de 3 cláusulas), incluído no código.
+- Vozes: as originais do projeto (`pt-leonor`, `pt-thiago`, as `en-*` e as `es-*`) e oito criadas a partir do
+  [CML-TTS](https://huggingface.co/datasets/ylacombe/cml-tts) (CC BY 4.0, leituras do LibriVox): Cecília, Elisa,
+  Lívia, Teresa, Heitor, Augusto, Joaquim e Murilo. Detalhes em `app/src/main/cpp/third_party/zonos3/LEIAME.md`.
 
 ## NeuTTS Mini 1 (Neuphonic) — NeuTTS Open License 1.1
 

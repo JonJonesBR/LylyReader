@@ -14,6 +14,8 @@ object TtsErrorMapper {
         val r = raw.lowercase()
         val erroNuvem = erroDeMotorNuvem(r)
         return when {
+            // O texto fala em "6 GB de memória": antes de qualquer palavra de outro motivo.
+            ehZonosIncompativel(r) -> R.string.zonos_incompativel
             "cancelado pelo usuario" in r || "cancelado pelo usuário" in r || "cancelled" in r ->
                 R.string.erro_tts_cancelado
             // Leitura do arquivo do livro: nada de rede nem de motor, então vem antes das palavras deles.
@@ -60,6 +62,9 @@ object TtsErrorMapper {
             else -> falhaFinal(r, motorLocal)
         }
     }
+
+    /** Mensagem `zonos_incompativel`, igual nos três idiomas nestes dois termos. Espera o texto em minúsculas. */
+    internal fun ehZonosIncompativel(r: String): Boolean = "zonos3" in r && "armv8.2" in r
 
     @StringRes
     private fun erroDeMotorNuvem(r: String): Int? = when {

@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
 ## Highlights
 
 - **Audiobooks from any book:** import a file, or search free public-domain books (Project Gutenberg, Wikisource, Internet Archive) without leaving the app.
-- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Paradee, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
+- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, ZONOS3-Mini, Paradee, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
 - **Guided reading:** the text follows the narration sentence by sentence, keeps playing in the background, and resumes where you stopped.
 - **Conversion queue:** convert several books in a row, and the queue keeps going with the app closed.
 - **Per-book voice and cast presets:** each book keeps its own voice, speed and tone, you can assign voices and timbre profiles to characters, and export/import lightweight JSON cast presets.
@@ -96,6 +96,7 @@ Online voices come from Microsoft Edge TTS (no key needed). You can also connect
 | MOSS Nano PT-BR | Português do Brasil | Native C++/NEON engine with 4 native voices, Iasmin pack and local voice cloning |
 | Pocket TTS 3.3 | Português do Brasil, English, Español | Fixed public presets plus optional on-device voice cloning |
 | Phonon | Português do Brasil, English, Español | Lightweight offline neural voices |
+| ZONOS3-Mini | Português do Brasil, English, Español | 22 high-fidelity voices (44.1 kHz); needs a powerful phone (ARMv8.2 and 6 GB of RAM) |
 | Paradee-8M / Piper (Sherpa-ONNX) | Português do Brasil, English (US/UK), Español | Compact Paradee-8M packs (~9–17 MB) and Sherpa-ONNX/Piper |
 | Tiny-Voca & KittenTTS 2 | Português do Brasil (Tiny-Voca), English (KittenTTS 2 Pico/Nano) | Ultra-lightweight models for fast synthesis on CPU |
 | Piper | Português (Helena, Cadu, Edresson, Faber, Jeff, Dii, Miro), English (Norman, LJSpeech), Español (Claude) | License varies per voice; Dii and Miro are CC BY-NC-SA |
@@ -125,7 +126,7 @@ The app combines a native Kotlin interface with an embedded Python engine:
 
 - Kotlin handles the Android UI, lifecycle, file intents, playback, notifications, the queue and the settings.
 - Python runs inside the APK through Chaquopy and handles parsing, text normalization, TTS orchestration, the audio cache and metadata.
-- Offline voices run on ONNX Runtime, Sherpa-ONNX, Piper, and native Rust/C++ (NEON) runtimes for Supertonic, Pocket TTS and MOSS Nano.
+- Offline voices run on ONNX Runtime, Sherpa-ONNX, Piper, and native Rust/C++ (NEON) runtimes for Supertonic, Pocket TTS and MOSS Nano; ZONOS3-Mini runs on a native C++ (ggml) runtime.
 
 Main folders:
 

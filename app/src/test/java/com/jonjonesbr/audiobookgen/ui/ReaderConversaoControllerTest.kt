@@ -61,6 +61,14 @@ class ReaderConversaoControllerTest {
     }
 
     @Test
+    fun outrosMotoresDoAparelhoDependemDoPacoteBaixado() {
+        for (motor in listOf("pocket", "phonon", "moss", "neutts", "zonos")) {
+            assertTrue(motor, motorProntoOffline(motor, temVozAndroidValida = false) { true })
+            assertFalse(motor, motorProntoOffline(motor, temVozAndroidValida = true) { false })
+        }
+    }
+
+    @Test
     fun motorDesconhecidoOuEdgeNaoEstaPronto() {
         var lido = false
         assertFalse(motorProntoOffline("edge", temVozAndroidValida = true) { lido = true; true })

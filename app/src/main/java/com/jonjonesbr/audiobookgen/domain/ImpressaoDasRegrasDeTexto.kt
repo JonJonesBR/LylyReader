@@ -6,4 +6,4 @@ package com.jonjonesbr.audiobookgen.domain
  * obriga a extrair os livros de novo. O ImpressaoDasRegrasDeTextoTest calcula o valor e falha, dizendo o novo, quando
  * um desses arquivos muda.
  */
-const val IMPRESSAO_DAS_REGRAS_DE_TEXTO = "7a6203df7c0d7d7c"
+const val IMPRESSAO_DAS_REGRAS_DE_TEXTO = "47644ac17691bb0e"

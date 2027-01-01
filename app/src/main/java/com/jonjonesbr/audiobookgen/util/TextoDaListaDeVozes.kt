@@ -72,6 +72,7 @@ object TextoDaListaDeVozes {
         "phonon" -> "Phonon"
         "moss" -> "MOSS Nano"
         "neutts" -> "NeuTTS Mini 1"
+        "zonos" -> "ZONOS3-Mini"
         "kokoro" -> rotuloMotorKokoro(voice.id, rotuloImportada)
         else -> null
     }

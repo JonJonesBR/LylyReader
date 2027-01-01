@@ -66,6 +66,13 @@ class ErroAmigavelTest {
     }
 
     @Test
+    fun `falha ao instalar voz mostra o motivo dela mesmo por baixo de outra excecao`() {
+        val erro = ErroAoInstalarVoz(R.string.zonos_corrompido, "arquivo corrompido")
+        assertEquals(R.string.zonos_corrompido, mensagemDeErro(erro))
+        assertEquals(R.string.zonos_corrompido, mensagemDeErro(IOException("download falhou", erro)))
+    }
+
+    @Test
     fun `causa de rede dentro de excecao generica e encontrada`() {
         val erro = RuntimeException("falhou", UnknownHostException("api.exemplo.com"))
         assertEquals(R.string.erro_amigavel_sem_conexao, mensagemDeErro(erro))
