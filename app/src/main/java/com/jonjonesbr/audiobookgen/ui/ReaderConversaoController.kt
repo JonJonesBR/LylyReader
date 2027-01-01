@@ -494,7 +494,7 @@ internal fun motorProntoOffline(
 ): Boolean = when (motorEfetivo) {
     "android" -> temVozAndroidValida
     "onnx" -> true // Supertonic sintetiza offline
-    "kokoro", "pocket", "phonon", "moss", "neutts", "zonos" -> modeloPronto()
+    "kokoro", "pocket", "phonon", "moss", "neutts", "zonos", "pokka" -> modeloPronto()
     else -> false
 }
 

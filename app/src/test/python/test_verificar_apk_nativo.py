@@ -63,10 +63,10 @@ def test_perfil_ui_passa_sem_phonon(tmp_path: Path) -> None:
     entradas, erros = MOD.verificar_apk_nativo(apk, "ui", executor_readelf=lambda _: READELF_16K)
     assert erros == []
     assert len(entradas) == len(MOD.BIBLIOTECAS_COMUNS) * 2
-    assert all(e.nome not in ("libptts_ffi.so", "libneutts.so") for e in entradas)
+    assert all(e.nome not in ("libptts_ffi.so", "libneutts.so", "libpokka_ffi.so") for e in entradas)
 
 
-def test_perfil_completo_exige_phonon_e_neutts_nas_duas_abis(tmp_path: Path) -> None:
+def test_perfil_completo_exige_phonon_neutts_e_pokka_nas_duas_abis(tmp_path: Path) -> None:
     apk_ok = _criar_apk(tmp_path / "completo.apk", perfil="completo")
     _, erros_ok = MOD.verificar_apk_nativo(apk_ok, "completo", executor_readelf=lambda _: READELF_64K)
     assert erros_ok == []
@@ -79,6 +79,8 @@ def test_perfil_completo_exige_phonon_e_neutts_nas_duas_abis(tmp_path: Path) -> 
     assert any("x86_64/libptts_ffi.so" in e for e in erros)
     assert any("arm64-v8a/libneutts.so" in e for e in erros)
     assert any("x86_64/libneutts.so" in e for e in erros)
+    assert any("arm64-v8a/libpokka_ffi.so" in e for e in erros)
+    assert any("x86_64/libpokka_ffi.so" in e for e in erros)
 
 
 def test_recusa_falta_de_abi(tmp_path: Path) -> None:

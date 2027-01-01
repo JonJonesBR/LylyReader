@@ -1,0 +1,24 @@
+[package]
+name = "pokka-ffi"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Ponte em C do motor Pokka para o LylyReader, chamada por JNA"
+
+# Fora do pacote do Supertonic (rust/Cargo.toml), que fica na pasta de cima.
+[workspace]
+
+[lib]
+name = "pokka_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Tag v1.2.0. Trocar junto com scripts/ci/build-pokka-ffi.sh e com a revisão dos pesos em PokkaModelManager.kt.
+pokka-core = { git = "https://github.com/bgub/pokka", rev = "2a3e42b859165804536a8299b20c634f89fbf79a" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

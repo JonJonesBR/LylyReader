@@ -285,8 +285,9 @@ dependencies {
     // abisEmpacotadas no topo) já limitam o packaging.
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-1.13.7.aar"))
 
-    // JNA (versão no catálogo) em formato aar: o Phonon TTS chama a libptts_ffi.so por ele. A .so não é versionada:
-    // scripts/ci/build-phonon-ffi.sh a compila e os workflows a põem em jniLibs antes do Gradle.
+    // JNA (versão no catálogo) em formato aar: o Phonon TTS chama a libptts_ffi.so e o Pokka, a libpokka_ffi.so.
+    // As .so não são versionadas: scripts/ci/build-phonon-ffi.sh e build-pokka-ffi.sh as compilam, e os workflows
+    // as põem em jniLibs antes do Gradle.
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 
     testImplementation(libs.junit)

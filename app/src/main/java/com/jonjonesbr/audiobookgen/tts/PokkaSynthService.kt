@@ -1,0 +1,95 @@
+package com.jonjonesbr.audiobookgen.tts
+
+import android.content.Intent
+import android.os.IBinder
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Síntese Pokka isolada para proteger o player e a interface de falhas do motor nativo. */
+class PokkaSynthService : ServicoDeVozIsolada(
+    NOTIFICATION_ID,
+    descartarEmErroInesperado = true,
+    textoPadrao = MENSAGEM_ERRO_GENERICO,
+) {
+    private var model: PokkaNative? = null
+    private var modelPacoteId: String? = null
+    private var vozLida: Pair<String, FloatArray>? = null
+
+    private val binder = object : IPokkaSynthService.Stub() {
+        override fun synthesize(text: String, voiceId: String, outPath: String, paraReproducao: Boolean): String =
+            executar(paraReproducao, "síntese Pokka (voz=$voiceId)") {
+                gerar(text, voiceId, File(outPath))
+                ""
+            }
+    }
+
+    override val nomeParaLog = TAG
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun temModeloCarregado(): Boolean = model != null
+
+    override fun liberarModelo() {
+        fecharModelo()
+    }
+
+    // Erro sem texto vira a mensagem padrão do Pokka, nunca o nome da exceção.
+    override fun textoDoErroInesperado(error: Throwable): String = textoDeErro(error.message, MENSAGEM_ERRO_GENERICO)
+
+    private fun gerar(text: String, voiceId: String, output: File) {
+        cancelarAlivio()
+        output.parentFile?.mkdirs()
+        if (textoSemFala(text)) {
+            output.writeBytes(SilentWav.bytes(SILENCE_MS))
+            return
+        }
+        val spec = PokkaVozes.spec(voiceId) ?: error("Voz Pokka desconhecida: $voiceId")
+        check(PokkaModelManager.isProntoParaVoz(this, voiceId)) { "Voz Pokka indisponível" }
+        val atual = model
+        // Um modelo na memória por vez: trocar de pacote fecha o anterior antes de abrir o outro.
+        val native = if (atual != null && modelPacoteId == spec.pacoteId) {
+            atual
+        } else {
+            fecharModelo()
+            PokkaNative(PokkaModelManager.pastaDoPacote(this, spec.pacoteId).absolutePath).also {
+                model = it
+                modelPacoteId = spec.pacoteId
+            }
+        }
+        val pcm = native.synthesize(text, spec.idioma, spec.variedade, lerVoz(spec))
+        require(pcm.isNotEmpty()) { "Pokka não gerou áudio" }
+        GravadorWavMono(output, PokkaVozes.SAMPLE_RATE).use { writer ->
+            writer.escrever(pcm)
+            writer.finalizar()
+        }
+    }
+
+    // Guarda só a última voz lida: a leitura usa uma voz por vez.
+    private fun lerVoz(spec: PokkaVozes.Spec): FloatArray {
+        vozLida?.takeIf { it.first == spec.voiceId }?.let { return it.second }
+        val bytes = assets.open(spec.asset).use { it.readBytes() }
+        require(bytes.isNotEmpty() && bytes.size % BYTES_POR_QUADRO == 0) { "Voz Pokka inválida: ${spec.asset}" }
+        val floats = FloatArray(bytes.size / BYTES_POR_FLOAT)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
+        vozLida = spec.voiceId to floats
+        return floats
+    }
+
+    private fun fecharModelo() {
+        runCatching { model?.close() }
+        model = null
+        modelPacoteId = null
+    }
+
+    private companion object {
+        const val TAG = "PokkaSynthService"
+        const val NOTIFICATION_ID = 2015
+        const val SILENCE_MS = 400
+        const val MENSAGEM_ERRO_GENERICO = "erro na síntese Pokka"
+
+        // 32 valores de 4 bytes por quadro: o vetor de voz tem de ser um número inteiro de quadros.
+        const val BYTES_POR_FLOAT = 4
+        const val BYTES_POR_QUADRO = 128
+    }
+}

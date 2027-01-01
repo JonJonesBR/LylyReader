@@ -231,6 +231,8 @@ CHAVES_DE_MEDICAO_ESPERADAS = {
     "kokoro-en-am-santa": "paradee",
     "mms-por::main-pt": "kokoro",
     "pocket-ptbr-rafael": "pocket",
+    "pokka-mini-pt-alice": "pokka-mini",
+    "pokka-421m-pt-alice": "pokka-421m",
     "supertonic-m1": "onnx",
     "android::pkg::voz": "android",
     "pt-BR-FranciscaNeural": "edge",

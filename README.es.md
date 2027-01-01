@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/85d1265c-99d0-4d1c-a38f-a593696509f6
 ## Destacados
 
 - **Audiolibro de cualquier libro:** importa un archivo o busca libros gratuitos de dominio público (Proyecto Gutenberg, Wikisource, Internet Archive) sin salir de la app.
-- **Voces neuronales, en línea y sin conexión:** Edge, Gemini, ElevenLabs, Azure Speech y servidores compatibles con OpenAI en línea/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, ZONOS3-Mini, Paradee, Piper, Tiny-Voca, KittenTTS 2 y voces del sistema Android sin conexión, en el propio dispositivo.
+- **Voces neuronales, en línea y sin conexión:** Edge, Gemini, ElevenLabs, Azure Speech y servidores compatibles con OpenAI en línea/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Pokka, ZONOS3-Mini, Paradee, Piper, Tiny-Voca, KittenTTS 2 y voces del sistema Android sin conexión, en el propio dispositivo.
 - **Lectura guiada:** el texto sigue la narración frase a frase, sigue sonando en segundo plano y retoma donde lo dejaste.
 - **Cola de conversiones:** convierte varios libros seguidos; la cola sigue aunque cierres la app.
 - **Voz por libro y presets de reparto:** cada libro guarda su voz, velocidad y tono, puedes asignar voces y perfiles de timbre a los personajes y exportar/importar presets ligeros del reparto en JSON.
@@ -96,6 +96,7 @@ Las voces en línea gratuitas vienen de Microsoft Edge TTS. También puedes cone
 | MOSS Nano PT-BR | Portugués de Brasil | Motor nativo C++/NEON con 4 voces nativas, paquete Iasmin y clonación de voz local |
 | Pocket TTS 3.3 | Portugués de Brasil, inglés, español | Presets públicos fijos y clonación de voz opcional en el dispositivo |
 | Phonon | Portugués de Brasil, inglés, español | Voces neuronales ligeras sin conexión |
+| Pokka | Portugués de Brasil, inglés, español | 23 voces naturales en dos tamaños: Mini (157 MB) y 421M (492 MB) |
 | ZONOS3-Mini | Portugués de Brasil, inglés, español | 22 voces de alta fidelidad (44,1 kHz); requiere un móvil potente (ARMv8.2 y 6 GB de RAM) |
 | Paradee-8M / Piper (Sherpa-ONNX) | Portugués de Brasil, inglés (EE. UU./Reino Unido), español | Paquetes compactos Paradee-8M (~9–17 MB) y Sherpa-ONNX/Piper |
 | Tiny-Voca y KittenTTS 2 | Portugués de Brasil (Tiny-Voca), inglés (KittenTTS 2 Pico/Nano) | Modelos ultraligeros para síntesis rápida en CPU |
@@ -122,7 +123,7 @@ La app combina una interfaz nativa en Kotlin con un motor en Python integrado:
 
 - Kotlin se encarga de la interfaz Android, el ciclo de vida, los intents de archivos, la reproducción, las notificaciones, la cola y los ajustes.
 - Python se ejecuta dentro del APK mediante Chaquopy y se encarga de la lectura de archivos, la normalización del texto, la orquestación de TTS, la caché de audio y los metadatos.
-- Las voces sin conexión funcionan con ONNX Runtime, Sherpa-ONNX, Piper y runtimes nativos en Rust/C++ (NEON) para Supertonic, Pocket TTS y MOSS Nano; ZONOS3-Mini funciona con un runtime nativo en C++ (ggml).
+- Las voces sin conexión funcionan con ONNX Runtime, Sherpa-ONNX, Piper y runtimes nativos en Rust/C++ (NEON) para Supertonic, Pocket TTS y MOSS Nano; Pokka funciona con un runtime nativo en Rust; ZONOS3-Mini funciona con un runtime nativo en C++ (ggml).
 
 Carpetas principales:
 

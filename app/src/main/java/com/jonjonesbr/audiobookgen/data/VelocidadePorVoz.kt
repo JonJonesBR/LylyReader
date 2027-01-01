@@ -22,6 +22,7 @@ object VelocidadePorVoz {
     const val PHONON = "phonon"
     const val MOSS = "moss"
     const val ZONOS = "zonos"
+    const val POKKA = "pokka"
     const val NEUTTS = "neutts"
     const val EDGE = "edge"
 
@@ -45,6 +46,7 @@ object VelocidadePorVoz {
         PHONON to LENTA,
         MOSS to LENTA,
         ZONOS to NORMAL,
+        POKKA to NORMAL,
         NEUTTS to NORMAL,
         EDGE to LENTA,
     )
@@ -54,6 +56,7 @@ object VelocidadePorVoz {
         PHONON to PHONON,
         MOSS to MOSS,
         ZONOS to ZONOS,
+        POKKA to POKKA,
         NEUTTS to NEUTTS,
         EDGE to EDGE,
         "onnx" to SUPERTONIC,
@@ -63,6 +66,7 @@ object VelocidadePorVoz {
         "pocket-" to POCKET,
         "moss-ptbr-" to MOSS,
         "zonos3-" to ZONOS,
+        "pokka-" to POKKA,
         "neutts-" to NEUTTS,
         "supertonic-" to SUPERTONIC,
         "piper-" to PIPER,

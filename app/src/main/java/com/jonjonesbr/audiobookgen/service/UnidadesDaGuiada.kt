@@ -8,7 +8,7 @@ import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 /** Motores que tocam o parágrafo como sequência de orações (pipeline de orações da leitura guiada). */
 internal fun usaPipelineDeOracoes(engine: String): Boolean =
     engine == "kokoro" || engine == "onnx" || engine == "pocket" ||
-        engine == "phonon" || engine == "moss" || engine == "zonos" || engine == "neutts"
+        engine == "phonon" || engine == "moss" || engine == "zonos" || engine == "pokka" || engine == "neutts"
 
 /**
  * Unidades (texto, voz) que a leitura guiada sintetiza para cada parágrafo: as mesmas de play(), para o preparo do
@@ -55,7 +55,7 @@ internal class UnidadesDaGuiada(private val callbacks: Callbacks) {
     /** Motor lento: o preparo só anda com a leitura parada. Só para a nota da confirmação (rb-25). */
     fun preparoEsperaALeitura(): Boolean {
         val (voz, motor) = callbacks.vozEMotorAtual()
-        return PreparoDeCapitulo.motorLentoNoPreparo(VoiceCatalog.effectiveEngine(voz, motor))
+        return PreparoDeCapitulo.motorLentoNoPreparo(VoiceCatalog.effectiveEngine(voz, motor), voz)
     }
 
     /** Unidades de [desde]..[ate], com o índice do parágrafo de cada uma. A voz e o motor vêm de quem chama. */

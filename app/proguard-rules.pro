@@ -95,6 +95,14 @@
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative { *; }
 -keep class com.jonjonesbr.audiobookgen.tts.PhononNative$* { *; }
 
+# ── Pokka (JNA libpokka_ffi.so, Chaquopy bridge e AIDL do processo :pokka) ──
+# PokkaNative (interface JNA Lib e as classes internas) é lida por reflexão do JNA.
+-keep class com.jonjonesbr.audiobookgen.tts.PokkaSynthBridge { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IPokkaSynthService { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.IPokkaSynthService$* { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.PokkaNative { *; }
+-keep class com.jonjonesbr.audiobookgen.tts.PokkaNative$* { *; }
+
 # ── NeuTTS Mini 1 (JNA libneutts.so, Chaquopy bridge e AIDL do processo :neutts) ──
 -keep class com.jonjonesbr.audiobookgen.tts.NeuTtsSynthBridge {
     public static *;

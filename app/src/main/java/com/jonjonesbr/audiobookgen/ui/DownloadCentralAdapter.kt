@@ -277,6 +277,7 @@ class DownloadCentralAdapter(
         TipoPacote.MOSS to R.string.dl_tipo_moss,
         TipoPacote.NEUTTS to R.string.dl_tipo_neutts,
         TipoPacote.ZONOS to R.string.dl_tipo_zonos,
+        TipoPacote.POKKA to R.string.dl_tipo_pokka,
         TipoPacote.MMS to R.string.dl_tipo_mms,
         TipoPacote.CLONADA to R.string.dl_tipo_clonada,
         TipoPacote.IMPORTADA to R.string.dl_tipo_importada,

@@ -91,6 +91,16 @@ class EstimativaDeGeracaoTest {
     }
 
     @Test
+    fun pokkaTemReferenciaDoMiniE421MEVozesDoPrefixoDoPacote() {
+        assertEquals(27.0, EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("pokka-mini"), 0.0)
+        assertEquals(75.0, EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("pokka-421m"), 0.0)
+        assertEquals("pokka-mini", EstimativaDeGeracao.motorDaVoz("pokka-mini-pt-alice"))
+        assertEquals("pokka-421m", EstimativaDeGeracao.motorDaVoz("pokka-421m-en-audrey"))
+        assertTrue(EstimativaDeGeracao.deveAvisarLento("pokka-421m", 2.hours))
+        assertTrue(EstimativaDeGeracao.deveAvisarLento("pokka-mini", 2.hours))
+    }
+
+    @Test
     fun motorDaVozDeNuvemSemEstimativaLocalDevolveNulo() {
         assertNull(EstimativaDeGeracao.motorDaVoz("elevenlabs-rachel"))
         assertNull(EstimativaDeGeracao.motorDaVoz("openrouter-algo"))

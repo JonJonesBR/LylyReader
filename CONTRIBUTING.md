@@ -11,9 +11,10 @@ Obrigado pelo interesse! Este projeto é mantido pela comunidade; correções, m
 Requisitos: Android Studio (ou apenas JDK 17), Android SDK 36 e Python 3.11 (usado pelo Chaquopy no build).
 O AAR do sherpa-onnx não fica no repositório: baixe `sherpa-onnx-static-link-onnxruntime-1.13.7.aar` da [release v1.13.7](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.7) e coloque em `app/libs/` (os workflows do CI fazem isso sozinhos, conferindo o SHA-256).
 
-Duas bibliotecas nativas também ficam fora do Git e vão para `app/src/main/jniLibs/<abi>/`:
+Três bibliotecas nativas também ficam fora do Git e vão para `app/src/main/jniLibs/<abi>/`:
 - `libonnxruntime_supertonic.so`, o ONNX Runtime 1.26 do motor Supertonic. O `scripts/fetch-onnxruntime.sh` (ou `.ps1` no Windows) baixa o AAR `onnxruntime-android` 1.26.0 do Maven Central, confere o SHA-256 e copia a biblioteca.
 - `libptts_ffi.so`, do motor Phonon. O `scripts/ci/build-phonon-ffi.sh` compila o [xn-ptts](https://github.com/gradium-ai/xn-ptts) na tag v0.8.2 (commit `523370051ad9`) e precisa de Rust, `cargo-ndk` e `ANDROID_NDK_HOME`. Sem ela o app compila, mas as vozes Phonon não funcionam.
+- `libpokka_ffi.so`, do motor Pokka. O `scripts/ci/build-pokka-ffi.sh` compila a pasta `rust/pokka`, com os mesmos requisitos da anterior. Sem ela o app compila, mas as vozes Pokka não funcionam.
 
 ```bash
 git clone https://github.com/JonJonesBR/LylyReader.git

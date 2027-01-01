@@ -409,6 +409,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- Pokka em processo isolado: o motor nativo (Rust, via JNA) roda fora da UI e do player. -->
+        <service
+            android:name=".tts.PokkaSynthService"
+            android:process=":pokka"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- NeuTTS Mini 1 em processo isolado: libneutts.so roda fora da UI e do player. -->
         <service
             android:name=".tts.NeuTtsSynthService"

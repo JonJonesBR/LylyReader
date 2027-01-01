@@ -160,4 +160,16 @@ class OrdemDasVozesTest {
             ids(secoes.single { it.secao == SecaoDaVoz.RECOMENDADAS }.vozes)
         )
     }
+
+    @Test fun pokkaMiniRecomendadaSoAsVozesEscolhidasDoModelo() {
+        assertEquals(
+            PerfilRecomendacao.EQUILIBRADO,
+            OrdemDasVozes.perfilRecomendado(voz("pokka-mini-pt-alice", motor = "pokka"))
+        )
+        assertEquals(
+            PerfilRecomendacao.EQUILIBRADO,
+            OrdemDasVozes.perfilRecomendado(voz("pokka-mini-es-matias", idioma = "es-MX", motor = "pokka"))
+        )
+        assertNull(OrdemDasVozes.perfilRecomendado(voz("pokka-421m-pt-alice", motor = "pokka")))
+    }
 }

@@ -87,6 +87,7 @@ interface TtsSynthesizer {
                 MotorTts.PHONON -> PhononTtsSynthesizer(context)
                 MotorTts.MOSS -> MossTtsSynthesizer(context)
                 MotorTts.ZONOS -> ZonosTtsSynthesizer(context)
+                MotorTts.POKKA -> PokkaTtsSynthesizer(context)
                 MotorTts.NEUTTS -> NeuTtsTtsSynthesizer(context)
                 MotorTts.ANDROID -> AndroidTtsSynthesizer(context)
                 MotorTts.ELEVENLABS -> ElevenLabsTtsSynthesizer(context)
@@ -290,6 +291,34 @@ class ZonosTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         if (cached != null) { lastError = null; return cached.absolutePath }
         lastError = synthesisError ?: "falha ao sintetizar áudio válido"
         Log.e("ZonosTtsSynthesizer", "ZONOS3-Mini synthesis error: $lastError")
+        return null
+    }
+}
+
+/** Síntese Pokka no processo isolado :pokka. Mesmo caminho do ZONOS3: números ficam com o motor. */
+class PokkaTtsSynthesizer(private val context: Context) : TtsSynthesizer {
+    private val engine = PokkaTtsEngine(context)
+    @Volatile private var lastError: String? = null
+
+    override fun ultimoErro(): String? = lastError
+
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+        var synthesisError: String? = null
+        val normalized = withContext(Dispatchers.IO) {
+            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
+            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
+        }
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
+        ) { temporary ->
+            engine.synthesize(normalized, voz, temporary).fold(
+                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
+            )
+        }
+        if (cached != null) { lastError = null; return cached.absolutePath }
+        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
+        Log.e("PokkaTtsSynthesizer", "Pokka synthesis error: $lastError")
         return null
     }
 }

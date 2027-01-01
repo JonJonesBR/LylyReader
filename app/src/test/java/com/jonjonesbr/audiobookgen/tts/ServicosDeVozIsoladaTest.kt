@@ -99,6 +99,16 @@ class ServicosDeVozIsoladaTest {
     }
 
     @Test
+    fun `pokka com voz desconhecida devolve texto de erro sem excecao`() {
+        val servico = criar(PokkaSynthService::class.java)
+        val retorno = (servico.onBind(Intent()) as IPokkaSynthService).synthesize(
+            TEXTO_TESTE, VOZ_INEXISTENTE, SAIDA_TESTE, false
+        )
+        assertTrue(retorno.isNotEmpty())
+        servico.onDestroy()
+    }
+
+    @Test
     fun `moss com voz desconhecida devolve texto de erro sem excecao`() {
         val servico = criar(MossSynthService::class.java)
         val retorno = (servico.onBind(Intent()) as IMossSynthService).synthesize(
@@ -155,6 +165,7 @@ class ServicosDeVozIsoladaTest {
             PhononSynthService::class.java,
             MossSynthService::class.java,
             ZonosSynthService::class.java,
+            PokkaSynthService::class.java,
             NeuTtsSynthService::class.java,
             TinyVocaSynthService::class.java,
             KittenSynthService::class.java,

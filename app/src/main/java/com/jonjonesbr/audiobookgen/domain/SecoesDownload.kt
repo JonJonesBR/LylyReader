@@ -9,7 +9,7 @@ enum class SecaoDownload { BAIXANDO, NO_APARELHO, PARA_BAIXAR, MINHAS_VOZES, LIV
 
 /** Tipo de pacote, para a linha de descrição ("Vozes naturais · PT, EN, ES"). */
 enum class TipoPacote {
-    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, NEUTTS, ZONOS, MMS,
+    SUPERTONIC, KOKORO, PARADEE, TINYVOCA, KITTEN, PIPER, POCKET, PHONON, MOSS, NEUTTS, ZONOS, POKKA, MMS,
     CLONADA, IMPORTADA, LIVRO, OUTRO,
 }
 
@@ -45,6 +45,7 @@ object SecoesDownload {
         else -> tipoMotor(id)
     }
 
+    @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
     private fun tipoMotor(id: String): TipoPacote = when {
         id.startsWith("supertonic") -> TipoPacote.SUPERTONIC
         id == "kokoro" -> TipoPacote.KOKORO
@@ -57,6 +58,7 @@ object SecoesDownload {
         id.startsWith("moss-") -> TipoPacote.MOSS
         id.startsWith("neutts-") -> TipoPacote.NEUTTS
         id.startsWith("zonos3-") -> TipoPacote.ZONOS
+        id.startsWith("pokka-") -> TipoPacote.POKKA
         id.startsWith("mms-") -> TipoPacote.MMS
         else -> TipoPacote.OUTRO
     }
@@ -72,6 +74,7 @@ object SecoesDownload {
     }
 
     /** Nome do motor na linha 2 ("Piper · leve e rápida"). Null quando não há motor: voz do usuário, livro, outro. */
+    @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
     fun motor(tipo: TipoPacote): String? = when (tipo) {
         TipoPacote.SUPERTONIC -> "Supertonic"
         TipoPacote.KOKORO -> "Kokoro"
@@ -84,6 +87,7 @@ object SecoesDownload {
         TipoPacote.MOSS -> "MOSS Nano"
         TipoPacote.NEUTTS -> "NeuTTS Mini 1"
         TipoPacote.ZONOS -> "ZONOS3-Mini"
+        TipoPacote.POKKA -> "Pokka"
         TipoPacote.MMS -> "MMS-TTS"
         TipoPacote.CLONADA, TipoPacote.IMPORTADA, TipoPacote.LIVRO, TipoPacote.OUTRO -> null
     }
