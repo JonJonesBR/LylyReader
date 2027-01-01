@@ -44,6 +44,9 @@ class AprenderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_aprender)
         findViewById<ImageButton>(R.id.btnVoltarAprender).setOnClickListener { finish() }
+        findViewById<Button>(R.id.btnAbrirTutorialCompleto).setOnClickListener {
+            HelpActivity.start(this, HelpTopico.MEUS_LIVROS)
+        }
 
         // Só em build de depuração: dispara "Fazer agora" da lição N sem tocar (o MIUI bloqueia toque por adb).
         val depuravel = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
