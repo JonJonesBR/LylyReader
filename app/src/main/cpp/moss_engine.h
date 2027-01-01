@@ -6,14 +6,18 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <condition_variable>
+#include <exception>
 #include <fstream>
-#include <future>
+#include <functional>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace moss {
@@ -39,16 +43,97 @@ Ort::Value tensor(T* data, std::initializer_list<int64_t> dims) {
 }
 } // namespace detail
 
+// Uma única thread persistente para decodificar blocos do codec em paralelo ao TTS,
+// evitando criar/destruir uma pthread a cada 8 quadros (~15-40 vezes por frase).
+class DecodeWorker {
+    std::mutex mtx;
+    std::condition_variable cv;
+    std::thread thread;
+    std::function<void()> task;
+    std::exception_ptr error;
+    bool busy = false;
+    bool stop = false;
+
+    void loop() {
+        for (;;) {
+            std::function<void()> fn;
+            {
+                std::unique_lock<std::mutex> lock(mtx);
+                cv.wait(lock, [&] { return stop || busy; });
+                if (stop && !busy) return;
+                fn = std::move(task);
+            }
+            std::exception_ptr err;
+            try {
+                fn();
+            } catch (...) {
+                err = std::current_exception();
+            }
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                error = err;
+                busy = false;
+            }
+            cv.notify_all();
+        }
+    }
+
+public:
+    DecodeWorker() = default;
+    DecodeWorker(const DecodeWorker&) = delete;
+    DecodeWorker& operator=(const DecodeWorker&) = delete;
+
+    ~DecodeWorker() {
+        {
+            std::unique_lock<std::mutex> lock(mtx);
+            cv.wait(lock, [&] { return !busy; });
+            stop = true;
+        }
+        cv.notify_all();
+        if (thread.joinable()) thread.join();
+    }
+
+    void submit(std::function<void()> fn) {
+        {
+            std::unique_lock<std::mutex> lock(mtx);
+            cv.wait(lock, [&] { return !busy; });
+            if (!thread.joinable()) thread = std::thread(&DecodeWorker::loop, this);
+            task = std::move(fn);
+            error = nullptr;
+            busy = true;
+        }
+        cv.notify_all();
+    }
+
+    void wait() {
+        std::exception_ptr err;
+        {
+            std::unique_lock<std::mutex> lock(mtx);
+            cv.wait(lock, [&] { return !busy; });
+            err = error;
+            error = nullptr;
+        }
+        if (err) std::rethrow_exception(err);
+    }
+
+    void waitNoThrow() noexcept {
+        std::unique_lock<std::mutex> lock(mtx);
+        cv.wait(lock, [&] { return !busy; });
+        error = nullptr;
+    }
+};
+
 // Cada frase tem seu próprio histórico do codec. Enquanto o motor gera o
-// próximo bloco, uma única tarefa converte o anterior de códigos para áudio.
+// próximo bloco, a thread persistente converte o anterior de códigos para áudio.
 class AudioDecoder {
     static constexpr int framesPerBlock = 8; // 0,64 s a 12,5 quadros/s.
+    static constexpr size_t initialMonoSamples = 48000 * 4;
     const NativeCodec& codec;
+    DecodeWorker& worker;
     NativeCodec::State state;
     std::vector<float> mono;
     Codes block;
-    // Destruído primeiro: também espera pelo trabalho em caso de exceção em generate.
-    std::future<void> pending;
+    Codes inFlight;
 
     void decode(const Codes& codes) {
         const int frames = static_cast<int>(codes.size() / 16);
@@ -56,19 +141,28 @@ class AudioDecoder {
     }
 
     void wait() {
-        if (pending.valid()) pending.get();
+        worker.wait();
     }
 
 public:
-    explicit AudioDecoder(const NativeCodec& c) : codec(c) {}
+    AudioDecoder(const NativeCodec& c, DecodeWorker& w) : codec(c), worker(w) {
+        mono.reserve(initialMonoSamples);
+        block.reserve(framesPerBlock * 16);
+        inFlight.reserve(framesPerBlock * 16);
+    }
+
+    ~AudioDecoder() {
+        // Garante fim do trabalho em voo antes de destruir state, mono e inFlight.
+        worker.waitNoThrow();
+    }
 
     void append(const int32_t* tokens) {
         block.insert(block.end(), tokens, tokens + 16);
         if (static_cast<int>(block.size()) < framesPerBlock * 16) return;
         wait();
-        Codes next;
-        next.swap(block);
-        pending = std::async(std::launch::async, [this, codes = std::move(next)]() { decode(codes); });
+        block.swap(inFlight);
+        block.clear();
+        worker.submit([this]() { decode(inFlight); });
     }
 
     void flush() {
@@ -143,6 +237,7 @@ class Engine {
     const std::string dir;
     NativeTts tts;
     NativeCodec codec;
+    DecodeWorker decodeWorker;
     std::unique_ptr<Ort::Env> ortEnv;
     Codes prompts[3 + BUILTIN_VOICES];
     std::string lastClone;
@@ -230,7 +325,7 @@ class Engine {
         // Prefill roda com 2 threads enquanto o codec ainda está ocioso.
         tts.runGlobal(suffix.data(), static_cast<int>(suffix.size() / 17), workKV, hidden, true);
 
-        AudioDecoder audio(codec);
+        AudioDecoder audio(codec, decodeWorker);
         constexpr int REP_WINDOW = 32; // 2,56 s a 12,5 quadros/s.
         std::array<int32_t, 1024> seenCb0{};
         std::array<int32_t, REP_WINDOW> histCb0{};

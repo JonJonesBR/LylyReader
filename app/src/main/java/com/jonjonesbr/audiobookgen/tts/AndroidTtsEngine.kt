@@ -84,12 +84,14 @@ class AndroidTtsEngine(private val context: Context) {
     private var enginePackage: String? = null
     private var ultimaVozId: String? = null
     private var ultimaVoz: android.speech.tts.Voice? = null
+    private var ultimaVelocidade: Float? = null
 
     /** Inicializa o motor (opcionalmente um pacote específico). Deve ser chamado antes de [synthesize]. */
     suspend fun init(targetPackage: String? = null): Boolean {
         enginePackage = targetPackage
         ultimaVozId = null
         ultimaVoz = null
+        ultimaVelocidade = null
         return try {
             withTimeout(INIT_TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
@@ -163,7 +165,10 @@ class AndroidTtsEngine(private val context: Context) {
             ultimaVozId = vozId
             ultimaVoz = voz
         }
-        t.setSpeechRate(speed)
+        if (ultimaVelocidade != speed) {
+            t.setSpeechRate(speed)
+            ultimaVelocidade = speed
+        }
 
         // Divide texto em chunks (caminho direto em chunk único evita cópia de arquivo temporário).
         val chunks = dividirEmChunks(texto)
@@ -221,6 +226,7 @@ class AndroidTtsEngine(private val context: Context) {
         inicializado = false
         ultimaVozId = null
         ultimaVoz = null
+        ultimaVelocidade = null
     }
 
     // ── Privados ──────────────────────────────────────────────────────────────

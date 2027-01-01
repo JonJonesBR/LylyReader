@@ -5,6 +5,7 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.LongByReference
+import java.io.File
 
 /**
  * Wrapper JNA da `libpokka_ffi.so` (Pokka, em Rust, na CPU). Um modelo aberto por vez: a carga é a parte lenta.
@@ -28,6 +29,32 @@ internal class PokkaNative(pasta: String) : AutoCloseable {
         // O ponteiro do áudio só vale até a próxima fala: copiamos antes de devolver.
         val audio = lib.pokka_audio(ponteiro, quantidade) ?: return FloatArray(0)
         return audio.getFloatArray(0, quantidade.value.toInt())
+    }
+
+    /**
+     * Sintetiza e grava o WAV mono diretamente do buffer nativo em blocos, evitando alocar o
+     * FloatArray completo na heap da JVM. Devolve `false` se o motor não gerou áudio.
+     */
+    fun sintetizarParaWav(
+        texto: String,
+        idioma: String,
+        variedade: String?,
+        voz: FloatArray,
+        destino: File,
+    ): Boolean {
+        val ponteiro = motor ?: error("PokkaNative está fechado")
+        val ok = lib.pokka_falar(ponteiro, texto, idioma, variedade, voz, voz.size.toLong(), SEMENTE)
+        if (ok.toInt() == 0) throw IllegalStateException(lib.pokka_erro() ?: "falha desconhecida no Pokka")
+        val quantidade = LongByReference()
+        val audio = lib.pokka_audio(ponteiro, quantidade)
+        val total = quantidade.value.toInt()
+        if (audio != null && total > 0) {
+            escreverWav16BitMonoEmBlocos(total, PokkaVozes.SAMPLE_RATE, destino) { bloco, offset, n ->
+                audio.read(offset.toLong() * Float.SIZE_BYTES, bloco, 0, n)
+            }
+            return true
+        }
+        return false
     }
 
     override fun close() {

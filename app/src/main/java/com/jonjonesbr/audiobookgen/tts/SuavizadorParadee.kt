@@ -40,9 +40,11 @@ internal object SuavizadorParadee {
         private var y1 = 0.0
         private var y2 = 0.0
 
-        fun aplicarNoLugar(amostras: FloatArray) {
+        fun aplicarNoLugar(amostras: FloatArray) = aplicarNoLugar(amostras, amostras.size)
+
+        fun aplicarNoLugar(amostras: FloatArray, quantidade: Int) {
             val coef = c ?: return
-            for (i in amostras.indices) {
+            for (i in 0 until quantidade) {
                 val x = amostras[i].toDouble()
                 val y = coef.b0 * x + coef.b1 * x1 + coef.b2 * x2 - coef.a1 * y1 - coef.a2 * y2
                 x2 = x1

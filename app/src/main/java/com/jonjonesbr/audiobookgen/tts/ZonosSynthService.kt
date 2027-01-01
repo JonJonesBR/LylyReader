@@ -46,12 +46,8 @@ class ZonosSynthService : ServicoDeVozIsolada(
         val spec = ZonosVozes.spec(voiceId) ?: error("Voz ZONOS3-Mini desconhecida: $voiceId")
         check(ZonosModelManager.isReady(this)) { "Voz ZONOS3-Mini indisponível" }
         val native = model ?: ZonosNative(ZonosModelManager.pastaDoModelo(this)).also { model = it }
-        val pcm = native.synthesize(text, spec.idioma, lerVoz(spec))
-        require(pcm.isNotEmpty()) { "ZONOS3-Mini não gerou áudio" }
-        GravadorWavMono(output, ZonosVozes.SAMPLE_RATE).use { writer ->
-            writer.escrever(pcm)
-            writer.finalizar()
-        }
+        val gerou = native.sintetizarParaWav(text, spec.idioma, lerVoz(spec), output)
+        require(gerou) { "ZONOS3-Mini não gerou áudio" }
     }
 
     // Guarda só a última voz lida: a leitura usa uma voz por vez.

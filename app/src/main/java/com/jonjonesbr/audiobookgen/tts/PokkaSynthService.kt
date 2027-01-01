@@ -57,12 +57,8 @@ class PokkaSynthService : ServicoDeVozIsolada(
                 modelPacoteId = spec.pacoteId
             }
         }
-        val pcm = native.synthesize(text, spec.idioma, spec.variedade, lerVoz(spec))
-        require(pcm.isNotEmpty()) { "Pokka não gerou áudio" }
-        GravadorWavMono(output, PokkaVozes.SAMPLE_RATE).use { writer ->
-            writer.escrever(pcm)
-            writer.finalizar()
-        }
+        val gerou = native.sintetizarParaWav(text, spec.idioma, spec.variedade, lerVoz(spec), output)
+        require(gerou) { "Pokka não gerou áudio" }
     }
 
     // Guarda só a última voz lida: a leitura usa uma voz por vez.
