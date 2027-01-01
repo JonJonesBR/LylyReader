@@ -7,6 +7,8 @@ import android.os.Looper
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.MotorTts
+import com.jonjonesbr.audiobookgen.tts.PokkaModelManager
+import com.jonjonesbr.audiobookgen.tts.PokkaVozes
 import java.util.Locale
 
 /** Id da Santa inglesa do Kokoro (`am_santa`), que tem o mesmo nome da Santa pt-BR. */
@@ -517,6 +519,23 @@ object VoiceCatalog {
             )
         }
 
+    // Pokka (Apache-2.0; offline, processo :pokka). Dois pacotes (Mini e 421M) com as mesmas 23 vozes em
+    // pt, en e es; cada modelo soa diferente, e o id da voz leva o pacote (ex.: pokka-421m-pt-alice).
+    private fun vozesPokka(pacoteId: String): List<VoiceOption> {
+        val modelo = if (pacoteId == PokkaVozes.PACOTE_421M) "Pokka 421M" else "Pokka Mini"
+        return PokkaVozes.doPacote(pacoteId).map { v ->
+            val rotulo = when (v.idioma) {
+                "pt" -> "Português do Brasil"
+                "es" -> "Español"
+                else -> "English"
+            }
+            VoiceOption(
+                v.voiceId, v.nome, v.locale, !v.feminina, "pokka",
+                description = "$modelo · $rotulo · offline"
+            )
+        }
+    }
+
     private val mossVoices4: List<VoiceOption> =
         com.jonjonesbr.audiobookgen.tts.MossVozes.vozes4.map { v ->
             VoiceOption(v.voiceId, v.nome, "pt-BR", !v.feminina, "moss",
@@ -564,6 +583,26 @@ object VoiceCatalog {
             },
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.delete(ctx, id) },
             idiomas = listOf("pt"),
+        )
+    }
+
+    private fun pacotePokka(pacoteId: String, nomeExibicao: String, tamanhoDownloadMb: Int): PacoteVozes {
+        val total = PokkaModelManager.bytesDoPacote(pacoteId)
+        return PacoteVozes(
+            id = pacoteId,
+            engine = "pokka",
+            nomeExibicao = nomeExibicao,
+            tamanhoDownloadMb = tamanhoDownloadMb,
+            vozes = vozesPokka(pacoteId),
+            isPronto = { ctx -> PokkaModelManager.isReady(ctx, pacoteId) },
+            tamanhoOcupadoBytes = { ctx -> PokkaModelManager.tamanhoOcupado(ctx, pacoteId) },
+            download = { ctx, progresso ->
+                PokkaModelManager.download(ctx, pacoteId) { fracao ->
+                    progresso("Baixando $nomeExibicao", fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> PokkaModelManager.delete(ctx, pacoteId) },
+            idiomas = listOf("pt", "en", "es"),
         )
     }
 
@@ -687,6 +726,16 @@ object VoiceCatalog {
             },
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
+        ),
+        pacotePokka(
+            pacoteId = PokkaVozes.PACOTE_MINI,
+            nomeExibicao = "Pokka Mini · Português, English e Español",
+            tamanhoDownloadMb = 157,
+        ),
+        pacotePokka(
+            pacoteId = PokkaVozes.PACOTE_421M,
+            nomeExibicao = "Pokka 421M · Português, English e Español",
+            tamanhoDownloadMb = 492,
         ),
         PacoteVozes(
             id = com.jonjonesbr.audiobookgen.tts.ZonosVozes.PACOTE_ID,
@@ -1007,7 +1056,7 @@ object VoiceCatalog {
     /** Voice options exposed by the main in-app selector (Android voices have a separate flow). */
     fun forVoiceSelection(): List<VoiceOption> =
         listOf(
-            "phonon", "zonos", "neutts", "moss", "onnx", "kokoro", "pocket",
+            "phonon", "pokka", "zonos", "neutts", "moss", "onnx", "kokoro", "pocket",
             "edge", "gemini", "elevenlabs", "openai", "azure"
         ).flatMap(::forEngine)
 
@@ -1079,6 +1128,7 @@ object VoiceCatalog {
         "kitten-" to "kokoro",
         "pocket-" to "pocket",
         "phonon-" to "phonon",
+        "pokka-" to "pokka",
         "zonos3-" to "zonos",
         "moss-ptbr-" to "moss",
         "neutts-" to "neutts",
@@ -1195,6 +1245,8 @@ object VoiceCatalog {
      *   (ex.: tinyvoca-haple-f → tinyvoca-preview-haple-f.mp3).
      * - ZONOS3-Mini (`zonos3-*` em [ZonosVozes]): `zonos-preview-<id sem "zonos3-">.mp3`
      *   (ex.: zonos3-pt-leonor → zonos-preview-pt-leonor.mp3).
+     * - Pokka (`pokka-*` em [PokkaVozes]): `pokka-preview-<id sem "pokka-">.mp3`
+     *   (ex.: pokka-mini-pt-alice → pokka-preview-mini-pt-alice.mp3).
      * - MMS-por (`mms-por::main-pt`): `mms-preview-main-pt.mp3`.
      * - Piper (`<idDoPacote>::main` ou `::main-pt`, pacotes de [PiperVitsModelManager.models]):
      *   `piper-preview-<idDoPacote>.mp3`.
@@ -1222,6 +1274,9 @@ object VoiceCatalog {
         if (com.jonjonesbr.audiobookgen.tts.ZonosVozes.ehZonos(vozId)) {
             return "zonos-preview-${vozId.removePrefix("zonos3-")}.mp3"
         }
+        if (PokkaVozes.ehPokka(vozId)) {
+            return "pokka-preview-${vozId.removePrefix("pokka-")}.mp3"
+        }
         if (vozId == ID_VOZ_MMS_PT) return "mms-preview-main-pt.mp3"
         val pacote = vozId.substringBefore("::", missingDelimiterValue = "")
         if (pacote.isNotEmpty() &&
@@ -1237,8 +1292,8 @@ object VoiceCatalog {
     /**
      * Decide se o ▶ toca primeiro o clipe embarcado (`assets/previas/`) em vez de sintetizar.
      * Sem asset para a voz (Pocket, desconhecidos) = false. Kokoro e MMS-por sempre tocam o clipe
-     * primeiro (já era o comportamento). Supertonic, Piper, Tiny-Voca e ZONOS3-Mini só tocam o clipe quando o
-     * pacote ainda não está baixado: com pacote pronto, a síntese local preserva ritmo e texto do usuário.
+     * primeiro (já era o comportamento). Supertonic, Piper, Tiny-Voca, ZONOS3-Mini e Pokka só tocam o clipe
+     * quando o pacote ainda não está baixado: com pacote pronto, a síntese local preserva ritmo e texto do usuário.
      */
     fun usarClipeEmbarcadoPrimeiro(vozId: String, pacotePronto: Boolean): Boolean {
         if (previewAssetName(vozId) == null) return false

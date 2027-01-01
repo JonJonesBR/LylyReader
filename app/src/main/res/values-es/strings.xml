@@ -1739,6 +1739,7 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="dl_tipo_moss">voces en portugués de Brasil y clonación sin conexión</string>
     <string name="dl_tipo_neutts">voces naturales sin conexión con resaltado por palabra y clonación</string>
     <string name="dl_tipo_zonos">las voces más naturales; requiere un móvil potente</string>
+    <string name="dl_tipo_pokka">voces naturales en dos tamaños: Mini, rápido, y 421M, más cuidado</string>
     <string name="dl_tipo_piper">ligera y rápida</string>
     <string name="dl_tipo_pocket">expresiva, permite clonar</string>
     <string name="dl_tipo_mms">voz simple</string>
@@ -1813,6 +1814,10 @@ Privacidad: los párrafos con diálogo (unos %1$d párrafos, %2$s de texto) se E
     <string name="zonos_incompativel">ZONOS3-Mini necesita un móvil más potente (procesador ARMv8.2 y 6 GB de memoria).</string>
     <string name="zonos_sem_espaco">Falta espacio para instalar ZONOS3-Mini: libera %1$s más.</string>
     <string name="zonos_corrompido">La descarga de ZONOS3-Mini llegó dañada. Inténtalo de nuevo.</string>
+    <string name="aj_motor_nome_pokka">Pokka</string>
+    <string name="aj_motor_desc_pokka">23 voces naturales en portugués, inglés y español, en dos modelos. El Mini (157 MB) acompaña la lectura guiada; el 421M (492 MB) es más cuidado y más lento, ideal para audiolibros.</string>
+    <string name="pokka_sem_espaco">Falta espacio para instalar Pokka: libera %1$s más.</string>
+    <string name="pokka_corrompido">La descarga de Pokka llegó dañada. Inténtalo de nuevo.</string>
     <string name="aj_motor_nome_moss">MOSS Nano · Portugués</string>
     <string name="aj_motor_desc_moss">Clonación de voz sin conexión en portugués de Brasil, con audio de referencia local. Apache-2.0. Descarga el modelo al primer uso.</string>
     <string name="aj_motor_nome_neutts">NeuTTS Mini 1 · Sin conexión</string>

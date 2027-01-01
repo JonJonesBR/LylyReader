@@ -1228,6 +1228,10 @@ def _idioma_local_fixo(voz: str) -> str | None:
         # zonos3-<idioma>-<nome>: o idioma é a 2ª parte (pt, en ou es); sem ela, o do livro.
         partes = voz.split("-")
         return partes[1] if len(partes) > 1 and partes[1] in _IDIOMAS_DE_VOZ else None
+    if voz.startswith("pokka-"):
+        # pokka-<pacote>-<idioma>-<nome>: o idioma é a 3ª parte (pt, en ou es); sem ela, o do livro.
+        partes = voz.split("-")
+        return partes[2] if len(partes) > 2 and partes[2] in _IDIOMAS_DE_VOZ else None
     if voz.startswith("neutts-"):
         # neutts-pt-*, neutts-en-*, neutts-es-*, neutts-clone-<uuid>
         partes = voz.split("-")
@@ -1320,7 +1324,9 @@ def numeros_soltos_para_voz(voz: str) -> bool:
 
 # Vozes que leem travessão no início do trecho como ruído ou abrem o áudio com vazio. Única lista da regra:
 # converter_tts_auto e a revisão de normalização (audiobook_android) usam voz_sem_travessoes.
-_PREFIXOS_SEM_TRAVESSOES = ("pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-", "zonos3-")
+_PREFIXOS_SEM_TRAVESSOES = (
+    "pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-", "zonos3-", "pokka-",
+)
 
 
 def voz_sem_travessoes(voz: str) -> bool:
@@ -1347,6 +1353,8 @@ def motor_da_voz(voz: str) -> str:
         return "moss"
     if voz.startswith("zonos3-"):
         return "zonos"
+    if voz.startswith("pokka-"):
+        return "pokka"
     if voz.startswith("neutts-"):
         return "neutts"
     if voz.startswith("phonon-"):
@@ -1482,6 +1490,17 @@ async def converter_tts_auto(
             return ok
         except Exception as e:
             logger.error(f"Erro na síntese ZONOS3-Mini via ponte Kotlin: {e}")
+            return False
+
+    if motor == "pokka":
+        try:
+            from com.jonjonesbr.audiobookgen.tts import PokkaSynthBridge
+            ok = bool(await asyncio.to_thread(PokkaSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                logger.warning(f"[TTS] Pokka falhou para '{voz}'. Verifique se o pacote Pokka foi baixado.")
+            return ok
+        except Exception as e:
+            logger.error(f"Erro na síntese Pokka via ponte Kotlin: {e}")
             return False
 
     if motor == "neutts":

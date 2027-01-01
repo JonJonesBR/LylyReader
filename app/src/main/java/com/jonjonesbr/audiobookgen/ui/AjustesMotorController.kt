@@ -171,6 +171,7 @@ class AjustesMotorController(
     }
 
     /** Valor da linha "Voz que lê os livros": o nome curto da voz escolhida. */
+    @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
     private fun atualizarMotorAtual(motor: String) {
         activity.findViewById<TextView>(R.id.tvMotorAtual).text = when (motor) {
             "gemini" -> "Gemini"
@@ -181,6 +182,7 @@ class AjustesMotorController(
             "moss" -> "MOSS Nano"
             "neutts" -> "NeuTTS Mini 1"
             "zonos" -> "ZONOS3-Mini"
+            "pokka" -> "Pokka"
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
             "openai" -> "OpenAI"
@@ -307,6 +309,7 @@ class AjustesMotorController(
             R.id.radioKokoro to "kokoro",
             R.id.radioPocket to "pocket",
             R.id.radioPhonon to "phonon",
+            R.id.radioPokka to "pokka",
             R.id.radioMoss to "moss",
             R.id.radioNeuTts to "neutts",
             R.id.radioZonos to "zonos",

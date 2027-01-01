@@ -25,7 +25,14 @@ object OrdemDasVozes {
         "phonon-en-zoey",
         "phonon-en-easton",
         "phonon-es-noa",
-        "phonon-es-marcos"
+        "phonon-es-marcos",
+        // Pokka Mini: uma feminina e uma masculina em cada idioma (equilíbrio entre naturalidade e velocidade).
+        "pokka-mini-pt-alice",
+        "pokka-mini-pt-bento",
+        "pokka-mini-en-audrey",
+        "pokka-mini-en-calvin",
+        "pokka-mini-es-paloma",
+        "pokka-mini-es-matias"
     )
     private val IDS_EXPRESSIVO_PT_BR = setOf("moss-ptbr-iasmin")
     private val IDS_ULTRALEVE = setOf(

@@ -90,6 +90,7 @@ Cada prévia segue a licença da voz que a gerou, **não a GPL do app**:
 - `mms-preview-main-pt`: MMS-TTS (Meta), CC BY-NC 4.0 (**uso não comercial**).
 - `zonos-preview-*`: ZONOS3-Mini (pesos Apache-2.0); as vozes criadas a partir do CML-TTS seguem a CC BY 4.0
   (ver a seção do ZONOS3-Mini).
+- `pokka-preview-*`: Pokka (pesos Apache-2.0); as vozes seguem as licenças de suas fontes (ver a seção do Pokka).
 
 Quem redistribuir o app ou estes arquivos para fins comerciais deve remover as prévias de uso não
 comercial. As fontes e atribuições de cada voz estão em `PiperVitsModelManager.kt` e na seção abaixo.
@@ -197,6 +198,20 @@ que importa.
 - Vozes: as originais do projeto (`pt-leonor`, `pt-thiago`, as `en-*` e as `es-*`) e oito criadas a partir do
   [CML-TTS](https://huggingface.co/datasets/ylacombe/cml-tts) (CC BY 4.0, leituras do LibriVox): Cecília, Elisa,
   Lívia, Teresa, Heitor, Augusto, Joaquim e Murilo. Detalhes em `app/src/main/cpp/third_party/zonos3/LEIAME.md`.
+
+## Pokka
+
+- Código: `pokka-core` v1.2.0, Apache-2.0, commit `2a3e42b859165804536a8299b20c634f89fbf79a`, de
+  [bgub/pokka](https://github.com/bgub/pokka), compilado dentro da ponte em Rust (`rust/pokka`).
+- Pesos: Apache-2.0, revisão `1d01f1defb43f71f35869675f0dd00be3a366ed1`, do repositório `bgub/pokka` no Hugging Face.
+  O aparelho baixa os pacotes Mini e 421M; eles não vão no APK.
+- Dicionários de inglês do pacote (`en_us`, `en_gb` e `en_pos`), Apache-2.0 e MIT, baixados junto com os pesos.
+- Ponte em `rust/pokka`: GPL-3.0 ou posterior, do próprio app.
+- Vozes: Alice, Bruna, Iara, Olívia, Valentina, Bento, Caetano, Raul e Vicente, criadas a partir de trechos do
+  [CML-TTS](https://huggingface.co/datasets/ylacombe/cml-tts) (CC BY 4.0, leituras do LibriVox); Audrey, Ingrid,
+  Casper e Felix, do projeto Pokka (CC0); Tomás, Paloma e Matías, do projeto Pokka a partir do FLEURS-R (CC BY 4.0);
+  Paige, Calvin, Nolan, Phoebe, Alistair, Barnaby e Lachlan, do projeto Pokka a partir de VCTK, LibriSpeech/Kyutai e
+  Hi-Fi TTS (CC BY 4.0).
 
 ## NeuTTS Mini 1 (Neuphonic) — NeuTTS Open License 1.1
 

@@ -58,6 +58,7 @@ object TtsChunkCache {
         }
 
     /** BYOM usa ID derivado do hash do pacote; revisar estes tokens ao atualizar modelos oficiais. */
+    @Suppress("CyclomaticComplexMethod") // um `when` plano por motor
     internal fun revisaoModelo(voice: String): String = when {
         voice.startsWith("supertonic-") -> revisaoSupertonic(voice)
         ParadeeVozes.ehParadee(voice) -> ParadeeVozes.revisaoCache(voice)
@@ -72,6 +73,7 @@ object TtsChunkCache {
         voice == MossVozes.PACOTE_IASMIN -> "moss-ptbr-iasmin-v2"
         voice.startsWith(MossVozes.PREFIXO) -> "moss-ptbr-4voices-ptrefs-v3"
         voice.startsWith(ZonosVozes.PREFIXO) -> ZonosVozes.REVISAO_CACHE
+        voice.startsWith(PokkaVozes.PREFIXO) -> PokkaVozes.REVISAO_CACHE
         else -> revisaoOutrasVozes(voice)
     }
 

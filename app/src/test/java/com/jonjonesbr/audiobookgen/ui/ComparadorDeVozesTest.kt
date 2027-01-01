@@ -73,7 +73,7 @@ class ComparadorDeVozesTest {
 
     @Test
     fun avisaQuandoOMotorNaoSegueORitmo() {
-        listOf("pocket", "phonon", "zonos", "gemini", "openrouter").forEach {
+        listOf("pocket", "phonon", "zonos", "pokka", "gemini", "openrouter").forEach {
             assertEquals(SuporteDoRitmo.SEM_AJUSTE, suporteDoRitmo(it, 120))
             assertEquals(SuporteDoRitmo.COMPLETO, suporteDoRitmo(it, 100))
         }

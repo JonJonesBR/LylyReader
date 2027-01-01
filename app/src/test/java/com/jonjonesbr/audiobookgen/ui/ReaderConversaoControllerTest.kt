@@ -62,7 +62,7 @@ class ReaderConversaoControllerTest {
 
     @Test
     fun outrosMotoresDoAparelhoDependemDoPacoteBaixado() {
-        for (motor in listOf("pocket", "phonon", "moss", "neutts", "zonos")) {
+        for (motor in listOf("pocket", "phonon", "moss", "neutts", "zonos", "pokka")) {
             assertTrue(motor, motorProntoOffline(motor, temVozAndroidValida = false) { true })
             assertFalse(motor, motorProntoOffline(motor, temVozAndroidValida = true) { false })
         }

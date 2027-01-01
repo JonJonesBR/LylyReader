@@ -79,12 +79,16 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             // NeuTTS Mini 1 (~RTF 0,13 em CPU ARM64; ~9 ms por caractere).
             "neutts" to 9.0,
             // ZONOS3-Mini medido no Helio G99 (62 ms por caractere, perto do tempo real).
-            "zonos" to 62.0
+            "zonos" to 62.0,
+            // Pokka medido no Helio G99: Mini 27 ms por caractere; 421M 75 ms (este, lento, como o Kokoro).
+            "pokka-mini" to 27.0,
+            "pokka-421m" to 75.0
         )
 
         /** Motores que rodam no aparelho (sem rede). Para estes, uma geração longa merece aviso. */
         private val MOTORES_LOCAIS = setOf(
             "android", "onnx", "piper", "kokoro", "pocket", "paradee", "phonon", "moss", "neutts", "zonos",
+            "pokka-mini", "pokka-421m",
             "tinyvoca-haple", "tinyvoca-semfence", "kitten-pico", "kitten-nano"
         )
 
@@ -105,6 +109,8 @@ class EstimativaDeGeracao(private val medicoes: Map<String, MedicaoMotor>) {
             voz.startsWith("moss-ptbr-") -> "moss"
             voz.startsWith("neutts-") -> "neutts"
             voz.startsWith("zonos3-") -> "zonos"
+            voz.startsWith("pokka-mini-") -> "pokka-mini"
+            voz.startsWith("pokka-421m-") -> "pokka-421m"
             voz.startsWith("tinyvoca-haple") -> "tinyvoca-haple"
             voz.startsWith("tinyvoca-semfence") -> "tinyvoca-semfence"
             voz.startsWith("kitten-pico-") -> "kitten-pico"

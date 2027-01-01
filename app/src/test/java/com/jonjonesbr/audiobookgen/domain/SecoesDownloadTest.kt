@@ -46,6 +46,8 @@ class SecoesDownloadTest {
         assertEquals(TipoPacote.TINYVOCA, SecoesDownload.tipo("tinyvoca-haple", false, false))
         assertEquals(TipoPacote.TINYVOCA, SecoesDownload.tipo("tinyvoca-semfence", false, false))
         assertEquals(TipoPacote.ZONOS, SecoesDownload.tipo("zonos3-mini", false, false))
+        assertEquals(TipoPacote.POKKA, SecoesDownload.tipo("pokka-mini", false, false))
+        assertEquals(TipoPacote.POKKA, SecoesDownload.tipo("pokka-421m", false, false))
     }
 
     @Test
@@ -63,6 +65,7 @@ class SecoesDownloadTest {
         assertEquals("Tiny-Voca", SecoesDownload.motor(TipoPacote.TINYVOCA))
         assertEquals("Pocket TTS", SecoesDownload.motor(TipoPacote.POCKET))
         assertEquals("ZONOS3-Mini", SecoesDownload.motor(TipoPacote.ZONOS))
+        assertEquals("Pokka", SecoesDownload.motor(TipoPacote.POKKA))
         assertNull(SecoesDownload.motor(TipoPacote.CLONADA))
         assertNull(SecoesDownload.motor(TipoPacote.LIVRO))
     }

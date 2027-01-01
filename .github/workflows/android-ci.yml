@@ -86,8 +86,18 @@ jobs:
             app/src/main/jniLibs/x86_64/libptts_ffi.so
           key: phonon-ffi-${{ runner.os }}-${{ env.PHONON_XN_PTTS_COMMIT }}-${{ hashFiles('scripts/ci/build-phonon-ffi.sh') }}
 
-      - name: Cache cargo-ndk e registry do Cargo (motor Phonon)
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+      - name: Cache libpokka_ffi.so (motor Pokka)
+        # A revisão do Pokka está em rust/pokka/Cargo.toml: a chave muda junto com a pasta ou com o script.
+        id: pokka-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libpokka_ffi.so
+            app/src/main/jniLibs/x86_64/libpokka_ffi.so
+          key: pokka-ffi-${{ runner.os }}-${{ hashFiles('rust/pokka/**', 'scripts/ci/build-pokka-ffi.sh') }}
+
+      - name: Cache cargo-ndk e registry do Cargo (motores Phonon e Pokka)
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -95,13 +105,13 @@ jobs:
             ~/.cargo/registry
           key: cargo-ndk-${{ runner.os }}-v1
 
-      - name: Instalar cargo-ndk (motor Phonon)
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+      - name: Instalar cargo-ndk (motores Phonon e Pokka)
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
 
-      - name: Definir ANDROID_NDK_HOME (motor Phonon)
+      - name: Definir ANDROID_NDK_HOME (motores Phonon e Pokka)
         # O runner ubuntu traz o NDK com o SDK; ANDROID_NDK_LATEST_HOME aponta para a versão mais recente.
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         run: |
           set -e
           NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
@@ -114,6 +124,10 @@ jobs:
       - name: Compilar libptts_ffi.so (motor Phonon)
         if: steps.phonon-cache.outputs.cache-hit != 'true'
         run: bash scripts/ci/build-phonon-ffi.sh
+
+      - name: Compilar libpokka_ffi.so (motor Pokka)
+        if: steps.pokka-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/build-pokka-ffi.sh
 
       - name: Cache libneutts.so e neutts-data (motor NeuTTS)
         id: neutts-cache
@@ -298,8 +312,18 @@ jobs:
             app/src/main/jniLibs/x86_64/libptts_ffi.so
           key: phonon-ffi-${{ runner.os }}-${{ env.PHONON_XN_PTTS_COMMIT }}-${{ hashFiles('scripts/ci/build-phonon-ffi.sh') }}
 
-      - name: Cache cargo-ndk e registry do Cargo (motor Phonon)
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+      - name: Cache libpokka_ffi.so (motor Pokka)
+        # A revisão do Pokka está em rust/pokka/Cargo.toml: a chave muda junto com a pasta ou com o script.
+        id: pokka-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libpokka_ffi.so
+            app/src/main/jniLibs/x86_64/libpokka_ffi.so
+          key: pokka-ffi-${{ runner.os }}-${{ hashFiles('rust/pokka/**', 'scripts/ci/build-pokka-ffi.sh') }}
+
+      - name: Cache cargo-ndk e registry do Cargo (motores Phonon e Pokka)
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -307,13 +331,13 @@ jobs:
             ~/.cargo/registry
           key: cargo-ndk-${{ runner.os }}-v1
 
-      - name: Instalar cargo-ndk (motor Phonon)
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+      - name: Instalar cargo-ndk (motores Phonon e Pokka)
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
 
-      - name: Definir ANDROID_NDK_HOME (motor Phonon)
+      - name: Definir ANDROID_NDK_HOME (motores Phonon e Pokka)
         # O runner ubuntu traz o NDK com o SDK; ANDROID_NDK_LATEST_HOME aponta para a versão mais recente.
-        if: steps.phonon-cache.outputs.cache-hit != 'true'
+        if: steps.phonon-cache.outputs.cache-hit != 'true' || steps.pokka-cache.outputs.cache-hit != 'true'
         run: |
           set -e
           NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
@@ -326,6 +350,10 @@ jobs:
       - name: Compilar libptts_ffi.so (motor Phonon)
         if: steps.phonon-cache.outputs.cache-hit != 'true'
         run: bash scripts/ci/build-phonon-ffi.sh
+
+      - name: Compilar libpokka_ffi.so (motor Pokka)
+        if: steps.pokka-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/build-pokka-ffi.sh
 
       - name: Cache libneutts.so e neutts-data (motor NeuTTS)
         id: neutts-cache

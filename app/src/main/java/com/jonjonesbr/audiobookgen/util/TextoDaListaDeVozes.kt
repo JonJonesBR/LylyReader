@@ -73,6 +73,7 @@ object TextoDaListaDeVozes {
         "moss" -> "MOSS Nano"
         "neutts" -> "NeuTTS Mini 1"
         "zonos" -> "ZONOS3-Mini"
+        "pokka" -> if (com.jonjonesbr.audiobookgen.tts.PokkaVozes.eh421M(voice.id)) "Pokka 421M" else "Pokka Mini"
         "kokoro" -> rotuloMotorKokoro(voice.id, rotuloImportada)
         else -> null
     }

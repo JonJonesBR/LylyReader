@@ -138,6 +138,7 @@ private fun motoresComVelocidade(): List<MotorDeTeste> = listOf(
     )
 )
 
+@Suppress("LongMethod") // uma entrada por motor
 private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
     MotorDeTeste(
         nome = "Phonon",
@@ -183,6 +184,21 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
             }
         },
         sintetizar = { ctx, saida -> ZonosProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
+    ),
+    MotorDeTeste(
+        nome = "Pokka",
+        classe = PokkaSynthService::class.java,
+        cliente = PokkaProcessClient,
+        mensagemMorte = "o processo isolado do Pokka foi encerrado durante a síntese",
+        criarBinder = { s ->
+            object : IPokkaSynthService.Stub() {
+                override fun synthesize(
+                    text: String, voiceId: String, outPath: String, paraReproducao: Boolean
+                ): String =
+                    s.resposta()
+            }
+        },
+        sintetizar = { ctx, saida -> PokkaProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
     )
 )
 

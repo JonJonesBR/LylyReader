@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.service
 import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
+import com.jonjonesbr.audiobookgen.tts.PokkaVozes
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
@@ -49,7 +50,8 @@ internal class PreparoDeCapitulo(
         private const val MAX_FALHAS_PRERENDER = 5
 
         /** Motor mais lento que a fala: o preparo só anda com a leitura parada (rb-25). */
-        internal fun motorLentoNoPreparo(motor: String): Boolean = motor == "kokoro" || motor == "zonos"
+        internal fun motorLentoNoPreparo(motor: String, voz: String): Boolean =
+            motor == "kokoro" || motor == "zonos" || (motor == "pokka" && PokkaVozes.eh421M(voz))
     }
 
     private var preRenderJob: Job? = null
@@ -114,7 +116,7 @@ internal class PreparoDeCapitulo(
         titulo: String
     ) {
         if (ativo() || unidades.isEmpty()) return
-        val lento = motorLentoNoPreparo(motorEfetivo)
+        val lento = motorLentoNoPreparo(motorEfetivo, voz)
         val paragrafosDasUnidades = unidades.map { it.first }
 
         PreRenderBridge.state.value = PreRenderState(0, unidades.size, titulo)
