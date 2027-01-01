@@ -36,4 +36,15 @@ internal object PocketProcessClient : ClienteDeVozIsolada<IPocketSynthService>(
                 .ifBlank { null }
         }
     }
+
+    /** Pré-carrega o modelo e o estado da voz no processo `:pocket`, sem sintetizar áudio. */
+    suspend fun preAquecer(context: Context, voiceId: String, ajustes: AjustesSintese? = null): String? {
+        val prefs = AppPrefs(context.applicationContext)
+        val passos = ajustes?.passos ?: prefs.pocketPassos
+        val temperatura = (ajustes?.expressividade ?: prefs.pocketExpressividade) / DECIMOS
+        val threads = PocketThreads.para(Runtime.getRuntime().availableProcessors(), prefs.pocketMaisRapido)
+        return chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.preAquecer(voiceId, passos, temperatura, threads).ifBlank { null }
+        }
+    }
 }

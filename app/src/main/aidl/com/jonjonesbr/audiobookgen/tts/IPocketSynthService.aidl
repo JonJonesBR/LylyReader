@@ -8,5 +8,6 @@ interface IPocketSynthService {
      * it sets the type of the engine's foreground service (rb-37).
      */
     String synthesize(String text, String voiceId, String outPath, int lsdSteps, float temperature, int threads, boolean paraReproducao);
+    String preAquecer(String voiceId, int lsdSteps, float temperature, int threads);
 
 }

@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PrefetchAdaptativoTest {
@@ -169,5 +170,86 @@ class PrefetchAdaptativoTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun concorrenciaOnlineLiberaParalelismoParaEdgeAzureOpenAiEMantemUmNosDemais() {
+        assertEquals(2, PrefetchDeParagrafos.concorrenciaOnline("edge"))
+        assertEquals(3, PrefetchDeParagrafos.concorrenciaOnline("azure"))
+        assertEquals(2, PrefetchDeParagrafos.concorrenciaOnline("openai"))
+        assertEquals(1, PrefetchDeParagrafos.concorrenciaOnline("gemini"))
+        assertEquals(1, PrefetchDeParagrafos.concorrenciaOnline("openrouter"))
+        assertEquals(1, PrefetchDeParagrafos.concorrenciaOnline("elevenlabs"))
+        assertEquals(1, PrefetchDeParagrafos.concorrenciaOnline("android"))
+        assertEquals(1, PrefetchDeParagrafos.concorrenciaOnline("kokoro"))
+    }
+
+    @Test
+    fun prefetchOnlineRespeitaLimiteDeConcorrenciaPorMotor() = runTest {
+        assertEquals(3, medirPicoPrefetch("azure-pt-BR-AntonioNeural", "azure"))
+        assertEquals(2, medirPicoPrefetch("openai-alloy", "openai"))
+        assertEquals(1, medirPicoPrefetch("gemini-Kore", "gemini"))
+    }
+
+    @Test
+    fun viradaAproveitaAudioEmAndamentoNoAzureENoOpenAi() = runTest {
+        verificarViradaOnline("azure-pt-BR-AntonioNeural", "azure")
+        verificarViradaOnline("openai-alloy", "openai")
+    }
+
+    private fun TestScope.medirPicoPrefetch(vozTeste: String, motorTeste: String): Int {
+        val ativos = AtomicInteger(0)
+        val pico = AtomicInteger(0)
+        val sintetizador = object : TtsSynthesizer {
+            override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String {
+                val agora = ativos.incrementAndGet()
+                pico.accumulateAndGet(agora, ::maxOf)
+                delay(100L)
+                ativos.decrementAndGet()
+                return "$texto.mp3"
+            }
+        }
+        val paragrafos = List(6) { i -> Paragrafo("Trecho $i", i * 10, 0) }
+        val prefetch = PrefetchDeParagrafos(
+            backgroundScope,
+            PrefetchDeParagrafos.Callbacks(
+                paragrafos = { paragrafos },
+                vozEMotorAtuais = { vozTeste to motorTeste },
+                ritmoAtual = { 100 },
+                usaPipelineDeOracoes = { false },
+                criarSintetizador = { sintetizador },
+            ),
+            StandardTestDispatcher(testScheduler),
+        )
+        prefetch.agendar(0)
+        testScheduler.advanceUntilIdle()
+        return pico.get()
+    }
+
+    private suspend fun TestScope.verificarViradaOnline(vozTeste: String, motorTeste: String) {
+        val tempoInicial = testScheduler.currentTime
+        val sintetizador = object : TtsSynthesizer {
+            override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String {
+                delay(if (texto == "Agora") 200L else 10_000L)
+                return "$texto.mp3"
+            }
+        }
+        val prefetch = PrefetchDeParagrafos(
+            backgroundScope,
+            PrefetchDeParagrafos.Callbacks(
+                paragrafos = { listOf(Paragrafo("Agora", 0, 0), Paragrafo("Depois", 6, 0)) },
+                vozEMotorAtuais = { vozTeste to motorTeste },
+                ritmoAtual = { 100 },
+                usaPipelineDeOracoes = { false },
+                criarSintetizador = { sintetizador },
+            ),
+            StandardTestDispatcher(testScheduler),
+        )
+        prefetch.agendar(0)
+        testScheduler.runCurrent()
+        prefetch.concluirNaVirada(0, motorTeste, vozTeste, 100, "Agora")
+        assertEquals(200L, testScheduler.currentTime - tempoInicial)
+        assertEquals("Agora.mp3", prefetch.buscar(0, vozTeste, 100, "Agora".hashCode())?.path)
+        assertFalse(prefetch.ativo())
     }
 }

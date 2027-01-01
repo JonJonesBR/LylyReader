@@ -8,4 +8,5 @@ interface IParadeeSynthService {
      * define o tipo do serviço em primeiro plano do motor.
      */
     String synthesize(String text, String voiceId, String outPath, float speed, boolean paraReproducao);
+    String preAquecer(String voiceId);
 }

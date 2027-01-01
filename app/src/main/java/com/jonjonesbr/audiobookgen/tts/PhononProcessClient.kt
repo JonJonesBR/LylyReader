@@ -24,4 +24,10 @@ internal object PhononProcessClient : ClienteDeVozIsolada<IPhononSynthService>(
         chamar(context, PedidoDeVoz(text, voiceId), desfechoPadrao()) { svc, paraReproducao ->
             svc.synthesize(text, voiceId, output.absolutePath, paraReproducao).ifBlank { null }
         }
+
+    /** Pré-carrega o modelo e a voz no processo `:phonon`, sem sintetizar áudio. */
+    suspend fun preAquecer(context: Context, voiceId: String): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.preAquecer(voiceId).ifBlank { null }
+        }
 }

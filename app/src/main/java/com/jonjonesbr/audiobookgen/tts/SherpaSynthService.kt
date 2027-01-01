@@ -79,6 +79,18 @@ class SherpaSynthService : Service() {
                 motor.terminar()
             }
         }
+
+        override fun preAquecer(voiceId: String): String {
+            modelo.iniciar()
+            return try {
+                runBlocking(ElementoDePrioridadeDeSintese()) { engine.preAquecer(voiceId) }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Prewarm failed in isolated process (voice=$voiceId): ${t.message}", t)
+                t.message ?: t.javaClass.simpleName
+            } finally {
+                modelo.terminar()
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder

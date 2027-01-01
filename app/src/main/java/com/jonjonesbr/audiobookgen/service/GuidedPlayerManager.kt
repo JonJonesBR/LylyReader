@@ -187,6 +187,7 @@ class GuidedPlayerManager(
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
         perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
+        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerKokoroSeConfigurado()
     }
 
     /**
@@ -198,6 +199,7 @@ class GuidedPlayerManager(
         prefetchParagrafos.cancelarELimpar()
         perfil.recarregarPerfilDoLivro(caminhoArquivo)
         diagnostico.conferirConfig()
+        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerKokoroSeConfigurado()
     }
 
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
@@ -611,9 +613,12 @@ class GuidedPlayerManager(
         perfil.aplicarTimbre()
     }
 
-    /** Dispara o pré-aquecimento do Kokoro (ver [preAquecerKokoro]) com a voz/motor vigentes no momento do launch. */
+    private var preAquecimentoJob: Job? = null
+
+    /** Dispara o pré-aquecimento do motor offline configurado (ver [preAquecerKokoro]). */
     private fun preAquecerKokoroSeConfigurado() {
-        coroutineScope.launch {
+        preAquecimentoJob?.cancel()
+        preAquecimentoJob = coroutineScope.launch {
             val (voz, motor) = vozEMotorAtuais()
             preAquecerKokoro(context, voz, motor)
         }
@@ -940,6 +945,7 @@ class GuidedPlayerManager(
     }
 
     fun release() {
+        preAquecimentoJob?.cancel()
         cancelarPreparo()
         preparoDaGuiada.soltarCancelamentoDoBridge()
         stop()

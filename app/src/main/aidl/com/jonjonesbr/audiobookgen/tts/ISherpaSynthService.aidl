@@ -14,4 +14,5 @@ interface ISherpaSynthService {
      * principal; define o tipo do primeiro plano do motor (rb-37).
      */
     String synthesize(String text, String voiceId, String outPath, boolean paraReproducao, int ritmo);
+    String preAquecer(String voiceId);
 }

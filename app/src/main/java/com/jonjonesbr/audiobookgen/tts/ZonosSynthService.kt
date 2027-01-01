@@ -21,6 +21,12 @@ class ZonosSynthService : ServicoDeVozIsolada(
                 gerar(text, voiceId, File(outPath))
                 ""
             }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento ZONOS3-Mini (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                garantirModelo(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -36,6 +42,14 @@ class ZonosSynthService : ServicoDeVozIsolada(
     // Erro sem texto vira a mensagem padrão do ZONOS3-Mini, nunca o nome da exceção.
     override fun textoDoErroInesperado(error: Throwable): String = textoDeErro(error.message, MENSAGEM_ERRO_GENERICO)
 
+    private fun garantirModelo(voiceId: String): Triple<ZonosVozes.Spec, ZonosNative, FloatArray> {
+        cancelarAlivio()
+        val spec = ZonosVozes.spec(voiceId) ?: error("Voz ZONOS3-Mini desconhecida: $voiceId")
+        check(ZonosModelManager.isReady(this)) { "Voz ZONOS3-Mini indisponível" }
+        val native = model ?: ZonosNative(ZonosModelManager.pastaDoModelo(this)).also { model = it }
+        return Triple(spec, native, lerVoz(spec))
+    }
+
     private fun gerar(text: String, voiceId: String, output: File) {
         cancelarAlivio()
         output.parentFile?.mkdirs()
@@ -43,10 +57,8 @@ class ZonosSynthService : ServicoDeVozIsolada(
             output.writeBytes(SilentWav.bytes(SILENCE_MS))
             return
         }
-        val spec = ZonosVozes.spec(voiceId) ?: error("Voz ZONOS3-Mini desconhecida: $voiceId")
-        check(ZonosModelManager.isReady(this)) { "Voz ZONOS3-Mini indisponível" }
-        val native = model ?: ZonosNative(ZonosModelManager.pastaDoModelo(this)).also { model = it }
-        val gerou = native.sintetizarParaWav(text, spec.idioma, lerVoz(spec), output)
+        val (spec, native, vetorVoz) = garantirModelo(voiceId)
+        val gerou = native.sintetizarParaWav(text, spec.idioma, vetorVoz, output)
         require(gerou) { "ZONOS3-Mini não gerou áudio" }
     }
 

@@ -26,6 +26,12 @@ class PhononSynthService : ServicoDeVozIsolada(
             sintetizarNoMotor(text, voiceId, outPath)
             ""
         }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento Phonon (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                prepararVoz(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -40,6 +46,18 @@ class PhononSynthService : ServicoDeVozIsolada(
         pacoteAtual = null
         idiomaAtual = null
         vozAtual = null
+    }
+
+    /** Valida voz/pacote, abre o modelo nativo e aplica idioma e timbre (chamar com a trava). */
+    private fun prepararVoz(voiceId: String): PhononNative {
+        cancelarAlivio()
+        val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
+        if (pacoteAtual != spec.pacoteId && !PhononModelManager.isReady(this, spec.pacoteId)) {
+            throw ErroDeSintese("pacote Phonon não está instalado")
+        }
+        val motorAtivo = garantirModelo(spec.pacoteId)
+        configurar(motorAtivo, spec)
+        return motorAtivo
     }
 
     /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
