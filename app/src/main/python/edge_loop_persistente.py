@@ -11,6 +11,7 @@ import asyncio
 import atexit
 import collections
 import concurrent.futures
+import sys
 import threading
 from typing import Any, Callable, Coroutine, Optional
 
@@ -88,6 +89,9 @@ class EdgeLoopPersistente:
                                     novo_loop.run_until_complete(
                                         asyncio.gather(*pendentes, return_exceptions=True)
                                     )
+                                tts_mod = sys.modules.get("tts")
+                                if tts_mod is not None and hasattr(tts_mod, "fechar_sessoes_http_do_loop"):
+                                    novo_loop.run_until_complete(tts_mod.fechar_sessoes_http_do_loop())
                                 novo_loop.run_until_complete(novo_loop.shutdown_asyncgens())
                             except Exception:
                                 pass

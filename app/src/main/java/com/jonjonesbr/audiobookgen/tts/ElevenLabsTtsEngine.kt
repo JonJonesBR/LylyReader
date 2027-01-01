@@ -78,9 +78,15 @@ class ElevenLabsTtsEngine {
 
     private fun sintetizarCom(modelo: String, pedido: Pedido) {
         val conn = abrirConexao(pedido.voiceId, pedido.apiKey)
-        enviarCorpo(conn, modelo, pedido.texto, pedido.ritmo)
-        verificarResposta(conn, pedido.apiKey)?.let { throw it }
-        salvarAudio(conn, pedido.outFile)
+        var concluido = false
+        try {
+            enviarCorpo(conn, modelo, pedido.texto, pedido.ritmo)
+            verificarResposta(conn, pedido.apiKey)?.let { throw it }
+            salvarAudio(conn, pedido.outFile)
+            concluido = true
+        } finally {
+            if (!concluido) conn.disconnect()
+        }
     }
 
     private fun abrirConexao(voiceId: String, apiKey: String): HttpURLConnection {

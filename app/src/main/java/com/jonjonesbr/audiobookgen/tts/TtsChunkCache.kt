@@ -40,6 +40,10 @@ object TtsChunkCache {
     private val manutencao = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ultimaVerificacaoTeto = java.util.concurrent.atomic.AtomicLong(0L)
     private const val INTERVALO_VERIFICACAO_TETO_MS = 5 * 60 * 1000L
+    private const val INTERVALO_TOQUE_LRU_MS = 60 * 1000L
+    private val sha256PorThread = object : ThreadLocal<MessageDigest>() {
+        override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
+    }
 
     private fun dir(context: Context): File = context.cacheDir
 
@@ -105,7 +109,8 @@ object TtsChunkCache {
 
     @OptIn(ExperimentalStdlibApi::class)
     internal fun hashTexto(texto: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(texto.toByteArray(Charsets.UTF_8))
+        val digest = sha256PorThread.get() ?: MessageDigest.getInstance("SHA-256")
+        val bytes = digest.digest(texto.toByteArray(Charsets.UTF_8))
         return bytes.toHexString(0, TAMANHO_HASH_HEX / 2)
     }
 
@@ -278,8 +283,9 @@ object TtsChunkCache {
         return obterOuSintetizar(context, final) { temporario ->
             val bruto = obterOuSintetizar(context, original, synthesize = synthesize)
             if (bruto != null) {
-                bruto.copyTo(temporario, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
-                AcabamentoAudio.aplicar(temporario, acabamento, voice)
+                if (!AcabamentoAudio.aplicarPara(bruto, temporario, acabamento, voice)) {
+                    bruto.copyTo(temporario, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
+                }
                 val sidecarBruto = NeuTtsWordMarks.sidecarDe(bruto)
                 if (acabamento == AcabamentoAudio.Modo.VOLUME && sidecarBruto.isFile) {
                     sidecarBruto.copyTo(NeuTtsWordMarks.sidecarDe(temporario), overwrite = true)
@@ -290,7 +296,10 @@ object TtsChunkCache {
     }
 
     private fun consultar(arquivo: File): File? = arquivo.takeIf(::arquivoValido)?.also {
-        it.setLastModified(System.currentTimeMillis()) // uso recente: entra por último na fila de limpeza
+        val agora = System.currentTimeMillis()
+        if (agora - it.lastModified() >= INTERVALO_TOQUE_LRU_MS) {
+            it.setLastModified(agora) // uso recente: entra por último na fila de limpeza
+        }
     }
 
     /**
@@ -342,7 +351,7 @@ object TtsChunkCache {
             )
             moverSidecarPalavras(temporary, target)
             temporary = null
-            if (arquivoValido(target)) {
+            if (target.isFile) {
                 published = target
                 aparaSeNecessario(context, emSegundoPlano = true)
                 return target
@@ -380,8 +389,11 @@ object TtsChunkCache {
         val cached = pronto ?: obterOuSintetizar(context, file(context, voice, speedPct, text, revisao)) {
             synthesize(it)
         } ?: return@runBlocking false
-        cached.copyTo(output, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
-        if (pronto == null) AcabamentoAudio.aplicar(output, acabamento, voice)
+        val aplicouDireto = pronto == null &&
+            AcabamentoAudio.aplicarPara(cached, output, acabamento, voice)
+        if (!aplicouDireto) {
+            cached.copyTo(output, overwrite = true, bufferSize = BLOCO_COPIA_BYTES)
+        }
         arquivoValido(output)
     }
 

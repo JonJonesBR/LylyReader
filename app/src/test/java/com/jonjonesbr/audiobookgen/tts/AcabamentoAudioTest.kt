@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -162,6 +163,30 @@ class AcabamentoAudioTest {
             assertArrayEquals(wav(AcabamentoAudio.igualarVolume(audio)), arquivo.readBytes())
         } finally {
             arquivo.delete()
+        }
+    }
+
+    @Test fun `aplicarPara grava direto no destino sem alterar origem`() {
+        val origem = File.createTempFile("acab-orig", ".wav")
+        val destino = File.createTempFile("acab-dest", ".wav")
+        try {
+            val audio = silencio(500) + fala(200, 500) + silencio(700)
+            val dados = ByteBuffer.allocate(audio.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            dados.asShortBuffer().put(audio)
+            val bytesOriginais = cabecalhoPcmMono(taxa, dados.capacity()) + dados.array()
+            origem.writeBytes(bytesOriginais)
+
+            assertFalse(AcabamentoAudio.aplicarPara(origem, destino, AcabamentoAudio.Modo.NENHUM))
+            assertTrue(AcabamentoAudio.aplicarPara(origem, destino, AcabamentoAudio.Modo.COMPLETO, "teste-corte"))
+
+            val esperado = silencio(60) + fala(200, 1_500) + silencio(80)
+            val pcm = ByteBuffer.allocate(esperado.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            pcm.asShortBuffer().put(esperado)
+            assertArrayEquals(bytesOriginais, origem.readBytes())
+            assertArrayEquals(cabecalhoPcmMono(taxa, pcm.capacity()) + pcm.array(), destino.readBytes())
+        } finally {
+            origem.delete()
+            destino.delete()
         }
     }
 }

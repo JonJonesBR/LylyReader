@@ -13,8 +13,9 @@ import org.junit.Test
 class OpenAiCompatibleTtsEngineTest {
 
     @After
-    fun limparVozesPersonalizadas() {
+    fun limparEstadoCompartilhado() {
         VoiceCatalog.atualizarVozesOpenAi("")
+        OpenAiCompatibleTtsEngine.limparInstrucoesRecusadas()
     }
 
     @Test
@@ -171,5 +172,17 @@ class OpenAiCompatibleTtsEngineTest {
             R.string.erro_tts_openai_url_invalida,
             TtsErrorMapper.toUserMessageRes("openai url invalida")
         )
+    }
+
+    @Test
+    fun `memoriza combinacao endpoint e modelo que recusou instructions`() {
+        val endpoint = "http://localhost:8880/v1/audio/speech"
+        val modelo = "kokoro"
+        assertFalse(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, modelo))
+
+        OpenAiCompatibleTtsEngine.registrarInstrucoesRecusadas(endpoint, modelo)
+
+        assertTrue(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, modelo))
+        assertFalse(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, "outro-modelo"))
     }
 }

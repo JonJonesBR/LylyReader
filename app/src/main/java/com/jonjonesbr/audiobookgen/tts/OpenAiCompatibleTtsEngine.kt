@@ -7,7 +7,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Configuração do motor TTS compatível com a API OpenAI (`/v1/audio/speech`).
@@ -51,6 +51,7 @@ class OpenAiCompatibleTtsEngine {
         private const val SUFIXO_V1_SPEECH = "/v1/audio/speech"
         private const val ERRO_HTTP_400 = 400
         private const val ERRO_HTTP_422 = 422
+        private const val MAX_INSTRUCOES_RECUSADAS = 64
 
         const val PREFIXO_VOZ = "openai-"
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
@@ -59,6 +60,10 @@ class OpenAiCompatibleTtsEngine {
 
         private val SEPARADORES_VOZ = Regex("[,;\\r\\n]+")
         private val SUFIXOS_LAN = listOf(".local", ".lan", ".home", ".internal", ".home.arpa")
+        private val sha256PorThread = object : ThreadLocal<MessageDigest>() {
+            override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
+        }
+        private val instrucoesRecusadas: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /** Velocidade enviada à API para o [ritmo] do app (em %), no intervalo 0.25–4.0 da spec OpenAI. */
         fun velocidade(ritmo: Int): Float = (ritmo / RITMO_BASE).coerceIn(SPEED_MIN, SPEED_MAX)
@@ -162,15 +167,31 @@ class OpenAiCompatibleTtsEngine {
         }
 
         /** Token curto para a chave de cache: muda ao alterar URL, modelo ou instruções de estilo. */
+        @OptIn(ExperimentalStdlibApi::class)
         fun revisaoCache(baseUrl: String, modelo: String, instrucoes: String): String {
             val chave = "${baseUrl.trim()}|${modelo.trim().ifBlank { DEFAULT_MODEL }}|${instrucoes.trim()}"
-            val digest = MessageDigest.getInstance("SHA-256").digest(chave.toByteArray(Charsets.UTF_8))
-            val hex = digest.joinToString("") { "%02x".format(Locale.US, it) }.take(TAMANHO_HASH_CACHE)
-            return "openai-$hex"
+            val md = sha256PorThread.get() ?: MessageDigest.getInstance("SHA-256")
+            val digest = md.digest(chave.toByteArray(Charsets.UTF_8))
+            return "openai-" + digest.toHexString(0, TAMANHO_HASH_CACHE / 2)
         }
 
         internal fun deveRepetirSemInstrucoes(codigoHttp: Int, tinhaInstrucoes: Boolean): Boolean =
             tinhaInstrucoes && (codigoHttp == ERRO_HTTP_400 || codigoHttp == ERRO_HTTP_422)
+
+        internal fun chaveInstrucoes(endpoint: String, modelo: String): String = "$endpoint|$modelo"
+
+        internal fun registrarInstrucoesRecusadas(endpoint: String, modelo: String) {
+            if (instrucoesRecusadas.size < MAX_INSTRUCOES_RECUSADAS) {
+                instrucoesRecusadas.add(chaveInstrucoes(endpoint, modelo))
+            }
+        }
+
+        internal fun instrucoesJaRecusadas(endpoint: String, modelo: String): Boolean =
+            chaveInstrucoes(endpoint, modelo) in instrucoesRecusadas
+
+        internal fun limparInstrucoesRecusadas() {
+            instrucoesRecusadas.clear()
+        }
     }
 
     private class ErroHttp(val codigo: Int, mensagem: String) : IOException(mensagem)
@@ -189,13 +210,15 @@ class OpenAiCompatibleTtsEngine {
         val modelo = config.model.trim().ifBlank { DEFAULT_MODEL }
         val instrucoes = config.instructions.trim()
         val apiKey = config.apiKey.trim()
+        val enviarInstrucoes = instrucoes.isNotEmpty() && !instrucoesJaRecusadas(endpoint, modelo)
         try {
-            val corpo = montarCorpoJson(texto, vozReal, modelo, ritmo, instrucoes)
+            val corpo = montarCorpoJson(texto, vozReal, modelo, ritmo, if (enviarInstrucoes) instrucoes else "")
             enviarPedido(endpoint, apiKey, corpo, outFile)
         } catch (e: ErroHttp) {
-            if (!deveRepetirSemInstrucoes(e.codigo, instrucoes.isNotEmpty())) throw e
+            if (!deveRepetirSemInstrucoes(e.codigo, enviarInstrucoes)) throw e
             val corpoSemInstrucoes = montarCorpoJson(texto, vozReal, modelo, ritmo, "")
             enviarPedido(endpoint, apiKey, corpoSemInstrucoes, outFile)
+            registrarInstrucoesRecusadas(endpoint, modelo)
         }
         Result.success(Unit)
     } catch (e: Exception) {
@@ -204,14 +227,17 @@ class OpenAiCompatibleTtsEngine {
 
     private fun enviarPedido(endpoint: String, apiKey: String, body: JSONObject, outFile: File) {
         val conn = abrirConexao(endpoint, apiKey)
+        var concluido = false
         try {
             val payload = body.toString().toByteArray(Charsets.UTF_8)
             conn.setFixedLengthStreamingMode(payload.size)
             conn.outputStream.use { it.write(payload) }
             verificarResposta(conn, apiKey)?.let { throw it }
             salvarAudio(conn, outFile)
+            concluido = true
         } finally {
-            conn.disconnect()
+            // Só fecha o socket se a leitura falhou; após drenar inputStream, o pool HTTP/1.1 reaproveita a conexão.
+            if (!concluido) conn.disconnect()
         }
     }
 

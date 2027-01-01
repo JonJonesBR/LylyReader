@@ -122,14 +122,17 @@ class AzureSpeechTtsEngine {
 
     private fun enviarPedido(endpoint: String, apiKey: String, ssml: String, outFile: File) {
         val conn = abrirConexao(endpoint, apiKey)
+        var concluido = false
         try {
             val payload = ssml.toByteArray(Charsets.UTF_8)
             conn.setFixedLengthStreamingMode(payload.size)
             conn.outputStream.use { it.write(payload) }
             verificarResposta(conn, apiKey)?.let { throw it }
             salvarAudio(conn, outFile)
+            concluido = true
         } finally {
-            conn.disconnect()
+            // Preserva keep-alive HTTP/1.1 quando o corpo foi drenado com sucesso.
+            if (!concluido) conn.disconnect()
         }
     }
 

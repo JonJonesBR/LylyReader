@@ -45,10 +45,16 @@ class _FakeSession:
     def __init__(self, payload_factory):
         self._payload_factory = payload_factory
         self.calls = []
+        self.closed = False
+        self.close_calls = 0
 
     def post(self, url, headers=None, json=None):
         self.calls.append({"url": url, "headers": headers, "json": json})
         return _FakeResponse(200, self._payload_factory(json))
+
+    async def close(self):
+        self.close_calls += 1
+        self.closed = True
 
 
 class ExtrairModeloVozTest(unittest.TestCase):
@@ -150,6 +156,20 @@ class OpenRouterClientCacheESpeedTest(unittest.TestCase):
             self.assertIn(b"speed=1.00", out_1a.read_bytes())
             self.assertIn(b"speed=1.25", out_2.read_bytes())
             self.assertEqual(out_1a.read_bytes(), out_1b.read_bytes())
+
+    def test_sessao_externa_e_reaproveitada_sem_ser_fechada_no_exit(self):
+        km = openrouter_tts.KeyManager(["k1"])
+        sess = _FakeSession(lambda _: b"RIFF" + b"\x00" * 300)
+
+        async def _rodar():
+            async with openrouter_tts.OpenRouterTTSClient(
+                km, model="openai/tts-1", voice="echo", session=sess
+            ) as cli:
+                self.assertIs(cli._sess, sess)
+
+        asyncio.run(_rodar())
+        self.assertEqual(0, sess.close_calls)
+        self.assertFalse(sess.closed)
 
 
 if __name__ == "__main__":
