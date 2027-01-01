@@ -45,7 +45,7 @@ from utils import (
 )
 from text_normalizer import com_idioma_do_livro
 from tts import (
-    converter_tts_auto, motor_da_voz, concatenar_grupo_com_pausa,
+    converter_tts_auto, modelo_da_voz, motor_da_voz, concatenar_grupo_com_pausa,
     adicionar_metadados_e_capitulos_mp3,
     agrupar_blocos_por_limite, obter_duracao_ffprobe, validar_voz_tts,
     JuncaoCancelada, _concatenar_mp3_puro, _is_wav, _duracao_wav, duracao_real_silencio_ms,
@@ -1383,7 +1383,7 @@ async def _processar_nucleo(
     tempo_sintese_ms = 0.0  # parede da síntese desta execução (rodada inicial + retries globais)
     try:
         grupos_pendentes = agrupar_pendentes_por_motor(
-            pending, chunk_voices, motor_da_voz, motor_da_voz(voz)
+            pending, chunk_voices, motor_da_voz, voz, modelo_da_voz
         )
         for motor_grupo, indices_grupo in grupos_pendentes:
             if _cancelar_flag or chave_recusada[0]:

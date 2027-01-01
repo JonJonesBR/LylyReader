@@ -60,7 +60,7 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)
             com.jonjonesbr.audiobookgen.tts.KittenVozes.ehKitten(voice.id) -> onComplete()
-            // Phonon: um pacote único (modelo + vozes); a licença CC BY-NC aparece no diálogo.
+            // Phonon: baixa o pacote da voz (multilíngue ou só português); a licença CC BY-NC aparece no diálogo.
             voice.engine == "phonon" &&
                 !com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, activity) ->
                 mostrarDialogoConfirmarDownloadPacoteVits(voice, onComplete)

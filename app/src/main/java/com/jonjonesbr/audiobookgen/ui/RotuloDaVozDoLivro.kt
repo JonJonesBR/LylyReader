@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.ui
 import com.jonjonesbr.audiobookgen.domain.ehVozSupertonicV3
 import com.jonjonesbr.audiobookgen.tts.KittenVozes
 import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
+import com.jonjonesbr.audiobookgen.tts.PhononVozes
 import com.jonjonesbr.audiobookgen.tts.PokkaVozes
 import com.jonjonesbr.audiobookgen.tts.TinyVocaVozes
 
@@ -13,6 +14,7 @@ internal fun rotuloDaVozDoLivro(vozId: String, motor: String, android: String): 
     KittenVozes.ehKitten(vozId) -> "KittenTTS 2"
     PokkaVozes.eh421M(vozId) -> "Pokka 421M"
     PokkaVozes.ehPokka(vozId) -> "Pokka Mini"
+    PhononVozes.ehPacotePt(vozId) -> "Phonon PT"
     ehVozSupertonicV3(vozId) -> "Supertonic 3"
     else -> rotuloDoMotor(motor, android)
 }

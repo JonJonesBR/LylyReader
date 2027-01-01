@@ -52,6 +52,14 @@ class TextoDaListaDeVozesTest {
         assertTrue(TextoDaListaDeVozes.correspondeBusca("   ", "Clara", "Supertonic"))
     }
 
+    @Test fun rotuloDoMotorSeparaOsDoisPacotesDoPhonon() {
+        fun rotulo(id: String) = TextoDaListaDeVozes.rotuloDoMotor(
+            VoiceOption(id, "Isadora", "pt-BR", isMale = false, engine = "phonon"), "Importada"
+        )
+        assertEquals("Phonon", rotulo("phonon-ptbr-isadora"))
+        assertEquals("Phonon PT", rotulo("phonon-pt-isadora"))
+    }
+
     @Test fun rotuloDoMotorDistingueKittenETinyVoca() {
         assertEquals(
             "Kitten Pico",

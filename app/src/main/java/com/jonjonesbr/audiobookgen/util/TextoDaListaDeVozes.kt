@@ -69,7 +69,7 @@ object TextoDaListaDeVozes {
         "azure" -> "Azure Speech"
         "onnx" -> if (voice.id.startsWith("supertonic-v3-")) "Supertonic 3" else "Supertonic 2"
         "pocket" -> "Pocket"
-        "phonon" -> "Phonon"
+        "phonon" -> if (com.jonjonesbr.audiobookgen.tts.PhononVozes.ehPacotePt(voice.id)) "Phonon PT" else "Phonon"
         "moss" -> "MOSS Nano"
         "neutts" -> "NeuTTS Mini 1"
         "zonos" -> "ZONOS3-Mini"

@@ -1237,8 +1237,9 @@ def _idioma_local_fixo(voz: str) -> str | None:
         partes = voz.split("-")
         return partes[1] if len(partes) > 1 and partes[1] in _IDIOMAS_DE_VOZ else "pt"
     if voz.startswith("phonon-"):
-        # phonon-ptbr-*, phonon-en-*, phonon-es-*: o idioma vem do id da voz.
-        return {"ptbr": "pt", "en": "en", "es": "es"}.get(voz.split("-")[1], "pt")
+        # phonon-ptbr-* (pacote multilíngue), phonon-pt-* (pacote só em português), phonon-en-*, phonon-es-*:
+        # o idioma vem do id da voz; phonon-pt-* é português de forma explícita.
+        return {"ptbr": "pt", "pt": "pt", "en": "en", "es": "es"}.get(voz.split("-")[1], "pt")
     if voz.startswith("piper-"):
         # piper-<locale>-<modelo>, ex.: piper-ptbr-razo, piper-enus-ljspeech-medium.
         locale = voz[len("piper-"):].split("-")[0][:2].lower()
@@ -1332,6 +1333,16 @@ _PREFIXOS_SEM_TRAVESSOES = (
 def voz_sem_travessoes(voz: str) -> bool:
     """Se o texto vai para a voz sem travessões (sem_travessoes=True na normalização)."""
     return voz.startswith(_PREFIXOS_SEM_TRAVESSOES) or voz in VOZES_PARADEE
+
+
+def modelo_da_voz(voz: str) -> str:
+    """Pacote que o motor carrega para a voz, nos motores com dois pacotes e um modelo por vez na memória
+    (Phonon e Pokka). Vazio nos demais. Os ids são os de PhononVozes.kt e PokkaVozes.kt: mudam juntos."""
+    if voz.startswith("phonon-"):
+        return "phonon-40m-pt" if voz.startswith("phonon-pt-") else "phonon-40m"
+    if voz.startswith("pokka-"):
+        return "-".join(voz.split("-")[:2])
+    return ""
 
 
 def motor_da_voz(voz: str) -> str:

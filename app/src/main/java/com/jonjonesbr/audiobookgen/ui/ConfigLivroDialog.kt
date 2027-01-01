@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.ui
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.service.GuidedBookPrefsStore
+import com.jonjonesbr.audiobookgen.util.TextoDaListaDeVozes
 import com.jonjonesbr.audiobookgen.util.VELOCIDADES_GUIADAS
 import com.jonjonesbr.audiobookgen.util.expandirEmPaisagem
 import com.jonjonesbr.audiobookgen.util.manterAcimaDaBarraDeNavegacao
@@ -58,7 +59,10 @@ object ConfigLivroDialog {
             val voz = VoiceCatalog.findAny(efetivo.voz)
                 ?: VoiceCatalog.find(efetivo.motor, efetivo.voz)
                 ?: VoiceCatalog.defaultFor(efetivo.motor)
-            tvVoz.text = voz.displayLabel(activity)
+            // Phonon e Pokka têm vozes de mesmo nome em dois pacotes: o rótulo do modelo as separa.
+            val modelo = voz.engine.takeIf { it == "phonon" || it == "pokka" }
+                ?.let { rotuloDaVozDoLivro(voz.id, it, android = "") }
+            tvVoz.text = TextoDaListaDeVozes.linhaDeDetalhe(voz.displayLabel(activity), modelo)
             // Velocidade salva fora dos chips (ex.: 1.1 vindo do ajuste na leitura): marca o chip mais próximo.
             val maisProxima = velocidadeMaisProxima(efetivo.speedMult)
             chipsVelocidade.forEach { (chip, valor) -> chip.isChecked = valor == maisProxima }

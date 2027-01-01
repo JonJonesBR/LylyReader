@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.domain
 
+import com.jonjonesbr.audiobookgen.tts.PhononVozes
+import com.jonjonesbr.audiobookgen.tts.PokkaVozes
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import java.text.Normalizer
 
@@ -138,8 +140,8 @@ object SpeakerVoiceSuggester {
         isReady: (VoiceOption) -> Boolean
     ): List<SuggestedSpeakerVoice> {
         val todasProntas = filtrarElegiveis(candidates, narratorLanguage, narratorEngine, isReady)
-        val semNarrador = todasProntas.filter { it.id != narratorVoiceId }
         val vozNarrador = todasProntas.firstOrNull { it.id == narratorVoiceId }
+        val semNarrador = todasProntas.filter { it.id != narratorVoiceId && !deOutroPacote(it, vozNarrador) }
 
         val usosPorVoz = mutableMapOf<String, Int>()
         val sugestoesPorId = mutableMapOf<String, SuggestedSpeakerVoice>()
@@ -160,6 +162,15 @@ object SpeakerVoiceSuggester {
             sugestoesPorId[speaker.id] = SuggestedSpeakerVoice(speaker, gender, chosen, profile)
         }
         return speakers.map { sugestoesPorId.getValue(it.id) }
+    }
+
+    /**
+     * Phonon e Pokka têm dois pacotes com as mesmas vozes. O elenco fica no pacote do narrador: o outro traria a
+     * mesma voz dele para um personagem e faria o motor trocar de modelo a cada fala.
+     */
+    private fun deOutroPacote(voz: VoiceOption, narrador: VoiceOption?): Boolean {
+        fun pacote(id: String): String? = PhononVozes.spec(id)?.pacoteId ?: PokkaVozes.spec(id)?.pacoteId
+        return narrador != null && voz.engine == narrador.engine && pacote(voz.id) != pacote(narrador.id)
     }
 
     private fun filtrarElegiveis(

@@ -7,6 +7,8 @@ import android.os.Looper
 import android.util.Log
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.MotorTts
+import com.jonjonesbr.audiobookgen.tts.PhononModelManager
+import com.jonjonesbr.audiobookgen.tts.PhononVozes
 import com.jonjonesbr.audiobookgen.tts.PokkaModelManager
 import com.jonjonesbr.audiobookgen.tts.PokkaVozes
 import java.util.Locale
@@ -488,10 +490,11 @@ object VoiceCatalog {
         )
     )
 
-    // Phonon 40M multilingual (Gradium; vozes preset fixas, offline, processo :phonon). Um único
-    // pacote cobre os três idiomas. O modelo é CC BY-NC 4.0: só uso não comercial.
-    private val phononVoices: List<VoiceOption> =
-        com.jonjonesbr.audiobookgen.tts.PhononVozes.todas.map { v ->
+    // Phonon (Gradium; vozes preset fixas, offline, processo :phonon). Dois pacotes: o multilíngue
+    // (pt, en e es) e o só em português. Os modelos são CC BY-NC 4.0: só uso não comercial.
+    private fun vozesPhonon(pacoteId: String): List<VoiceOption> {
+        val nomeCurto = if (pacoteId == PhononVozes.PACOTE_PT) "Phonon 40M PT" else "Phonon 40M"
+        return PhononVozes.doPacote(pacoteId).map { v ->
             val (locale, rotulo) = when (v.idioma) {
                 "pt" -> "pt-BR" to "Português do Brasil"
                 "es" -> "es-ES" to "Español"
@@ -499,9 +502,10 @@ object VoiceCatalog {
             }
             VoiceOption(
                 v.voiceId, v.nome, locale, !v.feminina, "phonon",
-                description = "Phonon 40M · $rotulo · offline · uso não comercial"
+                description = "$nomeCurto · $rotulo · offline · uso não comercial"
             )
         }
+    }
 
     // ZONOS3-Mini (Zyphra; offline, processo :zonos). Um pacote cobre pt, en e es; só aparece em
     // celular compatível (ZonosCompatibilidade, via PacoteVozes.compativel).
@@ -583,6 +587,32 @@ object VoiceCatalog {
             },
             delete = { ctx -> com.jonjonesbr.audiobookgen.tts.MossModelManager.delete(ctx, id) },
             idiomas = listOf("pt"),
+        )
+    }
+
+    private fun pacotePhonon(
+        pacoteId: String,
+        nomeExibicao: String,
+        rotuloDownload: String,
+        tamanhoDownloadMb: Int,
+        idiomas: List<String>,
+    ): PacoteVozes {
+        val total = PhononVozes.bytesDoPacote(pacoteId)
+        return PacoteVozes(
+            id = pacoteId,
+            engine = "phonon",
+            nomeExibicao = nomeExibicao,
+            tamanhoDownloadMb = tamanhoDownloadMb,
+            vozes = vozesPhonon(pacoteId),
+            isPronto = { ctx -> PhononModelManager.isReady(ctx, pacoteId) },
+            tamanhoOcupadoBytes = { ctx -> PhononModelManager.tamanhoOcupado(ctx, pacoteId) },
+            download = { ctx, progresso ->
+                PhononModelManager.download(ctx, pacoteId) { fracao ->
+                    progresso(rotuloDownload, fracao, (fracao * total).toLong(), total)
+                }
+            },
+            delete = { ctx -> PhononModelManager.delete(ctx, pacoteId) },
+            idiomas = idiomas,
         )
     }
 
@@ -710,22 +740,19 @@ object VoiceCatalog {
 
     @Volatile
     private var locais = CatalogoLocal(listOf(
-        PacoteVozes(
-            id = com.jonjonesbr.audiobookgen.tts.PhononVozes.PACOTE_ID,
-            engine = "phonon",
+        pacotePhonon(
+            pacoteId = PhononVozes.PACOTE_ID,
             nomeExibicao = "Phonon 40M · Português, English e Español",
+            rotuloDownload = "Baixando Phonon 40M",
             tamanhoDownloadMb = 84,
-            vozes = phononVoices,
-            isPronto = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.isReady(ctx) },
-            tamanhoOcupadoBytes = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.tamanhoOcupado(ctx) },
-            download = { ctx, progresso ->
-                val total = com.jonjonesbr.audiobookgen.tts.PhononVozes.bytesDoPacote
-                com.jonjonesbr.audiobookgen.tts.PhononModelManager.download(ctx) { fracao ->
-                    progresso("Baixando Phonon 40M", fracao, (fracao * total).toLong(), total)
-                }
-            },
-            delete = { ctx -> com.jonjonesbr.audiobookgen.tts.PhononModelManager.delete(ctx) },
             idiomas = listOf("pt", "en", "es"),
+        ),
+        pacotePhonon(
+            pacoteId = PhononVozes.PACOTE_PT,
+            nomeExibicao = "Phonon 40M PT · Português do Brasil",
+            rotuloDownload = "Baixando Phonon 40M PT",
+            tamanhoDownloadMb = 78,
+            idiomas = listOf("pt"),
         ),
         pacotePokka(
             pacoteId = PokkaVozes.PACOTE_MINI,
