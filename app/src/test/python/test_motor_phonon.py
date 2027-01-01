@@ -19,6 +19,19 @@ class MotorPhononTest(unittest.TestCase):
         self.assertEqual(tts.idioma_da_fala("phonon-en-01"), "en")
         self.assertEqual(tts.idioma_da_fala("phonon-es-01"), "es")
 
+    def test_voz_do_pacote_so_portugues_e_pt_e_motor_phonon(self):
+        self.assertEqual(tts.motor_da_voz("phonon-pt-isadora"), "phonon")
+        self.assertEqual(tts.idioma_da_fala("phonon-pt-isadora"), "pt")
+        self.assertEqual(tts.idioma_da_fala("phonon-pt-davi"), "pt")
+
+    def test_modelo_da_voz_separa_os_pacotes_de_phonon_e_pokka(self):
+        self.assertEqual(tts.modelo_da_voz("phonon-ptbr-isadora"), "phonon-40m")
+        self.assertEqual(tts.modelo_da_voz("phonon-en-zoey"), "phonon-40m")
+        self.assertEqual(tts.modelo_da_voz("phonon-pt-isadora"), "phonon-40m-pt")
+        self.assertEqual(tts.modelo_da_voz("pokka-mini-pt-alice"), "pokka-mini")
+        self.assertEqual(tts.modelo_da_voz("pokka-421m-pt-alice"), "pokka-421m")
+        self.assertEqual(tts.modelo_da_voz("supertonic-m1"), "")
+
     def test_phonon_e_motor_local(self):
         self.assertIn("phonon", core_processor_android._MOTORES_LOCAIS)
 

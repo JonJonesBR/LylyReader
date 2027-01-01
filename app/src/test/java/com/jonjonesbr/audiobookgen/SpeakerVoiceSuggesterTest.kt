@@ -190,6 +190,26 @@ class SpeakerVoiceSuggesterTest {
         assertEquals(listOf("edge-f1", "piper-m1"), resultado.map { it.voice?.id })
     }
 
+    @Test fun elencoFicaNoPacoteDoNarradorQuandoOMotorTemDoisPacotes() {
+        val casos = mapOf(
+            "phonon" to listOf("phonon-ptbr-clarice", "phonon-ptbr-isadora", "phonon-pt-clarice", "phonon-pt-isadora"),
+            "pokka" to listOf(
+                "pokka-mini-pt-alice", "pokka-mini-pt-bruna", "pokka-421m-pt-alice", "pokka-421m-pt-bruna"
+            )
+        )
+        val genero = mapOf("character:ana" to SpeakerGender.FEMALE, "character:bia" to SpeakerGender.FEMALE)
+        casos.forEach { (motor, ids) ->
+            val (primeira, segunda) = ids.chunked(2)
+            listOf(primeira, segunda).forEach { (narrador, outra) ->
+                val resultado = SpeakerVoiceSuggester.suggest(
+                    listOf(personagem("ana"), personagem("bia")), genero, ids.map { voz(it, false, motor = motor) },
+                    narratorVoiceId = narrador, narratorLanguage = "pt-BR", narratorEngine = motor
+                ) { true }
+                assertEquals(listOf(outra, outra), resultado.map { it.voice?.id })
+            }
+        }
+    }
+
     @Test fun nuncaCruzaGeneroMesmoComMaisPersonagensQueVozes() {
         val candidatas = listOf(
             voz("m1", true, motor = "edge"),

@@ -22,6 +22,8 @@ object OrdemDasVozes {
     private val IDS_EQUILIBRADO = setOf(
         "phonon-ptbr-manuela-lu",
         "phonon-ptbr-davi",
+        "phonon-pt-manuela-lu",
+        "phonon-pt-davi",
         "phonon-en-zoey",
         "phonon-en-easton",
         "phonon-es-noa",

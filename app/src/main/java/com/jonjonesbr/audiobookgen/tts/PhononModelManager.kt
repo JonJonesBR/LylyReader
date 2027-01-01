@@ -8,53 +8,55 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-/** Arquivos do pacote Phonon (`filesDir/phonon/40m`): modelo, tokenizer e as vozes (ver [PhononVozes]). */
+/** Arquivos dos pacotes Phonon (`filesDir/phonon/40m` e `filesDir/phonon/40m-pt`), ver [PhononVozes]. */
 internal object PhononModelManager {
     private const val TAG = "PhononModelManager"
-    private const val SUBDIR = "phonon/40m"
     private const val SUFIXO_PARCIAL = ".part"
     /** Mensagem de download corrompido no idioma do app; o nome do motor não se traduz. */
     private fun mensagemCorrompido(ctx: Context): String = ctx.getString(R.string.erro_vozes_corrompidas, "Phonon")
 
-    /** Pasta no formato de checkpoint do ptts. */
-    fun pastaDoModelo(ctx: Context): File = File(ctx.filesDir, SUBDIR)
+    /** Pasta de um pacote, no formato de checkpoint do ptts. */
+    fun pastaDoModelo(ctx: Context, pacoteId: String): File = File(ctx.filesDir, PhononVozes.pastaLocal(pacoteId))
 
-    private fun arquivo(ctx: Context, a: PhononVozes.Arquivo): File = File(pastaDoModelo(ctx), a.caminho)
+    private fun arquivo(ctx: Context, pacoteId: String, a: PhononVozes.Arquivo): File =
+        File(pastaDoModelo(ctx, pacoteId), a.caminho)
 
-    private fun isPronto(ctx: Context, a: PhononVozes.Arquivo): Boolean {
-        val f = arquivo(ctx, a)
+    private fun isPronto(ctx: Context, pacoteId: String, a: PhononVozes.Arquivo): Boolean {
+        val f = arquivo(ctx, pacoteId, a)
         return f.isFile && f.length() == a.bytes
     }
 
-    fun isReady(ctx: Context): Boolean = PhononVozes.arquivos.all { isPronto(ctx, it) }
+    fun isReady(ctx: Context, pacoteId: String): Boolean =
+        PhononVozes.arquivos(pacoteId).all { isPronto(ctx, pacoteId, it) }
 
     fun isProntoParaVoz(ctx: Context, voiceId: String): Boolean {
         val spec = PhononVozes.spec(voiceId) ?: return false
-        return PhononVozes.arquivosDaVoz(spec).all { isPronto(ctx, it) }
+        return PhononVozes.arquivosDaVoz(spec).all { isPronto(ctx, spec.pacoteId, it) }
     }
 
-    fun tamanhoOcupado(ctx: Context): Long {
-        val pasta = pastaDoModelo(ctx)
+    fun tamanhoOcupado(ctx: Context, pacoteId: String): Long {
+        val pasta = pastaDoModelo(ctx, pacoteId)
         return if (pasta.exists()) pasta.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
     }
 
-    /** Apaga o pacote inteiro, inclusive `.part`. */
-    fun delete(ctx: Context) {
-        pastaDoModelo(ctx).deleteRecursively()
+    /** Apaga o pacote inteiro, inclusive `.part`. Não toca na pasta do outro pacote. */
+    fun delete(ctx: Context, pacoteId: String) {
+        pastaDoModelo(ctx, pacoteId).deleteRecursively()
     }
 
     /**
-     * Baixa só o que falta (ou está com tamanho errado), com retomada. O progresso é a soma dos bytes
-     * de todos os arquivos. Cada arquivo é conferido por tamanho e, quando há, por SHA-256.
+     * Baixa só o que falta (ou está com tamanho errado) do pacote, com retomada. O progresso é a soma dos
+     * bytes de todos os arquivos do pacote. Cada arquivo é conferido por tamanho e, quando há, por SHA-256.
      */
-    suspend fun download(ctx: Context, progresso: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val total = PhononVozes.bytesDoPacote
-        var concluido = PhononVozes.arquivos.filter { isPronto(ctx, it) }.sumOf { it.bytes }
+    suspend fun download(ctx: Context, pacoteId: String, progresso: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val total = PhononVozes.bytesDoPacote(pacoteId)
+        val arquivos = PhononVozes.arquivos(pacoteId)
+        var concluido = arquivos.filter { isPronto(ctx, pacoteId, it) }.sumOf { it.bytes }
         progresso((concluido.toFloat() / total).coerceIn(0f, 1f))
-        pastaDoModelo(ctx).mkdirs()
-        for (item in PhononVozes.arquivos) {
-            if (isPronto(ctx, item)) continue
-            val destino = arquivo(ctx, item)
+        pastaDoModelo(ctx, pacoteId).mkdirs()
+        for (item in arquivos) {
+            if (isPronto(ctx, pacoteId, item)) continue
+            val destino = arquivo(ctx, pacoteId, item)
             destino.parentFile?.mkdirs()
             val parcialAntes = File(destino.parentFile, destino.name + SUFIXO_PARCIAL)
                 .let { if (it.isFile) it.length() else 0L }

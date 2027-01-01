@@ -12,6 +12,12 @@ class RotuloDaVozDoLivroTest {
     }
 
     @Test
+    fun separaOsDoisPacotesDoPhonon() {
+        assertEquals("Phonon", rotuloDaVozDoLivro("phonon-ptbr-isadora", "phonon", "Android"))
+        assertEquals("Phonon PT", rotuloDaVozDoLivro("phonon-pt-isadora", "phonon", "Android"))
+    }
+
+    @Test
     fun preservaRotuloTraduzidoDoSistemaEMotorDesconhecido() {
         assertEquals("Sistema", rotuloDaVozDoLivro("pt-BR", "android", "Sistema"))
         assertEquals("outro", rotuloDaVozDoLivro("voz", "outro", "Sistema"))

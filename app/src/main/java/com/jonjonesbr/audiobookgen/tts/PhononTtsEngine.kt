@@ -23,10 +23,9 @@ class PhononTtsEngine(private val context: Context) {
                 lastError = null
                 return@withContext Result.success(outputFile)
             }
-            if (PhononVozes.spec(voiceId) == null) {
-                return@withContext failure("Voz Phonon não reconhecida: $voiceId")
-            }
-            if (!PhononModelManager.isReady(context)) {
+            val spec = PhononVozes.spec(voiceId)
+                ?: return@withContext failure("Voz Phonon não reconhecida: $voiceId")
+            if (!PhononModelManager.isReady(context, spec.pacoteId)) {
                 return@withContext failure("Baixe as vozes Phonon em Downloads.")
             }
             var error: String? = null

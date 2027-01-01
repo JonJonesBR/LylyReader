@@ -17,17 +17,69 @@ class PhononVozesTest {
     }
 
     @Test
-    fun `hash ids sao unicos e cada idioma e um dos tres suportados`() {
-        val hashes = PhononVozes.todas.map { it.hashId }
-        assertEquals(hashes.size, hashes.toSet().size)
+    fun `hash ids sao unicos dentro de cada pacote e cada idioma e um dos tres suportados`() {
+        PhononVozes.PACOTES.forEach { pacote ->
+            val hashes = PhononVozes.doPacote(pacote).map { it.hashId }
+            assertEquals(hashes.size, hashes.toSet().size)
+        }
         assertTrue(PhononVozes.todas.all { it.idioma in setOf("pt", "en", "es") })
     }
 
     @Test
-    fun `ha doze vozes em portugues do Brasil, seis femininas e seis masculinas`() {
-        val pt = PhononVozes.todas.filter { it.idioma == "pt" }
+    fun `ha doze vozes em portugues do Brasil no multilingue, seis femininas e seis masculinas`() {
+        val pt = PhononVozes.doPacote(PhononVozes.PACOTE_ID).filter { it.idioma == "pt" }
         assertEquals(12, pt.size)
         assertEquals(6, pt.count { it.feminina })
+    }
+
+    @Test
+    fun `pacote multilingue tem 37 vozes e o so portugues tem 12, nessa ordem no total`() {
+        assertEquals(37, PhononVozes.doPacote(PhononVozes.PACOTE_ID).size)
+        assertEquals(12, PhononVozes.doPacote(PhononVozes.PACOTE_PT).size)
+        assertEquals(49, PhononVozes.todas.size)
+        assertEquals(PhononVozes.PACOTE_ID, PhononVozes.todas.first().pacoteId)
+        assertEquals(PhononVozes.PACOTE_PT, PhononVozes.todas.last().pacoteId)
+    }
+
+    @Test
+    fun `pacote so portugues traz as 12 vozes pt com os mesmos hashes e sha256 do multilingue`() {
+        val multi = PhononVozes.doPacote(PhononVozes.PACOTE_ID).filter { it.idioma == "pt" }
+        val soPt = PhononVozes.doPacote(PhononVozes.PACOTE_PT)
+        assertTrue(soPt.all { it.idioma == "pt" && it.voiceId.startsWith("phonon-pt-") })
+        assertEquals(multi.map { it.nome }, soPt.map { it.nome })
+        assertEquals(multi.map { it.hashId }, soPt.map { it.hashId })
+        assertEquals(multi.map { it.sha256 }, soPt.map { it.sha256 })
+        assertEquals(multi.map { it.feminina }, soPt.map { it.feminina })
+    }
+
+    @Test
+    fun `ids antigos e revisao de cache antiga continuam iguais`() {
+        assertNotNull(PhononVozes.spec("phonon-ptbr-isadora"))
+        assertNotNull(PhononVozes.spec("phonon-en-zoey"))
+        assertEquals("phonon-40m", PhononVozes.PACOTE_ID)
+        assertEquals("phonon-40m-multilingual-q8-v1", PhononVozes.revisaoCache("phonon-ptbr-isadora"))
+        assertEquals("phonon-40m-multilingual-q8-v1", PhononVozes.revisaoCache("phonon-en-zoey"))
+        assertEquals("phonon-40m-pt-q8-v1", PhononVozes.revisaoCache("phonon-pt-isadora"))
+    }
+
+    @Test
+    fun `voz do pacote so portugues e reconhecida pelo pacote e pelo rotulo PT`() {
+        assertTrue(PhononVozes.ehPacotePt("phonon-pt-isadora"))
+        assertFalse(PhononVozes.ehPacotePt("phonon-ptbr-isadora"))
+        assertFalse(PhononVozes.ehPacotePt("phonon-inexistente"))
+        assertEquals(PhononVozes.PACOTE_PT, PhononVozes.spec("phonon-pt-davi")?.pacoteId)
+    }
+
+    @Test
+    fun `caminhos e bytes sao por pacote`() {
+        assertEquals("phonon/40m", PhononVozes.pastaLocal(PhononVozes.PACOTE_ID))
+        assertEquals("phonon/40m-pt", PhononVozes.pastaLocal(PhononVozes.PACOTE_PT))
+        val bytesPt = PhononVozes.arquivos(PhononVozes.PACOTE_PT).sumOf { it.bytes }
+        assertEquals(bytesPt, PhononVozes.bytesDoPacote(PhononVozes.PACOTE_PT))
+        val bytesMulti = PhononVozes.bytesDoPacote(PhononVozes.PACOTE_ID)
+        assertTrue(PhononVozes.bytesDoPacote(PhononVozes.PACOTE_PT) < bytesMulti)
+        val modeloPt = PhononVozes.arquivos(PhononVozes.PACOTE_PT).take(4)
+        assertTrue(modeloPt.all { it.url.contains("/phonon/40m-pt/") })
     }
 
     @Test
@@ -45,12 +97,15 @@ class PhononVozesTest {
 
     @Test
     fun `pacote tem o modelo, o tokenizer e um arquivo por voz, e os sha256 tem 64 hex`() {
-        val caminhos = PhononVozes.arquivos.map { it.caminho }
-        assertTrue("model.q8.gguf" in caminhos && "tokenizer.json" in caminhos && "config.json" in caminhos)
-        assertEquals(4 + PhononVozes.todas.size, caminhos.size)
         val hex = Regex("[0-9a-f]{64}")
-        assertTrue(PhononVozes.arquivos.mapNotNull { it.sha256 }.all { hex.matches(it) })
-        assertEquals(PhononVozes.arquivos.sumOf { it.bytes }, PhononVozes.bytesDoPacote)
+        PhononVozes.PACOTES.forEach { pacote ->
+            val arquivos = PhononVozes.arquivos(pacote)
+            val caminhos = arquivos.map { it.caminho }
+            assertTrue("model.q8.gguf" in caminhos && "tokenizer.json" in caminhos && "config.json" in caminhos)
+            assertEquals(4 + PhononVozes.doPacote(pacote).size, caminhos.size)
+            assertTrue(arquivos.mapNotNull { it.sha256 }.all { hex.matches(it) })
+            assertEquals(arquivos.sumOf { it.bytes }, PhononVozes.bytesDoPacote(pacote))
+        }
     }
 
     @Test

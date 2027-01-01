@@ -10,8 +10,9 @@ class PhononSynthService : ServicoDeVozIsolada(
     descartarEmErroInesperado = true,
     textoPadrao = MENSAGEM_ERRO_GENERICO,
 ) {
-    // Um modelo carregado por vez. Voz e idioma atuais evitam reconfigurar a cada síntese.
+    // Um modelo carregado por vez, de um pacote. Voz e idioma atuais evitam reconfigurar a cada síntese.
     private var modelo: PhononNative? = null
+    private var pacoteAtual: String? = null
     private var idiomaAtual: String? = null
     private var vozAtual: String? = null
 
@@ -36,6 +37,7 @@ class PhononSynthService : ServicoDeVozIsolada(
     override fun liberarModelo() {
         runCatching { modelo?.close() }
         modelo = null
+        pacoteAtual = null
         idiomaAtual = null
         vozAtual = null
     }
@@ -45,7 +47,7 @@ class PhononSynthService : ServicoDeVozIsolada(
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
         cancelarAlivio()
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
-        if (modelo == null && !PhononModelManager.isReady(this)) {
+        if (pacoteAtual != spec.pacoteId && !PhononModelManager.isReady(this, spec.pacoteId)) {
             throw ErroDeSintese("pacote Phonon não está instalado")
         }
         val output = File(outPath)
@@ -55,7 +57,7 @@ class PhononSynthService : ServicoDeVozIsolada(
             output.writeBytes(SilentWav.bytes(SILENCIO_MS))
             return
         }
-        val motorAtivo = garantirModelo()
+        val motorAtivo = garantirModelo(spec.pacoteId)
         configurar(motorAtivo, spec)
         val gerouAudio = GravadorWavMono(output, PhononVozes.SAMPLE_RATE).use { gravador ->
             motorAtivo.speak(text) { pcm, quantidade ->
@@ -76,12 +78,16 @@ class PhononSynthService : ServicoDeVozIsolada(
         conferirSaida(output)
     }
 
-    private fun garantirModelo(): PhononNative {
-        modelo?.let { return it }
-        val novo = PhononNative(PhononModelManager.pastaDoModelo(this).absolutePath, IDIOMA_INICIAL)
+    /** Abre o modelo do pacote pedido; se outro pacote estava aberto, fecha-o antes (um por vez). */
+    private fun garantirModelo(pacoteId: String): PhononNative {
+        val atual = modelo
+        if (atual != null && pacoteAtual == pacoteId) return atual
+        liberarModelo()
+        val novo = PhononNative(PhononModelManager.pastaDoModelo(this, pacoteId).absolutePath, IDIOMA_INICIAL)
         // Semente fixa: a mesma frase sai igual de uma síntese para outra. Vale até ser trocada.
         novo.setSeed(SEMENTE)
         modelo = novo
+        pacoteAtual = pacoteId
         idiomaAtual = IDIOMA_INICIAL
         vozAtual = null
         return novo

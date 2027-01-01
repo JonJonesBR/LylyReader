@@ -3,21 +3,29 @@
 package com.jonjonesbr.audiobookgen.tts
 
 /**
- * Vozes do Phonon 40M multilingual (Gradium), motor "phonon". O modelo (CC BY-NC 4.0, uso não
- * comercial) vem do nosso repositório no Hugging Face; as vozes, em Apache-2.0, vêm do
- * `gradium/phonon-voices` numa revisão fixa. Tudo forma um único pacote ("phonon-40m"): uma pasta
- * no formato de checkpoint do ptts (config.json, tokenizer.json, model.q8.gguf,
+ * Vozes do Phonon 40M (Gradium), motor "phonon". Os modelos (CC BY-NC 4.0, uso não comercial) vêm
+ * do nosso repositório no Hugging Face; as vozes, em Apache-2.0, vêm do `gradium/phonon-voices`
+ * numa revisão fixa. Há dois pacotes: o multilíngue ("phonon-40m", 37 vozes) e o só em português
+ * ("phonon-40m-pt", 12 vozes com os mesmos arquivos de voz, com ids "phonon-pt-<nome>"). Cada
+ * pacote é uma pasta no formato de checkpoint do ptts (config.json, tokenizer.json, model.q8.gguf,
  * default-voice.safetensors e voices/<hashId>.safetensors).
  */
 internal object PhononVozes {
     const val PACOTE_ID = "phonon-40m"
+    const val PACOTE_PT = "phonon-40m-pt"
+    val PACOTES: List<String> = listOf(PACOTE_ID, PACOTE_PT)
     const val SAMPLE_RATE = 24000
     const val LICENCA = "CC-BY-NC-4.0"
     const val REVISAO_CACHE = "phonon-40m-multilingual-q8-v1"
+    const val REVISAO_CACHE_PT = "phonon-40m-pt-q8-v1"
     const val PREFIXO = "phonon-"
+    private const val PREFIXO_PT_BR = "phonon-ptbr-"
+    private const val PREFIXO_PT = "phonon-pt-"
 
     private const val URL_MODELO =
         "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/main/phonon/40m-multilingual"
+    private const val URL_MODELO_PT =
+        "https://huggingface.co/JonJonesBR/lylyreader-tts-models/resolve/97a8b0957a0aacf034b1633e6e5889f16f193069/phonon/40m-pt"
     private const val URL_VOZES =
         "https://huggingface.co/gradium/phonon-voices/resolve/0ee17205f254b5abc43b266c8a0f215565c352f7/voices"
     private const val BYTES_VOZ = 256136L
@@ -32,6 +40,8 @@ internal object PhononVozes {
         val feminina: Boolean,
         val sha256: String,
         val bytes: Long = BYTES_VOZ,
+        /** Pacote a que a voz pertence: [PACOTE_ID] ou [PACOTE_PT]. */
+        val pacoteId: String = PACOTE_ID,
     )
 
     /** Um arquivo do pacote, com o caminho relativo à pasta do modelo. [sha256] nulo = só confere o tamanho. */
@@ -42,7 +52,8 @@ internal object PhononVozes {
         val sha256: String?,
     )
 
-    val todas: List<Spec> = listOf(
+    /** As 37 vozes do pacote multilíngue. */
+    private val multilingue: List<Spec> = listOf(
         Spec("phonon-ptbr-manuela-lu", "Manuela-Lu", "pt", "KgC2Nqnjj48NUiyV", true, "f6b455eec3ad536c2c8b7b2f18a5620cb46ebf7576a040299fce4de6376ad3a3"),
         Spec("phonon-ptbr-isadora", "Isadora", "pt", "CtNvKUUMrx1h56ih", true, "ad6f5ca7df38abbb15b85a09613b14ebd76d70108d5420e6f21486a6a10154c9"),
         Spec("phonon-ptbr-debora", "Débora", "pt", "K8mj96kYHMy8q3Hb", true, "00d4323db427bb68d8b6eed15b1294840e2037bcabc1d6fe6385191efae414b0"),
@@ -82,7 +93,15 @@ internal object PhononVozes {
         Spec("phonon-es-nerea", "Nerea", "es", "EQcQFGkYfMn5YJgx", true, "c419a49606182c98e06c369d0cfb9b66cc0f16bfdbc70490fa7daf2289144986"),
     )
 
-    private val modelo: List<Arquivo> = listOf(
+    /** As 12 vozes pt-BR do multilíngue, com os mesmos hashes e sha256, no pacote só em português. */
+    private val portugues: List<Spec> = multilingue.filter { it.idioma == "pt" }.map {
+        it.copy(voiceId = PREFIXO_PT + it.voiceId.removePrefix(PREFIXO_PT_BR), pacoteId = PACOTE_PT)
+    }
+
+    /** Todas as vozes: as 37 do multilíngue e as 12 do pacote em português, nessa ordem. */
+    val todas: List<Spec> = multilingue + portugues
+
+    private val modeloMultilingue: List<Arquivo> = listOf(
         Arquivo("config.json", "$URL_MODELO/config.json", bytes = 4674L, "e312ab694d5ec1f79ccea520a2eeec989969ce07e9b4189ae7e9ad8e035ef82e"),
         Arquivo("tokenizer.json", "$URL_MODELO/tokenizer.json", bytes = 277749L, "a5e8c6060bf927ed367314f21355148fdf4acff6fadb94e49c86bc7182449433"),
         Arquivo(
@@ -95,18 +114,50 @@ internal object PhononVozes {
         ),
     )
 
-    /** Arquivos do pacote: o modelo e as vozes. */
-    val arquivos: List<Arquivo> = modelo + todas.map {
-        Arquivo("voices/${it.hashId}.safetensors", "$URL_VOZES/${it.hashId}.safetensors", it.bytes, it.sha256)
-    }
+    private val modeloPt: List<Arquivo> = listOf(
+        Arquivo("config.json", "$URL_MODELO_PT/config.json", bytes = 4634L, "010ea22cfd3857492587e8e73d4f94d01b410b6d3ce4b3245751086d527bb287"),
+        Arquivo("tokenizer.json", "$URL_MODELO_PT/tokenizer.json", bytes = 279034L, "3621ef39ec37357fbcf6b90cc138332917a05680c51a464a59e17570618cb306"),
+        Arquivo(
+            "model.q8.gguf", "$URL_MODELO_PT/model.q8.gguf", bytes = 74553568L,
+            "e1ab3d6a1a6835ab73ac1fc1b326c9a8238292c101d2050296413ab30dba7681",
+        ),
+        Arquivo(
+            "default-voice.safetensors", "$URL_MODELO_PT/default-voice.safetensors", BYTES_VOZ,
+            "842930df459e1d636cdd3414cd60ab2631ebfdff29460a922415e506b1cc5ed1",
+        ),
+    )
 
-    val bytesDoPacote: Long = arquivos.sumOf { it.bytes }
+    /** Arquivos do modelo de cada pacote (sem as vozes). */
+    private val modelos: Map<String, List<Arquivo>> = mapOf(PACOTE_ID to modeloMultilingue, PACOTE_PT to modeloPt)
+
+    /** Pasta de cada pacote, dentro de filesDir. */
+    private val pastas: Map<String, String> = mapOf(PACOTE_ID to "phonon/40m", PACOTE_PT to "phonon/40m-pt")
+
+    private fun arquivoDaVoz(spec: Spec): Arquivo =
+        Arquivo("voices/${spec.hashId}.safetensors", "$URL_VOZES/${spec.hashId}.safetensors", spec.bytes, spec.sha256)
+
+    /** Arquivos do pacote: o modelo dele e o arquivo de cada voz que ele traz. */
+    fun arquivos(pacoteId: String): List<Arquivo> =
+        modelos.getValue(pacoteId) + doPacote(pacoteId).map { arquivoDaVoz(it) }
+
+    fun bytesDoPacote(pacoteId: String): Long = arquivos(pacoteId).sumOf { it.bytes }
+
+    /** Pasta do pacote relativa a filesDir: "phonon/40m" ou "phonon/40m-pt". */
+    fun pastaLocal(pacoteId: String): String = pastas.getValue(pacoteId)
+
+    /** Revisão do cache de áudio da voz: o pacote em português tem a sua. */
+    fun revisaoCache(voiceId: String): String =
+        if (ehPacotePt(voiceId)) REVISAO_CACHE_PT else REVISAO_CACHE
+
+    fun doPacote(pacoteId: String): List<Spec> = todas.filter { it.pacoteId == pacoteId }
 
     fun ehPhonon(voiceId: String): Boolean = voiceId.startsWith(PREFIXO)
 
+    /** Verdadeiro para as vozes do pacote só em português (rótulo "Phonon PT" na UI). */
+    fun ehPacotePt(voiceId: String): Boolean = spec(voiceId)?.pacoteId == PACOTE_PT
+
     fun spec(voiceId: String): Spec? = todas.firstOrNull { it.voiceId == voiceId }
 
-    /** Arquivos que a voz precisa para falar: o modelo e o arquivo dela. */
-    fun arquivosDaVoz(spec: Spec): List<Arquivo> =
-        modelo + arquivos.first { it.caminho == "voices/${spec.hashId}.safetensors" }
+    /** Arquivos que a voz precisa para falar: o modelo do pacote dela e o arquivo da voz. */
+    fun arquivosDaVoz(spec: Spec): List<Arquivo> = modelos.getValue(spec.pacoteId) + arquivoDaVoz(spec)
 }

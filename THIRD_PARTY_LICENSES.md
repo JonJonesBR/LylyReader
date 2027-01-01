@@ -243,3 +243,10 @@ que importa.
   receita/financiamento anual abaixo de US$ 1.000.000; acima desse limite, exige licença comercial da
   Neuphonic. Quem redistribuir o app sem a integração NeuTTS pode remover a permissão adicional de
   `COPYING.EXCEPTION`.
+
+## Phonon 40M (Gradium): modelos e vozes
+
+Os modelos Phonon 40M são licenciados sob CC BY-NC 4.0, só uso não comercial. São dois pacotes, baixados do
+repositório do LylyReader no Hugging Face: o multilíngue (origem https://huggingface.co/gradium/phonon-40m-multilingual)
+e o só em português (origem https://huggingface.co/gradium/phonon-40m-pt). As vozes são da Gradium, sob
+Apache-2.0 (https://huggingface.co/gradium/phonon-voices). Copyright (c) Gradium.

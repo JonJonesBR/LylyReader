@@ -267,6 +267,7 @@
         <item>Paradee-8M pt-BR (Dora and Alex voices) — model distilled from Kokoro-82M (Apache-2.0). Copyright (c) eraldohug and Sahil Mahendrakar. https://huggingface.co/eraldohug/Paradee-8M-PtBr</item>
         <item>Paradee-8M v1.3 (Heart, Isabella, Puck, Fable and Spanish Alex voices) — multilingual model distilled from Kokoro-82M (Apache-2.0). Copyright (c) Sahil Mahendrakar. https://huggingface.co/sahilmahendrakar/Paradee-8M-v1.3</item>
         <item>Phonon 40M multilingual (voices from Gradium) — licensed CC BY-NC 4.0, non-commercial use only. https://huggingface.co/gradium/phonon-40m-multilingual</item>
+        <item>Phonon 40M PT (Portuguese only, voices from Gradium) — licensed CC BY-NC 4.0, non-commercial use only. https://huggingface.co/gradium/phonon-40m-pt</item>
         <item>Phonon voice embeddings (Apache-2.0). Copyright (c) Gradium. https://huggingface.co/gradium/phonon-voices</item>
         <item>espeak-ng 1.52.0 — text-to-phoneme conversion for Paradee (GPL-3.0 or later). Copyright (c) Reece H. Dunn and contributors. https://github.com/espeak-ng/espeak-ng</item>
         <item>sherpa-onnx — offline speech runtime (Apache-2.0). Copyright (c) k2-fsa / Xiaomi.</item>
@@ -1813,7 +1814,7 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="aj_motor_desc_kokoro">Lightweight, fast voices (Paradee and Piper) in Portuguese, English and Spanish. Downloads a pack starting at %1$d MB the first time.</string>
     <string name="aj_motor_desc_pocket">Expressive voice in Portuguese, English and Spanish; can clone a voice. Downloads %1$d MB per language the first time.</string>
     <string name="aj_motor_nome_phonon">Phonon</string>
-    <string name="aj_motor_desc_phonon">Best voices currently for guided reading and audiobooks: 37 natural voices in Portuguese, English and Spanish. Free for non-commercial use. Downloads about 84 MB the first time.</string>
+    <string name="aj_motor_desc_phonon">Best voices currently for guided reading and audiobooks: 49 natural voices in Portuguese, English and Spanish: 37 in the multilingual pack (about 84 MB) and 12 in the Portuguese-only pack (about 78 MB). Free for non-commercial use.</string>
     <string name="aj_motor_nome_zonos">ZONOS3-Mini</string>
     <string name="aj_motor_desc_zonos">The most natural offline voices in the app: 22 voices in Portuguese, English and Spanish. Ideal for audiobooks; in guided reading, a mid-range phone may pause between sentences. Downloads about 1.1 GB on first use and takes up 860 MB.</string>
     <string name="zonos_incompativel">ZONOS3-Mini needs a more powerful phone (ARMv8.2 processor and 6 GB of memory).</string>
