@@ -35,23 +35,10 @@ class OpenAiCompatibleTtsEngine {
         private const val SPEED_MAX = 4.0f
         private const val BUFFER_COPIA_BYTES = 32 * 1024
         private const val TAMANHO_HASH_CACHE = 8
-        private const val OCTETOS_IPV4 = 4
-        private const val OCTETO_MAX = 255
-        private const val PRIVADO_10 = 10
-        private const val LOOPBACK_127 = 127
-        private const val PRIVADO_172 = 172
-        private const val PRIVADO_172_MIN = 16
-        private const val PRIVADO_172_MAX = 31
-        private const val PRIVADO_192 = 192
-        private const val PRIVADO_192_SEG = 168
-        private const val CGNAT_100 = 100
-        private const val CGNAT_100_MIN = 64
-        private const val CGNAT_100_MAX = 127
         private const val SUFIXO_AUDIO_SPEECH = "/audio/speech"
         private const val SUFIXO_V1_SPEECH = "/v1/audio/speech"
         private const val ERRO_HTTP_400 = 400
         private const val ERRO_HTTP_422 = 422
-        private const val MAX_INSTRUCOES_RECUSADAS = 64
 
         const val PREFIXO_VOZ = "openai-"
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
@@ -63,7 +50,6 @@ class OpenAiCompatibleTtsEngine {
         private val sha256PorThread = object : ThreadLocal<MessageDigest>() {
             override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
         }
-        private val instrucoesRecusadas: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /** Velocidade enviada à API para o [ritmo] do app (em %), no intervalo 0.25–4.0 da spec OpenAI. */
         fun velocidade(ritmo: Int): Float = (ritmo / RITMO_BASE).coerceIn(SPEED_MIN, SPEED_MAX)
@@ -126,22 +112,6 @@ class OpenAiCompatibleTtsEngine {
             return ehLocal || ehIpv4Privado(limpo)
         }
 
-        private fun ehIpv4Privado(host: String): Boolean {
-            val partes = host.split('.')
-            if (partes.size != OCTETOS_IPV4) return false
-            val octetos = partes.map { it.toIntOrNull() ?: -1 }
-            val valido = octetos.all { it in 0..OCTETO_MAX }
-            val a = octetos[0]
-            val b = octetos[1]
-            return valido && (
-                a == PRIVADO_10 ||
-                    a == LOOPBACK_127 ||
-                    (a == PRIVADO_192 && b == PRIVADO_192_SEG) ||
-                    (a == PRIVADO_172 && b in PRIVADO_172_MIN..PRIVADO_172_MAX) ||
-                    (a == CGNAT_100 && b in CGNAT_100_MIN..CGNAT_100_MAX)
-                )
-        }
-
         /** Extrai nomes de vozes personalizadas informados em Ajustes (separados por vírgula ou quebra de linha). */
         fun parseVozesPersonalizadas(raw: String): List<String> =
             raw.split(SEPARADORES_VOZ)
@@ -177,21 +147,6 @@ class OpenAiCompatibleTtsEngine {
 
         internal fun deveRepetirSemInstrucoes(codigoHttp: Int, tinhaInstrucoes: Boolean): Boolean =
             tinhaInstrucoes && (codigoHttp == ERRO_HTTP_400 || codigoHttp == ERRO_HTTP_422)
-
-        internal fun chaveInstrucoes(endpoint: String, modelo: String): String = "$endpoint|$modelo"
-
-        internal fun registrarInstrucoesRecusadas(endpoint: String, modelo: String) {
-            if (instrucoesRecusadas.size < MAX_INSTRUCOES_RECUSADAS) {
-                instrucoesRecusadas.add(chaveInstrucoes(endpoint, modelo))
-            }
-        }
-
-        internal fun instrucoesJaRecusadas(endpoint: String, modelo: String): Boolean =
-            chaveInstrucoes(endpoint, modelo) in instrucoesRecusadas
-
-        internal fun limparInstrucoesRecusadas() {
-            instrucoesRecusadas.clear()
-        }
     }
 
     private class ErroHttp(val codigo: Int, mensagem: String) : IOException(mensagem)
@@ -210,7 +165,7 @@ class OpenAiCompatibleTtsEngine {
         val modelo = config.model.trim().ifBlank { DEFAULT_MODEL }
         val instrucoes = config.instructions.trim()
         val apiKey = config.apiKey.trim()
-        val enviarInstrucoes = instrucoes.isNotEmpty() && !instrucoesJaRecusadas(endpoint, modelo)
+        val enviarInstrucoes = instrucoes.isNotEmpty() && !instrucoesOpenAiJaRecusadas(endpoint, modelo)
         try {
             val corpo = montarCorpoJson(texto, vozReal, modelo, ritmo, if (enviarInstrucoes) instrucoes else "")
             enviarPedido(endpoint, apiKey, corpo, outFile)
@@ -218,7 +173,7 @@ class OpenAiCompatibleTtsEngine {
             if (!deveRepetirSemInstrucoes(e.codigo, enviarInstrucoes)) throw e
             val corpoSemInstrucoes = montarCorpoJson(texto, vozReal, modelo, ritmo, "")
             enviarPedido(endpoint, apiKey, corpoSemInstrucoes, outFile)
-            registrarInstrucoesRecusadas(endpoint, modelo)
+            registrarInstrucoesOpenAiRecusadas(endpoint, modelo)
         }
         Result.success(Unit)
     } catch (e: Exception) {
@@ -272,4 +227,49 @@ class OpenAiCompatibleTtsEngine {
             throw IOException("openai retornou audio vazio")
         }
     }
+}
+
+private const val OCTETOS_IPV4 = 4
+private const val OCTETO_MAX = 255
+private const val PRIVADO_10 = 10
+private const val LOOPBACK_127 = 127
+private const val PRIVADO_172 = 172
+private const val PRIVADO_172_MIN = 16
+private const val PRIVADO_172_MAX = 31
+private const val PRIVADO_192 = 192
+private const val PRIVADO_192_SEG = 168
+private const val CGNAT_100 = 100
+private const val CGNAT_100_MIN = 64
+private const val CGNAT_100_MAX = 127
+private const val MAX_INSTRUCOES_RECUSADAS = 64
+
+private val instrucoesOpenAiRecusadas: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+private fun ehIpv4Privado(host: String): Boolean {
+    val partes = host.split('.')
+    if (partes.size != OCTETOS_IPV4) return false
+    val octetos = partes.map { it.toIntOrNull() ?: -1 }
+    val valido = octetos.all { it in 0..OCTETO_MAX }
+    val a = octetos[0]
+    val b = octetos[1]
+    return valido && (
+        a == PRIVADO_10 ||
+            a == LOOPBACK_127 ||
+            (a == PRIVADO_192 && b == PRIVADO_192_SEG) ||
+            (a == PRIVADO_172 && b in PRIVADO_172_MIN..PRIVADO_172_MAX) ||
+            (a == CGNAT_100 && b in CGNAT_100_MIN..CGNAT_100_MAX)
+        )
+}
+
+internal fun registrarInstrucoesOpenAiRecusadas(endpoint: String, modelo: String) {
+    if (instrucoesOpenAiRecusadas.size < MAX_INSTRUCOES_RECUSADAS) {
+        instrucoesOpenAiRecusadas.add("$endpoint|$modelo")
+    }
+}
+
+internal fun instrucoesOpenAiJaRecusadas(endpoint: String, modelo: String): Boolean =
+    "$endpoint|$modelo" in instrucoesOpenAiRecusadas
+
+internal fun limparInstrucoesOpenAiRecusadas() {
+    instrucoesOpenAiRecusadas.clear()
 }

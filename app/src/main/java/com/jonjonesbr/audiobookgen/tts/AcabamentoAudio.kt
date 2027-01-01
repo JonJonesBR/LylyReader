@@ -12,6 +12,15 @@ import kotlin.math.sqrt
 
 private const val BYTES_POR_AMOSTRA = 2
 private const val TAMANHO_CABECALHO = 44
+private const val BLOCO_PCM_BYTES = 64 * 1024
+private const val BITS = 16
+private const val FORMATO_PCM: Short = 1
+private const val TAMANHO_FMT = 16
+private const val RIFF_SEM_DADOS = 36
+private val RIFF_BYTES = "RIFF".toByteArray(Charsets.US_ASCII)
+private val WAVE_BYTES = "WAVE".toByteArray(Charsets.US_ASCII)
+private val FMT_BYTES = "fmt ".toByteArray(Charsets.US_ASCII)
+private val DATA_BYTES = "data".toByteArray(Charsets.US_ASCII)
 
 /**
  * "Acabamento do áudio": na leitura guiada é sempre ligado; na conversão segue a preferência.
@@ -52,16 +61,7 @@ object AcabamentoAudio {
     /** Rampa nas bordas do corte: cortar no meio de um som deixava um estalo. */
     private const val RAMPA_MS = 5
     internal const val MS_POR_SEGUNDO = 1_000
-    private const val BLOCO_PCM_BYTES = 64 * 1024
-    private const val BITS = 16
-    private const val FORMATO_PCM: Short = 1
-    private const val TAMANHO_FMT = 16
-    private const val RIFF_SEM_DADOS = 36
     private const val TOLERANCIA_GANHO = 1e-4
-    private val RIFF_BYTES = "RIFF".toByteArray(Charsets.US_ASCII)
-    private val WAVE_BYTES = "WAVE".toByteArray(Charsets.US_ASCII)
-    private val FMT_BYTES = "fmt ".toByteArray(Charsets.US_ASCII)
-    private val DATA_BYTES = "data".toByteArray(Charsets.US_ASCII)
 
     /** Na leitura guiada o acabamento é sempre ligado (padrão fixo; o Ajustes deixou de oferecer a escolha). */
     fun modoNaLeitura(): Modo = Modo.COMPLETO
@@ -107,22 +107,6 @@ object AcabamentoAudio {
     internal fun aparar(amostras: ShortArray, canais: Int, taxa: Int): ShortArray =
         amostras.copyOf().let { it.sliceArray(faixaComRampas(it, canais, taxa)) }
 
-    private fun picoAbsoluto(amostras: ShortArray): Int {
-        var pico = 0
-        for (i in amostras.indices) {
-            val a = abs(amostras[i].toInt())
-            if (a > pico) pico = a
-        }
-        return pico
-    }
-
-    private fun primeiroAcima(amostras: ShortArray, limiar: Int): Int {
-        for (i in amostras.indices) {
-            if (abs(amostras[i].toInt()) > limiar) return i
-        }
-        return -1
-    }
-
     /** Tira o silêncio das bordas e aplica rampas nas extremidades da faixa mantida. */
     private fun faixaComRampas(amostras: ShortArray, canais: Int, taxa: Int): IntRange {
         val limiar = maxOf(LIMIAR_SILENCIO_MIN, picoAbsoluto(amostras) / FRACAO_DO_PICO)
@@ -143,21 +127,6 @@ object AcabamentoAudio {
             val faixa = inicio until fim
             aplicarRampas(amostras, faixa, canais, taxa * RAMPA_MS / MS_POR_SEGUNDO)
             faixa
-        }
-    }
-
-    /** Sobe de 0 nos primeiros [quadros] quadros e desce a 0 nos últimos. */
-    private fun aplicarRampas(amostras: ShortArray, faixa: IntRange, canais: Int, quadros: Int) {
-        val total = (faixa.last - faixa.first + 1) / canais
-        val n = minOf(quadros, total / 2)
-        for (q in 0 until n) {
-            val ganho = q.toDouble() / n
-            for (c in 0 until canais) {
-                val ini = faixa.first + q * canais + c
-                val fim = faixa.first + (total - 1 - q) * canais + c
-                amostras[ini] = (amostras[ini] * ganho).toInt().toShort()
-                amostras[fim] = (amostras[fim] * ganho).toInt().toShort()
-            }
         }
     }
 
@@ -182,58 +151,89 @@ object AcabamentoAudio {
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
+}
 
-    // A análise precisa das amostras, mas a conversão little-endian só precisa de um bloco por vez.
-    private data class AudioPcm(val amostras: ShortArray, val canais: Int, val taxa: Int, val buffer: ByteBuffer)
+// A análise precisa das amostras, mas a conversão little-endian só precisa de um bloco por vez.
+private data class AudioPcm(val amostras: ShortArray, val canais: Int, val taxa: Int, val buffer: ByteBuffer)
 
-    private fun lerPcm(arquivo: File): AudioPcm? =
-        RandomAccessFile(arquivo, "r").use { raf ->
-            val cab = lerCabecalhoWav(raf)?.takeIf { it.comprimivel } ?: return null
-            require(cab.tamanhoDados <= Int.MAX_VALUE - RIFF_SEM_DADOS)
-            val dados = cab.tamanhoDados.toInt()
-            val amostras = ShortArray(dados / BYTES_POR_AMOSTRA)
-            val buffer = ByteBuffer.allocate(TAMANHO_CABECALHO + minOf(dados, BLOCO_PCM_BYTES))
-                .order(ByteOrder.LITTLE_ENDIAN)
-            buffer.position(TAMANHO_CABECALHO)
-            val pcm = buffer.asShortBuffer()
-            raf.seek(cab.offsetDados)
-            var inicio = 0
-            while (inicio < amostras.size) {
-                val n = minOf(amostras.size - inicio, pcm.capacity())
-                raf.readFully(buffer.array(), TAMANHO_CABECALHO, n * BYTES_POR_AMOSTRA)
-                pcm.rewind()
-                pcm.get(amostras, inicio, n)
-                inicio += n
-            }
-            AudioPcm(amostras, cab.canais, cab.taxa, buffer)
+private fun picoAbsoluto(amostras: ShortArray): Int {
+    var pico = 0
+    for (i in amostras.indices) {
+        val a = abs(amostras[i].toInt())
+        if (a > pico) pico = a
+    }
+    return pico
+}
+
+private fun primeiroAcima(amostras: ShortArray, limiar: Int): Int {
+    for (i in amostras.indices) {
+        if (abs(amostras[i].toInt()) > limiar) return i
+    }
+    return -1
+}
+
+/** Sobe de 0 nos primeiros [quadros] quadros e desce a 0 nos últimos. */
+private fun aplicarRampas(amostras: ShortArray, faixa: IntRange, canais: Int, quadros: Int) {
+    val total = (faixa.last - faixa.first + 1) / canais
+    val n = minOf(quadros, total / 2)
+    for (q in 0 until n) {
+        val ganho = q.toDouble() / n
+        for (c in 0 until canais) {
+            val ini = faixa.first + q * canais + c
+            val fim = faixa.first + (total - 1 - q) * canais + c
+            amostras[ini] = (amostras[ini] * ganho).toInt().toShort()
+            amostras[fim] = (amostras[fim] * ganho).toInt().toShort()
         }
+    }
+}
 
-    private fun gravarPcm(arquivo: File, audio: AudioPcm, faixa: IntRange, atomico: Boolean) {
-        val (amostras, canais, taxa) = audio
-        val buffer = audio.buffer
-        val dados = (faixa.last - faixa.first + 1) * BYTES_POR_AMOSTRA
-        buffer.rewind()
-        buffer.put(RIFF_BYTES).putInt(RIFF_SEM_DADOS + dados)
-        buffer.put(WAVE_BYTES)
-        buffer.put(FMT_BYTES).putInt(TAMANHO_FMT)
-        buffer.putShort(FORMATO_PCM).putShort(canais.toShort()).putInt(taxa)
-        buffer.putInt(taxa * canais * BYTES_POR_AMOSTRA).putShort((canais * BYTES_POR_AMOSTRA).toShort())
-        buffer.putShort(BITS.toShort())
-        buffer.put(DATA_BYTES).putInt(dados)
+private fun lerPcm(arquivo: File): AudioPcm? =
+    RandomAccessFile(arquivo, "r").use { raf ->
+        val cab = lerCabecalhoWav(raf)?.takeIf { it.comprimivel } ?: return null
+        require(cab.tamanhoDados <= Int.MAX_VALUE - RIFF_SEM_DADOS)
+        val dados = cab.tamanhoDados.toInt()
+        val amostras = ShortArray(dados / BYTES_POR_AMOSTRA)
+        val buffer = ByteBuffer.allocate(TAMANHO_CABECALHO + minOf(dados, BLOCO_PCM_BYTES))
+            .order(ByteOrder.LITTLE_ENDIAN)
+        buffer.position(TAMANHO_CABECALHO)
         val pcm = buffer.asShortBuffer()
-        if (!atomico) {
-            escreverAmostras(arquivo, buffer, pcm, amostras, faixa)
-            return
+        raf.seek(cab.offsetDados)
+        var inicio = 0
+        while (inicio < amostras.size) {
+            val n = minOf(amostras.size - inicio, pcm.capacity())
+            raf.readFully(buffer.array(), TAMANHO_CABECALHO, n * BYTES_POR_AMOSTRA)
+            pcm.rewind()
+            pcm.get(amostras, inicio, n)
+            inicio += n
         }
-        val temporario = File(arquivo.parentFile, arquivo.name + ".acab")
-        var publicado = false
-        try {
-            escreverAmostras(temporario, buffer, pcm, amostras, faixa)
-            publicado = temporario.renameTo(arquivo)
-            if (!publicado) temporario.copyTo(arquivo, overwrite = true)
-        } finally {
-            if (!publicado) temporario.delete()
-        }
+        AudioPcm(amostras, cab.canais, cab.taxa, buffer)
+    }
+
+private fun gravarPcm(arquivo: File, audio: AudioPcm, faixa: IntRange, atomico: Boolean) {
+    val (amostras, canais, taxa) = audio
+    val buffer = audio.buffer
+    val dados = (faixa.last - faixa.first + 1) * BYTES_POR_AMOSTRA
+    buffer.rewind()
+    buffer.put(RIFF_BYTES).putInt(RIFF_SEM_DADOS + dados)
+    buffer.put(WAVE_BYTES)
+    buffer.put(FMT_BYTES).putInt(TAMANHO_FMT)
+    buffer.putShort(FORMATO_PCM).putShort(canais.toShort()).putInt(taxa)
+    buffer.putInt(taxa * canais * BYTES_POR_AMOSTRA).putShort((canais * BYTES_POR_AMOSTRA).toShort())
+    buffer.putShort(BITS.toShort())
+    buffer.put(DATA_BYTES).putInt(dados)
+    val pcm = buffer.asShortBuffer()
+    if (!atomico) {
+        escreverAmostras(arquivo, buffer, pcm, amostras, faixa)
+        return
+    }
+    val temporario = File(arquivo.parentFile, arquivo.name + ".acab")
+    var publicado = false
+    try {
+        escreverAmostras(temporario, buffer, pcm, amostras, faixa)
+        publicado = temporario.renameTo(arquivo)
+        if (!publicado) temporario.copyTo(arquivo, overwrite = true)
+    } finally {
+        if (!publicado) temporario.delete()
     }
 }
 

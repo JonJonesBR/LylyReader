@@ -15,7 +15,7 @@ class OpenAiCompatibleTtsEngineTest {
     @After
     fun limparEstadoCompartilhado() {
         VoiceCatalog.atualizarVozesOpenAi("")
-        OpenAiCompatibleTtsEngine.limparInstrucoesRecusadas()
+        limparInstrucoesOpenAiRecusadas()
     }
 
     @Test
@@ -178,11 +178,11 @@ class OpenAiCompatibleTtsEngineTest {
     fun `memoriza combinacao endpoint e modelo que recusou instructions`() {
         val endpoint = "http://localhost:8880/v1/audio/speech"
         val modelo = "kokoro"
-        assertFalse(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, modelo))
+        assertFalse(instrucoesOpenAiJaRecusadas(endpoint, modelo))
 
-        OpenAiCompatibleTtsEngine.registrarInstrucoesRecusadas(endpoint, modelo)
+        registrarInstrucoesOpenAiRecusadas(endpoint, modelo)
 
-        assertTrue(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, modelo))
-        assertFalse(OpenAiCompatibleTtsEngine.instrucoesJaRecusadas(endpoint, "outro-modelo"))
+        assertTrue(instrucoesOpenAiJaRecusadas(endpoint, modelo))
+        assertFalse(instrucoesOpenAiJaRecusadas(endpoint, "outro-modelo"))
     }
 }
