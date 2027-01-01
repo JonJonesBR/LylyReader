@@ -49,7 +49,7 @@ internal class PreparoDeCapitulo(
         private const val MAX_FALHAS_PRERENDER = 5
 
         /** Motor mais lento que a fala: o preparo só anda com a leitura parada (rb-25). */
-        internal const val MOTOR_LENTO_PREPARO = "kokoro"
+        internal fun motorLentoNoPreparo(motor: String): Boolean = motor == "kokoro" || motor == "zonos"
     }
 
     private var preRenderJob: Job? = null
@@ -114,7 +114,7 @@ internal class PreparoDeCapitulo(
         titulo: String
     ) {
         if (ativo() || unidades.isEmpty()) return
-        val lento = motorEfetivo == MOTOR_LENTO_PREPARO
+        val lento = motorLentoNoPreparo(motorEfetivo)
         val paragrafosDasUnidades = unidades.map { it.first }
 
         PreRenderBridge.state.value = PreRenderState(0, unidades.size, titulo)

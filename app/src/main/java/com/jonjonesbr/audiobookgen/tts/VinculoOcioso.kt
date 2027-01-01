@@ -102,6 +102,7 @@ internal object ProcessosDeSintese {
         TinyVocaProcessClient,
         PhononProcessClient,
         MossProcessClient,
+        ZonosProcessClient,
         NeuTtsProcessClient,
         KittenProcessClient
     )

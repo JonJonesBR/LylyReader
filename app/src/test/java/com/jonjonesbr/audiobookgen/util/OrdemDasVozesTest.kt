@@ -133,4 +133,31 @@ class OrdemDasVozesTest {
         assertNull(OrdemDasVozes.perfilRecomendado(voz("supertonic-v3-f1", motor = "onnx")))
         assertNull(OrdemDasVozes.perfilRecomendado(voz("phonon-ptbr-isadora", motor = "phonon")))
     }
+
+    @Test fun perfilPremiumEhDoZonosEMarcaAsSeisVozesMaisNaturais() {
+        assertEquals(
+            PerfilRecomendacao.PREMIUM,
+            OrdemDasVozes.perfilRecomendado(voz("zonos3-pt-leonor", motor = "zonos"))
+        )
+        assertEquals(
+            PerfilRecomendacao.PREMIUM,
+            OrdemDasVozes.perfilRecomendado(voz("zonos3-es-rodrigo", idioma = "es-ES", motor = "zonos"))
+        )
+        assertNull(OrdemDasVozes.perfilRecomendado(voz("zonos3-pt-elisa", motor = "zonos")))
+    }
+
+    @Test fun premiumFicaDepoisDasOutrasRecomendadasMesmoQuandoJaBaixado() {
+        val vozes = listOf(
+            voz("zonos3-pt-leonor", motor = "zonos"),
+            voz("phonon-ptbr-manuela-lu", motor = "phonon"),
+            voz("moss-ptbr-iasmin", motor = "moss")
+        )
+
+        val secoes = OrdemDasVozes.emSecoes(vozes, emptySet(), { false }) { it.id == "zonos3-pt-leonor" }
+
+        assertEquals(
+            listOf("phonon-ptbr-manuela-lu", "moss-ptbr-iasmin", "zonos3-pt-leonor"),
+            ids(secoes.single { it.secao == SecaoDaVoz.RECOMENDADAS }.vozes)
+        )
+    }
 }

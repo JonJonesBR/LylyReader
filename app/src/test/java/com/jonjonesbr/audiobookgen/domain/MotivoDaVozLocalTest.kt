@@ -1,6 +1,7 @@
 package com.jonjonesbr.audiobookgen.domain
 
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,6 +25,18 @@ class MotivoDaVozLocalTest {
             "write failed: ENOSPC (No space left on device)" to R.string.erro_amigavel_sem_espaco,
         )
         esperado.forEach { (erro, recurso) -> assertEquals(erro, recurso, motivoDaVozLocal(erro)) }
+    }
+
+    @Test
+    fun `celular sem suporte ao ZONOS3 nao vira falta de memoria nos tres idiomas`() {
+        listOf(
+            "O ZONOS3-Mini precisa de um celular mais potente (processador ARMv8.2 e 6 GB de memória).",
+            "ZONOS3-Mini needs a more powerful phone (ARMv8.2 processor and 6 GB of memory).",
+            "ZONOS3-Mini necesita un móvil más potente (procesador ARMv8.2 y 6 GB de memoria).",
+        ).forEach {
+            assertEquals(it, R.string.zonos_incompativel, motivoDaVozLocal(it))
+            assertEquals(it, R.string.zonos_incompativel, TtsErrorMapper.toUserMessageRes(it))
+        }
     }
 
     @Test

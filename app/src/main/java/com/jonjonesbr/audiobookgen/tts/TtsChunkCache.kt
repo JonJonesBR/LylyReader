@@ -71,6 +71,7 @@ object TtsChunkCache {
         voice.startsWith(NeuTtsVozes.PREFIXO) -> NeuTtsVozes.REVISAO_CACHE
         voice == MossVozes.PACOTE_IASMIN -> "moss-ptbr-iasmin-v2"
         voice.startsWith(MossVozes.PREFIXO) -> "moss-ptbr-4voices-ptrefs-v3"
+        voice.startsWith(ZonosVozes.PREFIXO) -> ZonosVozes.REVISAO_CACHE
         else -> revisaoOutrasVozes(voice)
     }
 

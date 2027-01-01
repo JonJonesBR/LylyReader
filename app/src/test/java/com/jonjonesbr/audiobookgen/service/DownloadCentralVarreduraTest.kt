@@ -9,11 +9,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = LeitorTesteApplication::class)
@@ -129,5 +131,20 @@ class DownloadCentralVarreduraTest {
         assertEquals(1, consultas)
         assertFalse(baixou)
         assertEquals(EstadoDownload.PRONTO, DownloadCentral.andamento.value[item.id]?.estado)
+    }
+
+    @Test
+    fun executarGuardaACausaDoErroParaQuemEsperaODownload() = runBlocking {
+        val item = registrarLivro("erro-1")
+        DownloadCentral.livroExistePorChave = { _, _ -> false }
+        DownloadCentral.definirEstadoParaTeste(item.id, AndamentoDownload(EstadoDownload.BAIXANDO))
+        val falha = IOException("sem espaço")
+
+        DownloadCentral.executar(ctx, item) { _, _ -> throw falha }
+
+        val andamento = DownloadCentral.andamento.value[item.id]
+        assertEquals(EstadoDownload.ERRO, andamento?.estado)
+        assertEquals("sem espaço", andamento?.erro)
+        assertSame(falha, andamento?.causa)
     }
 }

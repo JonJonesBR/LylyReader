@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.domain
 
 import androidx.annotation.StringRes
 import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 
 /**
  * Motivo, no idioma do app, da falha de uma voz do aparelho (pacote baixado ou motor do Android). Nunca fala de
@@ -12,6 +13,7 @@ internal fun motivoDaVozLocal(erro: String?): Int {
     val r = erro.orEmpty().lowercase()
     fun tem(vararg termos: String) = termos.any { it in r }
     return when {
+        TtsErrorMapper.ehZonosIncompativel(r) -> R.string.zonos_incompativel
         tem("clonagem") -> R.string.clone_prep_needed
         tem("baixe ", "não baixado", "nao baixado", "modelo ausente") -> R.string.erro_tts_offline_nao_baixada
         tem("no space left", "enospc") -> R.string.erro_amigavel_sem_espaco

@@ -18,6 +18,7 @@ import com.jonjonesbr.audiobookgen.data.SecurePreferences
 import com.jonjonesbr.audiobookgen.domain.PythonEngineUseCase
 import com.jonjonesbr.audiobookgen.tts.AzureSpeechTtsEngine
 import com.jonjonesbr.audiobookgen.tts.OpenAiCompatibleTtsEngine
+import com.jonjonesbr.audiobookgen.tts.ZonosCompatibilidade
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import com.jonjonesbr.audiobookgen.util.mostrarErro
@@ -69,6 +70,10 @@ class AjustesMotorController(
         val motor = appPrefs.motorTts
         val radioId = MOTOR_PARA_RADIO[motor] ?: R.id.radioEdge
         activity.findViewById<android.widget.RadioButton>(radioId).isChecked = true
+        // ZONOS3-Mini só aparece em celular com processador e memória para ele (some, com a descrição, se não).
+        val zonosVisivel = if (ZonosCompatibilidade.suportado) View.VISIBLE else View.GONE
+        activity.findViewById<View>(R.id.radioZonos).visibility = zonosVisivel
+        activity.findViewById<View>(R.id.tvDescZonos).visibility = zonosVisivel
         layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
         etGeminiKey.setText(SecurePreferences.getGeminiKeys(activity))
         layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE
@@ -175,6 +180,7 @@ class AjustesMotorController(
             "phonon" -> "Phonon"
             "moss" -> "MOSS Nano"
             "neutts" -> "NeuTTS Mini 1"
+            "zonos" -> "ZONOS3-Mini"
             "android" -> "Android"
             "elevenlabs" -> "ElevenLabs"
             "openai" -> "OpenAI"
@@ -303,6 +309,7 @@ class AjustesMotorController(
             R.id.radioPhonon to "phonon",
             R.id.radioMoss to "moss",
             R.id.radioNeuTts to "neutts",
+            R.id.radioZonos to "zonos",
             R.id.radioAndroidTts to "android",
             R.id.radioElevenLabs to "elevenlabs",
             R.id.radioOpenAi to "openai",

@@ -11,7 +11,7 @@ import android.net.NetworkCapabilities
  */
 object NetworkStatus {
 
-    private val OFFLINE_ENGINES = setOf("android", "onnx", "kokoro", "pocket", "phonon", "moss", "neutts")
+    private val OFFLINE_ENGINES = setOf("android", "onnx", "kokoro", "pocket", "phonon", "moss", "neutts", "zonos")
 
     fun engineRequiresNetwork(engine: String): Boolean = engine !in OFFLINE_ENGINES
 

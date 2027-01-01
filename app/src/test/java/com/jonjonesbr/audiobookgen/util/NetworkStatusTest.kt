@@ -15,6 +15,11 @@ class NetworkStatusTest {
     }
 
     @Test
+    fun `zonos e offline e nao exige rede`() {
+        assertFalse(NetworkStatus.engineRequiresNetwork("zonos"))
+    }
+
+    @Test
     fun `motores online exigem rede`() {
         assertTrue(NetworkStatus.engineRequiresNetwork("edge"))
         assertTrue(NetworkStatus.engineRequiresNetwork("gemini"))

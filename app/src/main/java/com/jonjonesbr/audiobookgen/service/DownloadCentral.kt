@@ -56,6 +56,8 @@ data class AndamentoDownload(
     /** Bytes em disco quando o pacote está pronto. */
     val ocupadoBytes: Long = 0L,
     val erro: String? = null,
+    /** Exceção que gerou [erro], para quem espera o download mostrar o motivo certo. */
+    val causa: Throwable? = null,
     /** Não pronto e baixar não resolve: string res com o que falta (a tela mostra no lugar do botão Baixar). */
     val bloqueio: Int? = null
 ) {
@@ -420,7 +422,10 @@ object DownloadCentral {
                 val corrente = atual[item.id] ?: AndamentoDownload()
                 // Se o usuário já pausou/cancelou, o erro é só o efeito de ter interrompido.
                 if (corrente.estado != EstadoDownload.BAIXANDO) atual
-                else atual + (item.id to corrente.copy(estado = EstadoDownload.ERRO, erro = e.message ?: e.javaClass.simpleName))
+                else {
+                    val erro = e.message ?: e.javaClass.simpleName
+                    atual + (item.id to corrente.copy(estado = EstadoDownload.ERRO, erro = erro, causa = e))
+                }
             }
         }
         // Sem finally: a fila segue em aoTerminarJob, que também cobre o job cancelado antes de começar.
@@ -524,7 +529,7 @@ object DownloadCentral {
             onProgress(item.nome, a.fracao, a.bytes, a.total)
             when (a.estado) {
                 EstadoDownload.PRONTO -> true
-                EstadoDownload.ERRO -> throw IOException(a.erro ?: "download falhou")
+                EstadoDownload.ERRO -> throw IOException(a.erro ?: "download falhou", a.causa)
                 EstadoDownload.PAUSADO, EstadoDownload.NAO_BAIXADO -> throw CancellationException("download pausado")
                 else -> false
             }

@@ -168,6 +168,21 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
             }
         },
         sintetizar = { ctx, saida -> MossProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
+    ),
+    MotorDeTeste(
+        nome = "Zonos",
+        classe = ZonosSynthService::class.java,
+        cliente = ZonosProcessClient,
+        mensagemMorte = "o processo isolado do ZONOS3-Mini foi encerrado durante a síntese",
+        criarBinder = { s ->
+            object : IZonosSynthService.Stub() {
+                override fun synthesize(
+                    text: String, voiceId: String, outPath: String, paraReproducao: Boolean
+                ): String =
+                    s.resposta()
+            }
+        },
+        sintetizar = { ctx, saida -> ZonosProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
     )
 )
 

@@ -13,6 +13,10 @@ import org.json.JSONException
 
 private const val PROFUNDIDADE_MAXIMA_CAUSAS = 5
 
+/** Falha ao instalar um pacote de voz: [motivo] é o texto da tela e [message], o mesmo motivo com os detalhes. */
+class ErroAoInstalarVoz(@StringRes val motivo: Int, mensagem: String, causa: Throwable? = null) :
+    IOException(mensagem, causa)
+
 /**
  * Converte uma exceção técnica numa mensagem amigável para o usuário (ID de string localizada).
  * O detalhe técnico (e.message) deve ir só para o log, nunca para a tela.
@@ -34,6 +38,7 @@ private fun categoriaDeErro(t: Throwable): Int? {
     val mensagem = t.message.orEmpty()
     return when {
         t is NeuTtsModelManager.ErroAcessoHuggingFace -> erroHuggingFace(t)
+        t is ErroAoInstalarVoz -> t.motivo
         ehErroDeRede(t) -> R.string.erro_amigavel_sem_conexao
         t is IOException && (mensagem.contains("ENOSPC") || mensagem.contains("No space left")) ->
             R.string.erro_amigavel_sem_espaco

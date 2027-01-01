@@ -10,7 +10,7 @@ class UnidadesDaGuiadaTest {
 
     @Test
     fun motoresLocaisDeOracoesUsamOPipeline() {
-        listOf("kokoro", "onnx", "pocket", "phonon", "moss", "neutts").forEach {
+        listOf("kokoro", "onnx", "pocket", "phonon", "moss", "zonos", "neutts").forEach {
             assertTrue(it, usaPipelineDeOracoes(it))
         }
     }

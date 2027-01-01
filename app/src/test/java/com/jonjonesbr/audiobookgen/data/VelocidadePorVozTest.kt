@@ -31,6 +31,7 @@ class VelocidadePorVozTest {
         assertEquals(0.85f, padrao("pocket", "pocket-ptbr-rafael"), 1e-6f)
         assertEquals(0.85f, padrao("phonon", PhononVozes.todas.first().voiceId), 1e-6f)
         assertEquals(0.85f, padrao("edge", "pt-BR-ThalitaMultilingualNeural"), 1e-6f)
+        assertEquals(1.0f, padrao("zonos", "zonos3-pt-leonor"), 1e-6f)
     }
 
     @Test

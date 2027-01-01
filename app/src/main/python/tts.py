@@ -1224,6 +1224,10 @@ def _idioma_local_fixo(voz: str) -> str | None:
         return partes[2] if len(partes) > 2 and partes[2] in ("pt", "es") else "en"
     if voz.startswith("moss-ptbr-"):
         return "pt"
+    if voz.startswith("zonos3-"):
+        # zonos3-<idioma>-<nome>: o idioma é a 2ª parte (pt, en ou es); sem ela, o do livro.
+        partes = voz.split("-")
+        return partes[1] if len(partes) > 1 and partes[1] in _IDIOMAS_DE_VOZ else None
     if voz.startswith("neutts-"):
         # neutts-pt-*, neutts-en-*, neutts-es-*, neutts-clone-<uuid>
         partes = voz.split("-")
@@ -1314,6 +1318,16 @@ def numeros_soltos_para_voz(voz: str) -> bool:
     return voz.startswith(("pocket-", "supertonic-"))
 
 
+# Vozes que leem travessão no início do trecho como ruído ou abrem o áudio com vazio. Única lista da regra:
+# converter_tts_auto e a revisão de normalização (audiobook_android) usam voz_sem_travessoes.
+_PREFIXOS_SEM_TRAVESSOES = ("pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-", "zonos3-")
+
+
+def voz_sem_travessoes(voz: str) -> bool:
+    """Se o texto vai para a voz sem travessões (sem_travessoes=True na normalização)."""
+    return voz.startswith(_PREFIXOS_SEM_TRAVESSOES) or voz in VOZES_PARADEE
+
+
 def motor_da_voz(voz: str) -> str:
     """Motor que converter_tts_auto usa para a voz: android, onnx, elevenlabs, pocket, kokoro,
     openrouter, gemini ou edge (default). Única fonte da classificação por voz."""
@@ -1331,6 +1345,8 @@ def motor_da_voz(voz: str) -> str:
         return "pocket"
     if voz.startswith("moss-ptbr-"):
         return "moss"
+    if voz.startswith("zonos3-"):
+        return "zonos"
     if voz.startswith("neutts-"):
         return "neutts"
     if voz.startswith("phonon-"):
@@ -1372,8 +1388,8 @@ async def converter_tts_auto(
         idioma=idioma_da_fala(voz),
         # Pocket e Supertonic: números soltos por extenso (ver numeros_soltos_para_voz).
         numeros_soltos=numeros_soltos_para_voz(voz),
-        # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper.
-        sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
+        # Travessão/hífen no início abre o áudio com vazio + som avulso no Pocket e no Piper (ver voz_sem_travessoes).
+        sem_travessoes=voz_sem_travessoes(voz),
     )
     motor = motor_da_voz(voz)
 
@@ -1455,6 +1471,17 @@ async def converter_tts_auto(
             return ok
         except Exception as e:
             logger.error(f"Erro na síntese MOSS via ponte Kotlin: {e}")
+            return False
+
+    if motor == "zonos":
+        try:
+            from com.jonjonesbr.audiobookgen.tts import ZonosSynthBridge
+            ok = bool(await asyncio.to_thread(ZonosSynthBridge.synthesize, texto, voz, arquivo_saida))
+            if not ok:
+                logger.warning(f"[TTS] ZONOS3-Mini falhou para '{voz}'. Verifique se o pacote ZONOS3-Mini foi baixado.")
+            return ok
+        except Exception as e:
+            logger.error(f"Erro na síntese ZONOS3-Mini via ponte Kotlin: {e}")
             return False
 
     if motor == "neutts":

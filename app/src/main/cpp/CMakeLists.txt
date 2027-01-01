@@ -220,3 +220,68 @@ target_link_libraries(moss_jni PRIVATE "${ORT_LIBRARY}" sentencepiece-static log
 target_compile_options(moss_jni PRIVATE
     -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_link_options(moss_jni PRIVATE "-Wl,-z,max-page-size=16384")
+
+# ZONOS3-Mini (third_party/zonos3, ver LEIAME.md) sobre o ggml, só na CPU. As rotinas do ggml usam dotprod e fp16 do
+# ARMv8.2; o app pergunta a ZonosJni.supported() antes de oferecer o motor. Fora do arm64-v8a só essa pergunta existe.
+add_library(zonos_jni SHARED "zonos_jni.cpp")
+target_link_options(zonos_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    FetchContent_Declare(
+        ggml
+        URL https://github.com/ggml-org/ggml/archive/a05c9922613c6a2230dbb1d0de679519ecafb4f0.tar.gz
+        URL_HASH SHA256=c36f8ae9c99cf933839aff890db7af1ae73baf8d2b34d6cfb7b4c4b030b1be9e
+    )
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp
+        URL_HASH SHA256=9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
+        DOWNLOAD_NO_EXTRACT TRUE
+    )
+    FetchContent_GetProperties(ggml)
+    if(NOT ggml_POPULATED)
+        FetchContent_Populate(ggml)
+        set(BUILD_SHARED_LIBS OFF)
+        set(GGML_NATIVE OFF)
+        set(GGML_OPENMP OFF)
+        set(GGML_CCACHE OFF)
+        set(GGML_BUILD_TESTS OFF)
+        set(GGML_BUILD_EXAMPLES OFF)
+        set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16")
+        add_subdirectory("${ggml_SOURCE_DIR}" "${ggml_BINARY_DIR}" EXCLUDE_FROM_ALL)
+        # -O3 também no Debug: sem otimização, o APK de teste falaria muitas vezes mais devagar que o publicado.
+        foreach(alvo ggml ggml-base ggml-cpu)
+            target_compile_options(${alvo} PRIVATE -O3)
+        endforeach()
+    endif()
+    FetchContent_GetProperties(nlohmann_json)
+    if(NOT nlohmann_json_POPULATED)
+        FetchContent_Populate(nlohmann_json)
+    endif()
+
+    # Os registros JSON do projeto original entram na biblioteca como vetores de bytes.
+    set(ZONOS3_ROOT "${CMAKE_CURRENT_LIST_DIR}/third_party/zonos3")
+    set(ZONOS3_REGISTROS "${CMAKE_CURRENT_BINARY_DIR}/zonos3")
+    foreach(registro generation short_text)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ZONOS3_ROOT}/registros/${registro}.json")
+        file(READ "${ZONOS3_ROOT}/registros/${registro}.json" hex HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
+        set(simbolo "zonos3_${registro}_json")
+        string(REPLACE "_" "-" cabecalho "${simbolo}.h")
+        file(WRITE "${ZONOS3_REGISTROS}/${cabecalho}"
+            "#include <cstddef>\nstatic const unsigned char ${simbolo}[] = {${hex}};\n"
+            "static const size_t ${simbolo}_len = sizeof(${simbolo});\n")
+    endforeach()
+
+    file(GLOB ZONOS3_FONTES CONFIGURE_DEPENDS "${ZONOS3_ROOT}/src/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/zonos/*.cpp")
+    target_sources(zonos_jni PRIVATE ${ZONOS3_FONTES})
+    target_include_directories(zonos_jni PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/zonos"
+        "${ZONOS3_ROOT}"
+        "${ZONOS3_ROOT}/src"
+        "${ZONOS3_REGISTROS}"
+        "${nlohmann_json_SOURCE_DIR}"
+        "${ggml_SOURCE_DIR}/src")
+    target_link_libraries(zonos_jni PRIVATE ggml log)
+    target_compile_options(zonos_jni PRIVATE
+        -fvisibility=hidden -fvisibility-inlines-hidden -O3 -fno-math-errno)
+endif()

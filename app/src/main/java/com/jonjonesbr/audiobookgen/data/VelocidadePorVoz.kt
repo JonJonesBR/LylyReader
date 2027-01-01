@@ -21,6 +21,7 @@ object VelocidadePorVoz {
     const val POCKET = "pocket"
     const val PHONON = "phonon"
     const val MOSS = "moss"
+    const val ZONOS = "zonos"
     const val NEUTTS = "neutts"
     const val EDGE = "edge"
 
@@ -43,6 +44,7 @@ object VelocidadePorVoz {
         POCKET to LENTA,
         PHONON to LENTA,
         MOSS to LENTA,
+        ZONOS to NORMAL,
         NEUTTS to NORMAL,
         EDGE to LENTA,
     )
@@ -51,6 +53,7 @@ object VelocidadePorVoz {
         POCKET to POCKET,
         PHONON to PHONON,
         MOSS to MOSS,
+        ZONOS to ZONOS,
         NEUTTS to NEUTTS,
         EDGE to EDGE,
         "onnx" to SUPERTONIC,
@@ -59,6 +62,7 @@ object VelocidadePorVoz {
     private val FAMILIA_POR_PREFIXO = listOf(
         "pocket-" to POCKET,
         "moss-ptbr-" to MOSS,
+        "zonos3-" to ZONOS,
         "neutts-" to NEUTTS,
         "supertonic-" to SUPERTONIC,
         "piper-" to PIPER,

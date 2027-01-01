@@ -81,6 +81,16 @@ class EstimativaDeGeracaoTest {
     }
 
     @Test
+    fun zonosTemReferenciaDe62MsPorCaractereEVozesDoPrefixoZonos3() {
+        assertEquals(62.0, EstimativaDeGeracao.REFERENCIA_MS_POR_CHAR.getValue("zonos"), 0.0)
+        assertEquals("zonos", EstimativaDeGeracao.motorDaVoz("zonos3-pt-leonor"))
+        assertEquals("zonos", EstimativaDeGeracao.motorDaVoz("zonos3-en-jett"))
+        assertEquals(RitmoMedidoMotor.MODERADO, EstimativaDeGeracao(
+            mapOf("zonos" to MedicaoMotor(100.0, amostras = 1))
+        ).ritmoMedido("zonos3-pt-leonor"))
+    }
+
+    @Test
     fun motorDaVozDeNuvemSemEstimativaLocalDevolveNulo() {
         assertNull(EstimativaDeGeracao.motorDaVoz("elevenlabs-rachel"))
         assertNull(EstimativaDeGeracao.motorDaVoz("openrouter-algo"))

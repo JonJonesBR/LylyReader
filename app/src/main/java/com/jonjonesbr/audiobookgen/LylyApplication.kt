@@ -24,7 +24,7 @@ class LylyApplication : Application() {
         super.onCreate()
         setupGlobalExceptionHandler()
 
-        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca, :kitten, :phonon e :moss)
+        // Os processos isolados (:supertonic, :sherpa, :pocket, :paradee, :tinyvoca, :kitten, :phonon, :moss e :zonos)
         // também instanciam a Application. Eles precisam do handler global de exceções e do CrashLogWriter
         // Application. Eles precisam do handler global de exceções e do CrashLogWriter (com o
         // nome do processo no arquivo) — pular o startup pesado (cópia de modelos, detector de
@@ -73,12 +73,9 @@ class LylyApplication : Application() {
                 } catch (e: Throwable) {
                     Log.w("LylyApplication", "Falha ao pré-carregar libs MOSS no processo isolado: ${e.message}")
                 }
-            } else if (nomeDoProcesso == "$packageName:phonon") {
-                // O JNA carrega a libptts_ffi.so sozinho ao criar o PhononNative: nada a pré-carregar aqui.
-                Log.i("LylyApplication", "Phonon process started without preloading native libraries")
-            } else if (nomeDoProcesso == "$packageName:neutts") {
-                // O JNA carrega a libneutts.so sozinho ao criar o NeuTtsNative: nada a pré-carregar aqui.
-                Log.i("LylyApplication", "NeuTTS process started without preloading native libraries")
+            } else if (nomeDoProcesso.removePrefix("$packageName:") in PROCESSOS_SEM_PRE_CARGA) {
+                // O JNA (Phonon e NeuTTS) e o ZonosJni carregam a própria biblioteca: nada a pré-carregar aqui.
+                Log.i("LylyApplication", "$nomeDoProcesso started without preloading native libraries")
             } else {
                 try {
                     System.loadLibrary("onnxruntime_supertonic")
@@ -118,6 +115,7 @@ class LylyApplication : Application() {
         // Disponibiliza o Phonon isolado (processo :phonon) à conversão de audiobook via Chaquopy.
         com.jonjonesbr.audiobookgen.tts.PhononSynthBridge.init(this)
         com.jonjonesbr.audiobookgen.tts.MossSynthBridge.init(this)
+        com.jonjonesbr.audiobookgen.tts.ZonosSynthBridge.init(this)
         com.jonjonesbr.audiobookgen.tts.NeuTtsSynthBridge.init(this)
         // Reidrata fora da thread principal (cold start mais rápido): pacotes de voz importados
         // (BYOM, V6 Parte B) e vozes clonadas do usuário (Pocket TTS). VoiceCatalog só mantém
@@ -238,6 +236,10 @@ class LylyApplication : Application() {
             )
             defaultHandler?.uncaughtException(thread, throwable)
         }
+    }
+
+    private companion object {
+        val PROCESSOS_SEM_PRE_CARGA = setOf("phonon", "neutts", "zonos")
     }
 }
 

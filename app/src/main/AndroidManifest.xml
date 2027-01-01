@@ -402,6 +402,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaPlayback"/>
 
+        <!-- ZONOS3-Mini em processo isolado: o motor nativo (ggml) roda fora da UI e do player. -->
+        <service
+            android:name=".tts.ZonosSynthService"
+            android:process=":zonos"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaPlayback"/>
+
         <!-- NeuTTS Mini 1 em processo isolado: libneutts.so roda fora da UI e do player. -->
         <service
             android:name=".tts.NeuTtsSynthService"

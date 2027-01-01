@@ -24,7 +24,6 @@ import re
 import tarfile
 import threading
 from typing import Optional
-from velocidade_motores import VOZES_PARADEE
 
 # ── Bootstrap ─────────────────────────────────────────────────────────────────
 
@@ -211,7 +210,6 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo:
     saida = os.path.join(_cfg.TEMP_DIR, f"preview_{uuid.uuid4().hex[:8]}.mp3")
 
     _cfg.SEMAFORO_TTS = None
-    _cfg._RATE_LOCK = None
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -313,7 +311,6 @@ def sintetizar_paragrafo_sync(
     _cfg.set_gemini_keys(chave_gemini)
 
     _cfg.SEMAFORO_TTS = None
-    _cfg._RATE_LOCK = None
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -1430,7 +1427,6 @@ def processar_arquivo_sync(
     # a 2ª conversão (ou um livro grande retomado do cache, cujos blocos novos chamam
     # wait_for_tts_slot) falha com "Lock is bound to a different event loop".
     _cfg.SEMAFORO_TTS = None
-    _cfg._RATE_LOCK = None
 
     etiquetas = {"titulo": titulo_etiqueta or "", "autor": autor_etiqueta or "", "album": album_etiqueta or ""}
 
@@ -1496,7 +1492,6 @@ def processar_texto_sync(
 
     import config_android as _cfg
     _cfg.SEMAFORO_TTS = None
-    _cfg._RATE_LOCK = None
 
     etiquetas = {"titulo": titulo_etiqueta or "", "autor": autor_etiqueta or "", "album": album_etiqueta or ""}
 
@@ -1540,7 +1535,7 @@ def relatorio_normalizacao_json(texto: str, voz: str, falas_json=None) -> str:
     import json
     import pronunciation_dict
     from text_normalizer import comparar_textos, normalizar
-    from tts import idioma_da_fala, numeros_soltos_para_voz
+    from tts import idioma_da_fala, numeros_soltos_para_voz, voz_sem_travessoes
     try:
         with _contexto_do_idioma(texto):
             idioma = idioma_da_fala(voz)
@@ -1556,9 +1551,9 @@ def relatorio_normalizacao_json(texto: str, voz: str, falas_json=None) -> str:
                 falado,
                 idioma=idioma,
                 # Mesmas flags de tts.converter_tts_auto: Pocket e Supertonic leem números soltos por extenso e
-                # Pocket/Piper não podem receber travessão no início do trecho.
+                # Pocket/Piper não podem receber travessão no início do trecho (ver voz_sem_travessoes).
                 numeros_soltos=numeros_soltos_para_voz(voz),
-                sem_travessoes=voz.startswith(("pocket-", "piper-", "phonon-", "moss-ptbr-", "neutts-", "tinyvoca-", "kitten-")) or voz in VOZES_PARADEE,
+                sem_travessoes=voz_sem_travessoes(voz),
             )
             trocas.extend(comparar_textos(linha, final, linha=indice if falas is not None else None))
         return json.dumps({"ok": True, "trocas": trocas}, ensure_ascii=False)
