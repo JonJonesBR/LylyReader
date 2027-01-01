@@ -15,4 +15,5 @@ interface INeuTtsSynthService {
         String outMtvPath,
         boolean paraReproducao
     );
+    String preAquecer(String voiceId);
 }

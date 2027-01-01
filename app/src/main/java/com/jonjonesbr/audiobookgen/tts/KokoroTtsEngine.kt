@@ -329,6 +329,25 @@ class KokoroTtsEngine(
             synthesize(texto, voiceId, outputFile).isSuccess
         }
 
+    /**
+     * Carrega apenas a sessão ORT (Kokoro base ou BYOM) no processo local, sem sintetizar áudio
+     * nem gravar arquivo temporário. Devolve string vazia em sucesso, ou o motivo da falha.
+     */
+    fun preAquecer(voiceId: String): String = when {
+        voiceId.contains("::") -> {
+            val resolved = BYOMManager.resolver(context, voiceId)
+            when {
+                resolved == null -> "Voz importada '$voiceId' não encontrada (pacote removido?)."
+                byomEngine(resolved) != null -> ""
+                else -> lastChunkErrorReason ?: "falha ao inicializar pacote BYOM"
+            }
+        }
+        kokoroVoiceParams(voiceId) == null -> "Voice ID '$voiceId' não reconhecido pelo motor de voz."
+        !isModelDownloaded(voiceId) -> "Modelo de voz não baixado."
+        engine() != null -> ""
+        else -> lastChunkErrorReason ?: "falha ao inicializar o motor de voz"
+    }
+
     @Suppress("TooGenericExceptionCaught")
     fun releaseAll() {
         try {

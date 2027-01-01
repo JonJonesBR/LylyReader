@@ -28,6 +28,12 @@ class PocketSynthService : ServicoDeVozIsolada(NOTIFICATION_ID, IDLE_RELEASE_DEL
             sintetizarNoMotor(text, voiceId, outPath, lsdSteps, temperature, threads)
             ""
         }
+
+        override fun preAquecer(voiceId: String, lsdSteps: Int, temperature: Float, threads: Int): String =
+            executar(false, "pré-aquecimento Pocket (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                prepararMotor(voiceId, lsdSteps, temperature, threads)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -42,16 +48,13 @@ class PocketSynthService : ServicoDeVozIsolada(NOTIFICATION_ID, IDLE_RELEASE_DEL
         activePackId = null
     }
 
-    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
-    @Suppress("LongParameterList", "ThrowsCount")
-    private fun sintetizarNoMotor(
-        text: String,
+    @Suppress("ThrowsCount")
+    private fun prepararMotor(
         voiceId: String,
-        outPath: String,
         lsdSteps: Int,
         temperature: Float,
         threads: Int
-    ) {
+    ): Pair<NativePocketTts, File> {
         val spec = PocketTtsModelManager.specForVoice(voiceId)
             ?: throw ErroDeSintese("voz Pocket não reconhecida: $voiceId")
         val pronto = activePackId == spec.id ||
@@ -62,17 +65,30 @@ class PocketSynthService : ServicoDeVozIsolada(NOTIFICATION_ID, IDLE_RELEASE_DEL
         val pack = PocketTtsModelManager.packDir(this, spec.id)
             ?: throw ErroDeSintese("diretório do pacote Pocket inválido")
         val custom = PocketCustomVoices.isCustom(voiceId)
-        val voice: File
-        if (custom) {
-            voice = PocketCustomVoices.file(this, voiceId)
+        val voice = if (custom) {
+            val arquivoVoz = PocketCustomVoices.file(this, voiceId)
                 ?: throw ErroDeSintese("a voz clonada não foi encontrada no aparelho")
             if (!PocketEncoderManager.installInto(this, spec.languageTag, pack)) {
                 throw ErroDeSintese("prepare a clonagem deste idioma (Ajustes → Vozes clonadas)")
             }
+            arquivoVoz
         } else {
-            voice = File(File(pack, "voices"), spec.voiceFile)
+            File(File(pack, "voices"), spec.voiceFile)
         }
-        val native = getEngine(spec.id, pack, lsdSteps, temperature, threads)
+        return getEngine(spec.id, pack, lsdSteps, temperature, threads) to voice
+    }
+
+    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
+    @Suppress("LongParameterList")
+    private fun sintetizarNoMotor(
+        text: String,
+        voiceId: String,
+        outPath: String,
+        lsdSteps: Int,
+        temperature: Float,
+        threads: Int
+    ) {
+        val (native, voice) = prepararMotor(voiceId, lsdSteps, temperature, threads)
         val output = File(outPath)
         output.parentFile?.mkdirs()
         if (!native.synthesize(text, voice.absolutePath, output.absolutePath)) {

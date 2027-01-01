@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +48,11 @@ internal class ServicoFalsoDeVoz(
     }
 
     /** Entrada de teste para a síntese falsa. */
-    fun rodar(bloco: () -> String): String = executar(false, "teste", bloco)
+    fun rodar(bloco: () -> String): String = executar(false, "teste", bloco = bloco)
+
+    /** Entrada de teste para o pré-aquecimento sem primeiro plano. */
+    fun rodarPreAquecimento(bloco: () -> String): String =
+        executar(false, "pre-aquecimento", entrarEmPrimeiroPlano = false, bloco = bloco)
 
     private companion object {
         const val NOTIF_FALSA = 2099
@@ -239,6 +244,67 @@ class ServicosDeVozIsoladaTest {
         assertEquals("", retorno)
         assertEquals(0, liberacoesDurante)
         assertEquals(0, servico.liberacoes)
+    }
+
+    @Test
+    fun `preAquecer com voz desconhecida devolve erro sem primeiro plano em todos os servicos`() {
+        val chamadas: List<Pair<Service, () -> String>> = listOf(
+            criar(SherpaSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as ISherpaSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(PocketSynthService::class.java).let { s ->
+                s to {
+                    (s.onBind(Intent()) as IPocketSynthService).preAquecer(VOZ_INEXISTENTE, 1, TEMPERATURA_TESTE, 1)
+                }
+            },
+            criar(ParadeeSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IParadeeSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(PhononSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IPhononSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(MossSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IMossSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(ZonosSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IZonosSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(PokkaSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IPokkaSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(NeuTtsSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as INeuTtsSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(TinyVocaSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as ITinyVocaSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+            criar(KittenSynthService::class.java).let { s ->
+                s to { (s.onBind(Intent()) as IKittenSynthService).preAquecer(VOZ_INEXISTENTE) }
+            },
+        )
+        for ((servico, chamar) in chamadas) {
+            val retorno = chamar()
+            assertTrue("${servico.javaClass.simpleName} deveria devolver erro", retorno.isNotEmpty())
+            if (servico is NeuTtsSynthService) {
+                assertTrue(retorno.startsWith(NeuTtsSynthService.PREFIXO_ERRO))
+            }
+            assertNull(
+                "${servico.javaClass.simpleName} não deve entrar em primeiro plano no pré-aquecimento",
+                shadowOf(servico).lastForegroundNotification,
+            )
+            servico.onDestroy()
+        }
+    }
+
+    @Test
+    fun `preAquecimento nao entra em primeiro plano e agenda alivio com modelo carregado`() {
+        val servico = servicoFalso()
+        servico.modeloCarregado = true
+
+        assertEquals("", servico.rodarPreAquecimento { "" })
+        assertNull(shadowOf(servico).lastForegroundNotification)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ESPERA_AVANCO_TESTE_MS))
+        assertEquals(1, servico.liberacoes)
     }
 
     /** O serviço falso ligado a um contexto, como o sistema faz com os de verdade. */

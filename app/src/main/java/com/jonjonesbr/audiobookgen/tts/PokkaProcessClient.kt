@@ -24,4 +24,10 @@ internal object PokkaProcessClient : ClienteDeVozIsolada<IPokkaSynthService>(
         chamar(context, PedidoDeVoz(text, voiceId), desfechoPadrao()) { svc, paraReproducao ->
             svc.synthesize(text, voiceId, output.absolutePath, paraReproducao).ifBlank { null }
         }
+
+    /** Pré-carrega o modelo e a voz no processo `:pokka`, sem sintetizar áudio. */
+    suspend fun preAquecer(context: Context, voiceId: String): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.preAquecer(voiceId).ifBlank { null }
+        }
 }

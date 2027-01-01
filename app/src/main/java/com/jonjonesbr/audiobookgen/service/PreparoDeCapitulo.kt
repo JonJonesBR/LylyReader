@@ -9,9 +9,13 @@ import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.TtsErrorMapper
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
@@ -30,7 +34,8 @@ import kotlinx.coroutines.withContext
 internal class PreparoDeCapitulo(
     private val context: Context,
     private val coroutineScope: CoroutineScope,
-    private val callbacks: Callbacks
+    private val callbacks: Callbacks,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Tudo que o preparo precisa ler da leitura ao vivo. Só lambdas, avaliadas a cada uso. */
     @Suppress("LongParameterList")
@@ -52,6 +57,9 @@ internal class PreparoDeCapitulo(
         /** Motor mais lento que a fala: o preparo só anda com a leitura parada (rb-25). */
         internal fun motorLentoNoPreparo(motor: String, voz: String): Boolean =
             motor == "kokoro" || motor == "zonos" || (motor == "pokka" && PokkaVozes.eh421M(voz))
+
+        /** Quantas unidades do mesmo motor online rodam em paralelo no preparo do capítulo. */
+        internal fun concorrenciaNoPreparo(motor: String): Int = PrefetchDeParagrafos.concorrenciaOnline(motor)
     }
 
     private var preRenderJob: Job? = null
@@ -158,44 +166,25 @@ internal class PreparoDeCapitulo(
                         PreRenderBridge.state.update { it?.copy(feitos = feitos) }
                         continue
                     }
-                    val (texto, vozUnidade) = unidades[cursor].second
-                    val motorDaUnidade = VoiceCatalog.effectiveEngine(vozUnidade, motorEfetivo)
+                    val vozDaPrimeira = unidades[cursor].second.second
+                    val motorDaUnidade = VoiceCatalog.effectiveEngine(vozDaPrimeira, motorEfetivo)
                     val sintetizador = sintetizadores.getOrPut(motorDaUnidade) {
                         callbacks.criarSintetizador(motorDaUnidade)
                     }
-                    val caminho = withContext(Dispatchers.IO) { sintetizador.synthesize(texto, vozUnidade, ritmo) }
-                    if (caminho == null) {
-                        // A leitura passou deste trecho: não é falha. Se o produtor que o preparo esperava
-                        // foi cancelado, o TtsChunkCache já deu ao preparo uma tentativa própria (rb-25b).
-                        val ficouParaALeitura = PreparoAFrente.ficouParaALeitura(
-                            paragrafosDasUnidades[cursor], callbacks.estadoDaLeitura().index
-                        )
-                        if (!ficouParaALeitura) {
-                            falhasSeguidas++
-                            val motivo = sintetizador.ultimoErro() ?: "motivo desconhecido"
-                            CrashLogWriter.log(
-                                null, "prerender", "Falha ao preparar trecho: voz=$vozUnidade, motivo=$motivo"
-                            )
-                            if (falhasSeguidas >= MAX_FALHAS_PRERENDER) {
-                                PreRenderBridge.state.update {
-                                    it?.copy(erro = context.getString(TtsErrorMapper.toUserMessageRes(motivo)))
-                                }
-                                return@launch
-                            }
-                        } else {
-                            // Não conta como falha (a leitura cuida do trecho), mas deixa rastro: sem ele, uma falha
-                            // real de P ou P+1 some sem log.
-                            Log.w(
-                                TAG,
-                                "Preparo: trecho do parágrafo ${paragrafosDasUnidades[cursor]} não sintetizado " +
-                                    "perto da leitura (motor=$motorDaUnidade, motivo=${sintetizador.ultimoErro()})"
-                            )
+                    val tamanhoLote = tamanhoDoLote(unidades, cursor, motorEfetivo, motorDaUnidade)
+                    val resultados = sintetizarLote(unidades, cursor, tamanhoLote, sintetizador, ritmo)
+                    val (novasFalhas, motivoFatal) = registrarResultadosDoLote(
+                        resultados, unidades, cursor, motorDaUnidade, falhasSeguidas
+                    )
+                    if (motivoFatal != null) {
+                        PreRenderBridge.state.update {
+                            it?.copy(erro = context.getString(TtsErrorMapper.toUserMessageRes(motivoFatal)))
                         }
-                    } else {
-                        falhasSeguidas = 0
+                        return@launch
                     }
-                    feitos++
-                    cursor++
+                    falhasSeguidas = novasFalhas
+                    feitos += tamanhoLote
+                    cursor += tamanhoLote
                     PreRenderBridge.state.update { it?.copy(feitos = feitos) }
                 }
                 PreRenderBridge.state.update { it?.copy(feitos = unidades.size, concluido = true) }
@@ -216,5 +205,103 @@ internal class PreparoDeCapitulo(
                 }
             }
         }
+    }
+
+    private fun registrarResultadosDoLote(
+        resultados: List<Pair<String?, String?>>,
+        unidades: List<Pair<Int, Pair<String, String>>>,
+        cursor: Int,
+        motorDaUnidade: String,
+        falhasSeguidas: Int,
+    ): Pair<Int, String?> {
+        var falhas = falhasSeguidas
+        for (deslocamento in resultados.indices) {
+            val idx = cursor + deslocamento
+            val (caminho, erro) = resultados[deslocamento]
+            if (caminho != null) {
+                falhas = 0
+                continue
+            }
+            val motivo = erro ?: "motivo desconhecido"
+            val contou = contarFalhaDoTrecho(
+                unidades[idx].first, unidades[idx].second.second, motorDaUnidade, motivo
+            )
+            if (contou) {
+                falhas++
+                if (falhas >= MAX_FALHAS_PRERENDER) return falhas to motivo
+            }
+        }
+        return falhas to null
+    }
+
+    private fun tamanhoDoLote(
+        unidades: List<Pair<Int, Pair<String, String>>>,
+        cursor: Int,
+        motorEfetivo: String,
+        motorDaUnidade: String,
+    ): Int {
+        val limite = concorrenciaNoPreparo(motorDaUnidade)
+        if (limite <= 1) return 1
+        var tamanho = 1
+        val maximo = minOf(limite, unidades.size - cursor)
+        while (tamanho < maximo) {
+            val vozSeguinte = unidades[cursor + tamanho].second.second
+            if (VoiceCatalog.effectiveEngine(vozSeguinte, motorEfetivo) != motorDaUnidade) break
+            tamanho++
+        }
+        return tamanho
+    }
+
+    private suspend fun sintetizarLote(
+        unidades: List<Pair<Int, Pair<String, String>>>,
+        cursor: Int,
+        quantidade: Int,
+        sintetizador: TtsSynthesizer,
+        ritmo: Int,
+    ): List<Pair<String?, String?>> = if (quantidade == 1) {
+        val (texto, vozUnidade) = unidades[cursor].second
+        listOf(
+            withContext(dispatcher) {
+                val caminho = sintetizador.synthesize(texto, vozUnidade, ritmo)
+                caminho to if (caminho == null) sintetizador.ultimoErro() else null
+            }
+        )
+    } else {
+        coroutineScope {
+            (0 until quantidade).map { deslocamento ->
+                val (texto, vozUnidade) = unidades[cursor + deslocamento].second
+                async(dispatcher) {
+                    val caminho = sintetizador.synthesize(texto, vozUnidade, ritmo)
+                    caminho to if (caminho == null) sintetizador.ultimoErro() else null
+                }
+            }.awaitAll()
+        }
+    }
+
+    /**
+     * Registra uma síntese nula do preparo. Retorna `true` quando conta como falha consecutiva
+     * (não ficou coberta pela leitura ao vivo).
+     */
+    private fun contarFalhaDoTrecho(
+        paragrafo: Int,
+        vozUnidade: String,
+        motorDaUnidade: String,
+        motivo: String,
+    ): Boolean {
+        // A leitura passou deste trecho: não é falha. Se o produtor que o preparo esperava
+        // foi cancelado, o TtsChunkCache já deu ao preparo uma tentativa própria (rb-25b).
+        val ficouParaALeitura = PreparoAFrente.ficouParaALeitura(paragrafo, callbacks.estadoDaLeitura().index)
+        if (ficouParaALeitura) {
+            // Não conta como falha (a leitura cuida do trecho), mas deixa rastro: sem ele, uma falha
+            // real de P ou P+1 some sem log.
+            Log.w(
+                TAG,
+                "Preparo: trecho do parágrafo $paragrafo não sintetizado " +
+                    "perto da leitura (motor=$motorDaUnidade, motivo=$motivo)"
+            )
+            return false
+        }
+        CrashLogWriter.log(null, "prerender", "Falha ao preparar trecho: voz=$vozUnidade, motivo=$motivo")
+        return true
     }
 }

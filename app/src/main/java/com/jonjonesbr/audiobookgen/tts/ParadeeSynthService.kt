@@ -23,6 +23,12 @@ class ParadeeSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
             sintetizarNoMotor(text, voiceId, outPath, speed)
             ""
         }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento Paradee (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                prepararVoz(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -36,14 +42,21 @@ class ParadeeSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         sessoes.clear()
     }
 
-    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
-    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+    /** Valida a voz, inicia o espeak e garante a sessão ONNX carregada (chamar com a trava). */
+    private fun prepararVoz(voiceId: String): ParadeeVozes.Spec {
         cancelarAlivio()
         val spec = ParadeeVozes.spec(voiceId) ?: throw ErroDeSintese("voz Paradee não reconhecida: $voiceId")
         if (spec.arquivo !in sessoes && !ParadeeModelManager.isReady(this, spec.pacoteId)) {
             throw ErroDeSintese("pacote Paradee não está instalado")
         }
         iniciarEspeak(spec)
+        if (spec.arquivo !in sessoes) criarSessao(spec)
+        return spec
+    }
+
+    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
+    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+        val spec = prepararVoz(voiceId)
 
         val velocidade = speed.coerceIn(VELOCIDADE_MIN, VELOCIDADE_MAX)
         // Blocos de até 250 tokens: o pico de memória cresce ~1 MB por token (510 tokens ≈ 600 MB no Redmi).

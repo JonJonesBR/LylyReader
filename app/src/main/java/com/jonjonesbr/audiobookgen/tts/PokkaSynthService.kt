@@ -22,6 +22,12 @@ class PokkaSynthService : ServicoDeVozIsolada(
                 gerar(text, voiceId, File(outPath))
                 ""
             }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento Pokka (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                garantirModelo(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -37,13 +43,8 @@ class PokkaSynthService : ServicoDeVozIsolada(
     // Erro sem texto vira a mensagem padrão do Pokka, nunca o nome da exceção.
     override fun textoDoErroInesperado(error: Throwable): String = textoDeErro(error.message, MENSAGEM_ERRO_GENERICO)
 
-    private fun gerar(text: String, voiceId: String, output: File) {
+    private fun garantirModelo(voiceId: String): Triple<PokkaVozes.Spec, PokkaNative, FloatArray> {
         cancelarAlivio()
-        output.parentFile?.mkdirs()
-        if (textoSemFala(text)) {
-            output.writeBytes(SilentWav.bytes(SILENCE_MS))
-            return
-        }
         val spec = PokkaVozes.spec(voiceId) ?: error("Voz Pokka desconhecida: $voiceId")
         check(PokkaModelManager.isProntoParaVoz(this, voiceId)) { "Voz Pokka indisponível" }
         val atual = model
@@ -57,7 +58,18 @@ class PokkaSynthService : ServicoDeVozIsolada(
                 modelPacoteId = spec.pacoteId
             }
         }
-        val gerou = native.sintetizarParaWav(text, spec.idioma, spec.variedade, lerVoz(spec), output)
+        return Triple(spec, native, lerVoz(spec))
+    }
+
+    private fun gerar(text: String, voiceId: String, output: File) {
+        cancelarAlivio()
+        output.parentFile?.mkdirs()
+        if (textoSemFala(text)) {
+            output.writeBytes(SilentWav.bytes(SILENCE_MS))
+            return
+        }
+        val (spec, native, vetorVoz) = garantirModelo(voiceId)
+        val gerou = native.sintetizarParaWav(text, spec.idioma, spec.variedade, vetorVoz, output)
         require(gerou) { "Pokka não gerou áudio" }
     }
 

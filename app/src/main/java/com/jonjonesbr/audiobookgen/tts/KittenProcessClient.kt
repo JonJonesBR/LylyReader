@@ -28,4 +28,10 @@ internal object KittenProcessClient : ClienteDeVozIsolada<IKittenSynthService>(
     ): String? = chamar(context, PedidoDeVoz(text, voiceId), desfechoPadrao()) { svc, paraReproducao ->
         svc.synthesize(text, voiceId, outputFile.absolutePath, speed, paraReproducao).takeIf { it.isNotEmpty() }
     }
+
+    /** Pré-carrega o modelo e a voz no processo `:kitten`, sem sintetizar áudio. */
+    suspend fun preAquecer(context: Context, voiceId: String): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.preAquecer(voiceId).ifBlank { null }
+        }
 }

@@ -36,6 +36,12 @@ class NeuTtsSynthService : ServicoDeVozIsolada(
             val avisos = criarVozNoMotor(wav24kPath, transcript, language, outMtvPath)
             if (avisos == 0) "" else "$PREFIXO_AVISO$avisos"
         }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento NeuTTS (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                preAquecerNoMotor(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -53,6 +59,16 @@ class NeuTtsSynthService : ServicoDeVozIsolada(
     override fun textoDoErroEsperado(mensagem: String?): String = PREFIXO_ERRO + super.textoDoErroEsperado(mensagem)
 
     override fun textoDoErroInesperado(error: Throwable): String = PREFIXO_ERRO + super.textoDoErroInesperado(error)
+
+    private fun preAquecerNoMotor(voiceId: String) {
+        cancelarAlivio()
+        val voz = resolverVozNeuTts(this, voiceId)
+        if (modelo == null && !NeuTtsModelManager.isModeloBasePronto(this)) {
+            throw ErroDeSintese("o pacote NeuTTS Mini 1 não está instalado")
+        }
+        val motorAtivo = garantirModelo()
+        motorAtivo.openVoice(voz.caminhoMtv, voz.transcricao, voz.idioma)
+    }
 
     @Suppress("ThrowsCount")
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {

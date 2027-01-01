@@ -19,6 +19,12 @@ class MossSynthService : ServicoDeVozIsolada(
                 gerar(text, voiceId, File(outPath))
                 ""
             }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento MOSS (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                garantirModelo(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -34,17 +40,12 @@ class MossSynthService : ServicoDeVozIsolada(
     // Erro sem texto vira a mensagem padrão do MOSS, nunca o nome da exceção.
     override fun textoDoErroInesperado(error: Throwable): String = textoDeErro(error.message, MENSAGEM_ERRO_GENERICO)
 
-    private fun gerar(text: String, voiceId: String, output: File) {
+    private fun garantirModelo(voiceId: String): MossNative {
         cancelarAlivio()
-        output.parentFile?.mkdirs()
-        if (textoSemFala(text)) {
-            output.writeBytes(SilentWav.bytes(SILENCE_MS))
-            return
-        }
         check(MossModelManager.isProntoParaVoz(this, voiceId)) { "Voz MOSS PT-BR indisponível" }
         val pacoteId = MossVozes.pacoteDaVoz(voiceId)
         val atual = model
-        val native = if (atual != null && modelPacoteId == pacoteId) {
+        return if (atual != null && modelPacoteId == pacoteId) {
             atual
         } else {
             fecharModelo()
@@ -53,6 +54,16 @@ class MossSynthService : ServicoDeVozIsolada(
                 modelPacoteId = pacoteId
             }
         }
+    }
+
+    private fun gerar(text: String, voiceId: String, output: File) {
+        cancelarAlivio()
+        output.parentFile?.mkdirs()
+        if (textoSemFala(text)) {
+            output.writeBytes(SilentWav.bytes(SILENCE_MS))
+            return
+        }
+        val native = garantirModelo(voiceId)
         val pcm = native.synthesize(text, voiceId)
         require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
         escreverWav16BitMono(pcm, MossVozes.SAMPLE_RATE, output)

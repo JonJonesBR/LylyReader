@@ -69,6 +69,34 @@ internal object SherpaProcessClient : ClienteDeProcessoIsolado {
         sintetizarConectado(appContext, svc, text, voiceId, outputFile, reduzido, ritmoEfetivo)
     }
 
+    /** Carrega o modelo no processo isolado sem sintetizar áudio. Retorna `null` em sucesso. */
+    suspend fun preAquecer(context: Context, voiceId: String): String? = vinculo.usar<String?>(
+        cliente = this,
+        context = context,
+        semConexao = { "não foi possível conectar ao processo isolado (:sherpa)" },
+    ) { appContext, svc ->
+        preAquecerConectado(appContext, svc, voiceId)
+    }
+
+    private suspend fun preAquecerConectado(
+        appContext: Context,
+        svc: ISherpaSynthService,
+        voiceId: String,
+    ): String? = try {
+        comVagas(reduzido = false) {
+            withContext(Dispatchers.IO) {
+                svc.preAquecer(voiceId).ifBlank { null }
+            }
+        }
+    } catch (e: DeadObjectException) {
+        Log.e(TAG, "Isolated Sherpa process died during prewarm (contained — app safe)", e)
+        vinculo.soltar(appContext, svc)
+        "o processo isolado morreu durante o pré-aquecimento"
+    } catch (e: RemoteException) {
+        Log.e(TAG, "Sherpa prewarm IPC error: ${e.message}", e)
+        "erro de IPC com o processo isolado: ${e.message}"
+    }
+
     @Suppress("LongParameterList")
     private suspend fun sintetizarConectado(
         appContext: Context,

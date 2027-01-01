@@ -28,6 +28,14 @@ internal object NeuTtsProcessClient : ClienteDeVozIsolada<INeuTtsSynthService>(
                 .ifBlank { null }
         }
 
+    /** Pré-carrega o modelo e o perfil da voz no processo `:neutts`, sem sintetizar áudio. */
+    suspend fun preAquecer(context: Context, voiceId: String): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.preAquecer(voiceId)
+                .removePrefix(NeuTtsSynthService.PREFIXO_ERRO)
+                .ifBlank { null }
+        }
+
     /** Cria um perfil `.mtv` no processo `:neutts` usando o encoder de voz GGUF. */
     suspend fun createVoice(
         context: Context,

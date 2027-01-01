@@ -14,6 +14,13 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
     private val estilos = HashMap<String, Pair<FloatArray, Int>>()
     private var vozEspeakAtual: String? = null
 
+    private class VozKittenPreparada(
+        val pacote: KittenVozes.Pacote,
+        val vocab: Map<Char, Long>,
+        val dadosEstilo: FloatArray,
+        val nLinhas: Int,
+    )
+
     private val binder = object : IKittenSynthService.Stub() {
         override fun synthesize(
             text: String,
@@ -25,6 +32,12 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
             sintetizarNoMotor(text, voiceId, outPath, speed)
             ""
         }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento KittenTTS 2 (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                prepararVoz(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -41,7 +54,7 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         estilos.clear()
     }
 
-    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+    private fun prepararVoz(voiceId: String): VozKittenPreparada {
         cancelarAlivio()
         val spec = KittenVozes.spec(voiceId)
             ?: throw ErroDeSintese("voz KittenTTS 2 não reconhecida: $voiceId")
@@ -59,6 +72,12 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
             val npz = KittenModelManager.arquivo(this, pacote, spec.arquivoVozes)
             KittenVozesNpz.carregarEstilo(npz, spec.chaveVoz)
         }
+        if (pacote.id !in sessoes) criarSessao(pacote)
+        return VozKittenPreparada(pacote, vocab, dadosEstilo, nLinhas)
+    }
+
+    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+        val preparada = prepararVoz(voiceId)
 
         val velocidade = speed.coerceIn(VELOCIDADE_MIN, VELOCIDADE_MAX)
         val output = File(outPath)
@@ -67,7 +86,14 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         val estiloScratch = FloatArray(KittenTokens.DIM_ESTILO)
         val audios = frases.mapIndexedNotNull { idx, frase ->
             sintetizarFrase(
-                pacote, vocab, dadosEstilo, nLinhas, estiloScratch, frase, velocidade, manterInicio = idx == 0,
+                preparada.pacote,
+                preparada.vocab,
+                preparada.dadosEstilo,
+                preparada.nLinhas,
+                estiloScratch,
+                frase,
+                velocidade,
+                manterInicio = idx == 0,
             )
         }
         if (audios.isEmpty()) {

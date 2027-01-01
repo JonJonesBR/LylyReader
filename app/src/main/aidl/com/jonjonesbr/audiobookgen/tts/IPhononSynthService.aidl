@@ -8,4 +8,5 @@ interface IPhononSynthService {
      * define o tipo do serviço em primeiro plano do motor.
      */
     String synthesize(String text, String voiceId, String outPath, boolean paraReproducao);
+    String preAquecer(String voiceId);
 }

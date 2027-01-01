@@ -32,6 +32,12 @@ class TinyVocaSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
             sintetizarNoMotor(text, voiceId, outPath, speed)
             ""
         }
+
+        override fun preAquecer(voiceId: String): String =
+            executar(false, "pré-aquecimento Tiny-Voca (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+                prepararVoz(voiceId)
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -45,15 +51,21 @@ class TinyVocaSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         sessoes.clear()
     }
 
-    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
-    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+    private fun prepararVoz(voiceId: String): Pair<TinyVocaVozes.Spec, TinyVocaVozes.Pacote> {
         cancelarAlivio()
         val spec = TinyVocaVozes.spec(voiceId)
             ?: throw ErroDeSintese("voz Tiny-Voca não reconhecida: $voiceId")
         val pacote = TinyVocaVozes.pacote(spec.pacoteId)
             ?.takeIf { it.id in sessoes || TinyVocaModelManager.isReady(this, it.id) }
             ?: throw ErroDeSintese("pacote Tiny-Voca ausente ou não instalado")
-        if (pacote.usaEspeak) iniciarEspeak()
+        if (pacote.usaEspeak) iniciarEspeak() else dizione
+        if (pacote.id !in sessoes) criarSessao(pacote)
+        return spec to pacote
+    }
+
+    /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
+    private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String, speed: Float) {
+        val (spec, pacote) = prepararVoz(voiceId)
 
         val velocidade = speed.coerceIn(VELOCIDADE_MIN, VELOCIDADE_MAX)
         val output = File(outPath)

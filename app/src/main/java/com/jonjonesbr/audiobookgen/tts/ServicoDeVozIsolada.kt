@@ -58,10 +58,15 @@ abstract class ServicoDeVozIsolada(
      * sob a trava com a prioridade de síntese e devolve o que o bloco devolver. Erro vira texto, nunca exceção.
      */
     @Suppress("TooGenericExceptionCaught")
-    protected fun executar(paraReproducao: Boolean, descricao: String, bloco: () -> String): String {
+    protected fun executar(
+        paraReproducao: Boolean,
+        descricao: String,
+        entrarEmPrimeiroPlano: Boolean = true,
+        bloco: () -> String,
+    ): String {
         emUso.incrementAndGet()
-        val cancelarVigia = vigiarSintese(this)
-        motor.comecar(paraReproducao)
+        val cancelarVigia = if (entrarEmPrimeiroPlano) vigiarSintese(this) else ({})
+        if (entrarEmPrimeiroPlano) motor.comecar(paraReproducao)
         return try {
             trava.withLock { comPrioridadeDeSintese(bloco) }
         } catch (error: ErroDeSintese) {
@@ -72,7 +77,7 @@ abstract class ServicoDeVozIsolada(
             textoDoErroInesperado(error)
         } finally {
             cancelarVigia()
-            motor.terminar()
+            if (entrarEmPrimeiroPlano) motor.terminar()
             if (emUso.decrementAndGet() == 0) {
                 trava.withLock { if (temModeloCarregado()) alivio.agendar() }
             }

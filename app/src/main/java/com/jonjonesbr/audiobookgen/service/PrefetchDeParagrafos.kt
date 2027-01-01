@@ -50,20 +50,33 @@ internal class PrefetchDeParagrafos(
     private val callbacks: Callbacks,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    private companion object {
-        const val TAG = "PrefetchDeParagrafos"
+    internal companion object {
+        private const val TAG = "PrefetchDeParagrafos"
         // Motores TTS Android de terceiros costumam ser mais frágeis sob rajada de chamadas
         // consecutivas — uma pausa entre elas dá folga a eles.
-        const val PAUSA_ENTRE_PREFETCH_ANDROID_MS = 300L
+        private const val PAUSA_ENTRE_PREFETCH_ANDROID_MS = 300L
         // Limita a espera na virada, preservando a saída pelo início rápido em rede lenta.
-        const val ESPERA_EDGE_MS = 450L
-        const val NS_POR_MS = 1_000_000L
-        const val MS_POR_SEGUNDO = 1_000f
-        const val PESO_RTF_ANTERIOR = 0.7f
-        const val PESO_RTF_NOVO = 0.3f
-        const val RTF_MIN = 0.02f
-        const val RTF_MAX = 5.0f
-        const val PREFIXO_TEMP_PARAGRAFO = "paragrafo_"
+        private const val ESPERA_VIRADA_ONLINE_MS = 450L
+        private const val CONCORRENCIA_AZURE_GUIADA = 3
+        private const val CONCORRENCIA_OPENAI_GUIADA = 2
+        private const val NS_POR_MS = 1_000_000L
+        private const val MS_POR_SEGUNDO = 1_000f
+        private const val PESO_RTF_ANTERIOR = 0.7f
+        private const val PESO_RTF_NOVO = 0.3f
+        private const val RTF_MIN = 0.02f
+        private const val RTF_MAX = 5.0f
+        private const val PREFIXO_TEMP_PARAGRAFO = "paragrafo_"
+
+        /**
+         * Concorrência segura para motores online com HTTP/2 ou fila paralela dedicada.
+         * Gemini, OpenRouter e ElevenLabs ficam em 1 (limites estritos de cota/concorrência).
+         */
+        internal fun concorrenciaOnline(motorEfetivo: String): Int = when (motorEfetivo) {
+            MotorTts.EDGE.id -> PythonTtsSynthesizer.CONCORRENCIA_EDGE_GUIADA
+            MotorTts.AZURE.id -> CONCORRENCIA_AZURE_GUIADA
+            MotorTts.OPENAI.id -> CONCORRENCIA_OPENAI_GUIADA
+            else -> 1
+        }
     }
 
     @Suppress("LongParameterList")
@@ -84,14 +97,14 @@ internal class PrefetchDeParagrafos(
         val synthesizer: TtsSynthesizer
     )
 
-    private data class SinteseEdge(
+    private data class SinteseEmAndamento(
         val voz: String,
         val ritmo: Int,
         val texto: String,
         val tarefa: Job
     )
 
-    private val emAndamento = ConcurrentHashMap<Int, SinteseEdge>()
+    private val emAndamento = ConcurrentHashMap<Int, SinteseEmAndamento>()
     private val mutex = Mutex()
     private var job: Job? = null
     @Volatile private var rtfMedido: Float? = null
@@ -153,9 +166,9 @@ internal class PrefetchDeParagrafos(
     suspend fun concluirNaVirada(index: Int, motor: String, voz: String, ritmo: Int, texto: String) {
         val janela = job ?: return
         val item = emAndamento[index]
-        if (motor == MotorTts.EDGE.id && item != null && item.tarefa.isActive) {
+        if (concorrenciaOnline(motor) > 1 && item != null && item.tarefa.isActive) {
             if (item.voz == voz && item.ritmo == ritmo && item.texto == texto) {
-                withTimeoutOrNull(ESPERA_EDGE_MS) { item.tarefa.join() }
+                withTimeoutOrNull(ESPERA_VIRADA_ONLINE_MS) { item.tarefa.join() }
             }
         }
         if (janela === job) cancelar()
@@ -203,16 +216,17 @@ internal class PrefetchDeParagrafos(
         range: IntRange,
         ctx: ContextoPrefetch
     ) {
+        val concorrencia = concorrenciaOnline(ctx.motorEfetivo)
         withContext(dispatcher) {
-            if (ctx.motorEfetivo == MotorTts.EDGE.id) {
-                val limiteLocal = Semaphore(PythonTtsSynthesizer.CONCORRENCIA_EDGE_GUIADA)
+            if (concorrencia > 1) {
+                val limiteLocal = Semaphore(concorrencia)
                 coroutineScope {
                     for (prefetchIndex in range) {
                         val paragraphText = lista[prefetchIndex].texto
                         launch {
                             limiteLocal.withPermit {
                                 ensureActive()
-                                sintetizarItem(prefetchIndex, paragraphText, ctx)
+                                sintetizarItem(prefetchIndex, paragraphText, ctx, rastrearEmAndamento = true)
                             }
                         }
                     }
@@ -220,7 +234,7 @@ internal class PrefetchDeParagrafos(
             } else {
                 for (prefetchIndex in range) {
                     ensureActive()
-                    sintetizarItem(prefetchIndex, lista[prefetchIndex].texto, ctx)
+                    sintetizarItem(prefetchIndex, lista[prefetchIndex].texto, ctx, rastrearEmAndamento = false)
                     if (ctx.motorEfetivo == "android") delay(PAUSA_ENTRE_PREFETCH_ANDROID_MS)
                 }
             }
@@ -241,14 +255,15 @@ internal class PrefetchDeParagrafos(
     private suspend fun sintetizarItem(
         prefetchIndex: Int,
         paragraphText: String,
-        ctx: ContextoPrefetch
+        ctx: ContextoPrefetch,
+        rastrearEmAndamento: Boolean
     ) {
         val vozAlvo = resolverVozAlvo(prefetchIndex, ctx) ?: return
         val textHash = paragraphText.hashCode()
         if (buscar(prefetchIndex, vozAlvo, ctx.ritmo, textHash) != null) return
 
-        if (ctx.motorEfetivo == MotorTts.EDGE.id) {
-            val item = SinteseEdge(vozAlvo, ctx.ritmo, paragraphText, currentCoroutineContext().job)
+        if (rastrearEmAndamento) {
+            val item = SinteseEmAndamento(vozAlvo, ctx.ritmo, paragraphText, currentCoroutineContext().job)
             emAndamento[prefetchIndex] = item
             try {
                 sintetizarERegistrar(prefetchIndex, paragraphText, vozAlvo, ctx)
