@@ -201,18 +201,18 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
             runner.shutdown(timeout=3.0)
 
     def test_previa_e_gemini_seguem_com_loop_proprio_sem_quebrar_loop_edge(self):
-        loops_edge = []
-        loops_outros = []
+        loops_persistentes = []
+        loops_previa = []
 
         async def fake_converter(texto, voz, saida, *_a, **_k):
             loop_id = id(asyncio.get_running_loop())
             # Garante que as primitivas de config_android funcionam em ambos os loops sem conflito
             async with cfg.get_semaforo():
                 await cfg.wait_for_tts_slot("edge")
-            if "Edge" in texto:
-                loops_edge.append(loop_id)
+            if "Prévia" in texto:
+                loops_previa.append(loop_id)
             else:
-                loops_outros.append(loop_id)
+                loops_persistentes.append(loop_id)
             Path(saida).write_bytes(mp3_falso(2500, semente=1))
             return True
 
@@ -223,6 +223,9 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
             r_gemini = aa.sintetizar_paragrafo_sync(
                 "Gemini um.", "Enceladus", motor="gemini", chave_gemini=""
             )
+            r_openrouter = aa.sintetizar_paragrafo_sync(
+                "OpenRouter um.", "openrouter-openai-tts-1-alloy", motor="openrouter", chave_gemini=""
+            )
             r_previa = aa.preview_voz_sync(
                 "pt-BR-ThalitaMultilingualNeural", "+0%", "Prévia."
             )
@@ -232,12 +235,13 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
 
         self.assertTrue(r_edge_1.get("ok"), r_edge_1)
         self.assertTrue(r_gemini.get("ok"), r_gemini)
+        self.assertTrue(r_openrouter.get("ok"), r_openrouter)
         self.assertTrue(r_previa.get("ok"), r_previa)
         self.assertTrue(r_edge_2.get("ok"), r_edge_2)
-        self.assertEqual(2, len(loops_edge))
-        self.assertEqual(loops_edge[0], loops_edge[1])
-        self.assertEqual(2, len(loops_outros))
-        self.assertNotIn(loops_edge[0], loops_outros)
+        self.assertEqual(4, len(loops_persistentes))
+        self.assertEqual(1, len(set(loops_persistentes)))
+        self.assertEqual(1, len(loops_previa))
+        self.assertNotIn(loops_persistentes[0], loops_previa)
 
     def test_corrida_garantir_loop_durante_finally_da_thread_antiga(self):
         runner = EdgeLoopPersistente(nome_thread="teste-corrida-finally")

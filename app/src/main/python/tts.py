@@ -7,6 +7,7 @@ Removido: gerar_video_de_audio (irrelevante no Android), referências ao Telegra
 import asyncio
 import contextlib
 import contextvars
+import functools
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import shutil
 import socket
 import struct
 import time
+import weakref
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, List, Optional
@@ -71,6 +73,56 @@ _PALAVRAS_EDGE_ATUAIS: contextvars.ContextVar[Optional[list]] = contextvars.Cont
 _ORCAMENTO_RETRY_ATUAL: contextvars.ContextVar = contextvars.ContextVar(
     "edge_orcamento_retry_atual", default=None
 )
+_SESSOES_HTTP_POR_LOOP: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+@functools.lru_cache(maxsize=4)
+def _binario_disponivel(nome: str) -> bool:
+    """Cacheia a presença de ffmpeg/ffprobe no PATH (ausentes no Android) para evitar spawns falhos por trecho."""
+    return shutil.which(nome) is not None
+
+
+def _obter_sessao_http(chave: str, timeout_s: float):
+    """Reutiliza um ClientSession (keep-alive HTTP/1.1) por event loop e motor online."""
+    if aiohttp is None or not hasattr(aiohttp, "ClientSession"):
+        return None
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    mapa = _SESSOES_HTTP_POR_LOOP.setdefault(loop, {})
+    sess = mapa.get(chave)
+    if sess is not None and not getattr(sess, "closed", False):
+        return sess
+    connector_cls = getattr(aiohttp, "TCPConnector", None)
+    connector = connector_cls(limit=8, keepalive_timeout=30) if connector_cls else None
+    timeout = aiohttp.ClientTimeout(total=timeout_s)
+    sess = (
+        aiohttp.ClientSession(timeout=timeout, connector=connector)
+        if connector is not None
+        else aiohttp.ClientSession(timeout=timeout)
+    )
+    mapa[chave] = sess
+    return sess
+
+
+async def fechar_sessoes_http_do_loop() -> None:
+    """Fecha e limpa as sessões HTTP compartilhadas ligadas ao event loop atual."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    mapa = _SESSOES_HTTP_POR_LOOP.pop(loop, None)
+    if not mapa:
+        return
+    for sess in mapa.values():
+        if sess is not None and not getattr(sess, "closed", False):
+            try:
+                await sess.close()
+            except Exception:
+                pass
 
 
 @contextlib.contextmanager
@@ -1614,39 +1666,43 @@ async def converter_tts_auto(
             logger.warning("Gemini sem chaves. Usando Edge TTS como fallback.")
             return await converter_tts_bloco(texto, voz, arquivo_saida, velocidade, tom)
 
-        # synth_chunk sempre salva WAV (PCM 24000Hz, mono, 16-bit) em wav_saida.
-        # Tenta converter para MP3 via FFmpeg; se indisponível, move WAV como-está
-        # (Android MediaPlayer detecta WAV pelo magic bytes "RIFF" independente da extensão).
+        # synth_chunk sempre salva WAV (PCM 24000Hz, mono, 16-bit).
+        # Quando FFmpeg está no PATH, converte para MP3; no Android (sem FFmpeg),
+        # grava direto em arquivo_saida (MediaPlayer detecta WAV pelo cabeçalho "RIFF").
         voz_gemini     = voz if "-" not in voz else _config.CONFIG.get("voz_gemini", "Enceladus")
         speaking_rate  = _config.CONFIG.get("gemini_speaking_rate", 0.85)
-        wav_saida      = arquivo_saida.rsplit(".", 1)[0] + "_gem.wav"
+        tem_ffmpeg     = _binario_disponivel("ffmpeg")
+        destino_synth  = (arquivo_saida.rsplit(".", 1)[0] + "_gem.wav") if tem_ffmpeg else arquivo_saida
 
         async with _config.get_semaforo("gemini"):
+            sess = _obter_sessao_http("gemini", 120)
             async with GeminiTTSClient(
                 km, _config.MODELOS_GEMINI,
-                speaking_rate=speaking_rate, enable_ssml=False,
+                speaking_rate=speaking_rate, enable_ssml=False, session=sess,
             ) as client:
                 await _config.wait_for_tts_slot("gemini")
-                ok = await client.synth_chunk(texto, voz_gemini, wav_saida)
+                ok = await client.synth_chunk(texto, voz_gemini, destino_synth)
         if not ok:
             return False
+        if not tem_ffmpeg:
+            return True
 
         # Tenta FFmpeg WAV->MP3
         sucesso = await executar_ffmpeg(
-            "-y", "-i", wav_saida,
+            "-y", "-i", destino_synth,
             "-c:a", "libmp3lame", "-q:a", "2", arquivo_saida,
         )
         if sucesso:
             try:
-                os.remove(wav_saida)
+                os.remove(destino_synth)
             except OSError:
                 pass
             return True
 
-        # FFmpeg indisponível: move WAV como-está (MediaPlayer lê pelo magic bytes)
+        # FFmpeg falhou: move WAV como-está (MediaPlayer lê pelo magic bytes)
         logger.warning("FFmpeg indisponível: arquivo Gemini será WAV salvo como .mp3.")
         try:
-            shutil.move(wav_saida, arquivo_saida)
+            shutil.move(destino_synth, arquivo_saida)
             return True
         except Exception as _e:
             logger.error(f"Erro ao mover áudio Gemini: {_e}")
@@ -1664,32 +1720,36 @@ async def converter_tts_auto(
         http_referer = _config.CONFIG.get("openrouter_referer", "")
         x_title = _config.CONFIG.get("openrouter_title", "LylyReader")
 
-        wav_saida = arquivo_saida.rsplit(".", 1)[0] + "_or.wav"
+        tem_ffmpeg = _binario_disponivel("ffmpeg")
+        destino_synth = (arquivo_saida.rsplit(".", 1)[0] + "_or.wav") if tem_ffmpeg else arquivo_saida
 
         async with _config.get_semaforo("openrouter"):
+            sess = _obter_sessao_http("openrouter", 180)
             async with OpenRouterTTSClient(
                 km, model=model, voice=voice_name,
-                speed=speed_val, http_referer=http_referer, x_title=x_title,
+                speed=speed_val, http_referer=http_referer, x_title=x_title, session=sess,
             ) as client:
                 await _config.wait_for_tts_slot("openrouter")
-                ok = await client.synth_chunk(texto, wav_saida)
+                ok = await client.synth_chunk(texto, destino_synth)
         if not ok:
             return False
+        if not tem_ffmpeg:
+            return True
 
         sucesso = await executar_ffmpeg(
-            "-y", "-i", wav_saida,
+            "-y", "-i", destino_synth,
             "-c:a", "libmp3lame", "-q:a", "2", arquivo_saida,
         )
         if sucesso:
             try:
-                os.remove(wav_saida)
+                os.remove(destino_synth)
             except OSError:
                 pass
             return True
 
         logger.warning("FFmpeg indisponível: arquivo OpenRouter será WAV salvo como .mp3.")
         try:
-            shutil.move(wav_saida, arquivo_saida)
+            shutil.move(destino_synth, arquivo_saida)
             return True
         except Exception as _e:
             logger.error(f"Erro ao mover áudio OpenRouter: {_e}")
@@ -1706,6 +1766,8 @@ async def validar_voz_tts(voz: str, velocidade: str = "+0%", tom: str = "+0Hz") 
 
 
 async def executar_ffmpeg(*args) -> bool:
+    if not _binario_disponivel("ffmpeg"):
+        return False
     try:
         proc = await asyncio.create_subprocess_exec(
             "ffmpeg", *args,
@@ -1726,20 +1788,21 @@ async def executar_ffmpeg(*args) -> bool:
 
 
 async def obter_duracao_ffprobe(caminho: str) -> float:
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            "ffprobe", "-v", "quiet",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            caminho,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, _ = await proc.communicate()
-        return float(stdout.decode().strip())
-    except Exception as e:
-        # No Android não há ffprobe: o tempo do audiobook aparecia sempre como "0s". Plano B: mutagen (já embutido).
-        logger.warning(f"ffprobe indisponível ({e}); usando mutagen")
+    if _binario_disponivel("ffprobe"):
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "ffprobe", "-v", "quiet",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                caminho,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, _ = await proc.communicate()
+            return float(stdout.decode().strip())
+        except Exception as e:
+            # No Android não há ffprobe: o tempo do audiobook aparecia sempre como "0s". Plano B: mutagen (já embutido).
+            logger.warning(f"ffprobe indisponível ({e}); usando mutagen")
     # WAV disfarçado de .mp3 (motor local/Gemini sem FFmpeg): o mutagen não lê, então usa o cabeçalho.
     if _is_wav(caminho):
         return _duracao_wav(caminho)
@@ -1786,39 +1849,40 @@ async def _concatenar_lista(arquivos: list, saida: str, estrito: bool = False) -
     Tenta concatenar via FFmpeg (preferencial); cai para Python puro se
     FFmpeg não estiver disponível (caso do Android sem FFmpeg instalado).
     """
-    list_file = saida + ".list.txt"
     ffmpeg_tentado = False
-    try:
-        with open(list_file, "w", encoding="utf-8") as f:
-            for arq in arquivos:
-                caminho = _escapar_caminho_ffmpeg(os.path.abspath(arq))
-                f.write(f"file '{caminho}'\n")
+    if _binario_disponivel("ffmpeg"):
+        list_file = saida + ".list.txt"
+        try:
+            with open(list_file, "w", encoding="utf-8") as f:
+                for arq in arquivos:
+                    caminho = _escapar_caminho_ffmpeg(os.path.abspath(arq))
+                    f.write(f"file '{caminho}'\n")
 
-        ffmpeg_tentado = True
-        ok = await executar_ffmpeg(
-            "-y", "-f", "concat", "-safe", "0",
-            "-i", list_file, "-c", "copy", saida,
-        )
-        if ok:
-            return True
+            ffmpeg_tentado = True
+            ok = await executar_ffmpeg(
+                "-y", "-f", "concat", "-safe", "0",
+                "-i", list_file, "-c", "copy", saida,
+            )
+            if ok:
+                return True
 
-        logger.warning("concat -c copy falhou; tentando com re-encoding...")
-        ok = await executar_ffmpeg(
-            "-y", "-f", "concat", "-safe", "0",
-            "-i", list_file,
-            "-c:a", "libmp3lame", "-q:a", "2", saida,
-        )
-        if ok:
-            return True
+            logger.warning("concat -c copy falhou; tentando com re-encoding...")
+            ok = await executar_ffmpeg(
+                "-y", "-f", "concat", "-safe", "0",
+                "-i", list_file,
+                "-c:a", "libmp3lame", "-q:a", "2", saida,
+            )
+            if ok:
+                return True
 
-    except Exception as e:
-        logger.warning(f"FFmpeg indisponível ou com erro: {e}")
-    finally:
-        if os.path.exists(list_file):
-            try:
-                os.remove(list_file)
-            except OSError:
-                pass
+        except Exception as e:
+            logger.warning(f"FFmpeg indisponível ou com erro: {e}")
+        finally:
+            if os.path.exists(list_file):
+                try:
+                    os.remove(list_file)
+                except OSError:
+                    pass
 
     # Fallback final: concatenação MP3 em Python puro (funciona no Android)
     if ffmpeg_tentado:

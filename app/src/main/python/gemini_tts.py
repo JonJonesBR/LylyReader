@@ -141,6 +141,7 @@ class GeminiTTSClient:
         models,
         speaking_rate: float = 0.95,
         enable_ssml: bool = True,
+        session: Optional[aiohttp.ClientSession] = None,
     ):
         self.km             = km
         # Aceita string (compat legada) ou lista de modelos para rotação
@@ -148,15 +149,18 @@ class GeminiTTSClient:
         self.model          = self._models[0]  # propriedade legada
         self.speaking_rate  = max(0.5, min(2.0, speaking_rate))  # 0.5 a 2.0
         self.enable_ssml    = enable_ssml
-        self._sess: Optional[aiohttp.ClientSession] = None
+        self._sess: Optional[aiohttp.ClientSession] = session
+        self._sess_externa: bool = session is not None
 
     async def __aenter__(self):
-        timeout = aiohttp.ClientTimeout(total=120)
-        self._sess = aiohttp.ClientSession(timeout=timeout)
+        if self._sess is None or getattr(self._sess, "closed", False):
+            timeout = aiohttp.ClientTimeout(total=120)
+            self._sess = aiohttp.ClientSession(timeout=timeout)
+            self._sess_externa = False
         return self
 
     async def __aexit__(self, *_):
-        if self._sess:
+        if self._sess and not self._sess_externa:
             await self._sess.close()
 
     @staticmethod

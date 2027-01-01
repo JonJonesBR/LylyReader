@@ -231,6 +231,11 @@ def preview_voz_sync(voz: str, velocidade: str = "+0%", texto: str = "", estilo:
             pass
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
     finally:
+        try:
+            from tts import fechar_sessoes_http_do_loop
+            loop.run_until_complete(fechar_sessoes_http_do_loop())
+        except Exception:
+            pass
         loop.close()
 
 
@@ -261,7 +266,9 @@ def sintetizar_paragrafo_sync(
     opcoes = {"aplicar_pronuncias": False} if previa_pronuncia else {}
     saida_palavras = f"{saida}.words.json"
     voz_efetiva = migrar_voz_kokoro_removida(voz)
-    eh_edge_guiada = motor == "edge" and motor_da_voz(voz_efetiva) == "edge"
+    motor_efetivo = motor_da_voz(voz_efetiva)
+    eh_edge_guiada = motor == "edge" and motor_efetivo == "edge"
+    eh_online_persistente = motor in ("gemini", "openrouter") or motor_efetivo in ("gemini", "openrouter")
 
     def _limpar_saida_edge():
         limpar_parciais_edge(saida)
@@ -272,24 +279,30 @@ def sintetizar_paragrafo_sync(
                 except OSError:
                     pass
 
-    if eh_edge_guiada:
+    if eh_edge_guiada or eh_online_persistente:
+        if eh_online_persistente:
+            _cfg.set_motor(motor)
+            _cfg.set_gemini_keys(chave_gemini)
         palavras: list = []
 
-        async def _sintetizar_edge():
+        async def _sintetizar_persistente():
             try:
-                with com_palavras_edge(palavras):
-                    ok_edge = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
-                if not ok_edge:
+                if eh_edge_guiada:
+                    with com_palavras_edge(palavras):
+                        ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
+                else:
+                    ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
+                if not ok_req:
                     _limpar_saida_edge()
-                return ok_edge
+                return ok_req
             except BaseException:
                 _limpar_saida_edge()
                 raise
 
         try:
-            ok = executar_no_loop_edge(_sintetizar_edge, request_id=request_id)
+            ok = executar_no_loop_edge(_sintetizar_persistente, request_id=request_id)
             if ok and os.path.exists(saida) and os.path.getsize(saida) > 500:
-                if palavras:
+                if eh_edge_guiada and palavras:
                     try:
                         import json as _json
                         tmp_palavras = f"{saida_palavras}.tmp"
@@ -306,7 +319,7 @@ def sintetizar_paragrafo_sync(
             _limpar_saida_edge()
             return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
 
-    # Demais motores (Gemini, OpenRouter etc.): mantém fluxo sequencial com loop dedicado.
+    # Demais motores: mantém fluxo sequencial com loop dedicado.
     _cfg.set_motor(motor)
     _cfg.set_gemini_keys(chave_gemini)
 
@@ -335,6 +348,11 @@ def sintetizar_paragrafo_sync(
                 pass
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
     finally:
+        try:
+            from tts import fechar_sessoes_http_do_loop
+            loop.run_until_complete(fechar_sessoes_http_do_loop())
+        except Exception:
+            pass
         loop.close()
 
 
@@ -1456,6 +1474,11 @@ def processar_arquivo_sync(
         _log.error("TRACEBACK COMPLETO:\n" + tb_str)
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e) + "\n\n" + tb_str}
     finally:
+        try:
+            from tts import fechar_sessoes_http_do_loop
+            loop.run_until_complete(fechar_sessoes_http_do_loop())
+        except Exception:
+            pass
         loop.close()
 
 
@@ -1523,6 +1546,11 @@ def processar_texto_sync(
         _log.error("TRACEBACK COMPLETO:\n" + tb_str)
         return {"ok": False, "erro": type(e).__name__ + ": " + str(e) + "\n\n" + tb_str}
     finally:
+        try:
+            from tts import fechar_sessoes_http_do_loop
+            loop.run_until_complete(fechar_sessoes_http_do_loop())
+        except Exception:
+            pass
         loop.close()
 
 

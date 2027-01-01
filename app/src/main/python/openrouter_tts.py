@@ -111,6 +111,7 @@ class OpenRouterTTSClient:
         speed: float = 1.0,
         http_referer: str = "",
         x_title: str = "LylyReader",
+        session: Optional[aiohttp.ClientSession] = None,
     ):
         self.km = km
         self.model = model
@@ -118,7 +119,8 @@ class OpenRouterTTSClient:
         self.speed = max(0.5, min(2.0, speed))
         self.http_referer = http_referer
         self.x_title = x_title
-        self._sess: Optional[aiohttp.ClientSession] = None
+        self._sess: Optional[aiohttp.ClientSession] = session
+        self._sess_externa: bool = session is not None
 
     async def _headers(self) -> dict:
         key = await self.km.current()
@@ -135,12 +137,14 @@ class OpenRouterTTSClient:
         return h
 
     async def __aenter__(self):
-        timeout = aiohttp.ClientTimeout(total=180)
-        self._sess = aiohttp.ClientSession(timeout=timeout)
+        if self._sess is None or getattr(self._sess, "closed", False):
+            timeout = aiohttp.ClientTimeout(total=180)
+            self._sess = aiohttp.ClientSession(timeout=timeout)
+            self._sess_externa = False
         return self
 
     async def __aexit__(self, *_):
-        if self._sess:
+        if self._sess and not self._sess_externa:
             await self._sess.close()
 
     def _cache_voice_key(self) -> str:
