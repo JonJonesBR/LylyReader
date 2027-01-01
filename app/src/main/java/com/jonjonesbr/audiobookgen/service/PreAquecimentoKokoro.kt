@@ -50,9 +50,10 @@ private const val TAG = "GuidedPlayerManager"
 internal suspend fun preAquecerKokoro(context: Context, voz: String, motor: String) {
     if (PythonEngineUseCase.conversaoAtiva()) return
     val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
+    val acao = resolverAcaoDePreAquecimento(context, voz, motorEfetivo) ?: return
     withContext(Dispatchers.IO) {
         try {
-            val erro = executarPreAquecimento(context, voz, motorEfetivo)
+            val erro = acao()
             if (erro != null) {
                 Log.w(TAG, "Pré-aquecimento ($motorEfetivo) retornou aviso: $erro")
             }
@@ -64,49 +65,49 @@ internal suspend fun preAquecerKokoro(context: Context, voz: String, motor: Stri
     }
 }
 
-private suspend fun executarPreAquecimento(
+private fun resolverAcaoDePreAquecimento(
     context: Context,
     voz: String,
     motorEfetivo: String,
-): String? = when (motorEfetivo) {
-    MotorTts.KOKORO.id -> preAquecerFamiliaKokoro(context, voz)
-    MotorTts.POCKET.id -> preAquecerSe(pocketProntoParaVoz(context, voz)) {
+): (suspend () -> String?)? = when (motorEfetivo) {
+    MotorTts.KOKORO.id -> resolverAcaoFamiliaKokoro(context, voz)
+    MotorTts.POCKET.id -> sePronto(pocketProntoParaVoz(context, voz)) {
         PocketProcessClient.preAquecer(context, voz)
     }
-    MotorTts.PHONON.id -> preAquecerSe(PhononModelManager.isProntoParaVoz(context, voz)) {
+    MotorTts.PHONON.id -> sePronto(PhononModelManager.isProntoParaVoz(context, voz)) {
         PhononProcessClient.preAquecer(context, voz)
     }
-    MotorTts.MOSS.id -> preAquecerSe(MossModelManager.isProntoParaVoz(context, voz)) {
+    MotorTts.MOSS.id -> sePronto(MossModelManager.isProntoParaVoz(context, voz)) {
         MossProcessClient.preAquecer(context, voz)
     }
-    MotorTts.POKKA.id -> preAquecerSe(PokkaModelManager.isProntoParaVoz(context, voz)) {
+    MotorTts.POKKA.id -> sePronto(PokkaModelManager.isProntoParaVoz(context, voz)) {
         PokkaProcessClient.preAquecer(context, voz)
     }
-    MotorTts.ZONOS.id -> preAquecerSe(ZonosVozes.spec(voz) != null && ZonosModelManager.isReady(context)) {
+    MotorTts.ZONOS.id -> sePronto(ZonosVozes.spec(voz) != null && ZonosModelManager.isReady(context)) {
         ZonosProcessClient.preAquecer(context, voz)
     }
-    MotorTts.NEUTTS.id -> preAquecerSe(NeuTtsModelManager.isProntoParaVoz(context, voz)) {
+    MotorTts.NEUTTS.id -> sePronto(NeuTtsModelManager.isProntoParaVoz(context, voz)) {
         NeuTtsProcessClient.preAquecer(context, voz)
     }
     else -> null
 }
 
-private suspend fun preAquecerFamiliaKokoro(context: Context, voz: String): String? {
+private fun resolverAcaoFamiliaKokoro(context: Context, voz: String): (suspend () -> String?)? {
     val vozEfetiva = ParadeeVozes.migrarVozKokoroRemovida(voz)
     return when {
-        TinyVocaVozes.ehTinyVoca(voz) -> preAquecerSe(
+        TinyVocaVozes.ehTinyVoca(voz) -> sePronto(
             TinyVocaVozes.spec(voz)?.let { TinyVocaModelManager.isReady(context, it.pacoteId) } == true
         ) { TinyVocaProcessClient.preAquecer(context, voz) }
-        KittenVozes.ehKitten(voz) -> preAquecerSe(
+        KittenVozes.ehKitten(voz) -> sePronto(
             KittenVozes.spec(voz)?.let { KittenModelManager.isReady(context, it.pacoteId) } == true
         ) { KittenProcessClient.preAquecer(context, voz) }
-        ParadeeVozes.ehParadee(vozEfetiva) -> preAquecerSe(
+        ParadeeVozes.ehParadee(vozEfetiva) -> sePronto(
             ParadeeModelManager.isProntoParaVoz(context, vozEfetiva)
         ) { ParadeeProcessClient.preAquecer(context, vozEfetiva) }
-        voz.contains("::") -> preAquecerSe(
+        voz.contains("::") -> sePronto(
             BYOMManager.resolver(context, voz) != null
         ) { SherpaProcessClient.preAquecer(context, voz) }
-        else -> preAquecerSe(
+        else -> sePronto(
             KokoroModelManager.isReady(context)
         ) { SherpaProcessClient.preAquecer(context, voz) }
     }
@@ -118,5 +119,5 @@ private fun pocketProntoParaVoz(context: Context, voz: String): Boolean {
         (!PocketCustomVoices.isCustom(voz) || PocketCustomVoices.file(context, voz) != null)
 }
 
-private suspend inline fun preAquecerSe(pronto: Boolean, acao: suspend () -> String?): String? =
-    if (pronto) acao() else null
+private fun sePronto(pronto: Boolean, acao: suspend () -> String?): (suspend () -> String?)? =
+    if (pronto) acao else null

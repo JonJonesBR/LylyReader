@@ -93,7 +93,7 @@ class PreparoDeCapituloConcorrenciaTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val preparo = PreparoDeCapitulo(
             ctx,
-            backgroundScope,
+            this,
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { "openai-alloy" },
@@ -134,7 +134,7 @@ class PreparoDeCapituloConcorrenciaTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val preparo = PreparoDeCapitulo(
             ctx,
-            backgroundScope,
+            this,
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { "azure-pt-BR-AntonioNeural" },
@@ -192,7 +192,7 @@ class PreparoDeCapituloConcorrenciaTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val preparo = PreparoDeCapitulo(
             ctx,
-            backgroundScope,
+            this,
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { voz },

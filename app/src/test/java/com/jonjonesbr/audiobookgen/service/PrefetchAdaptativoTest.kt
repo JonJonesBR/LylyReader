@@ -211,7 +211,7 @@ class PrefetchAdaptativoTest {
         }
         val paragrafos = List(6) { i -> Paragrafo("Trecho $i", i * 10, 0) }
         val prefetch = PrefetchDeParagrafos(
-            backgroundScope,
+            this,
             PrefetchDeParagrafos.Callbacks(
                 paragrafos = { paragrafos },
                 vozEMotorAtuais = { vozTeste to motorTeste },
