@@ -1,214 +1,179 @@
-# LylyReader
+<p align="center">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="LylyReader">
+</p>
 
-**Turn any book into an audiobook, right on your Android phone.** LylyReader imports EPUB, PDF, TXT, DOCX, MOBI and Markdown files, reads them aloud with neural voices (including fully offline ones), and keeps your audiobooks and reading progress in one library.
+<h1 align="center">LylyReader</h1>
 
-Read this README in [Português](README.pt-BR.md) or [Español](README.es.md).
+<p align="center">
+  Turn books, documents and web articles into audiobooks, or listen while you read — right on Android, even offline.
+</p>
 
-<div align="center">
+<p align="center">
+  <a href="https://github.com/JonJonesBR/LylyReader/releases/latest">
+    <img src="https://img.shields.io/github/v/release/JonJonesBR/LylyReader?label=latest%20release&style=flat-square" alt="Latest release">
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later">
+  </a>
+</p>
 
-[![Download APK](https://img.shields.io/github/v/release/JonJonesBR/LylyReader?label=Download%20APK&style=for-the-badge&color=4F46E5)](https://github.com/JonJonesBR/LylyReader/releases/latest)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/JonJonesBR/LylyReader/releases)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](app/src/main/java/com/jonjonesbr/audiobookgen)
-[![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
+<p align="center">
+  <strong>English</strong> · <a href="README.pt-BR.md">Português (BR)</a> · <a href="README.es.md">Español</a>
+</p>
 
-</div>
+---
 
-## Videos
-
-Short promotional videos, one per language:
-
-<div align="center">
-
-https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
-
-</div>
+https://github.com/user-attachments/assets/f6626a5a-036a-4361-99e6-914189d3995f
 
 ## Highlights
 
-- **Audiobooks from any book:** import a file, or search free public-domain books (Project Gutenberg, Wikisource, Internet Archive) without leaving the app.
-- **Neural voices, online and offline:** Edge, Gemini, ElevenLabs, Azure Speech and OpenAI-compatible servers online/LAN; Supertonic (V2/V3), MOSS Nano PT-BR, Pocket TTS, Phonon, Pokka, ZONOS3-Mini, Paradee, Piper, Tiny-Voca, KittenTTS 2 and Android system voices offline, on the device.
-- **Guided reading:** the text follows the narration sentence by sentence, keeps playing in the background, and resumes where you stopped.
-- **Conversion queue:** convert several books in a row, and the queue keeps going with the app closed.
-- **Per-book voice and cast presets:** each book keeps its own voice, speed and tone, you can assign voices and timbre profiles to characters, and export/import lightweight JSON cast presets.
-- **Free and private:** no account, no ads, no tracking. Your books and API keys stay on your device.
+- **10 book formats + web articles** — Open `EPUB`, `PDF`, `TXT`, `MD`, `DOC`, `DOCX`, `MOBI`, `AZW3`, `FB2`, and `HTML`, paste or share web article links, or search free public-domain catalogs right inside the app.
+- **Offline neural voices** — Wide selection of local engines downloaded on demand: **Phonon 40M** (multilingual & PT-BR), **Pokka** (Mini & 421M), **MOSS Nano PT-BR**, **ZONOS3-Mini**, **NeuTTS Mini 1**, **Supertonic 2 & 3**, **Pocket TTS 3.3**, **Paradee-8M**, **Tiny-Voca PT-BR**, **KittenTTS 2**, **Piper**, and **Android System TTS**.
+- **On-device voice cloning** — Clone a voice locally from a short recording using **Pocket TTS 3.3** (with a guided Hugging Face setup assistant), **MOSS Nano PT-BR**, or **NeuTTS Mini 1**, or import custom **Supertonic 3** style files (JSON).
+- **Optional online voices** — Free **Edge TTS** out of the box, plus **Gemini TTS**, **ElevenLabs**, **Azure Speech** (with a local monthly quota tracker), and **OpenAI-Compatible** servers (OpenAI, Kokoro-FastAPI, Speaches, or any local/LAN `/v1/audio/speech` server) with your own key or endpoint.
+- **Guided reading & rich reader** — Follow along as each sentence or word is highlighted, switch between paginated and continuous scroll, customize fonts (including **OpenDyslexic**) and colors (HEX + opacity + contrast check), pre-render upcoming chapters, or jump seamlessly between reading and your generated audiobook.
+- **Pronunciation, blacklist & character cast** — Fix individual pronunciations (per book or globally) with optional AI suggestions, ignore repeated headers/phrases, and let AI assign distinct voices to book characters — usable in both guided reading and audiobook conversion.
+- **Full audiobook conversion & player** — Preview the first chapter before converting, pick chapter ranges, save voice/audio profiles, queue multiple books in the background, export to **MP3**, **TXT**, or **MP4 video**, and listen with equalizer, speed, pitch, sleep timer, Android Auto/Bluetooth controls, and home-screen widget.
+- **Open source, private and ad-free** — No account required, no ads, no analytics, and an interface in English, Portuguese, and Spanish.
+
+---
 
 ## Features
 
-### Import and books
-- Import EPUB, PDF, TXT, DOC, DOCX, MOBI and Markdown from the share sheet or the file picker.
-- Import a web article or a book from a link (for example a news page, Google Drive, Dropbox or a direct file link).
-- Download all results of a search in the background.
-- A library with tabs (All, Reading, With audio, Downloaded), search, covers, "Continue" shortcuts and sorting.
-- Backup and restore of bookmarks, highlights, progress, statistics and settings in a single ZIP, with a merge that never deletes local data.
+### Library, import & catalogs
+- **10 formats**: `EPUB`, `PDF`, `TXT`, `MD`, `DOC`, `DOCX`, `MOBI`, `AZW3`, `FB2`, and `HTML`.
+- **Import from anywhere**: Pick single or multiple files (with a report for any file that couldn't be imported), share files, text, or **web article links** from other apps, or paste a URL directly.
+- **Built-in public-domain catalogs**: Search and download free books from **Project Gutenberg**, **Internet Archive**, **Wikisource**, and **Open Library** (including batch downloads).
+- **Organized tabs & collections**: Browse by **All**, **Reading**, **With audio**, **Read**, **Favorites**, and **History**, or create custom **Collections** that appear as their own tabs.
+- **Typographic covers & metadata**: Automatic covers when a book has none, editable metadata, progress tracking, search, and sorting.
 
-### Reading
-- Guided reading with live speed control, text normalization for natural pronunciation (abbreviations, dates, currency, units, acronyms) and a pronunciation dictionary that works for all books or only for the book you are reading.
-- Background narration, with an indicator and a notification that returns you to the exact paragraph.
-- **Read without audio:** open any book as a plain e-book, with no voice or player, keeping chapters, bookmarks, highlights, search and your reading position.
-- Table of contents, bookmarks, highlights with notes, word lookup, text search and reading progress per chapter.
-- Themes: Light, Dark, Sepia and pure black, with an optional serif font (Literata) and margin control.
+### Reader & guided reading
+- **Tap to listen**: Tap any paragraph to start guided reading with live highlight; long-press **Previous paragraph** to repeat the current sentence.
+- **Reading layouts & focus**: Switch between **paginated** and **continuous vertical scroll**, collapse top/bottom bars into full screen with a compact mini guided strip, or open **"Just read"** mode without voices.
+- **Chapter preparation & seamless switch**: Pre-render upcoming chapters ahead of playback and switch between guided reading and the generated audiobook while keeping your position.
+- **Appearance & accessibility**: Light, Dark, Paper, and pure-black **OLED** themes, custom reading colors (HEX + opacity per layer with contrast check), adjustable font size, line spacing, margins, alignment, and **Default**, **Literata**, or **OpenDyslexic** fonts.
+- **Bookmarks, highlights & tools**: Save bookmarks and colored highlights, export them, **share quote cards**, look up words in the dictionary, search across the book with a paragraph preview list, and use a **sleep timer** that remembers where it started so you can jump back to where you fell asleep.
 
-### Audiobooks and conversion
-- Convert a whole book, a chapter or a selected excerpt, with cover art and chapter marks.
-- The **Conversions** screen shows what is being generated, with the queue and the result. You can pause a conversion and continue it later, and very long ones pause by themselves before Android would stop them.
-- If a conversion fails, the next book in the queue starts automatically.
-- Books with character voices use them in queue and library conversions too, not only in guided reading, and you can export or import lightweight JSON cast presets (voice references plus pitch/treble/speed adjustments, without model weights).
-- **Check how the text will be spoken:** before converting, see what changes (numbers, abbreviations, acronyms and your pronunciation entries) for the selected voice.
-- Each book keeps its voice, speed and tone; you can preview voices before a long conversion.
-- Voice previews ship inside the app: short samples of the Supertonic, Paradee and Piper voices play without downloading the voice pack.
-- Export audiobooks as MP3, chapters as .txt, or the audiobook as an MP4 video (split into parts for YouTube). When an EPUB includes cover art, the app embeds it in the MP3.
-- Playback with resume, sleep timer with fade-out, auto-rewind, background playback and notification controls.
-- Chapter skipping from the notification, Bluetooth controls, wearables and **Android Auto**.
+### Pronunciation, blacklist & character voices
+- **Pronunciation dictionary**: Select any word (or open the paragraph's word list) to teach how it should be spoken — scoped to **this book** or **all books** — with an option to **suggest names and terms with AI**.
+- **Ignored phrases (blacklist)**: Skip recurring headers, footnotes, or watermarks automatically during reading and conversion.
+- **Character cast**: Detect dialogue speakers with AI, assign a distinct voice (plus per-character speed, pitch, and treble tweaks) to each character, preview up to 3 lines, toggle between narrator-only and full cast without losing assignments, and export/import cast presets as JSON. Works in both guided reading and audiobook generation.
+- **Natural narration**: Three rhythm profiles (*Calm*, *Natural*, *Fluid*), quality presets (*Fast*, *Balanced*, *High*), and fine audio controls (pitch, treble softening, expressiveness, speed).
 
-### Voices and settings
-- Voice picker with language and category filters, background downloads (pause/resume), and real measured pace labels (*real-time*, *moderate pace*, *slow on this device*) for local engines once measured on your phone.
-- Interface and content in **Portuguese, English and Spanish**.
-- Light, Dark and System theme; configurable speech speed, pauses, bitrate and output folder.
-- Built-in log viewer for troubleshooting.
-- Voice cloning (Pocket TTS and MOSS Nano PT-BR): record or import a short sample of your own voice locally on the device. For Pocket TTS, a step-by-step guide helps you download Kyutai's free official file with your own Hugging Face account.
+### Audiobooks, queue & export
+- **Preview & control before converting**: Generate a quick **first-chapter preview** (and resume from it), choose a specific **chapter range**, check how substitutions/pronunciations will read the text, and save reusable **voice/audio profiles**.
+- **Background conversion queue**: Add multiple books to a persistent queue (Room + WorkManager), drag to reorder, convert one by one with live progress notifications, or tap **Read all** to listen to the queue in guided reading.
+- **Full audiobook player**: Speed and pitch controls, **equalizer**, auto-rewind after pauses, sleep timer with fade-out, chapter navigation, lock-screen / Bluetooth / wearable / **Android Auto** controls, sorting, and importing external audio files.
+- **Flexible export**: Export generated audiobooks as **MP3**, book text as **TXT**, or a chapter **MP4 video** ready to upload.
+
+### Voices, cloning & customization
+- **Curated voice picker**: Organized into *Favorites*, *Your voices*, *Recommended*, *On this device*, *More engines*, and *Online*, with audio previews, **device-measured pace labels**, and a **Voice Comparator** to listen to multiple voices reading the same excerpt from your book at the same speed.
+- **Per-book voices & live switching**: Assign a different voice to each book and switch voices during guided reading without stopping.
+- **Download center**: Download, filter by language, verify, and delete offline voice packs in one place.
+- **App color palettes**: Customize the app's own color palette in addition to Light, Dark, and Paper themes.
+
+### Statistics, shortcuts & backup
+- **Reading & listening statistics**: Track total minutes, finished books, current streak, and a 7-day chart; set a **daily goal**; share stats as text or an image card; or pause tracking at any time.
+- **Home-screen widget & icon shortcuts**: Control playback from your home screen and jump straight to *Continue reading*, *Audiobooks*, or *Search* by long-pressing the app icon.
+- **Backup & restore**: Export your library, progress, highlights, pronunciations, cast, and settings to a ZIP file and restore with smart merging.
+- **Interactive learning**: Built-in **Learn the app** hands-on lessons using a sample book, plus a full topic-by-topic tutorial accessible from every screen.
+
+---
 
 ## Voices
 
-**Included in the app (offline, no download):** 10 Supertonic voices (F1–F5, M1–M5), usable in several languages, including Portuguese.
+### Online (internet required)
+- **Edge TTS** (free, no key):
+  - **pt-BR**: Francisca, Antonio
+  - **pt-PT**: Raquel
+  - **en-US / en-AU**: Ava, Andrew, Emma, Brian, William
+  - **fr-FR**: Yvette, Yves
+  - **de-DE**: Tanja, Christoph
+  - **it-IT**: Diego
+  - **ko-KR**: Hyunsu
+- **Gemini TTS** (your Google AI Studio key): 29 voices, multilingual.
+- **ElevenLabs** (your API key): 10 multilingual premade voices.
+- **Azure Speech** (your key & region): 20 Neural voices across Portuguese (BR/PT), English, and Spanish, with a local monthly counter to help track the 500k-character free tier.
+- **OpenAI-Compatible** (your URL & optional key): Presets for **OpenAI**, **Kokoro-FastAPI**, and **Speaches**, or any custom `/v1/audio/speech` server (including local/LAN servers), with connection test, automatic voice discovery, and optional style instructions.
 
-**Online (need internet):**
+### Offline (downloaded on demand, no internet after download)
 
-| Language | Voices |
-|---|---|
-| Português (Brasil) | Thalita, Antonio, Francisca |
-| Português (Portugal) | Raquel |
-| English (US, AU) | Ava, Andrew, Emma, Brian, William |
-| Français | Vivienne, Remy |
-| Deutsch | Seraphina, Florian |
-| Italiano | Giuseppe |
-| Korean | Hyunsu |
+| Engine | Packages & voices | Languages | Approx. download | License |
+|---|---|---|---|---|
+| **Phonon 40M** (Gradium) | Multilingual (37 voices) · PT-BR dedicated (12 voices) | PT-BR, EN, ES | ~84 MB · ~78 MB | CC BY-NC 4.0 (models) / Apache-2.0 (voices) |
+| **Pokka** | Mini (23 voices) · 421M (23 voices) | PT-BR, EN, ES | ~157 MB · ~492 MB | Apache-2.0 |
+| **MOSS Nano PT-BR** | 4 voices (with voice cloning) · Iasmin | PT-BR | ~375 MB · ~330 MB | Apache-2.0 |
+| **ZONOS3-Mini** (Zyphra) | 22 voices (compatible devices) | PT-BR, EN, ES | ~1.1 GB | Apache-2.0 |
+| **NeuTTS Mini 1** (Neuphonic) | 12 voices (8 PT-BR, 2 EN, 2 ES) + optional cloning | PT-BR, EN, ES | ~82 MB (+ ~49 MB encoder)* | NeuTTS Open License 1.1 |
+| **Supertonic 2 & 3** (ONNX) | V2 (12 voices) · V3 (12 voices, 44.1 kHz, JSON styles) · V1 EN | V2: 5 langs · V3: 31 langs | ~300 MB · ~400 MB · ~255 MB | MIT |
+| **Pocket TTS 3.3** (Kyutai) | 1 preset per language + on-device voice cloning | PT-BR, EN, ES | ~132 MB / lang | CC BY 4.0 |
+| **Paradee-8M** | PT-BR (Dora, Alex) · EN/ES (Heart, Isabella, Puck, Fable, Alex) | PT-BR, EN, ES | ~17 MB · ~9 MB | Apache-2.0 |
+| **Tiny-Voca PT-BR** | Haple (Lívia, Henrique) · SemFence (Camila, Bruno) | PT-BR | ~21 MB each | Apache-2.0 / CC BY 4.0 |
+| **KittenTTS 2** | Pico (4 voices/lang) · Nano (4–10 voices/lang) | PT-BR, EN-US, ES-ES | ~10 MB · ~19–23 MB | Apache-2.0 |
+| **Piper** (Sherpa-ONNX) | PT-BR (Cadu, Dii, Edresson, Faber, Jeff, Miro, Razo, Helena), EN-US (Laura, Norman), ES-MX (Claude) | PT-BR, EN-US, ES-MX | ~67–90 MB / voice | MIT / CC BY-NC-SA 4.0 |
+| **Android System TTS** | Any voice installed on the device (Google, Samsung, MultiTTS, etc.) | Device languages | Managed by Android | Provider terms |
 
-Online voices come from Microsoft Edge TTS (no key needed). You can also connect your own API key (BYOK) or local server:
-- **Google Gemini** and **ElevenLabs** (BYOK).
-- **Azure Speech** (BYOK): configurable region and key with curated Neural voices in PT-BR, PT-PT, EN and ES.
-- **OpenAI-Compatible (`/v1/audio/speech`)**: works with OpenAI (`gpt-4o-mini-tts` with optional style instructions) or self-hosted LAN servers (such as Kokoro-FastAPI or Speaches) over local HTTP/HTTPS.
+*\*NeuTTS Mini 1 downloads its model using your own Hugging Face token (after accepting the license on Hugging Face) or from a locally imported file.*
 
-**Downloadable offline packages and device voices:**
+---
 
-| Engine | Language(s) | Notes |
-|---|---|---|
-| Supertonic (V2 / V3) | Multilingual (V2: EN, PT, ES, FR, KO; V3: 31 languages) | Default offline engine; V3 supports importing custom JSON voice styles |
-| MOSS Nano PT-BR | Português do Brasil | Native C++/NEON engine with 4 native voices, Iasmin pack and local voice cloning |
-| Pocket TTS 3.3 | Português do Brasil, English, Español | Fixed public presets plus optional on-device voice cloning |
-| Phonon | Português do Brasil, English, Español | Lightweight offline neural voices |
-| Pokka | Português do Brasil, English, Español | 23 natural voices in two sizes: Mini (157 MB) and 421M (492 MB) |
-| ZONOS3-Mini | Português do Brasil, English, Español | 22 high-fidelity voices (44.1 kHz); needs a powerful phone (ARMv8.2 and 6 GB of RAM) |
-| Paradee-8M / Piper (Sherpa-ONNX) | Português do Brasil, English (US/UK), Español | Compact Paradee-8M packs (~9–17 MB) and Sherpa-ONNX/Piper |
-| Tiny-Voca & KittenTTS 2 | Português do Brasil (Tiny-Voca), English (KittenTTS 2 Pico/Nano) | Ultra-lightweight models for fast synthesis on CPU |
-| Piper | Português (Helena, Cadu, Edresson, Faber, Jeff, Dii, Miro), English (Norman, LJSpeech), Español (Claude) | License varies per voice; Dii and Miro are CC BY-NC-SA |
-| Android System TTS | Depends on installed engine | Zero extra storage; works with voices installed on the device (Google TTS, Vocalizer, etc.) |
+## Security & privacy
 
-Each offline package keeps its own license. Check [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) before redistributing a model.
+- API keys and tokens (Gemini, ElevenLabs, Azure Speech, OpenRouter, OpenAI-Compatible, Hugging Face) are stored in **EncryptedSharedPreferences** backed by the Android Keystore — never included in backups or logs.
+- Online services are only contacted when you explicitly choose an online voice, AI suggestion, catalog search, or model download. Offline voices run 100% on-device.
+- Downloaded voice packs are verified by SHA-256 checksum.
+- Local/LAN OpenAI-Compatible servers are allowed for self-hosted setups; all cloud connections use HTTPS.
+- Books, highlights, pronunciations, cast, and statistics stay strictly on your device. No telemetry, no tracking, no ads.
 
-## Credits
-
-LylyReader stands on the work of many open-source projects and communities. The full list is in the README (credits section) and in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). In short: Supertonic (Supertone), Pocket TTS (Kyutai Labs), Kokoro and sherpa-onnx (k2-fsa), ONNX Runtime (Microsoft), Piper and its voices, Chaquopy, edge-tts, the Literata font, the OpenDyslexic font, and the public-domain sources Project Gutenberg, Wikisource and Internet Archive.
-
-## Security And Privacy
-
-- No account and no analytics. Books, progress and statistics stay on the device.
-- Offline voices read everything on the device. With an online voice (Edge, Gemini, ElevenLabs, Azure Speech, OpenAI-Compatible) or an AI feature (Gemini, OpenRouter), the text being read is sent to the service or server you chose, under that service's own privacy policy. Plain HTTP on the OpenAI-Compatible engine is restricted to private LAN/localhost addresses.
-- Once a day, the app checks the project's GitHub releases page to tell you about a new version. You can turn this off in Settings › About LylyReader.
-- Before installing an update, the app checks the APK size and SHA-256 against the values on GitHub. If the checksum is missing or does not match, installation stops.
-- Voice cloning needs no login in the app: you sign in only in your browser, and your voice sample stays on the device.
-- API keys (Gemini, ElevenLabs, Azure Speech, OpenAI-Compatible, OpenRouter) are stored in the device's encrypted storage and are never sent to this project.
-- Real API keys are not committed to the repository.
-- The repository has a GitHub Actions hygiene workflow that blocks common leaked-secret patterns.
-- Generated audio, imported books, cache files, release keys and local signing files are ignored by Git.
+---
 
 ## Architecture
 
-The app combines a native Kotlin interface with an embedded Python engine:
+- **MVVM + Clean layers**: `domain/` (pure business rules and use cases), `data/` (repositories, Room database, secure preferences, ZIP backup), `tts/` (unified TTS engine router and isolated local runtime processes), `parser/` (10 book/document parsers + web article extractor), `player/` (MediaSession playback service, equalizer, widget), `service/` (WorkManager conversion queue), and `ui/` (Activities, ViewModels, dialogs, controllers).
+- **Process isolation for local neural engines**: Heavy offline engines run in dedicated Android processes so memory is reclaimed cleanly when switching engines or finishing playback.
 
-- Kotlin handles the Android UI, lifecycle, file intents, playback, notifications, the queue and the settings.
-- Python runs inside the APK through Chaquopy and handles parsing, text normalization, TTS orchestration, the audio cache and metadata.
-- Offline voices run on ONNX Runtime, Sherpa-ONNX, Piper, and native Rust/C++ (NEON) runtimes for Supertonic, Pocket TTS and MOSS Nano; Pokka runs on a native Rust runtime; ZONOS3-Mini runs on a native C++ (ggml) runtime.
+### Tech stack
+- **Kotlin 2.2** · **Android SDK** (minSdk 26 / targetSdk 35) · **Material 3** · **Coroutines** · **ViewModel / LiveData** · **Room** · **WorkManager** · **Media3 / MediaSession**
+- **Local TTS runtimes**: **ONNX Runtime**, **Sherpa-ONNX**, **llama.cpp / ggml**, **espeak-ng** + **dizione-ptbr**, native Rust/C runtimes (Pokka, ZONOS3-Mini, NeuTTS), and Android `TextToSpeech`
+- **Audio & export**: **Android MediaCodec / MediaMuxer** (AAC/M4A & MP4 video export), **LAME MP3**
+- **Document parsing**: **PDFBox-Android**, **Jsoup**, **Apache POI / OOXML**, and custom EPUB/MOBI/AZW3/FB2/MD parsers
 
-Main folders:
+---
 
-```text
-app/src/main/java/com/jonjonesbr/audiobookgen/
-  ui/       screens, dialogs and adapters
-  domain/   use cases and business rules
-  service/  background conversion, playback and downloads
-  tts/      offline voice engines and model managers
-  data/     local storage and repositories
-app/src/main/python/   parsing, normalization and TTS pipeline
-```
+## Installation & releases
 
-## Tech Stack
+- Download the latest APK from [GitHub Releases](https://github.com/JonJonesBR/LylyReader/releases/latest).
+- **Android 8.0 (API 26) or newer** is required.
+- Built-in update checker notifies you when a new stable release is available.
 
-- Kotlin, Android Views, ViewBinding and Material Components
-- WorkManager, foreground services and media notification controls
-- Chaquopy with Python 3.11 (`edge-tts`, `aiohttp`, `mutagen`, `pypdf`, `python-docx`, `ebooklib`, `beautifulsoup4`, `Pillow`, `numpy`)
-- ONNX Runtime and Sherpa-ONNX for offline voices
-- Gradle Kotlin DSL
+---
 
-## Requirements
+## Credits
 
-- Android Studio with JDK 17
-- Android SDK 36
-- Android 8.0 or newer on the target device
-- Internet access for online TTS engines
-- Optional: a Google AI Studio API key for Gemini TTS
+LylyReader builds on open-source projects, models, and datasets from the community (full license texts and notices in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)):
 
-## Run Locally
+- **Phonon 40M** — Gradium (`gradium/phonon-voices` & Phonon models)
+- **Pokka** — Pokka TTS models and native runtime
+- **MOSS-TTS-Nano & MOSS-Audio-Tokenizer-Nano** — OpenMOSS-Team, plus PT-BR fine-tunes (`marcosremar2`)
+- **ZONOS3-Mini** — Zyphra
+- **NeuTTS Mini 1** — Neuphonic (with curated PT-BR voice styles)
+- **Supertonic 2 & 3** — Supertone Inc.
+- **Pocket TTS 3.3** — Kyutai Labs
+- **Paradee-8M** — Paradee TTS models
+- **Tiny-Voca PT-BR** — Haple & SemFence PT-BR voice models
+- **KittenTTS 2** — KittenML
+- **Piper & Sherpa-ONNX** — Rhasspy / Piper Voices, k2-fsa / Sherpa-ONNX, and community PT-BR voice authors (Cadu, Dii, Edresson, Faber, Jeff, Miro, Razo, Helena)
+- **espeak-ng & dizione-ptbr** — G2P / Portuguese phonemization
+- **ONNX Runtime**, **llama.cpp / ggml**, **PDFBox-Android**, **Jsoup**, **OpenDyslexic**, **Literata**, **Project Gutenberg**, **Internet Archive**, **Wikisource**, and **Open Library**
 
-```bash
-git clone https://github.com/JonJonesBR/LylyReader.git
-cd LylyReader
-./scripts/fetch-onnxruntime.sh
-./gradlew :app:assembleDebug
-```
-
-On Windows, run `powershell -File scripts/fetch-onnxruntime.ps1` instead of the first script.
-
-Install the debug APK on a connected device:
-
-```bash
-./gradlew :app:installDebug
-```
-
-## Download
-
-The latest APK is on the [Releases page](https://github.com/JonJonesBR/LylyReader/releases/latest). From 1.8.63 on it is a **production build** (optimized, not debuggable) that keeps the id `com.jonjonesbr.audiobookgen.debug` and the same key as the previous versions, so it installs right over them; it is not signed with a store key. From 1.8.30 on, every APK is signed with the same key, so a new version installs right over the previous one and keeps your data. Going from 1.8.29 or older to 1.8.30 is the last time you must uninstall first (make a backup before, since uninstalling erases the app data).
-
-## Roadmap
-
-- Automated tests for document extraction and shared-file edge cases.
-- Instrumented tests for the main import and conversion screens.
-- Faster long-audiobook video export on low-end devices.
-- More languages for the interface.
-
-Ideas and bug reports are welcome in [Issues](../../issues).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through [SECURITY.md](SECURITY.md).
+---
 
 ## License
 
-```
-LylyReader — Copyright (C) 2026 JonJonesBR
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-```
-
-LylyReader is free software under the [GNU GPL v3 or later](LICENSE) with a [section 7 linking exception](COPYING.EXCEPTION) for the NeuTTS native runtime (`libneutts.so`, NeuTTS Open License 1.1): anyone can use, study, modify and share it. Whoever distributes the app or a modified version must keep the same license and publish the source code. Versions published before this change remain available under MIT. Voice models and third-party libraries keep their own licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+Licensed under the **GNU General Public License v3.0 or later** — see [LICENSE](LICENSE), [COPYING.EXCEPTION](COPYING.EXCEPTION) (linking exception for the NeuTTS Mini 1 runtime), and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ### Name and logo
 
-The GPL covers the code, not the identity of the app. The name "LylyReader", the logo and the app icon belong to the project and are not licensed for modified versions. If you publish a fork or a modified build, give it another name and icon, and do not present it as the official LylyReader. Saying that it is "based on LylyReader", with a link to this repository, is welcome. The official releases are only the ones on the [Releases page](https://github.com/JonJonesBR/LylyReader/releases) of this repository.
+The **LylyReader** name and the app's logo/icon (`ic_launcher*`) are not licensed for reuse in third-party distributions or modified versions. If you fork or redistribute this project under the GPL, please use a different name and icon.

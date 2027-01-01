@@ -18,7 +18,17 @@ import com.jonjonesbr.audiobookgen.util.aplicarPaddingInferiorSoNaSobreposicao
 
 enum class HelpTopico {
     // A ordem é a das páginas da Ajuda (o tópico abre a página de mesmo índice).
-    CONVERSAO, LEITOR, VOZES, PRONUNCIA, RECURSOS_LEITURA, BIBLIOTECA, FILA, CONFIGURACOES, NARRACAO
+    CONVERSAO,
+    LEITOR,
+    VOZES,
+    PRONUNCIA,
+    RECURSOS_LEITURA,
+    BIBLIOTECA,
+    FILA,
+    CONFIGURACOES,
+    NARRACAO,
+    MEUS_LIVROS,
+    ESTATISTICAS_ATALHOS
 }
 
 class HelpActivity : AppCompatActivity() {
@@ -36,7 +46,6 @@ class HelpActivity : AppCompatActivity() {
 
     private data class Pagina(
         val iconRes: Int = R.drawable.ic_onboarding_book,
-        @Suppress("unused") val emoji: String = "",
         val titulo: String,
         val descricao: String = "",
         val passos: List<String> = emptyList(),
@@ -46,7 +55,7 @@ class HelpActivity : AppCompatActivity() {
     private val paginas: List<Pagina> by lazy {
         listOf(
             Pagina(
-                iconRes = R.drawable.ic_onboarding_book,
+                iconRes = R.drawable.ic_gerar_audio,
                 titulo = getString(R.string.help_conversion_title),
                 passos = listOf(
                     getString(R.string.help_conversion_step1),
@@ -56,15 +65,10 @@ class HelpActivity : AppCompatActivity() {
                 ),
                 rodape = getString(R.string.onboarding_p1_rodape)
             ),
-            Pagina(
-                iconRes = R.drawable.ic_onboarding_steps,
-                titulo = getString(R.string.help_reader_title),
-                passos = listOf(
-                    getString(R.string.help_reader_step1),
-                    getString(R.string.help_reader_step2),
-                    getString(R.string.help_reader_step3),
-                    getString(R.string.help_reader_step4)
-                )
+            pagina(
+                R.drawable.ic_onboarding_book, R.string.help_reader_title,
+                R.string.help_reader_step1, R.string.help_reader_step2,
+                R.string.help_reader_step3, R.string.help_reader_step4
             ),
             pagina(
                 R.drawable.ic_player_voz, R.string.help_voices_title,
@@ -72,7 +76,7 @@ class HelpActivity : AppCompatActivity() {
                 R.string.help_voices_step3, R.string.help_voices_step4
             ),
             pagina(
-                R.drawable.ic_onboarding_steps, R.string.help_pron_title,
+                R.drawable.ic_pronuncia, R.string.help_pron_title,
                 R.string.help_pron_step1, R.string.help_pron_step2,
                 R.string.help_pron_step3, R.string.help_pron_step4
             ),
@@ -81,40 +85,35 @@ class HelpActivity : AppCompatActivity() {
                 R.string.help_more_step1, R.string.help_more_step2,
                 R.string.help_more_step3, R.string.help_more_step4
             ),
-            Pagina(
-                iconRes = R.drawable.ic_onboarding_library,
-                titulo = getString(R.string.help_library_title),
-                passos = listOf(
-                    getString(R.string.help_library_step1),
-                    getString(R.string.help_library_step2),
-                    getString(R.string.help_library_step3),
-                    getString(R.string.help_library_step4)
-                )
-            ),
-            Pagina(
-                emoji = "⏳",
-                titulo = getString(R.string.help_queue_title),
-                passos = listOf(
-                    getString(R.string.help_queue_step1),
-                    getString(R.string.help_queue_step2),
-                    getString(R.string.help_queue_step3),
-                    getString(R.string.help_queue_step4)
-                )
-            ),
-            Pagina(
-                emoji = "⚙",
-                titulo = getString(R.string.help_settings_title),
-                passos = listOf(
-                    getString(R.string.help_settings_step1),
-                    getString(R.string.help_settings_step2),
-                    getString(R.string.help_settings_step3),
-                    getString(R.string.help_settings_step4)
-                )
+            pagina(
+                R.drawable.ic_nav_audiobooks, R.string.help_library_title,
+                R.string.help_library_step1, R.string.help_library_step2,
+                R.string.help_library_step3, R.string.help_library_step4
             ),
             pagina(
-                R.drawable.ic_player_voz, R.string.help_narration_title,
+                R.drawable.ic_lista_capitulos, R.string.help_queue_title,
+                R.string.help_queue_step1, R.string.help_queue_step2,
+                R.string.help_queue_step3, R.string.help_queue_step4
+            ),
+            pagina(
+                R.drawable.ic_nav_ajustes, R.string.help_settings_title,
+                R.string.help_settings_step1, R.string.help_settings_step2,
+                R.string.help_settings_step3, R.string.help_settings_step4
+            ),
+            pagina(
+                R.drawable.ic_tocar, R.string.help_narration_title,
                 R.string.help_narration_step1, R.string.help_narration_step2,
                 R.string.help_narration_step3, R.string.help_narration_step4
+            ),
+            pagina(
+                R.drawable.ic_nav_livros, R.string.help_books_title,
+                R.string.help_books_step1, R.string.help_books_step2,
+                R.string.help_books_step3, R.string.help_books_step4
+            ),
+            pagina(
+                R.drawable.ic_estatisticas, R.string.help_extras_title,
+                R.string.help_extras_step1, R.string.help_extras_step2,
+                R.string.help_extras_step3, R.string.help_extras_step4
             )
         )
     }

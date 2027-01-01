@@ -78,6 +78,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"/>
+
+            <Button
+                android:id="@+id/btnAbrirTutorialCompleto"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="16dp"
+                android:minHeight="48dp"
+                android:text="@string/aprender_ver_tutorial_completo"
+                android:textAllCaps="false"/>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>
