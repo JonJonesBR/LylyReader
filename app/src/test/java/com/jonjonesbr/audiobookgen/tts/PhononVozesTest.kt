@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -68,6 +69,18 @@ class PhononVozesTest {
         assertFalse(PhononVozes.ehPacotePt("phonon-ptbr-isadora"))
         assertFalse(PhononVozes.ehPacotePt("phonon-inexistente"))
         assertEquals(PhononVozes.PACOTE_PT, PhononVozes.spec("phonon-pt-davi")?.pacoteId)
+    }
+
+    @Test
+    fun `o catalogo leva cada voz ao seu pacote`() {
+        assertEquals("phonon-40m", VoiceCatalog.pacoteDaVoz("phonon-ptbr-isadora")?.id)
+        assertEquals("phonon-40m-pt", VoiceCatalog.pacoteDaVoz("phonon-pt-isadora")?.id)
+        val pacotePt = VoiceCatalog.pacotesRegistrados().first { it.id == "phonon-40m-pt" }
+        assertEquals("phonon", pacotePt.engine)
+        assertEquals(78, pacotePt.tamanhoDownloadMb)
+        assertEquals(listOf("pt"), pacotePt.idiomas)
+        assertEquals(12, pacotePt.vozes.size)
+        assertTrue(pacotePt.vozes.all { it.language == "pt-BR" })
     }
 
     @Test

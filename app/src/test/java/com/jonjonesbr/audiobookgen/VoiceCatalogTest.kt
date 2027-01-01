@@ -161,17 +161,6 @@ class VoiceCatalogTest {
         assertEquals("phonon-40m", VoiceCatalog.pacotesRegistrados().first().id)
     }
 
-    @Test fun vozesPhononResolvemCadaUmaNoSeuPacote() {
-        assertEquals("phonon-40m", VoiceCatalog.pacoteDaVoz("phonon-ptbr-isadora")?.id)
-        assertEquals("phonon-40m-pt", VoiceCatalog.pacoteDaVoz("phonon-pt-isadora")?.id)
-        val pacotePt = VoiceCatalog.pacotesRegistrados().first { it.id == "phonon-40m-pt" }
-        assertEquals("phonon", pacotePt.engine)
-        assertEquals(78, pacotePt.tamanhoDownloadMb)
-        assertEquals(listOf("pt"), pacotePt.idiomas)
-        assertEquals(12, pacotePt.vozes.size)
-        assertTrue(pacotePt.vozes.all { it.language == "pt-BR" })
-    }
-
     @Test fun vozesMossEmPortuguesDoBrasilCompartilhamSeusPacotes() {
         val vozes = VoiceCatalog.forVoiceSelection().filter { it.engine == "moss" }
         assertEquals(
