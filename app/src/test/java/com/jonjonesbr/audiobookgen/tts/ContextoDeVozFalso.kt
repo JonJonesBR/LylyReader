@@ -104,6 +104,8 @@ private fun motoresComVelocidade(): List<MotorDeTeste> = listOf(
                 override fun synthesize(
                     text: String, voiceId: String, outPath: String, speed: Float, paraReproducao: Boolean
                 ): String = s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> ParadeeProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida, 1f) }
@@ -118,6 +120,8 @@ private fun motoresComVelocidade(): List<MotorDeTeste> = listOf(
                 override fun synthesize(
                     text: String, voiceId: String, outPath: String, speed: Float, paraReproducao: Boolean
                 ): String = s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> TinyVocaProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida, 1f) }
@@ -132,6 +136,8 @@ private fun motoresComVelocidade(): List<MotorDeTeste> = listOf(
                 override fun synthesize(
                     text: String, voiceId: String, outPath: String, speed: Float, paraReproducao: Boolean
                 ): String = s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> KittenProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida, 1f) }
@@ -151,6 +157,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     text: String, voiceId: String, outPath: String, paraReproducao: Boolean
                 ): String =
                     s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> PhononProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -166,6 +174,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     text: String, voiceId: String, outPath: String, paraReproducao: Boolean
                 ): String =
                     s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> MossProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -181,6 +191,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     text: String, voiceId: String, outPath: String, paraReproducao: Boolean
                 ): String =
                     s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> ZonosProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -196,6 +208,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     text: String, voiceId: String, outPath: String, paraReproducao: Boolean
                 ): String =
                     s.resposta()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> PokkaProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -220,6 +234,8 @@ private fun motoresComProtocoloProprio(): List<MotorDeTeste> = listOf(
                     wav24kPath: String, transcript: String, language: String, outMtvPath: String,
                     paraReproducao: Boolean
                 ): String = s.respostaVoz()
+
+                override fun preAquecer(voiceId: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> NeuTtsProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -234,6 +250,10 @@ private fun motoresComProtocoloProprio(): List<MotorDeTeste> = listOf(
                 override fun synthesize(
                     text: String, voiceId: String, outPath: String, lsdSteps: Int, temperature: Float,
                     threads: Int, paraReproducao: Boolean
+                ): String = s.resposta()
+
+                override fun preAquecer(
+                    voiceId: String, lsdSteps: Int, temperature: Float, threads: Int
                 ): String = s.resposta()
             }
         },

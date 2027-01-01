@@ -48,7 +48,7 @@ internal class ServicoFalsoDeVoz(
     }
 
     /** Entrada de teste para a síntese falsa. */
-    fun rodar(bloco: () -> String): String = executar(false, "teste", bloco)
+    fun rodar(bloco: () -> String): String = executar(false, "teste", bloco = bloco)
 
     /** Entrada de teste para o pré-aquecimento sem primeiro plano. */
     fun rodarPreAquecimento(bloco: () -> String): String =

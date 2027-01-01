@@ -97,7 +97,7 @@ class PreparoDeCapituloConcorrenciaTest {
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { "openai-alloy" },
-                estadoDaLeitura = { GuidedState() },
+                estadoDaLeitura = { GuidedState(index = -1, isPlaying = false, isLoading = false) },
                 leituraPausada = { true },
                 leituraSintetizando = { false },
                 criarSintetizador = { motor -> motorFake(motor) },
@@ -138,7 +138,7 @@ class PreparoDeCapituloConcorrenciaTest {
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { "azure-pt-BR-AntonioNeural" },
-                estadoDaLeitura = { GuidedState() },
+                estadoDaLeitura = { GuidedState(index = -1, isPlaying = false, isLoading = false) },
                 leituraPausada = { true },
                 leituraSintetizando = { false },
                 criarSintetizador = { falho },
@@ -196,7 +196,7 @@ class PreparoDeCapituloConcorrenciaTest {
             PreparoDeCapitulo.Callbacks(
                 ritmoAtual = { 100 },
                 vozAtual = { voz },
-                estadoDaLeitura = { GuidedState() },
+                estadoDaLeitura = { GuidedState(index = -1, isPlaying = false, isLoading = false) },
                 leituraPausada = { true },
                 leituraSintetizando = { false },
                 criarSintetizador = { sintetizador },
