@@ -224,7 +224,7 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
                 "Gemini um.", "Enceladus", motor="gemini", chave_gemini=""
             )
             r_openrouter = aa.sintetizar_paragrafo_sync(
-                "OpenRouter um.", "openrouter-openai-tts-1-alloy", motor="openrouter", chave_openrouter=""
+                "OpenRouter um.", "openrouter-openai-tts-1-alloy", motor="openrouter", chave_gemini=""
             )
             r_previa = aa.preview_voz_sync(
                 "pt-BR-ThalitaMultilingualNeural", "+0%", "Prévia."
