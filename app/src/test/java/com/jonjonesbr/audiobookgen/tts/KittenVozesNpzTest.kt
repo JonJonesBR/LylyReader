@@ -30,6 +30,10 @@ class KittenVozesNpzTest {
         val linha1 = KittenVozesNpz.extrairLinha(dados, 1, dim)
         assertEquals(dim, linha1.size)
         assertArrayEquals(esperado.copyOfRange(dim, 2 * dim), linha1, 1e-6f)
+
+        val reutilizado = FloatArray(dim)
+        KittenVozesNpz.copiarLinha(dados, 2, reutilizado)
+        assertArrayEquals(esperado.copyOfRange(2 * dim, 3 * dim), reutilizado, 1e-6f)
     }
 
     @Test(expected = IllegalStateException::class)

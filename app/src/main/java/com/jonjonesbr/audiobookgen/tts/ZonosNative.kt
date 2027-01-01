@@ -94,6 +94,46 @@ internal fun juntarTrechosZonos(audios: List<FloatArray>): FloatArray {
     return saida
 }
 
+/**
+ * Sintetiza e grava os [trechos] em fluxo direto para [destino], sem concatenar todos os
+ * FloatArrays em RAM. Devolve `false` se nenhum trecho produziu áudio.
+ */
+internal fun gravarTrechosZonos(
+    trechos: List<String>,
+    destino: File,
+    falarTrecho: (String) -> FloatArray,
+): Boolean = when (trechos.size) {
+    0 -> false
+    1 -> {
+        val pcm = falarTrecho(trechos[0])
+        if (pcm.isNotEmpty()) escreverWav16BitMono(pcm, ZonosVozes.SAMPLE_RATE, destino)
+        pcm.isNotEmpty()
+    }
+    else -> gravarVariosTrechosZonos(trechos, destino, falarTrecho)
+}
+
+private fun gravarVariosTrechosZonos(
+    trechos: List<String>,
+    destino: File,
+    falarTrecho: (String) -> FloatArray,
+): Boolean {
+    val silencio = PAUSA_ENTRE_TRECHOS_MS * ZonosVozes.SAMPLE_RATE / MS_POR_SEGUNDO
+    var temFala = false
+    GravadorWavMono(destino, ZonosVozes.SAMPLE_RATE).use { gravador ->
+        for (idx in trechos.indices) {
+            if (idx > 0) gravador.escreverSilencio(silencio)
+            val pcm = falarTrecho(trechos[idx])
+            if (pcm.isNotEmpty()) {
+                temFala = true
+                gravador.escrever(pcm)
+            }
+        }
+        if (temFala) gravador.finalizar()
+    }
+    if (!temFala) destino.delete()
+    return temFala
+}
+
 /** Acesso ao motor nativo pelo serviço isolado `:zonos`. O motor é aberto uma vez e fechado em [close]. */
 internal class ZonosNative(pasta: File) : AutoCloseable {
     private var motor: Long = ZonosJni.open(
@@ -106,6 +146,12 @@ internal class ZonosNative(pasta: File) : AutoCloseable {
         check(motor != 0L) { "ZONOS3-Mini já foi fechado" }
         val partes = trechosZonos(texto).map { falar(it, idioma, voz) }
         return juntarTrechosZonos(partes)
+    }
+
+    /** Sintetiza e grava diretamente em [destino], sem acumular todos os trechos na RAM. */
+    fun sintetizarParaWav(texto: String, idioma: String, voz: FloatArray, destino: File): Boolean {
+        check(motor != 0L) { "ZONOS3-Mini já foi fechado" }
+        return gravarTrechosZonos(trechosZonos(texto), destino) { falar(it, idioma, voz) }
     }
 
     // Uma nova tentativa com outra semente, só quando o motor acusa erro (a mesma semente repete a mesma fala).

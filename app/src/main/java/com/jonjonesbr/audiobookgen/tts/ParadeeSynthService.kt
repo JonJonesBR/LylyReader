@@ -75,6 +75,7 @@ class ParadeeSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
     ) {
         val handle = sessoes[spec.arquivo] ?: criarSessao(spec)
         val filtro = SuavizadorParadee.criarFiltro(ParadeeVozes.SAMPLE_RATE)
+        var pausaScratch: FloatArray? = null
         GravadorWavMono(output, ParadeeVozes.SAMPLE_RATE).use { gravador ->
             blocos.forEachIndexed { indice, bloco ->
                 val audio = NativeParadee.sintetizar(handle, bloco.ids, velocidade, spec.indiceVoz)
@@ -83,9 +84,12 @@ class ParadeeSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
                 filtro.aplicarNoLugar(audio)
                 gravador.escrever(audio)
                 if (indice < blocos.lastIndex && bloco.pausaDepoisMs > 0) {
-                    val silencio = FloatArray(bloco.pausaDepoisMs * ParadeeVozes.SAMPLE_RATE / MS_POR_SEGUNDO)
-                    filtro.aplicarNoLugar(silencio)
-                    gravador.escrever(silencio)
+                    val amostrasPausa = bloco.pausaDepoisMs * ParadeeVozes.SAMPLE_RATE / MS_POR_SEGUNDO
+                    val silencio = pausaScratch?.takeIf { it.size >= amostrasPausa }
+                        ?: FloatArray(amostrasPausa).also { pausaScratch = it }
+                    silencio.fill(0f, 0, amostrasPausa)
+                    filtro.aplicarNoLugar(silencio, amostrasPausa)
+                    gravador.escrever(silencio, amostrasPausa)
                 }
             }
             gravador.finalizar()

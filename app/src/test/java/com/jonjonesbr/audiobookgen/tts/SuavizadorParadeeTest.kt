@@ -62,9 +62,13 @@ class SuavizadorParadeeTest {
 
         val filtro = SuavizadorParadee.criarFiltro(taxa)
         val b1 = bloco1.copyOf().also(filtro::aplicarNoLugar)
-        val pausa = FloatArray(pausaMs * taxa / 1000).also(filtro::aplicarNoLugar)
+        val scratch = FloatArray(pausaMs * taxa / 1000 + 32) { 9f }
+        val amostrasPausa = pausaMs * taxa / 1000
+        scratch.fill(0f, 0, amostrasPausa)
+        filtro.aplicarNoLugar(scratch, amostrasPausa)
+        assertEquals(9f, scratch[amostrasPausa], 0f)
         val b2 = bloco2.copyOf().also(filtro::aplicarNoLugar)
-        val obtido = b1 + pausa + b2
+        val obtido = b1 + scratch.copyOf(amostrasPausa) + b2
 
         assertArrayEquals(esperado, obtido, 0f)
     }

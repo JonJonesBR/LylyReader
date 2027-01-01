@@ -1,12 +1,17 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class ZonosNativeTest {
+    @get:Rule val pasta = TemporaryFolder()
+
     @Test
     fun textoVazioOuSoEspacosViraListaVazia() {
         assertTrue(trechosZonos("").isEmpty())
@@ -99,5 +104,26 @@ class ZonosNativeTest {
         assertFalse(memoriaServe("MemTotal: 4000000 kB"))
         assertFalse(memoriaServe("MemFree: 9000000 kB"))
         assertFalse(memoriaServe(""))
+    }
+
+    @Test
+    fun gravarTrechosZonosEmFluxoGeraWavIdenticoAoJuntarTrechos() {
+        val p1 = FloatArray(120) { (it % 15 - 7) / 10f }
+        val p2 = FloatArray(90) { (it % 9 - 4) / 8f }
+        val esperado = pasta.newFile("esperado.wav")
+        val fluxo = pasta.newFile("fluxo.wav")
+        escreverWav16BitMono(juntarTrechosZonos(listOf(p1, p2)), ZonosVozes.SAMPLE_RATE, esperado)
+        assertTrue(gravarTrechosZonos(listOf("um", "dois"), fluxo) { if (it == "um") p1 else p2 })
+        assertArrayEquals(esperado.readBytes(), fluxo.readBytes())
+
+        val unico = pasta.newFile("unico.wav")
+        val esperadoUnico = pasta.newFile("esperado_unico.wav")
+        escreverWav16BitMono(p1, ZonosVozes.SAMPLE_RATE, esperadoUnico)
+        assertTrue(gravarTrechosZonos(listOf("um"), unico) { p1 })
+        assertArrayEquals(esperadoUnico.readBytes(), unico.readBytes())
+
+        val vazio = java.io.File(pasta.root, "vazio.wav")
+        assertFalse(gravarTrechosZonos(listOf("um", "dois"), vazio) { FloatArray(0) })
+        assertFalse(vazio.exists())
     }
 }

@@ -107,4 +107,26 @@ class WavPcmMonoTest {
         val floats = FloatArray(1000) { if (it in 200 until 800) -1f else 0f }
         assertEquals(AnaliseDeBorda.analisar(floats, 1000), AnaliseDeBorda.analisar(pcm, 1000))
     }
+
+    @Test fun `escreverWav16BitMonoEmBlocos gera wav identico ao vetor inteiro`() {
+        val taxa = 24_000
+        val amostras = FloatArray(40_005) { ((it % 29) - 14) / 14f }
+        val direto = pasta.newFile("direto.wav")
+        val emBlocos = pasta.newFile("blocos.wav")
+        escreverWav16BitMono(amostras, taxa, direto)
+        escreverWav16BitMonoEmBlocos(amostras.size, taxa, emBlocos) { destino, offset, n ->
+            amostras.copyInto(destino, 0, offset, offset + n)
+        }
+        assertArrayEquals(direto.readBytes(), emBlocos.readBytes())
+    }
+
+    @Test fun `gravarTrechosWav em trecho unico e varios trechos preserva saida e sinaliza vazio`() {
+        val unico = pasta.newFile("unico.wav")
+        val esperadoUnico = pasta.newFile("esperado_unico.wav")
+        val pcm = floatArrayOf(-0.5f, 0f, 0.5f)
+        escreverWav16BitMono(pcm, 24_000, esperadoUnico)
+        assertEquals(null, gravarTrechosWav(unico, 24_000, 100, 1) { pcm })
+        assertArrayEquals(esperadoUnico.readBytes(), unico.readBytes())
+        assertEquals(0, gravarTrechosWav(pasta.newFile("vazio.wav"), 24_000, 100, 1) { FloatArray(0) })
+    }
 }

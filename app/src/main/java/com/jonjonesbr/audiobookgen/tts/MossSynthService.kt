@@ -55,10 +55,7 @@ class MossSynthService : ServicoDeVozIsolada(
         }
         val pcm = native.synthesize(text, voiceId)
         require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
-        GravadorWavMono(output, MossVozes.SAMPLE_RATE).use { writer ->
-            writer.escrever(pcm)
-            writer.finalizar()
-        }
+        escreverWav16BitMono(pcm, MossVozes.SAMPLE_RATE, output)
     }
 
     private fun fecharModelo() {

@@ -45,6 +45,33 @@ internal fun escreverPartesWav(
     }
 }
 
+/**
+ * Grava [totalAmostras] amostras mono PCM16 em [arquivo] lendo um bloco de floats por vez,
+ * sem alocar o vetor completo em RAM nem reposicionar o arquivo.
+ */
+internal fun escreverWav16BitMonoEmBlocos(
+    totalAmostras: Int,
+    taxa: Int,
+    arquivo: File,
+    lerBloco: (destino: FloatArray, offset: Int, quantidade: Int) -> Unit,
+) {
+    val bytes = totalAmostras.toLong() * Short.SIZE_BYTES
+    require(bytes in 0L..(Int.MAX_VALUE - RIFF_FIXO).toLong())
+    val tamBlocoFloats = minOf(totalAmostras.coerceAtLeast(1), BYTES_POR_BLOCO / Short.SIZE_BYTES)
+    val scratch = FloatArray(tamBlocoFloats)
+    val buffer = ByteArray(minOf(bytes.toInt().coerceAtLeast(Short.SIZE_BYTES), BYTES_POR_BLOCO))
+    arquivo.outputStream().use { saida ->
+        saida.write(cabecalhoPcmMono(taxa, bytes.toInt()))
+        var offset = 0
+        while (offset < totalAmostras) {
+            val n = minOf(totalAmostras - offset, scratch.size)
+            lerBloco(scratch, offset, n)
+            saida.gravarPcm(scratch, n, 1f, buffer)
+            offset += n
+        }
+    }
+}
+
 private fun OutputStream.gravarPcm(parte: FloatArray, quantidade: Int, ganho: Float, buffer: ByteArray) {
     var n = 0
     for (i in 0 until quantidade) {
@@ -90,8 +117,8 @@ internal class GravadorWavMono(arquivo: File, private val taxa: Int) : Closeable
         if (amostras <= 0) return
         val incremento = amostras.toLong() * Short.SIZE_BYTES
         require(totalBytes + incremento <= (Int.MAX_VALUE - RIFF_FIXO).toLong())
-        buffer.fill(0)
         var restante = incremento.toInt()
+        buffer.fill(0, 0, minOf(restante, buffer.size))
         while (restante > 0) {
             val bloco = minOf(restante, buffer.size)
             saida.write(buffer, 0, bloco)
@@ -129,14 +156,27 @@ internal inline fun gravarTrechosWav(
     quantidade: Int,
     gerar: (Int) -> FloatArray?
 ): Int? {
+    if (quantidade == 1) {
+        val amostras = gerar(0)
+        return if (amostras == null || amostras.isEmpty()) {
+            0
+        } else {
+            escreverWav16BitMono(amostras, taxa, arquivo)
+            null
+        }
+    }
+    var falha: Int? = null
     GravadorWavMono(arquivo, taxa).use { gravador ->
         for (i in 0 until quantidade) {
             val amostras = gerar(i)
-            if (amostras == null || amostras.isEmpty()) return i
+            if (amostras == null || amostras.isEmpty()) {
+                falha = i
+                break
+            }
             if (i > 0) gravador.escreverSilencio(pausaAmostras)
             gravador.escrever(amostras)
         }
-        gravador.finalizar()
+        if (falha == null) gravador.finalizar()
     }
-    return null
+    return falha
 }

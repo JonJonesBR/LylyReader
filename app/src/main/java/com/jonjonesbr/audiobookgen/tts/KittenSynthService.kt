@@ -64,8 +64,11 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         val output = File(outPath)
         output.parentFile?.mkdirs()
         val frases = dividirParaByom(text)
+        val estiloScratch = FloatArray(KittenTokens.DIM_ESTILO)
         val audios = frases.mapIndexedNotNull { idx, frase ->
-            sintetizarFrase(pacote, vocab, dadosEstilo, nLinhas, frase, velocidade, manterInicio = idx == 0)
+            sintetizarFrase(
+                pacote, vocab, dadosEstilo, nLinhas, estiloScratch, frase, velocidade, manterInicio = idx == 0,
+            )
         }
         if (audios.isEmpty()) {
             output.writeBytes(SilentWav.bytes(SILENCIO_MS))
@@ -91,6 +94,7 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         vocab: Map<Char, Long>,
         dadosEstilo: FloatArray,
         nLinhas: Int,
+        estiloScratch: FloatArray,
         frase: String,
         velocidade: Float,
         manterInicio: Boolean,
@@ -101,9 +105,9 @@ class KittenSynthService : ServicoDeVozIsolada(NOTIFICATION_ID) {
         }
         val ids = KittenTokens.tokenizar(norm, vocab) ?: return null
         val styleIdx = KittenTokens.indiceEstilo(ids.size, nLinhas)
-        val style = KittenVozesNpz.extrairLinha(dadosEstilo, styleIdx)
+        KittenVozesNpz.copiarLinha(dadosEstilo, styleIdx, estiloScratch)
         val handle = sessoes[pacote.id] ?: criarSessao(pacote)
-        return NativeKitten.sintetizar(handle, ids, style, velocidade, manterInicio)
+        return NativeKitten.sintetizar(handle, ids, estiloScratch, velocidade, manterInicio)
             ?: throw ErroDeSintese("o KittenTTS 2 não gerou áudio válido")
     }
 

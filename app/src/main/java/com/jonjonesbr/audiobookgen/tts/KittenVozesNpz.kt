@@ -64,14 +64,19 @@ internal object KittenVozesNpz {
         return floats to linhas
     }
 
-    /** Extrai a linha [indice] de tamanho [dim] do vetor achatado. */
-    fun extrairLinha(dados: FloatArray, indice: Int, dim: Int = KittenTokens.DIM_ESTILO): FloatArray {
+    /** Copia a linha [indice] para [destino] sem alocar novo array. */
+    fun copiarLinha(dados: FloatArray, indice: Int, destino: FloatArray) {
+        val dim = destino.size
         val inicio = indice * dim
         require(inicio >= 0 && inicio + dim <= dados.size) {
             "índice de estilo fora do intervalo: $indice"
         }
-        return dados.copyOfRange(inicio, inicio + dim)
+        dados.copyInto(destino, destinationOffset = 0, startIndex = inicio, endIndex = inicio + dim)
     }
+
+    /** Extrai a linha [indice] de tamanho [dim] do vetor achatado. */
+    fun extrairLinha(dados: FloatArray, indice: Int, dim: Int = KittenTokens.DIM_ESTILO): FloatArray =
+        FloatArray(dim).also { copiarLinha(dados, indice, it) }
 
     private const val IDX_VERSAO_MAIOR = 6
     private const val CABECALHO_PREFIXO_V1 = 10
