@@ -1,5 +1,6 @@
 package com.jonjonesbr.audiobookgen.util
 
+import android.content.Context
 import androidx.annotation.StringRes
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.NeuTtsModelManager
@@ -31,6 +32,27 @@ fun mensagemDeErro(t: Throwable): Int {
         profundidade++
     }
     return R.string.erro_amigavel_generico
+}
+
+/**
+ * Texto amigável para falha de download de voz: preserva a mensagem já localizada de
+ * [ErroAoInstalarVoz] (inclusive com detalhes como espaço em MB) antes do mapeamento genérico.
+ */
+fun mensagemAmigavelDeDownload(context: Context, erro: Throwable?): String {
+    if (erro == null) return context.getString(R.string.erro_download_desconhecido)
+    return detalheErroInstalacao(erro) ?: context.getString(mensagemDeErro(erro))
+}
+
+private fun detalheErroInstalacao(erro: Throwable): String? {
+    var atual: Throwable? = erro
+    var profundidade = 0
+    var detalhe: String? = null
+    while (atual != null && profundidade < PROFUNDIDADE_MAXIMA_CAUSAS && detalhe == null) {
+        detalhe = (atual as? ErroAoInstalarVoz)?.message?.takeIf { it.isNotBlank() }
+        atual = atual.cause?.takeIf { it !== atual }
+        profundidade++
+    }
+    return detalhe
 }
 
 @StringRes

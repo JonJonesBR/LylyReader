@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,16 +28,20 @@ class PocketTtsEngine(private val context: Context) {
                 return@withContext Result.success(output)
             }
             val spec = PocketTtsModelManager.specForVoice(voiceId)
-                ?: return@withContext failure("Voz Pocket não reconhecida: $voiceId")
+                ?: return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "Pocket", voiceId)
+                )
             if (!PocketTtsModelManager.isReady(context, spec.id)) {
-                return@withContext failure("Baixe o pacote Pocket ${spec.languageTag} em Vozes Offline.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_pocket_baixe, spec.languageTag)
+                )
             }
             if (PocketCustomVoices.isCustom(voiceId)) {
                 if (PocketCustomVoices.file(context, voiceId) == null) {
-                    return@withContext failure("A voz clonada não foi encontrada no aparelho.")
+                    return@withContext failure(context.getString(R.string.erro_motor_voz_clonada_ausente))
                 }
                 if (!PocketEncoderManager.isInstalled(context, spec.languageTag)) {
-                    return@withContext failure("Prepare a clonagem deste idioma em Ajustes → Vozes clonadas.")
+                    return@withContext failure(context.getString(R.string.erro_motor_clonagem_preparar))
                 }
             }
             val inicioNs = System.nanoTime()

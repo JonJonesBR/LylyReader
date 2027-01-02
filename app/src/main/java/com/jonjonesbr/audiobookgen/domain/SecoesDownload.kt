@@ -22,7 +22,15 @@ object SecoesDownload {
     private val IDIOMA_ENTRE_PARENTESES = Regex("""(.*?)\s*\(([^()]+)\)""")
     private val CODIGO_DE_IDIOMA = Regex("""[a-zA-Z]{2,3}[-_][a-zA-Z]{2,4}""")
     /** Nomes de idioma que aparecem nos nomes do catálogo ("Pocket TTS · Português do Brasil"). */
-    private val NOMES_DE_IDIOMA = setOf("português", "português do brasil", "inglês", "english", "español", "espanhol")
+    private val NOMES_DE_IDIOMA = setOf(
+        "português", "português do brasil", "brazilian portuguese", "portuguese",
+        "portugués", "portugués de brasil",
+        "inglês", "inglês (eua)", "english", "english (us)", "inglés", "inglés (ee. uu.)",
+        "español", "espanhol", "spanish",
+        "inglês e espanhol", "english and spanish", "inglés y español",
+        "português, inglês e espanhol", "portuguese, english and spanish",
+        "portugués, inglés y español", "português, english e español",
+    )
 
     /** Seção de um item: baixando (de qualquer tipo) vem antes de tudo; voz do usuário e livro têm a sua. */
     fun secao(ehLivro: Boolean, ehDoUsuario: Boolean, estado: EstadoDownload): SecaoDownload = when {

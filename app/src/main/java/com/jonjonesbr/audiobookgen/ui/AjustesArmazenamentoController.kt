@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.ui
 
+import android.content.Intent
+import android.view.View
 import android.widget.Button
 import android.widget.SeekBar
 import android.widget.TextView
@@ -37,18 +39,24 @@ class AjustesArmazenamentoController(
     private val tvTetoCacheValor: TextView = activity.findViewById(R.id.tvTetoCacheValor)
     // Espaço dos livros na biblioteca (aba Dados, só informativo)
     private val tvLivrosEspaco: TextView = activity.findViewById(R.id.tvLivrosEspaco)
+    private val cardVozesOfflineEspaco: View = activity.findViewById(R.id.cardVozesOfflineEspaco)
+    private val tvVozesOfflineEspaco: TextView = activity.findViewById(R.id.tvVozesOfflineEspaco)
     // true enquanto "Liberar espaço" roda: a atualização da tela (onResume) não troca o "Liberando…"
     private var liberandoEspaco = false
 
     fun configurar() {
         btnLimparCache.setOnClickListener { limparCache() }
+        cardVozesOfflineEspaco.setOnClickListener {
+            activity.startActivity(Intent(activity, DownloadCentralActivity::class.java))
+        }
         configurarTetoCache()
     }
 
-    /** Ao voltar para a tela: atualiza o total do cache e o espaço dos livros. */
+    /** Ao voltar para a tela: atualiza o total do cache, o espaço dos livros e o das vozes offline. */
     fun aoRetomar() {
         atualizarInfoCacheAudio()
         atualizarEspacoLivros()
+        atualizarEspacoVozesOffline()
     }
 
     private fun rotuloTetoCache(mb: Int): String = when {
@@ -118,6 +126,18 @@ class AjustesArmazenamentoController(
                 com.jonjonesbr.audiobookgen.data.BibliotecaStore.espacoUsado(activity.applicationContext)
             }
             tvLivrosEspaco.text = android.text.format.Formatter.formatShortFileSize(activity, bytes)
+        }
+    }
+
+    /** Tamanho somado de todos os pacotes de voz offline instalados (atalho para a Central de Downloads). */
+    private fun atualizarEspacoVozesOffline() {
+        activity.lifecycleScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                val contexto = activity.applicationContext
+                com.jonjonesbr.audiobookgen.util.VoiceCatalog.pacotesVisiveis(contexto)
+                    .sumOf { it.tamanhoOcupadoBytes(contexto) }
+            }
+            tvVozesOfflineEspaco.text = android.text.format.Formatter.formatShortFileSize(activity, bytes)
         }
     }
 

@@ -45,4 +45,21 @@ class MotivoDaVozLocalTest {
             assertEquals(R.string.erro_tts_generico, motivoDaVozLocal(it))
         }
     }
+
+    @Test
+    fun `erros localizados em ingles e espanhol tambem mapeiam para o motivo certo`() {
+        val esperado = mapOf(
+            "Download Phonon voices in Downloads." to R.string.erro_tts_offline_nao_baixada,
+            "Descarga las voces Phonon en Descargas." to R.string.erro_tts_offline_nao_baixada,
+            "Download the Pocket pt package in Offline Voices." to R.string.erro_tts_offline_nao_baixada,
+            "Descarga el paquete Pocket pt en Voces sin conexión." to R.string.erro_tts_offline_nao_baixada,
+            "Prepare voice cloning for this language in Settings → Cloned voices." to R.string.clone_prep_needed,
+            "Prepara la clonación de este idioma en Ajustes → Voces clonadas." to R.string.clone_prep_needed,
+            "Cloned voice not found on this device." to R.string.erro_tts_voz_nao_disponivel,
+            "La voz clonada no se encontró en el dispositivo." to R.string.erro_tts_voz_nao_disponivel,
+            "Unrecognized Phonon voice: x" to R.string.erro_tts_voz_nao_disponivel,
+            "Voz Phonon no reconocida: x" to R.string.erro_tts_voz_nao_disponivel,
+        )
+        esperado.forEach { (erro, recurso) -> assertEquals(erro, recurso, motivoDaVozLocal(erro)) }
+    }
 }

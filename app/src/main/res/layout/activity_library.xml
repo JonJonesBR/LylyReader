@@ -53,6 +53,17 @@
             android:contentDescription="@string/bib_buscar_hint"/>
 
         <ImageButton
+            android:id="@+id/btnFecharBuscaLibrary"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@android:color/transparent"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:tint="@color/color_on_surface_dim"
+            android:contentDescription="@string/voice_filtro_limpar_desc"
+            android:tooltipText="@string/voice_filtro_limpar_desc"
+            android:visibility="gone"/>
+
+        <ImageButton
             android:id="@+id/btnAjudaLibrary"
             android:layout_width="48dp"
             android:layout_height="48dp"

@@ -7,8 +7,10 @@ import com.jonjonesbr.audiobookgen.domain.EstimativaDeGeracao
 import com.jonjonesbr.audiobookgen.domain.RitmoMedidoMotor
 import com.jonjonesbr.audiobookgen.tts.MossCustomVoices
 import com.jonjonesbr.audiobookgen.tts.NeuTtsCustomVoices
+import com.jonjonesbr.audiobookgen.tts.PhononVozes
 import com.jonjonesbr.audiobookgen.tts.PocketCustomVoices
 import com.jonjonesbr.audiobookgen.tts.SupertonicCustomStyles
+import com.jonjonesbr.audiobookgen.tts.ZonosVozes
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.OrdemDasVozes
 import com.jonjonesbr.audiobookgen.util.PerfilRecomendacao
@@ -58,6 +60,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         // Valores de android.speech.tts.Voice.QUALITY_HIGH e QUALITY_NORMAL
         private const val QUALIDADE_ALTA = 400
         private const val QUALIDADE_NORMAL = 300
+        private const val BYTES_POR_MB = 1_000_000L
         private const val TYPE_SECTION = 0
         private const val TYPE_VOICE = 1
         internal const val RESULT_KEY = "voice_bottom_sheet_result"
@@ -821,12 +824,31 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                         query,
                         voice.nomeExibido(requireContext()),
                         rotuloDoMotor(voice),
+                        rotuloDetalheExtra(voice),
                         rotuloDePerfilRecomendado(requireContext(), voice),
                         nomeDoIdioma(voice.language),
                         voice.language
                     )
                 )
             }
+
+        private fun rotuloDetalheExtra(voice: VoiceOption): String? = when (voice.engine) {
+            "phonon" -> getString(
+                if (PhononVozes.ehPacotePt(voice.id)) R.string.voice_phonon_ptbr
+                else R.string.voice_phonon_multilingue
+            )
+            "zonos" -> ZonosVozes.rotuloEstilo(ZonosVozes.spec(voice.id)?.estilo)?.let { getString(it) }
+            else -> null
+        }
+
+        private fun rotuloPrecisaBaixar(voice: VoiceOption): String {
+            val mb = VoiceCatalog.pacoteDaVoz(voice.id)?.tamanhoDownloadMb ?: 0
+            if (mb <= 0) return getString(R.string.voice_precisa_baixar)
+            val tamanho = android.text.format.Formatter.formatShortFileSize(
+                requireContext(), mb.toLong() * BYTES_POR_MB
+            )
+            return getString(R.string.voice_precisa_baixar_tamanho, tamanho)
+        }
 
         /** Rótulo do motor na linha de detalhe; null para vozes do Android, que não mostram motor. */
         private fun rotuloDoMotor(voice: VoiceOption): String? =
@@ -872,6 +894,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             return TextoDaListaDeVozes.linhaDeDetalhe(
                 if (comIdioma) rotuloDoIdioma(voice.language) else null,
                 rotuloDoMotor(voice),
+                rotuloDetalheExtra(voice),
                 rotuloDePerfilRecomendado(requireContext(), voice),
                 if (voice.generoConhecido) {
                     getString(if (voice.isMale) R.string.voice_gender_male else R.string.voice_gender_female)
@@ -879,7 +902,7 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
                     null
                 },
                 if (mostrarConexao) rotuloDaConexao(online) else null,
-                if (precisaBaixar) getString(R.string.voice_precisa_baixar) else null,
+                if (precisaBaixar) rotuloPrecisaBaixar(voice) else null,
                 ritmo,
             )
         }

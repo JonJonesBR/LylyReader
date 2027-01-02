@@ -93,9 +93,19 @@ internal object PhononVozes {
         Spec("phonon-es-nerea", "Nerea", "es", "EQcQFGkYfMn5YJgx", true, "c419a49606182c98e06c369d0cfb9b66cc0f16bfdbc70490fa7daf2289144986"),
     )
 
+    /** Nomes próprios das 12 vozes do pacote só-PT, distintos dos nomes do multilíngue. */
+    private val nomesPacotePt: List<String> = listOf(
+        "Beatriz", "Camila", "Helena", "Larissa", "Mariana", "Natália",
+        "Bruno", "Caio", "Eduardo", "Felipe", "Gustavo", "Lucas",
+    )
+
     /** As 12 vozes pt-BR do multilíngue, com os mesmos hashes e sha256, no pacote só em português. */
-    private val portugues: List<Spec> = multilingue.filter { it.idioma == "pt" }.map {
-        it.copy(voiceId = PREFIXO_PT + it.voiceId.removePrefix(PREFIXO_PT_BR), pacoteId = PACOTE_PT)
+    private val portugues: List<Spec> = multilingue.filter { it.idioma == "pt" }.mapIndexed { i, spec ->
+        spec.copy(
+            voiceId = PREFIXO_PT + spec.voiceId.removePrefix(PREFIXO_PT_BR),
+            nome = nomesPacotePt[i],
+            pacoteId = PACOTE_PT,
+        )
     }
 
     /** Todas as vozes: as 37 do multilíngue e as 12 do pacote em português, nessa ordem. */

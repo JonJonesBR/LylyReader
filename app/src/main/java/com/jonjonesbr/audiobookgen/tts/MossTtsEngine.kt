@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,10 +25,14 @@ class MossTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             if (!MossVozes.aceita(voiceId)) {
-                return@withContext failure("Voz Moss não reconhecida: $voiceId")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "Moss", voiceId)
+                )
             }
             if (!MossModelManager.isProntoParaVoz(context, voiceId)) {
-                return@withContext failure("Baixe as vozes Moss em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "Moss")
+                )
             }
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {

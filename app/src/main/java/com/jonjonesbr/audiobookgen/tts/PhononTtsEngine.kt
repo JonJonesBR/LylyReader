@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,9 +25,13 @@ class PhononTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             val spec = PhononVozes.spec(voiceId)
-                ?: return@withContext failure("Voz Phonon não reconhecida: $voiceId")
+                ?: return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "Phonon", voiceId)
+                )
             if (!PhononModelManager.isReady(context, spec.pacoteId)) {
-                return@withContext failure("Baixe as vozes Phonon em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "Phonon")
+                )
             }
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {

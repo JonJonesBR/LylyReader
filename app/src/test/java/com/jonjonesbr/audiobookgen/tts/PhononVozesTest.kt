@@ -43,11 +43,13 @@ class PhononVozesTest {
     }
 
     @Test
-    fun `pacote so portugues traz as 12 vozes pt com os mesmos hashes e sha256 do multilingue`() {
+    fun `pacote so portugues traz as 12 vozes pt com os mesmos hashes e sha256 e nomes distintos do multilingue`() {
         val multi = PhononVozes.doPacote(PhononVozes.PACOTE_ID).filter { it.idioma == "pt" }
+        val todosNomesMulti = PhononVozes.doPacote(PhononVozes.PACOTE_ID).map { it.nome }.toSet()
         val soPt = PhononVozes.doPacote(PhononVozes.PACOTE_PT)
         assertTrue(soPt.all { it.idioma == "pt" && it.voiceId.startsWith("phonon-pt-") })
-        assertEquals(multi.map { it.nome }, soPt.map { it.nome })
+        assertEquals(12, soPt.map { it.nome }.toSet().size)
+        assertTrue(soPt.none { it.nome in todosNomesMulti })
         assertEquals(multi.map { it.hashId }, soPt.map { it.hashId })
         assertEquals(multi.map { it.sha256 }, soPt.map { it.sha256 })
         assertEquals(multi.map { it.feminina }, soPt.map { it.feminina })

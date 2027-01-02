@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -25,10 +26,14 @@ class NeuTtsTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             if (NeuTtsVozes.spec(voiceId) == null && !NeuTtsCustomVoices.isCustom(voiceId)) {
-                return@withContext failure("Voz NeuTTS não reconhecida: $voiceId")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "NeuTTS", voiceId)
+                )
             }
             if (!NeuTtsModelManager.isProntoParaVoz(context, voiceId)) {
-                return@withContext failure("Baixe o NeuTTS Mini 1 em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "NeuTTS Mini 1")
+                )
             }
             executarComRetentativa(texto, voiceId, outputFile)
         }

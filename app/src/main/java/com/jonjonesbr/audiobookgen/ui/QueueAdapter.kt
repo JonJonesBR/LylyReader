@@ -70,7 +70,7 @@ internal class QueueAdapter(
             QueueStatus.CONCLUIDO -> {
                 holder.tvStatus.text = ctx.getString(R.string.queue_status_completed)
                 holder.tvStatus.setTextColor(ContextCompat.getColor(ctx, R.color.color_on_surface_muted))
-                holder.btnRemover.visibility = View.GONE
+                holder.btnRemover.visibility = View.VISIBLE
                 holder.tvDrag.visibility = View.GONE
             }
             QueueStatus.ERRO -> {

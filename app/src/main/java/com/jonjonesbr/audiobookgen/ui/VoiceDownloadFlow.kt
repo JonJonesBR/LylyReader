@@ -20,7 +20,7 @@ import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.dpToPx
 import android.util.Log
-import com.jonjonesbr.audiobookgen.util.mensagemDeErro
+import com.jonjonesbr.audiobookgen.util.mensagemAmigavelDeDownload
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -232,27 +232,12 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             val result = executarDownload(voice) { pct ->
                 if (!activity.isDestroyed) activity.runOnUiThread {
                     progressBar.progress = pct
-                    tvStatusMsg.text = activity.getString(R.string.status_downloading_voice, pct)
+                    tvStatusMsg.text = rotuloProgressoDownload(voice, pct)
                 }
             }
             progressDialog.dismiss()
             pacoteEmDownloadId = null
-            if (result.isSuccess) {
-                Toast.makeText(activity, R.string.toast_download_completed, Toast.LENGTH_SHORT).show()
-                onComplete()
-            } else if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
-                // Pausado pelo botão Cancelar (o aviso já foi mostrado ali): não é falha.
-                Unit
-            } else {
-                result.exceptionOrNull()?.let { Log.w("VoiceDownloadFlow", "Falha ao baixar voz", it) }
-                val erroMsg = result.exceptionOrNull()?.let { activity.getString(mensagemDeErro(it)) }
-                    ?: activity.getString(R.string.erro_download_desconhecido)
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.toast_download_failed, erroMsg),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            tratarResultadoDownload(result, onComplete)
         }
     }
 
@@ -281,11 +266,39 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)
     }
+    private fun rotuloProgressoDownload(voice: VoiceOption, pct: Int): String =
+        if (voice.engine == "zonos" && pct >= ZONOS_PCT_PREPARANDO) {
+            activity.getString(R.string.status_preparando_modelo)
+        } else {
+            activity.getString(R.string.status_downloading_voice, pct)
+        }
+
+    private fun tratarResultadoDownload(result: Result<Unit>, onComplete: () -> Unit) {
+        when {
+            result.isSuccess -> {
+                Toast.makeText(activity, R.string.toast_download_completed, Toast.LENGTH_SHORT).show()
+                onComplete()
+            }
+            result.exceptionOrNull() is kotlinx.coroutines.CancellationException -> Unit
+            else -> {
+                val erro = result.exceptionOrNull()
+                if (erro != null) Log.w("VoiceDownloadFlow", "Falha ao baixar voz", erro)
+                val erroMsg = mensagemAmigavelDeDownload(activity, erro)
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.toast_download_failed, erroMsg),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     companion object {
         private const val PADDING_DIALOGO_H = 24
         private const val PADDING_DIALOGO_TOPO = 20
         private const val PADDING_TEXTO_STATUS_BAIXO = 16
         private const val TEXT_SIZE_STATUS_SP = 15f
         private const val PROGRESSO_MAX = 100
+        private const val ZONOS_PCT_PREPARANDO = 96
     }
 }

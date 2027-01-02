@@ -1,11 +1,13 @@
 package com.jonjonesbr.audiobookgen.ui
 
 import android.content.Intent
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.ConversaoPausadaStore
 import com.jonjonesbr.audiobookgen.data.ERRO_FILA_INTERROMPIDA
@@ -38,6 +40,7 @@ internal class FilaNaTelaDeConversoes(
     private var buscandoTitulos = false
     /** Progresso da conversão em andamento, para redesenhar a linha sem esperar o próximo toque. */
     private var ultimoPct: Int? = null
+    private val dialogos = DialogosAbertos(activity)
     private lateinit var adapter: QueueAdapter
     private lateinit var itemTouchHelper: ItemTouchHelper
 
@@ -45,7 +48,10 @@ internal class FilaNaTelaDeConversoes(
         recycler.layoutManager = LinearLayoutManager(activity)
         adapter = QueueAdapter(
             onRemove = { remover(it.id) },
-            onRetry = { repetir(it.id) },
+            onRetry = {
+                QueueManager.repetir(it.id)
+                redesenhar()
+            },
             onLer = ::abrirLeituraGuiada,
             onDragStart = { holder -> itemTouchHelper.startDrag(holder) },
         )
@@ -116,8 +122,9 @@ internal class FilaNaTelaDeConversoes(
      * um onMove repetido com a lista atrasada desfazia a troca e o item oscilava.
      */
     private fun mover(de: RecyclerView.ViewHolder, para: RecyclerView.ViewHolder): Boolean {
-        val idDe = idNaPosicao(de)
-        val idPara = idNaPosicao(para)
+        val lista = adapter.currentList
+        val idDe = lista.getOrNull(de.bindingAdapterPosition)?.item?.id
+        val idPara = lista.getOrNull(para.bindingAdapterPosition)?.item?.id
         val iDe = QueueManager.items.indexOfFirst { it.id == idDe }
         val iPara = QueueManager.items.indexOfFirst { it.id == idPara }
         val ordemIgual = (iDe < iPara) == (de.bindingAdapterPosition < para.bindingAdapterPosition)
@@ -132,12 +139,29 @@ internal class FilaNaTelaDeConversoes(
         return podeMover
     }
 
-    /** Id do item mostrado na posição do holder, ou null se a posição não é válida (NO_POSITION). */
-    private fun idNaPosicao(holder: RecyclerView.ViewHolder): String? =
-        adapter.currentList.getOrNull(holder.bindingAdapterPosition)?.item?.id
-
-    /** Tira o item da fila. Usa o item real, não a cópia da linha. Se ele já saiu da fila, só redesenha. */
+    /** Tira o item da fila; pede confirmação quando há conversão em andamento ou pausada. */
     private fun remover(id: String) {
+        val item = QueueManager.items.find { it.id == id }
+        val mensagemRes = when (item?.status) {
+            QueueStatus.PROCESSANDO -> R.string.fila_confirmar_remover_processando_msg
+            QueueStatus.PAUSADO -> R.string.fila_confirmar_remover_pausado_msg
+            else -> null
+        }
+        if (mensagemRes == null) {
+            executarRemocao(id)
+            return
+        }
+        dialogos.mostrar(
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.fila_confirmar_remover_titulo)
+                .setMessage(mensagemRes)
+                .setPositiveButton(R.string.fila_confirmar_remover_btn) { _, _ -> executarRemocao(id) }
+                .setNegativeButton(android.R.string.cancel, null)
+        )
+    }
+
+    /** Usa o item real, não a cópia da linha. Se ele já saiu da fila, só redesenha. */
+    private fun executarRemocao(id: String) {
         QueueManager.items.find { it.id == id }?.let { encerrarItem(it) }
         QueueManager.remover(id)
         redesenhar()
@@ -162,11 +186,6 @@ internal class FilaNaTelaDeConversoes(
             ConversionNotificationManager(activity).cancelarPausada()
             aoLimparPausada()
         }
-    }
-
-    private fun repetir(id: String) {
-        QueueManager.repetir(id)
-        redesenhar()
     }
 
     // Leitura guiada direto de um item da fila, sem esperar a conversão terminar — o

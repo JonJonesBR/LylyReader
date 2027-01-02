@@ -493,7 +493,7 @@
     <string name="help_conversion_step1">On the Library tab, add a book from a file (10 formats), a free catalog search, or a web article link</string>
     <string name="help_conversion_step2">Open the book and tap \"Generate audiobook\" — you can hear a 1st-chapter preview, pick a chapter range, check pronunciation replacements, or apply a saved voice profile</string>
     <string name="help_conversion_step3">Choose voice and speed, then tap \"Generate now\" or \"Add to queue\"</string>
-    <string name="help_conversion_step4">Follow progress in the card at the top of the Library; the finished audiobook appears on the Audiobooks tab and can be exported as MP3, TXT, or MP4 video</string>
+    <string name="help_conversion_step4">Follow progress in the card at the top of the Library; the finished audiobook appears on the Audiobooks tab and can be exported as MP3 or MP4 video</string>
     <string name="help_reader_title">Reading and guided reading</string>
     <string name="help_reader_step1">Tap any paragraph to start guided reading. Press and hold Previous paragraph to repeat the current sentence, or switch between reading and the audiobook without losing your spot</string>
     <string name="help_reader_step2">Use the ‹ › arrows to move between chapters; tap the chapter name to view the list, mark chapters to convert, or pre-render upcoming chapters</string>
@@ -1980,12 +1980,12 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="help_narration_step3">Settings › Sound › Advanced adjusts pitch, treble softening (default −8 dB), expressiveness, and skips footnote markers like [1] while keeping the text intact</string>
     <string name="help_narration_step4">In the reader, tap ⚙ Voice on the guided reading bar to change rhythm, quality, and voice without leaving the book</string>
     <string name="help_books_title">Library, collections &amp; articles</string>
-    <string name="help_books_step1">Tap Add on the Library tab to import files (EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML), paste or share web article links, or search free books in Project Gutenberg, Internet Archive, Wikisource, and Open Library</string>
+    <string name="help_books_step1">Tap Add on the Library tab to import files (EPUB, PDF, TXT, MD, DOC, DOCX, MOBI, AZW3, FB2, HTML), paste or share web article links, or search free books in Project Gutenberg, Internet Archive, and Wikisource</string>
     <string name="help_books_step2">Browse All, Reading, With audio, Read, Favorites, and History tabs, or create custom Collections that appear as your own tabs</string>
-    <string name="help_books_step3">Search and sort your library, edit covers or metadata, and export any book as TXT from the book screen</string>
+    <string name="help_books_step3">Search and sort your library, edit covers or metadata, and export any book as TXT in the reader (⋮ › Export text)</string>
     <string name="help_books_step4">Use the palette icon at the top of the Library to switch between Light, Dark, Paper, and your own custom app color palettes</string>
     <string name="help_extras_title">Statistics, backup &amp; shortcuts</string>
-    <string name="help_extras_step1">Open Statistics from the Library menu to see minutes read and listened, finished books, your streak, and a 7-day chart; set a daily goal, share as text or image card, or pause tracking</string>
+    <string name="help_extras_step1">Open Statistics in Settings › Statistics to see minutes read and listened, finished books, your streak, and a 7-day chart; set a daily goal, share as text or image card, or pause tracking</string>
     <string name="help_extras_step2">Add the LylyReader widget to your home screen to control playback without opening the app</string>
     <string name="help_extras_step3">Long-press the LylyReader icon on your home screen for quick shortcuts: Continue reading, Audiobooks, and Search</string>
     <string name="help_extras_step4">Create a ZIP backup in Settings › Data to save or restore your library, progress, highlights, pronunciations, and character cast with smart merging</string>
@@ -2092,4 +2092,53 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="azure_uso_mensal_limite">Monthly free tier reached: %1$s / %2$s characters (%3$d%%)</string>
     <string name="btn_zerar_uso_azure">Reset</string>
     <string name="toast_azure_uso_zerado">Monthly Azure counter reset.</string>
+
+    <string name="fila_confirmar_remover_titulo">Remove from queue?</string>
+    <string name="fila_confirmar_remover_processando_msg">This conversion is in progress. Removing it will cancel the current generation.</string>
+    <string name="fila_confirmar_remover_pausado_msg">This conversion is paused. Removing it will discard the saved progress.</string>
+    <string name="fila_confirmar_remover_btn">Remove</string>
+
+    <string name="pacote_nome_phonon_40m">Phonon 40M · Portuguese, English and Spanish</string>
+    <string name="pacote_nome_phonon_40m_pt">Phonon 40M PT · Brazilian Portuguese</string>
+    <string name="pacote_nome_pokka_mini">Pokka Mini · Portuguese, English and Spanish</string>
+    <string name="pacote_nome_pokka_421m">Pokka 421M · Portuguese, English and Spanish</string>
+    <string name="pacote_nome_zonos3_mini">ZONOS3-Mini · Portuguese, English and Spanish</string>
+    <string name="pacote_nome_neutts_mini_1">NeuTTS Mini 1 · Portuguese, English and Spanish</string>
+    <string name="pacote_nome_moss_ptbr_4">MOSS Nano · 4 PT-BR voices</string>
+    <string name="pacote_nome_moss_ptbr_iasmin">MOSS Nano · Iasmin PT-BR</string>
+    <string name="pacote_nome_supertonic_m1">Supertonic 2 (local ONNX)</string>
+    <string name="pacote_nome_supertonic_v3">Supertonic 3 (local ONNX)</string>
+    <string name="pacote_nome_paradee_ptbr">Paradee · Brazilian Portuguese</string>
+    <string name="pacote_nome_paradee_v13">Paradee · English and Spanish</string>
+    <string name="pacote_nome_tinyvoca_haple">Tiny-Voca Haple · Brazilian Portuguese</string>
+    <string name="pacote_nome_tinyvoca_semfence">Tiny-Voca SemFence · Brazilian Portuguese</string>
+    <string name="pacote_nome_kitten_pico_pt">KittenTTS 2 Pico · Brazilian Portuguese</string>
+    <string name="pacote_nome_kitten_pico_en">KittenTTS 2 Pico · English (US)</string>
+    <string name="pacote_nome_kitten_pico_es">KittenTTS 2 Pico · Spanish</string>
+    <string name="pacote_nome_kitten_nano_pt">KittenTTS 2 Nano · Brazilian Portuguese</string>
+    <string name="pacote_nome_kitten_nano_en">KittenTTS 2 Nano · English (US)</string>
+    <string name="pacote_nome_kitten_nano_es">KittenTTS 2 Nano · Spanish</string>
+    <string name="pacote_nome_mms_por">MMS-TTS Portuguese (local Sherpa-ONNX)</string>
+    <string name="pacote_nome_pocket_ptbr">Pocket TTS · Brazilian Portuguese</string>
+    <string name="pacote_nome_pocket_en">Pocket TTS · English</string>
+    <string name="pacote_nome_pocket_es">Pocket TTS · Spanish</string>
+
+    <string name="erro_motor_voz_nao_reconhecida">%1$s voice not recognized: %2$s</string>
+    <string name="erro_motor_baixe_em_downloads">Download %1$s voices in Downloads.</string>
+    <string name="erro_motor_pocket_baixe">Download the Pocket %1$s package in Offline Voices.</string>
+    <string name="erro_motor_voz_clonada_ausente">Cloned voice not found on this device.</string>
+    <string name="erro_motor_clonagem_preparar">Set up voice cloning for this language in Settings → Cloned voices.</string>
+
+    <string name="zonos_estilo_bruxa">witch</string>
+    <string name="zonos_estilo_anime">anime</string>
+    <string name="zonos_estilo_sussurro">whisper</string>
+    <string name="zonos_estilo_energico">energetic</string>
+    <string name="zonos_estilo_locutor">announcer</string>
+
+    <string name="status_preparando_modelo">Preparing model…</string>
+    <string name="voice_precisa_baixar_tamanho">download needed (%1$s)</string>
+    <string name="voice_phonon_ptbr">PT-BR only</string>
+    <string name="voice_phonon_multilingue">Multilingual</string>
+    <string name="aj_vozes_offline_espaco">Offline voices</string>
+    <string name="aj_vozes_offline_gerenciar">Tap to manage in Downloads</string>
 </resources>
