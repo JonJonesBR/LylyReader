@@ -24,7 +24,7 @@ internal fun motivoDaVozLocal(erro: String?): Int {
         tem("processo", "timeout", "tempo esgotado", "conectar ao motor") -> R.string.erro_tts_offline_nao_respondeu
         tem(
             "não encontrada", "não foi encontrada", "não reconhecid", "inválido:", "indisponível",
-            "not found", "not recognized", "unavailable",
+            "not found", "not recognized", "unrecognized", "unavailable",
             "no encontrada", "no se encontró", "no reconocida", "no disponible",
         ) -> R.string.erro_tts_voz_nao_disponivel
         else -> R.string.erro_tts_generico
