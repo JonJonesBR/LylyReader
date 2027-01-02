@@ -23,8 +23,19 @@ class ZonosSynthService : ServicoDeVozIsolada(
             }
 
         override fun preAquecer(voiceId: String): String =
-            executar(false, "pré-aquecimento ZONOS3-Mini (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+            executar(
+                paraReproducao = false,
+                descricao = "pré-aquecimento ZONOS3-Mini (voz=$voiceId)",
+                entrarEmPrimeiroPlano = false,
+                atrasoOciosoAposMs = OCIOSIDADE_PRE_AQUECIMENTO_MS,
+            ) {
                 garantirModelo(voiceId)
+                ""
+            }
+
+        override fun converter(origem: String, destino: String): String =
+            executar(false, "conversão ZONOS3-Mini") {
+                ZonosJni.convert(origem.toByteArray(), destino.toByteArray())
                 ""
             }
     }
@@ -44,8 +55,8 @@ class ZonosSynthService : ServicoDeVozIsolada(
 
     private fun garantirModelo(voiceId: String): Triple<ZonosVozes.Spec, ZonosNative, FloatArray> {
         cancelarAlivio()
-        val spec = ZonosVozes.spec(voiceId) ?: error("Voz ZONOS3-Mini desconhecida: $voiceId")
-        check(ZonosModelManager.isReady(this)) { "Voz ZONOS3-Mini indisponível" }
+        val spec = ZonosVozes.spec(voiceId) ?: throw ErroDeSintese("Voz ZONOS3-Mini desconhecida: $voiceId")
+        if (!ZonosModelManager.isReady(this)) throw ErroDeSintese("Voz ZONOS3-Mini indisponível")
         val native = model ?: ZonosNative(ZonosModelManager.pastaDoModelo(this)).also { model = it }
         return Triple(spec, native, lerVoz(spec))
     }
@@ -59,14 +70,14 @@ class ZonosSynthService : ServicoDeVozIsolada(
         }
         val (spec, native, vetorVoz) = garantirModelo(voiceId)
         val gerou = native.sintetizarParaWav(text, spec.idioma, vetorVoz, output)
-        require(gerou) { "ZONOS3-Mini não gerou áudio" }
+        if (!gerou) throw ErroDeSintese("ZONOS3-Mini não gerou áudio")
     }
 
     // Guarda só a última voz lida: a leitura usa uma voz por vez.
     private fun lerVoz(spec: ZonosVozes.Spec): FloatArray {
         vozLida?.takeIf { it.first == spec.voiceId }?.let { return it.second }
         val bytes = assets.open(spec.asset).use { it.readBytes() }
-        require(bytes.size == TAMANHO_VOZ_BYTES) { "Voz ZONOS3-Mini inválida: ${spec.asset}" }
+        if (bytes.size != TAMANHO_VOZ_BYTES) throw ErroDeSintese("Voz ZONOS3-Mini inválida: ${spec.asset}")
         val floats = FloatArray(TAMANHO_VOZ_BYTES / BYTES_POR_FLOAT)
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
         vozLida = spec.voiceId to floats

@@ -139,6 +139,17 @@ pub unsafe extern "C" fn pokka_audio(motor: *const Motor, quantidade: *mut usize
     audio.as_ptr()
 }
 
+/// Libera o buffer do último áudio para devolver a memória logo após copiar/gravar.
+///
+/// # Safety
+/// `motor` veio de `pokka_abrir`.
+#[no_mangle]
+pub unsafe extern "C" fn pokka_liberar_audio(motor: *mut Motor) {
+    if let Some(m) = unsafe { motor.as_mut() } {
+        std::mem::take(&mut m.audio);
+    }
+}
+
 /// O mesmo caminho do `generate` oficial: parte o texto, fala cada trecho e junta com as pausas do motor.
 fn falar(
     motor: &Motor,

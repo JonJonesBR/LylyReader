@@ -24,11 +24,12 @@ class PhononTtsEngine(private val context: Context) {
                 lastError = null
                 return@withContext Result.success(outputFile)
             }
-            val spec = PhononVozes.spec(voiceId)
-                ?: return@withContext failure(
+            if (PhononVozes.spec(voiceId) == null) {
+                return@withContext failure(
                     context.getString(R.string.erro_motor_voz_nao_reconhecida, "Phonon", voiceId)
                 )
-            if (!PhononModelManager.isReady(context, spec.pacoteId)) {
+            }
+            if (!PhononModelManager.isProntoParaVoz(context, voiceId)) {
                 return@withContext failure(
                     context.getString(R.string.erro_motor_baixe_em_downloads, "Phonon")
                 )

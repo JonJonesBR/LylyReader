@@ -1,5 +1,7 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Ponte JNI do ZONOS3-Mini (`zonos_jni.cpp`). Erro nativo chega como IllegalStateException. */
@@ -31,6 +33,9 @@ internal object ZonosCompatibilidade {
         memoriaServe(runCatching { File("/proc/meminfo").readText() }.getOrDefault("")) &&
             runCatching { ZonosJni.supported() }.getOrDefault(false)
     }
+
+    /** Versão suspensa para evitar leitura de `/proc/meminfo` e carga de JNI na thread principal. */
+    suspend fun verificar(): Boolean = withContext(Dispatchers.IO) { suportado }
 }
 
 private const val LIMITE_TRECHO_ZONOS = 480

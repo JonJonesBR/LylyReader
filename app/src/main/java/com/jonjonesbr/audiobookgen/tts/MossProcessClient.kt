@@ -30,4 +30,10 @@ internal object MossProcessClient : ClienteDeVozIsolada<IMossSynthService>(
         chamar(context, null, desfechoPadrao()) { svc, _ ->
             svc.preAquecer(voiceId).ifBlank { null }
         }
+
+    /** Converte os pesos no processo isolado `:moss`, evitando JNI nativo na UI. */
+    suspend fun converter(context: Context, pasta: File): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.converter(pasta.absolutePath).ifBlank { null }
+        }
 }

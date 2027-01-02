@@ -27,7 +27,6 @@
     <ID>CyclomaticComplexMethod:DivisorDeOracoes.kt$DivisorDeOracoes$fun dividirEmOracoes(texto: String): List&lt;OracaoGuia&gt;</ID>
     <ID>CyclomaticComplexMethod:DivisorDeOracoes.kt$DivisorDeOracoes$private fun terminaEmAbreviacao(texto: String, pos: Int, fim: Int): Boolean</ID>
     <ID>CyclomaticComplexMethod:DownloadCentralAdapter.kt$DownloadCentralAdapter$private fun bindItem(holder: ItemVH, linha: LinhaDownload)</ID>
-    <ID>CyclomaticComplexMethod:FolgaFrasesCurtas.kt$FolgaFrasesCurtas$fun acelerar(audio: FloatArray, sampleRate: Int, fator: Float): FloatArray</ID>
     <ID>CyclomaticComplexMethod:GuidedPlayerManager.kt$GuidedPlayerManager$@Suppress("LongMethod") fun play(index: Int)</ID>
     <ID>CyclomaticComplexMethod:GuidedPlayerManager.kt$GuidedPlayerManager$@Suppress("LongMethod") private suspend fun tocarParagrafoPorOracoes( oracoes: List&lt;OracaoGuia&gt;, paragraphText: String, voz: String, ritmo: Int, speedVal: Float, synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer )</ID>
     <ID>CyclomaticComplexMethod:GuidedPlayerManager.kt$GuidedPlayerManager$private fun prefetch(index: Int)</ID>
@@ -61,7 +60,6 @@
     <ID>CyclomaticComplexMethod:WavParaAacUseCase.kt$internal fun lerCabecalhoWav(arquivo: RandomAccessFile): CabecalhoWav?</ID>
     <ID>EmptyFunctionBlock:AndroidTtsEngine.kt$AndroidTtsEngine.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:ParagrafoAdapter.kt$ParagrafoAdapter.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:PassosDialog.kt$PassosDialog.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:ReaderActivitySmokeTest.kt$ReaderActivitySmokeTest.ModoFalso${}</ID>
     <ID>EmptyFunctionBlock:ReaderAparenciaController.kt$ReaderAparenciaController.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:TimbreDialog.kt$TimbreDialog.&lt;no name provided&gt;${}</ID>
@@ -119,7 +117,6 @@
     <ID>LongParameterList:HighlightStoreMesclarTest.kt$HighlightStoreMesclarTest$( id: String, livro: String = "/livros/a.epub", paragrafo: Int = 3, inicio: Int = 0, fim: Int = 5, nota: String = "", ts: Long = 1L, )</ID>
     <ID>LongParameterList:NativePocketTts.kt$NativePocketTts$( modelsDir: String, voicesDir: String, precision: String = "int8", temperature: Float = 0.3f, lsdSteps: Int = 1, threads: Int = 2, sentencePauseMs: Int = 0, // Match pocket_tts.default_parameters.MAX_TOKEN_PER_CHUNK. The official // runtime keeps chunks short because long inputs can cause skipped words. maxTextTokens: Int = 50 )</ID>
     <ID>LongParameterList:NativePocketTts.kt$NativePocketTts$( modelsDir: String, voicesDir: String, precision: String, temperature: Float, lsdSteps: Int, threads: Int, sentencePauseMs: Int, maxTextTokens: Int )</ID>
-    <ID>LongParameterList:PassosDialog.kt$PassosDialog$( activity: AppCompatActivity, @StringRes titulo: Int, @StringRes descricao: Int, minimo: Int, maximo: Int, atual: Int, aoAplicar: (Int) -&gt; Unit )</ID>
     <ID>LongParameterList:PausaParaOuvirTest.kt$PausaParaOuvirTest$( mesmaSessao: Boolean = true, semComandos: Boolean = true, indice: Int = 0, pausado: Boolean = true, trocando: Boolean = false, chamada: Boolean = false, previa: Boolean = false, tela: EstadoDaTela = EstadoDaTela.VIVA, )</ID>
     <ID>LongParameterList:PronunciationDialog.kt$PronunciationDialog$( activity: AppCompatActivity, palavra: String, caminhoDoLivro: String? = null, escopoInicial: EscopoPronuncia = if (caminhoDoLivro != null) EscopoPronuncia.LIVRO else EscopoPronuncia.TODOS, onOuvir: ((String) -&gt; Unit)? = null, onConcluido: () -&gt; Unit = {} )</ID>
     <ID>LongParameterList:PythonEngineUseCase.kt$PythonEngineUseCase$( motorTts: String, chaveGemini: String, pausaMs: Int = 600, tomMeiosTons: Int? = null, agudosDb: Int? = null, caminhoDoLivro: String? = null )</ID>
@@ -297,10 +294,6 @@
     <ID>MagicNumber:PacotesVozOfflineCard.kt$PacotesVozOfflineCard$24</ID>
     <ID>MagicNumber:PacotesVozOfflineCard.kt$PacotesVozOfflineCard$40</ID>
     <ID>MagicNumber:PacotesVozOfflineCard.kt$PacotesVozOfflineCard$48</ID>
-    <ID>MagicNumber:PassosDialog.kt$PassosDialog$12f</ID>
-    <ID>MagicNumber:PassosDialog.kt$PassosDialog$16f</ID>
-    <ID>MagicNumber:PassosDialog.kt$PassosDialog$20</ID>
-    <ID>MagicNumber:PassosDialog.kt$PassosDialog$8</ID>
     <ID>MagicNumber:PausasNaturais.kt$PausasNaturais$1050</ID>
     <ID>MagicNumber:PausasNaturais.kt$PausasNaturais$1300</ID>
     <ID>MagicNumber:PausasNaturais.kt$PausasNaturais$150</ID>
@@ -654,7 +647,6 @@
     <ID>MaxLineLength:FilaDeConversao.kt$FilaDeConversao$private</ID>
     <ID>MaxLineLength:FilaDeConversao.kt$FilaDeConversao$val comMapa = withContext(Dispatchers.IO) { ArquivoComPersonagens.preparar(app, inicio.item.caminhoLocal) }</ID>
     <ID>MaxLineLength:FilaDeConversaoTest.kt$FilaDeConversaoTest$private fun fila(vararg nomes: String)</ID>
-    <ID>MaxLineLength:FolgaFrasesCurtasTest.kt$FolgaFrasesCurtasTest$FolgaFrasesCurtas.aplica("Eles erraram o alvo, mas quatro dos meus funcionários foram mortos ontem à noite.")</ID>
     <ID>MaxLineLength:GestoArraste.kt$EixoArraste$/** Eixo de um arraste, decidido quando o dedo sai da zona morta. DIAGONAL = nenhum dos dois: o gesto fica com a tela. */</ID>
     <ID>MaxLineLength:GestoArraste.kt$GestoArraste$/** O eixo dominante precisa ser este tanto maior que o outro; abaixo disso é diagonal (rolagem torta não vira troca de tela). */</ID>
     <ID>MaxLineLength:GestoArrasteTest.kt$GestoArrasteTest$assertEquals(DestinoLateral.TelaPrincipal(0, ultimaAbaInterna = true), GestoArraste.destinoLateral(false, -1, 0, 1, 4))</ID>
@@ -937,7 +929,6 @@
     <ID>NestedBlockDepth:DivisorDeOracoes.kt$DivisorDeOracoes$fun dividirEmOracoes(texto: String): List&lt;OracaoGuia&gt;</ID>
     <ID>NestedBlockDepth:DocumentRepository.kt$DocumentRepository$fun extrairMetadadosArquivo(uri: Uri): DocumentMetadata</ID>
     <ID>NestedBlockDepth:EpubMetadados.kt$fun lerMetadadosEpub(arquivo: File): MetadadosEpub</ID>
-    <ID>NestedBlockDepth:FolgaFrasesCurtas.kt$FolgaFrasesCurtas$fun acelerar(audio: FloatArray, sampleRate: Int, fator: Float): FloatArray</ID>
     <ID>NestedBlockDepth:GuidedPlayerManager.kt$GuidedPlayerManager$private suspend fun tocarParagrafoPorFalantes( segments: List&lt;VoiceAssignedSegment&gt;, paragraphText: String, narratorVoice: String, fallbackEngine: String, ritmo: Int, speedVal: Float )</ID>
     <ID>NestedBlockDepth:MigracaoBiblioteca.kt$MigracaoBiblioteca$@Suppress("TooGenericExceptionCaught") private suspend fun executar(ctx: Context)</ID>
     <ID>NestedBlockDepth:NativeCrashDetector.kt$NativeCrashDetector$fun checkForNativeCrashes(context: Context)</ID>
@@ -995,7 +986,6 @@
     <ID>ReturnCount:FilaDeConversao.kt$FilaDeConversao$fun fecharItem( items: MutableList&lt;QueueItem&gt;, itemId: String, runToken: String?, caminhoSaida: String?, erro: String?, avancar: Boolean, motorDoProximo: (QueueItem) -&gt; String ): Fechamento?</ID>
     <ID>ReturnCount:FilaDeConversao.kt$FilaDeConversao$fun marcarEmAndamento(items: MutableList&lt;QueueItem&gt;, itemId: String, runToken: String?): Boolean</ID>
     <ID>ReturnCount:FilaDeConversao.kt$FilaDeConversao$fun pausarItem(items: MutableList&lt;QueueItem&gt;, itemId: String, runToken: String?): Boolean</ID>
-    <ID>ReturnCount:FolgaFrasesCurtas.kt$FolgaFrasesCurtas$private fun melhorInicio(audio: FloatArray, natural: Int, nominal: Int, tolerancia: Int, n: Int): Int</ID>
     <ID>ReturnCount:GestoArraste.kt$GestoArraste$fun destinoLateral( paraFrente: Boolean, abaInterna: Int, totalAbasInternas: Int, telaPrincipal: Int, totalTelas: Int ): DestinoLateral</ID>
     <ID>ReturnCount:GuidedPlayerManager.kt$GuidedPlayerManager$@Suppress("LongMethod") fun play(index: Int)</ID>
     <ID>ReturnCount:GuidedPlayerManager.kt$GuidedPlayerManager$@Suppress("LongMethod") private suspend fun tocarParagrafoPorOracoes( oracoes: List&lt;OracaoGuia&gt;, paragraphText: String, voz: String, ritmo: Int, speedVal: Float, synthesizer: com.jonjonesbr.audiobookgen.tts.TtsSynthesizer )</ID>

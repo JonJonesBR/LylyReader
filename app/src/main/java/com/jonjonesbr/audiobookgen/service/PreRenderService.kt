@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.jonjonesbr.audiobookgen.R
@@ -35,6 +36,7 @@ class PreRenderService : Service() {
         private const val NOTIF_ID = 1003
         private const val NOTIF_ID_FIM = 1011
         private const val ACTION_CANCEL = "com.jonjonesbr.audiobookgen.PRERENDER_CANCEL"
+        private const val WAKELOCK_TIMEOUT_MS = 7_200_000L // 2 horas
 
         /**
          * Devolve false se o sistema recusou o serviço em primeiro plano (app em 2º plano, tela apagada). Nunca lança:
@@ -53,6 +55,7 @@ class PreRenderService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observeJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     // Horário fixo da notificação (o início do preparo). Com o horário da atualização ela subia para o topo
     // a cada parágrafo e trocava de lugar com a da leitura guiada; o botão Cancelar "fugia" do dedo (rb-33).
     private var inicioDoPreparo = 0L
@@ -66,6 +69,7 @@ class PreRenderService : Service() {
         }
         inicioDoPreparo = System.currentTimeMillis()
         criarCanal()
+        adquirirWakeLock()
         val inicial = PreRenderBridge.state.value
         iniciarEmPrimeiroPlano(montar(inicial))
         observeJob?.cancel()
@@ -73,6 +77,7 @@ class PreRenderService : Service() {
             PreRenderBridge.state.collect { estado ->
                 if (estado == null || estado.terminou) {
                     if (estado != null) notificarFim(estado)
+                    liberarWakeLock()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
@@ -86,6 +91,7 @@ class PreRenderService : Service() {
     // Android 15+: limite de tempo do dataSync atingido. Cancela o pré-render e encerra o serviço.
     override fun onTimeout(startId: Int, fgsType: Int) {
         PreRenderBridge.cancelar?.invoke()
+        liberarWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -93,7 +99,21 @@ class PreRenderService : Service() {
     override fun onDestroy() {
         observeJob?.cancel()
         scope.cancel()
+        liberarWakeLock()
         super.onDestroy()
+    }
+
+    private fun adquirirWakeLock() {
+        if (wakeLock == null) {
+            val pm = getSystemService(PowerManager::class.java)
+            wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LylyReader:PreRender")
+                ?.apply { setReferenceCounted(false) }
+        }
+        wakeLock?.takeIf { !it.isHeld }?.acquire(WAKELOCK_TIMEOUT_MS)
+    }
+
+    private fun liberarWakeLock() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
     }
 
     private fun iniciarEmPrimeiroPlano(notificacao: Notification) {

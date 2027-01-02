@@ -70,10 +70,17 @@ class AjustesMotorController(
         val motor = appPrefs.motorTts
         val radioId = MOTOR_PARA_RADIO[motor] ?: R.id.radioEdge
         activity.findViewById<android.widget.RadioButton>(radioId).isChecked = true
-        // ZONOS3-Mini só aparece em celular com processador e memória para ele (some, com a descrição, se não).
-        val zonosVisivel = if (ZonosCompatibilidade.suportado) View.VISIBLE else View.GONE
-        activity.findViewById<View>(R.id.radioZonos).visibility = zonosVisivel
-        activity.findViewById<View>(R.id.tvDescZonos).visibility = zonosVisivel
+        // ZONOS3-Mini só aparece em celular com processador e memória para ele (checado em IO para não travar a UI).
+        val zonosInicial = if (motor == "zonos") View.VISIBLE else View.GONE
+        val radioZonos = activity.findViewById<View>(R.id.radioZonos)
+        val tvDescZonos = activity.findViewById<View>(R.id.tvDescZonos)
+        radioZonos.visibility = zonosInicial
+        tvDescZonos.visibility = zonosInicial
+        activity.lifecycleScope.launch {
+            val zonosVisivel = if (ZonosCompatibilidade.verificar()) View.VISIBLE else View.GONE
+            radioZonos.visibility = zonosVisivel
+            tvDescZonos.visibility = zonosVisivel
+        }
         layoutGeminiKey.visibility = if (motor == "gemini") View.VISIBLE else View.GONE
         etGeminiKey.setText(SecurePreferences.getGeminiKeys(activity))
         layoutElevenLabsKey.visibility = if (motor == "elevenlabs") View.VISIBLE else View.GONE

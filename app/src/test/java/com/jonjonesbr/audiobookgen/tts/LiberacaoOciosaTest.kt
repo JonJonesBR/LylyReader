@@ -169,4 +169,20 @@ class LiberacaoOciosaTest {
         assertEquals(0, liberacoes)
         assertTrue(canceladas.isEmpty())
     }
+
+    @Test fun `agendar aceita atraso reduzido para pre-aquecimento`() {
+        val agendadas = mutableListOf<Pair<Runnable, Long>>()
+        val alivio = AlivioOciosoDeMotor(
+            trava = ReentrantLock(),
+            emUso = AtomicInteger(0),
+            atrasoMs = OCIOSIDADE_MODELO_MS,
+            agendarNaMain = { tarefa, atraso -> agendadas += tarefa to atraso },
+            cancelarNaMain = {},
+            liberar = {},
+        )
+
+        alivio.agendar(OCIOSIDADE_PRE_AQUECIMENTO_MS)
+        assertEquals(1, agendadas.size)
+        assertEquals(OCIOSIDADE_PRE_AQUECIMENTO_MS, agendadas[0].second)
+    }
 }

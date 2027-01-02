@@ -355,11 +355,15 @@ class ReaderPersonagensController(
             addView(texto)
             addView(barra)
         }
+        var canceladoPeloUsuario = false
         val dialogo = androidx.appcompat.app.AlertDialog.Builder(activity)
             .setTitle(R.string.character_ai_progress_title)
             .setView(conteudo)
             .setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> speakerAiJob?.cancel() }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                canceladoPeloUsuario = true
+                speakerAiJob?.cancel()
+            }
             .exibir()
         var ultimo = inicial
         speakerAiJob?.cancel()
@@ -382,6 +386,7 @@ class ReaderPersonagensController(
                     }
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
+                if (!canceladoPeloUsuario) throw e
                 mensagem = getString(R.string.character_ai_cancelled)
             } catch (e: Exception) {
                 Log.w("ReaderActivity", "Falha parcial na analise de personagens por IA", e)
@@ -393,7 +398,9 @@ class ReaderPersonagensController(
             }
             dialogo.dismiss()
             if (caminhoArquivo != identidade) return@launch
-            val novo = withContext(Dispatchers.IO) { reaplicarAnaliseComIa(identidade, textos, ultimo) }
+            val novo = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                reaplicarAnaliseComIa(identidade, textos, ultimo)
+            }
             if (novo != null) {
                 Toast.makeText(
                     activity,

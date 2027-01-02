@@ -9,6 +9,9 @@ import java.util.concurrent.locks.ReentrantLock
 /** Prazo padrão para liberar modelos nativos ociosos nos processos isolados (2 minutos). */
 internal const val OCIOSIDADE_MODELO_MS = 120_000L
 
+/** Prazo reduzido após pré-aquecimento de modelos pesados (30 s) para não reter RAM sem reprodução. */
+internal const val OCIOSIDADE_PRE_AQUECIMENTO_MS = 30_000L
+
 private val handlerPrincipal: Handler by lazy { Handler(Looper.getMainLooper()) }
 
 /**
@@ -62,7 +65,7 @@ internal class AlivioOciosoDeMotor(
         antigo?.let(cancelarNaMain)
     }
 
-    fun agendar() {
+    fun agendar(atrasoOverrideMs: Long = atrasoMs) {
         lateinit var tarefa: Runnable
         tarefa = Runnable {
             trava.liberarSeLivre(emUso) {
@@ -76,7 +79,7 @@ internal class AlivioOciosoDeMotor(
             pendente.also { pendente = tarefa }
         }
         antigo?.let(cancelarNaMain)
-        agendarNaMain(tarefa, atrasoMs)
+        agendarNaMain(tarefa, atrasoOverrideMs)
     }
 
     fun liberarSeOciosoAgora(): Boolean {

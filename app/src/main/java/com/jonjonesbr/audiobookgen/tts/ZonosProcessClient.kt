@@ -30,4 +30,10 @@ internal object ZonosProcessClient : ClienteDeVozIsolada<IZonosSynthService>(
         chamar(context, null, desfechoPadrao()) { svc, _ ->
             svc.preAquecer(voiceId).ifBlank { null }
         }
+
+    /** Converte um arquivo de pesos no processo isolado `:zonos`, evitando JNI nativo na UI. */
+    suspend fun converter(context: Context, origem: File, destino: File): String? =
+        chamar(context, null, desfechoPadrao()) { svc, _ ->
+            svc.converter(origem.absolutePath, destino.absolutePath).ifBlank { null }
+        }
 }

@@ -66,6 +66,25 @@ def test_perfil_ui_passa_sem_phonon(tmp_path: Path) -> None:
     assert all(e.nome not in ("libptts_ffi.so", "libneutts.so", "libpokka_ffi.so") for e in entradas)
 
 
+def test_perfis_exigem_moss_e_zonos_nas_duas_abis(tmp_path: Path) -> None:
+    for perfil in ("ui", "completo"):
+        apk = _criar_apk(
+            tmp_path / f"sem-moss-zonos-{perfil}.apk",
+            perfil=perfil,
+            omitir={
+                "arm64-v8a/libmoss_jni.so",
+                "x86_64/libmoss_jni.so",
+                "arm64-v8a/libzonos_jni.so",
+                "x86_64/libzonos_jni.so",
+            },
+        )
+        _, erros = MOD.verificar_apk_nativo(apk, perfil, executor_readelf=lambda _: READELF_16K)
+        assert any("arm64-v8a/libmoss_jni.so" in e for e in erros)
+        assert any("x86_64/libmoss_jni.so" in e for e in erros)
+        assert any("arm64-v8a/libzonos_jni.so" in e for e in erros)
+        assert any("x86_64/libzonos_jni.so" in e for e in erros)
+
+
 def test_perfil_completo_exige_phonon_neutts_e_pokka_nas_duas_abis(tmp_path: Path) -> None:
     apk_ok = _criar_apk(tmp_path / "completo.apk", perfil="completo")
     _, erros_ok = MOD.verificar_apk_nativo(apk_ok, "completo", executor_readelf=lambda _: READELF_64K)

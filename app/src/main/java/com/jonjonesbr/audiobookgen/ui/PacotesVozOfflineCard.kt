@@ -113,6 +113,8 @@ class PacotesVozOfflineCard(
                 try {
                     pacote.delete(activity.applicationContext)
                     true
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e("SettingsActivity", "Erro ao apagar pacote ${pacote.id}", e)
                     false

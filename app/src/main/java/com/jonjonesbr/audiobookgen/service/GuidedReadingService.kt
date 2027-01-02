@@ -130,9 +130,10 @@ class GuidedReadingService : Service() {
         private const val MS_POR_MINUTO = 60_000L
         // Request codes dos PendingIntent da notificação (1 e 2 não precisam de constante —
         // o detekt ignora valores <= 2 por padrão).
-        private const val PENDING_REQ_NEXT  = 3
-        private const val PENDING_REQ_STOP  = 4
-        private const val PENDING_REQ_SLEEP = 5
+        private const val PENDING_REQ_NEXT   = 3
+        private const val PENDING_REQ_STOP   = 4
+        private const val PENDING_REQ_SLEEP  = 5
+        private const val PENDING_REQ_DELETE = 6
 
         // Fonte da verdade de "o foreground service está rodando", independente de qual
         // GuidedPlayerManager está ativo — cada troca de livro cria uma instância nova do
@@ -164,6 +165,7 @@ class GuidedReadingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observeJob: Job? = null
     private var mediaSession: MediaSessionCompat? = null
+    private var emPrimeiroPlano = false
     // Título que a MediaSession já mostra: a fila troca de livro sem trocar de sessão, e o título precisa acompanhar.
     private var tituloNaSessao: String? = null
     // Duração do trecho que a MediaSession já mostra (rb-41): muda a cada trecho, então também precisa ser
@@ -451,7 +453,20 @@ class GuidedReadingService : Service() {
                     if (isPlaying) garantirFocoDeAudio(manager)
                     // Depois do foco: se ele negou e pausou, a sessão já sai como PAUSED.
                     publicarSessao(manager)
-                    notificar(construirNotificacao(index, isPlaying))
+                    val tocandoAgora = isPlaying && manager.state.value.isPlaying
+                    if (tocandoAgora) {
+                        if (!emPrimeiroPlano) {
+                            startForegroundCompat()
+                        } else {
+                            notificar(construirNotificacao(index, true))
+                        }
+                    } else {
+                        if (emPrimeiroPlano) {
+                            stopForeground(STOP_FOREGROUND_DETACH)
+                            emPrimeiroPlano = false
+                        }
+                        notificar(construirNotificacao(index, false))
+                    }
                     com.jonjonesbr.audiobookgen.ui.PlayerWidget.atualizarWidget(applicationContext)
                 }
             }
@@ -493,6 +508,7 @@ class GuidedReadingService : Service() {
         } else {
             startForeground(NOTIF_ID, notif)
         }
+        emPrimeiroPlano = true
     }
 
     private fun pararServico() {
@@ -501,6 +517,7 @@ class GuidedReadingService : Service() {
         tokenObservado = null
         tituloNaSessao = null
         duracaoNaSessao = null
+        emPrimeiroPlano = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         com.jonjonesbr.audiobookgen.ui.PlayerWidget.atualizarWidget(applicationContext)
         stopSelf()
@@ -591,6 +608,7 @@ class GuidedReadingService : Service() {
                     .setShowActionsInCompactView(0, 1, 2)
             )
             .setOngoing(isPlaying)
+            .setDeleteIntent(pending(ACTION_STOP, PENDING_REQ_DELETE))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setWhen(inicioDaNotificacao)
             .setShowWhen(false)

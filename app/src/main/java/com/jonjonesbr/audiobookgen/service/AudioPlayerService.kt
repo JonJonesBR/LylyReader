@@ -65,6 +65,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -165,7 +166,11 @@ class AudioPlayerService : MediaLibraryService() {
     private val agudos = com.jonjonesbr.audiobookgen.player.AgudosNoEqualizador()
     private lateinit var mediaLibrarySession: MediaLibrarySession
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val persistenciaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tickJob: Job? = null
+    private var prontoJob: Job? = null
+    private var autorJob: Job? = null
+    private var ultimoPausadoEmMs: Pair<String, Long>? = null
     private var fileObserver: FileObserver? = null
     private var arrastandoSeek = false
     private var concluido = false
@@ -433,12 +438,23 @@ class AudioPlayerService : MediaLibraryService() {
      */
     private fun autorDoLivro(caminho: String): String? {
         autorDoLivroCache?.takeIf { it.first == caminho }?.let { return it.second }
-        val autor = runCatching {
-            LinkedBookStore.textoVinculado(applicationContext, caminho)
-                ?.let { BibliotecaStore.autorPorCaminho(applicationContext, it) }
-        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        autorDoLivroCache = caminho to autor
-        return autor
+        autorDoLivroCache = caminho to null
+        autorJob?.cancel()
+        autorJob = serviceScope.launch {
+            val autor = withContext(Dispatchers.IO) {
+                runCatching {
+                    LinkedBookStore.textoVinculado(applicationContext, caminho)
+                        ?.let { BibliotecaStore.autorPorCaminho(applicationContext, it) }
+                }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            if (autorDoLivroCache?.first == caminho) {
+                autorDoLivroCache = caminho to autor
+                if (_state.value.caminho == caminho && autor != null) {
+                    playerNotificationManager.atualizarNotificacao()
+                }
+            }
+        }
+        return null
     }
 
     /** Autor mostrado na notificação da faixa atual (livro vinculado, senão a etiqueta do MP3). Null sem faixa. */
@@ -668,8 +684,8 @@ class AudioPlayerService : MediaLibraryService() {
     private fun parametros(velocidade: Float) = PlaybackParameters(velocidade, timbreAtual.fatorDeTom)
 
     /** Tom e agudos gravados na geração deste audiobook ([TimbreAudiobookStore]), aplicados ao tocar. */
-    private fun aplicarTimbreDoAudiobook(caminho: String) {
-        timbreAtual = TimbreAudiobookStore.carregar(applicationContext, caminho)
+    private fun aplicarTimbre(timbre: com.jonjonesbr.audiobookgen.player.TimbreVoz) {
+        timbreAtual = timbre
         runCatching { exoPlayer.playbackParameters = parametros(_state.value.speed) }
             .onFailure { Log.w(TAG, "Falha ao aplicar o tom do audiobook", it) }
         agudos.aplicar(exoPlayer.audioSessionId, timbreAtual.agudosDb)
@@ -939,6 +955,8 @@ class AudioPlayerService : MediaLibraryService() {
      *  seleção feita no Android Auto (via [onAddMediaItems], aplicada pelo framework no mesmo player). */
     private fun prepararNovoItem(caminho: String, nome: String) {
         tickJob?.cancel()
+        prontoJob?.cancel()
+        autorJob?.cancel()
         fileObserver?.stopWatching()
         fileObserver = null
         concluido = false
@@ -1008,51 +1026,72 @@ class AudioPlayerService : MediaLibraryService() {
      *  `MediaPlayer.prepare()` síncrono de antes): chapter marks, retomada de progresso, notificação. */
     private fun aoFicarPronto() {
         val caminho = _state.value.caminho
-        capitulosAtual = ChapterMarksStore.carregar(applicationContext, caminho)
-        aplicarTimbreDoAudiobook(caminho)
-        val savedProgress = PlaybackProgressStore.load(applicationContext, caminho)
         val duracaoMs = duracaoConhecida()
         val duracaoInt = if (duracaoMs > Int.MAX_VALUE) Int.MAX_VALUE else duracaoMs.toInt()
-        // Posição pedida pela UI vale só para o caminho pedido e uma vez; sem ela, a retomada salva de sempre.
-        val pedida = posicaoPedida?.takeIf { it.first == caminho }?.second
-        posicaoPedida = null
-        val posInicial = if (pedida != null) {
-            pedida.coerceIn(0L, duracaoInt.coerceAtLeast(0).toLong()).toInt()
-        } else {
-            com.jonjonesbr.audiobookgen.util.posicaoDeRetomada(
-                savedProgress?.positionMs, duracaoInt, recuoAutoRewindPara(caminho)
-            )
-        }
-        if (posInicial > 0) exoPlayer.seekTo(posInicial.toLong())
-        soneca.aoFicarPronto(caminho, posInicial)
+        prontoJob?.cancel()
+        prontoJob = serviceScope.launch {
+            val dados = withContext(Dispatchers.IO) {
+                DadosProntidao(
+                    capitulos = ChapterMarksStore.carregar(applicationContext, caminho),
+                    timbre = TimbreAudiobookStore.carregar(applicationContext, caminho),
+                    savedProgress = PlaybackProgressStore.load(applicationContext, caminho),
+                    pausadoEmMs = PlaybackProgressStore.pausedAtMs(applicationContext, caminho),
+                )
+            }
+            if (_state.value.caminho != caminho) return@launch
+            capitulosAtual = dados.capitulos
+            ultimoPausadoEmMs = caminho to dados.pausadoEmMs
+            aplicarTimbre(dados.timbre)
+            // Posição pedida pela UI vale só para o caminho pedido e uma vez; sem ela, a retomada salva de sempre.
+            val pedida = posicaoPedida?.takeIf { it.first == caminho }?.second
+            posicaoPedida = null
+            val posInicial = if (pedida != null) {
+                pedida.coerceIn(0L, duracaoInt.coerceAtLeast(0).toLong()).toInt()
+            } else {
+                com.jonjonesbr.audiobookgen.util.posicaoDeRetomada(
+                    dados.savedProgress?.positionMs, duracaoInt, recuoAutoRewindPara(caminho)
+                )
+            }
+            if (posInicial > 0) exoPlayer.seekTo(posInicial.toLong())
+            soneca.aoFicarPronto(caminho, posInicial)
 
-        _state.update {
-            it.copy(
-                duration = duracaoInt,
-                currentPosition = posInicial,
-                // playWhenReady, não isPlaying: o seekTo da retomada (logo acima) põe o player em
-                // BUFFERING e isPlaying fica false por um instante. Gravar isso deixava o ícone em
-                // "play" com o áudio tocando, na primeira vez que se abria um audiobook já começado.
-                isPlaying = exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED,
-                temCapitulos = capitulosAtual.isNotEmpty(),
-                capitulos = capitulosAtual
-            )
+            _state.update {
+                it.copy(
+                    duration = duracaoInt,
+                    currentPosition = posInicial,
+                    // playWhenReady, não isPlaying: o seekTo da retomada (logo acima) põe o player em
+                    // BUFFERING e isPlaying fica false por um instante. Gravar isso deixava o ícone em
+                    // "play" com o áudio tocando, na primeira vez que se abria um audiobook já começado.
+                    isPlaying = exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED,
+                    temCapitulos = capitulosAtual.isNotEmpty(),
+                    capitulos = capitulosAtual
+                )
+            }
+            PlayerStateHolder.update(_state.value)
+            // Troca de livro sem pausar: playWhenReady não muda, então o onPlayWhenReadyChanged não grava o livro novo.
+            if (exoPlayer.playWhenReady) ultimoAudiobook.gravar(_state.value.caminho, _state.value.trackName)
+            monitorarArquivo(caminho)
+            playerNotificationManager.iniciarForeground()
+            iniciarTick()
         }
-        PlayerStateHolder.update(_state.value)
-        // Troca de livro sem pausar: playWhenReady não muda, então o onPlayWhenReadyChanged não grava o livro novo.
-        if (exoPlayer.playWhenReady) ultimoAudiobook.gravar(_state.value.caminho, _state.value.trackName)
-        monitorarArquivo(caminho)
-        playerNotificationManager.iniciarForeground()
-        iniciarTick()
     }
+
+    private class DadosProntidao(
+        val capitulos: List<CapituloAudio>,
+        val timbre: com.jonjonesbr.audiobookgen.player.TimbreVoz,
+        val savedProgress: PlaybackProgressStore.Progress?,
+        val pausadoEmMs: Long,
+    )
 
     private fun aoTerminar() {
         val caminho = _state.value.caminho
         val duracaoInt = _state.value.duration
         // Marca como concluído (100% na biblioteca) e reinicia do começo na próxima vez.
-        PlaybackProgressStore.save(applicationContext, caminho, duracaoInt, duracaoInt)
+        persistenciaScope.launch {
+            PlaybackProgressStore.save(applicationContext, caminho, duracaoInt, duracaoInt)
+            StatsStore.registrarLivroConcluido(applicationContext, caminho)
+        }
         concluido = true
-        StatsStore.registrarLivroConcluido(applicationContext, caminho)
         _state.update { it.copy(isPlaying = false, currentPosition = 0) }
         PlayerStateHolder.update(_state.value)
         // Envio fora do tick: zera o cache para o próximo tick não achar que o widget já está certo.
@@ -1071,15 +1110,20 @@ class AudioPlayerService : MediaLibraryService() {
     /** Salva a posição atual para retomada futura (ignora se a faixa já foi concluída). */
     private fun salvarProgresso() {
         if (concluido) return
+        val caminho = _state.value.caminho
+        if (caminho.isBlank()) return
         val dur = if (exoPlayer.duration > 0) exoPlayer.duration.toInt() else _state.value.duration
         val pos = try { exoPlayer.currentPosition.toInt() } catch (_: Exception) { _state.value.currentPosition }
-        PlaybackProgressStore.save(applicationContext, _state.value.caminho, pos, dur)
+        persistenciaScope.launch { PlaybackProgressStore.save(applicationContext, caminho, pos, dur) }
     }
 
     /** Registra o instante da pausa (base para o cálculo de auto-rewind no próximo resume). */
     private fun marcarPausa() {
         if (concluido) return
-        PlaybackProgressStore.markPaused(applicationContext, _state.value.caminho)
+        val caminho = _state.value.caminho
+        if (caminho.isBlank()) return
+        ultimoPausadoEmMs = caminho to System.currentTimeMillis()
+        persistenciaScope.launch { PlaybackProgressStore.markPaused(applicationContext, caminho) }
     }
 
     /** Recua a posição atual conforme o tempo pausado, se o auto-rewind estiver ativo. */
@@ -1093,7 +1137,7 @@ class AudioPlayerService : MediaLibraryService() {
 
     /** Recuo (ms) do auto-rewind para [caminho], com base no tempo desde a última pausa registrada. */
     private fun recuoAutoRewindPara(caminho: String): Int {
-        val pausadoEm = PlaybackProgressStore.pausedAtMs(applicationContext, caminho)
+        val pausadoEm = ultimoPausadoEmMs?.takeIf { it.first == caminho }?.second ?: 0L
         if (pausadoEm <= 0L) return 0
         return calcularRecuoAutoRewind(appPrefs.autoRewindMode, System.currentTimeMillis() - pausadoEm)
     }
@@ -1102,6 +1146,8 @@ class AudioPlayerService : MediaLibraryService() {
         salvarProgresso()
         if (exoPlayer.isPlaying) marcarPausa()
         tickJob?.cancel()
+        prontoJob?.cancel()
+        autorJob?.cancel()
         fileObserver?.stopWatching()
         fileObserver = null
         try {
@@ -1172,7 +1218,7 @@ class AudioPlayerService : MediaLibraryService() {
     /** Acumula tempo realmente tocando (tick/interação) e credita minuto inteiro nas estatísticas. */
     private fun registrarTickDeEscuta(deltaMs: Long) {
         val minutos = contadorDeEscuta.somar(deltaMs)
-        if (minutos > 0) StatsStore.registrarMinutosOuvidos(applicationContext, minutos)
+        if (minutos > 0) persistenciaScope.launch { StatsStore.registrarMinutosOuvidos(applicationContext, minutos) }
     }
 
     private fun monitorarArquivo(caminho: String) {
