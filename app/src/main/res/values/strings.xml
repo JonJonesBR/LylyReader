@@ -1370,7 +1370,6 @@ Privacy: the paragraphs that contain dialogue (about %1$d paragraphs, %2$s of te
     <string name="conv_comprimindo_audio">Compressing audio…</string>
     <string name="conv_etapa_generica">Preparing…</string>
     <string name="conv_etapa_extraindo">Extracting text…</string>
-    <string name="conv_etapa_testando_voz">Testing voice engine…</string>
     <string name="conv_etapa_personagens_indisponiveis">Character voices are unavailable for this text; using only the narrator.</string>
     <string name="conv_etapa_retomando">Resuming: %1$d of %2$d blocks ready.</string>
     <string name="conv_etapa_preparando_voz">Preparing voice…</string>

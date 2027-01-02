@@ -50,7 +50,6 @@ object TextoDeProgresso {
     private fun textoSemValores(context: Context, nome: String): String {
         val recurso = when (nome) {
             "extraindo" -> R.string.conv_etapa_extraindo
-            "testando_voz" -> R.string.conv_etapa_testando_voz
             "personagens_indisponiveis" -> R.string.conv_etapa_personagens_indisponiveis
             "preparando_voz" -> R.string.conv_etapa_preparando_voz
             "juntando" -> R.string.conv_etapa_juntando
