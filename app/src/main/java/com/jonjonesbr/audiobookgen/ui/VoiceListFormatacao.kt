@@ -42,25 +42,25 @@ internal sealed class VoiceRow {
     ) : VoiceRow()
 }
 
-internal class EstadoListaVozes(
-    val selectedVoiceId: () -> String?,
-    val favoritas: () -> Set<String>,
-    val estimativaRitmo: () -> EstimativaDeGeracao,
-    val isModeloPronto: (VoiceOption) -> Boolean,
-    val faseDaAmostra: (String) -> FaseDaAmostra,
-    val nomeDoIdioma: (String?) -> String,
-    val podeFazerPrevia: () -> Boolean,
-)
+internal interface EstadoListaVozes {
+    val selectedVoiceId: () -> String?
+    val favoritas: () -> Set<String>
+    val estimativaRitmo: () -> EstimativaDeGeracao
+    val isModeloPronto: (VoiceOption) -> Boolean
+    val faseDaAmostra: (String) -> FaseDaAmostra
+    val nomeDoIdioma: (String?) -> String
+    val podeFazerPrevia: () -> Boolean
+}
 
-internal class AcoesListaVozes(
-    val aoAlterarExpansao: (outrasExpandidas: Boolean, maisMotoresExpandidos: Boolean) -> Unit,
-    val aoAlternarFavorita: (voiceId: String, nomeExibido: String) -> Unit,
-    val aoExcluirClonada: (VoiceOption) -> Unit,
-    val aoSelecionarVoz: (VoiceOption) -> Unit,
-    val aoClicarPrevia: (VoiceOption) -> Unit,
-    val aoPararPrevia: () -> Unit,
-    val aoMudarListaVazia: (Boolean) -> Unit,
-)
+internal interface AcoesListaVozes {
+    val aoAlterarExpansao: (outrasExpandidas: Boolean, maisMotoresExpandidos: Boolean) -> Unit
+    val aoAlternarFavorita: (voiceId: String, nomeExibido: String) -> Unit
+    val aoExcluirClonada: (VoiceOption) -> Unit
+    val aoSelecionarVoz: (VoiceOption) -> Unit
+    val aoClicarPrevia: (VoiceOption) -> Unit
+    val aoPararPrevia: () -> Unit
+    val aoMudarListaVazia: (Boolean) -> Unit
+}
 
 internal data class FiltroAtualLista(
     val grupos: GruposVozesPorIdioma,
@@ -112,50 +112,34 @@ internal object VoiceListFormatacao {
                 voice.qualidade >= QUALIDADE_NORMAL -> ctx.getString(R.string.voz_qualidade_normal)
                 else -> null
             }
-            val conexao = ctx.getString(
-                if (voice.precisaInternet) R.string.voice_precisa_internet else R.string.voice_offline
-            )
+            val conexaoRes = if (voice.precisaInternet) R.string.voice_precisa_internet else R.string.voice_offline
             val sistema = if (voice.precisaBaixarNoSistema) {
                 ctx.getString(R.string.voice_precisa_baixar_no_sistema)
-            } else {
-                null
-            }
-            return TextoDaListaDeVozes.linhaDeDetalhe(rotuloIdioma, qualidade, conexao, sistema, ritmo)
+            } else null
+            return TextoDaListaDeVozes.linhaDeDetalhe(
+                rotuloIdioma, qualidade, ctx.getString(conexaoRes), sistema, ritmo,
+            )
         }
         val online = NetworkStatus.engineRequiresNetwork(voice.engine)
-        val precisaBaixar = !online && !estado.isModeloPronto(voice)
-        val rotuloBaixar = if (precisaBaixar) {
+        val rotuloBaixar = if (!online && !estado.isModeloPronto(voice)) {
             val mb = VoiceCatalog.pacoteDaVoz(voice.id)?.tamanhoDownloadMb ?: 0
-            if (mb <= 0) {
-                ctx.getString(R.string.voice_precisa_baixar)
-            } else {
-                val tamanho = Formatter.formatShortFileSize(ctx, mb.toLong() * BYTES_POR_MB)
-                ctx.getString(R.string.voice_precisa_baixar_tamanho, tamanho)
-            }
-        } else {
-            null
-        }
+            if (mb <= 0) ctx.getString(R.string.voice_precisa_baixar)
+            else ctx.getString(
+                R.string.voice_precisa_baixar_tamanho,
+                Formatter.formatShortFileSize(ctx, mb.toLong() * BYTES_POR_MB),
+            )
+        } else null
         val motor = TextoDaListaDeVozes.rotuloDoMotor(voice, ctx.getString(R.string.voice_motor_importada))
         val (detalheExtra, perfil) = extrasDeDetalhe(ctx, voice)
         val genero = if (voice.generoConhecido) {
             ctx.getString(if (voice.isMale) R.string.voice_gender_male else R.string.voice_gender_female)
-        } else {
-            null
-        }
+        } else null
         val conexao = if (row.mostrarConexao) {
             ctx.getString(if (online) R.string.voice_precisa_internet else R.string.voice_offline)
-        } else {
-            null
-        }
+        } else null
         return TextoDaListaDeVozes.linhaDeDetalhe(
             if (row.comIdioma) rotuloIdioma else null,
-            motor,
-            detalheExtra,
-            perfil,
-            genero,
-            conexao,
-            rotuloBaixar,
-            ritmo,
+            motor, detalheExtra, perfil, genero, conexao, rotuloBaixar, ritmo,
         )
     }
 

@@ -142,7 +142,7 @@ class AudioPlayerService : MediaLibraryService() {
     private val ultimoAudiobook by lazy { UltimoAudiobookTocado(this, appPrefs, biblioteca::caminhoAceitoParaTocar) }
     private val progresso by lazy { RastreadorDeProgressoAudio(applicationContext, appPrefs, persistenciaScope) }
     private val monitorArquivo by lazy { MonitorDeArquivoAudiobook(serviceScope, ::fecharPlayer) }
-    private val autorCache by lazy {
+    private val autorCache: CacheAutorNotificacao by lazy {
         CacheAutorNotificacao(
             context = applicationContext,
             scope = serviceScope,
@@ -154,7 +154,7 @@ class AudioPlayerService : MediaLibraryService() {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> get() = _state.asStateFlow()
 
-    private val playerNotificationManager by lazy {
+    private val playerNotificationManager: PlayerNotificationManager by lazy {
         PlayerNotificationManager(
             context = applicationContext,
             obterEstado = { _state.value },

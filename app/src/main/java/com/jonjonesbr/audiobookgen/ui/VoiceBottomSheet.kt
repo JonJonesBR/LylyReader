@@ -251,27 +251,29 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun criarAdapter(grupos: GruposVozesPorIdioma): VoiceListAdapter {
-        val estado = EstadoListaVozes(
-            selectedVoiceId = { selectedVoiceId },
-            favoritas = { favoritas },
-            estimativaRitmo = { estimativaRitmo },
-            isModeloPronto = ::isModeloPronto,
-            faseDaAmostra = { vozId -> amostra.faseDa(vozId) },
-            nomeDoIdioma = ::nomeDoIdioma,
-            podeFazerPrevia = { onVoicePreview != null || arguments?.getBoolean(ARG_HAS_PREVIEW) == true },
-        )
-        val acoes = AcoesListaVozes(
-            aoAlterarExpansao = { outras, maisMotores ->
+        val estado = object : EstadoListaVozes {
+            override val selectedVoiceId = { selectedVoiceId }
+            override val favoritas = { favoritas }
+            override val estimativaRitmo = { estimativaRitmo }
+            override val isModeloPronto = ::isModeloPronto
+            override val faseDaAmostra = { vozId: String -> amostra.faseDa(vozId) }
+            override val nomeDoIdioma = ::nomeDoIdioma
+            override val podeFazerPrevia = { onVoicePreview != null || arguments?.getBoolean(ARG_HAS_PREVIEW) == true }
+        }
+        val acoes = object : AcoesListaVozes {
+            override val aoAlterarExpansao = { outras: Boolean, maisMotores: Boolean ->
                 outrasVozesExpandidas = outras
                 maisMotoresExpandidos = maisMotores
-            },
-            aoAlternarFavorita = ::alternarFavorita,
-            aoExcluirClonada = ::confirmarExclusaoClonada,
-            aoSelecionarVoz = ::selecionarVoz,
-            aoClicarPrevia = ::aoClicarPrevia,
-            aoPararPrevia = ::pedirParada,
-            aoMudarListaVazia = { vazia -> tvVazio?.visibility = if (vazia) View.VISIBLE else View.GONE },
-        )
+            }
+            override val aoAlternarFavorita = ::alternarFavorita
+            override val aoExcluirClonada = ::confirmarExclusaoClonada
+            override val aoSelecionarVoz = ::selecionarVoz
+            override val aoClicarPrevia = ::aoClicarPrevia
+            override val aoPararPrevia = ::pedirParada
+            override val aoMudarListaVazia = { vazia: Boolean ->
+                tvVazio?.visibility = if (vazia) View.VISIBLE else View.GONE
+            }
+        }
         return VoiceListAdapter(
             context = requireContext(),
             estado = estado,

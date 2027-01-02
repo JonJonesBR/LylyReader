@@ -27,21 +27,20 @@ class ConcorrenciaNuvemTtsTest {
     @Test
     fun `AzureSpeechTtsEngine isola sucessos e erros em chamadas concorrentes`() = runBlocking {
         comServidorHttpConcorrente { porta ->
-            val engine = AzureSpeechTtsEngine()
-            val config = AzureSpeechConfig(apiKey = "chave-teste", region = "brazilsouth")
             val endpoint = "http://127.0.0.1:$porta/cognitiveservices/v1"
+            val engine = AzureSpeechTtsEngine(endpoint)
+            val config = AzureSpeechConfig(apiKey = "chave-teste", region = "brazilsouth")
             val casos = casosMisto()
 
             val resultados = casos.mapIndexed { idx, caso ->
                 async(Dispatchers.IO) {
                     val saida = File(temp.root, "azure-$idx.mp3")
-                    val res = engine.synthesizeComEndpoint(
+                    val res = engine.synthesizeSync(
                         texto = caso.texto,
                         voiceId = "azure-pt-BR-FranciscaNeural",
                         config = config,
                         ritmo = RITMO_PADRAO,
                         outFile = saida,
-                        endpointOverride = endpoint,
                     )
                     caso to (res to saida)
                 }

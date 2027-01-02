@@ -17,7 +17,10 @@ data class AzureSpeechConfig(
  * Cliente HTTP direto em Kotlin para a API REST do Azure AI Speech (`/cognitiveservices/v1`),
  * usando SSML e MP3 24 kHz 48 kbps mono sem novas dependências.
  */
-class AzureSpeechTtsEngine {
+class AzureSpeechTtsEngine internal constructor(
+    private val endpointOverride: String?
+) {
+    constructor() : this(endpointOverride = null)
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
@@ -101,22 +104,13 @@ class AzureSpeechTtsEngine {
     }
 
     /** Sintetiza [texto] com a voz [voiceId], gravando o MP3 retornado em [outFile]. */
+    @Suppress("TooGenericExceptionCaught")
     fun synthesizeSync(
         texto: String,
         voiceId: String,
         config: AzureSpeechConfig,
         ritmo: Int,
         outFile: File
-    ): Result<Unit> = synthesizeComEndpoint(texto, voiceId, config, ritmo, outFile, endpointOverride = null)
-
-    @Suppress("TooGenericExceptionCaught")
-    internal fun synthesizeComEndpoint(
-        texto: String,
-        voiceId: String,
-        config: AzureSpeechConfig,
-        ritmo: Int,
-        outFile: File,
-        endpointOverride: String?
     ): Result<Unit> = try {
         val chave = config.apiKey.trim()
         require(chave.isNotEmpty()) { "azure chave ausente" }
