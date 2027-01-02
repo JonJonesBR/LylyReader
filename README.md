@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="LylyReader">
-</p>
-
 <h1 align="center">LylyReader</h1>
 
 <p align="center">
@@ -13,7 +9,7 @@
     <img src="https://img.shields.io/github/v/release/JonJonesBR/LylyReader?label=latest%20release&style=flat-square" alt="Latest release">
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
-  <img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2">
+  <img src="https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.1">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later">
   </a>
@@ -25,7 +21,11 @@
 
 ---
 
-https://github.com/user-attachments/assets/f6626a5a-036a-4361-99e6-914189d3995f
+<div align="center">
+
+https://github.com/user-attachments/assets/3f099670-c9ce-47a4-8846-af99d97583c0
+
+</div>
 
 ## Highlights
 
@@ -135,7 +135,7 @@ https://github.com/user-attachments/assets/f6626a5a-036a-4361-99e6-914189d3995f
 - **Process isolation for local neural engines**: Heavy offline engines run in dedicated Android processes so memory is reclaimed cleanly when switching engines or finishing playback.
 
 ### Tech stack
-- **Kotlin 2.2** · **Android SDK** (minSdk 26 / targetSdk 35) · **Material 3** · **Coroutines** · **ViewModel / LiveData** · **Room** · **WorkManager** · **Media3 / MediaSession**
+- **Kotlin 2.1** · **Android SDK** (minSdk 26 / targetSdk 36) · **Material 3** · **Coroutines** · **ViewModel / LiveData** · **Room** · **WorkManager** · **Media3 / MediaSession**
 - **Local TTS runtimes**: **ONNX Runtime**, **Sherpa-ONNX**, **llama.cpp / ggml**, **espeak-ng** + **dizione-ptbr**, native Rust/C runtimes (Pokka, ZONOS3-Mini, NeuTTS), and Android `TextToSpeech`
 - **Audio & export**: **Android MediaCodec / MediaMuxer** (AAC/M4A & MP4 video export), **LAME MP3**
 - **Document parsing**: **PDFBox-Android**, **Jsoup**, **Apache POI / OOXML**, and custom EPUB/MOBI/AZW3/FB2/MD parsers
