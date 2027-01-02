@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/icon.svg" width="96" alt="LylyReader">
+</p>
+
 <h1 align="center">LylyReader</h1>
 
 <p align="center">
