@@ -875,7 +875,7 @@
 
     <!-- Nota de versão pós-atualização (mostrada uma vez, na 1ª abertura após atualizar) -->
     <string name="release_notes_titulo">Novidades da versão %1$s</string>
-    <string name="release_notes_corpo">• Novas vozes sem internet: ZONOS3-Mini, Pokka (em dois modelos) e Phonon só em português.\n• Leitura guiada e geração de audiobooks mais rápidas, com início mais ágil e menos espera entre trechos.\n• Tutoriais e ajuda ampliados dentro do app, com novos tópicos e atalho direto para o guia completo em Aprender o app.</string>
+    <string name="release_notes_corpo">• Seletor de vozes e widget: nomes próprios nas 12 vozes do Phonon PT, tamanho aproximado dos pacotes e controle da leitura guiada pelo widget da tela inicial.\n• Leitor e fila: contraste ajustado na cor de papel personalizada, botão para limpar a busca, confirmação ao remover conversões em andamento e limpeza dos itens concluídos.\n• Idiomas e ajustes: ajuda, pacotes de voz e mensagens traduzidos para inglês e espanhol, e atalho nos Ajustes para ver o espaço das vozes sem internet.\n• Mais leve e estável: telas mais fluidas, menos uso de memória nas vozes mais pesadas, downloads mais firmes com a tela apagada e correções ao trocar de motor de voz.</string>
     <string name="timbre_title">Tom da voz</string>
     <string name="timbre_desc">Voz mais grave ou mais aguda, e agudos mais suaves. Vale na hora.</string>
     <string name="timbre_pitch_label">Tom: %1$s</string>

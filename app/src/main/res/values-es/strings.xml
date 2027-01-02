@@ -865,7 +865,7 @@
 
     <!-- Nota de versión posterior a la actualización (se muestra una vez, al abrir por primera vez tras actualizar) -->
     <string name="release_notes_titulo">Novedades de la versión %1$s</string>
-    <string name="release_notes_corpo">• Nuevas voces sin conexión: ZONOS3-Mini, Pokka (en dos modelos) y Phonon solo en portugués.\n• Lectura guiada y generación de audiolibros más rápidas, con inicio más ágil y menos espera entre fragmentos.\n• Tutoriales y ayuda ampliados dentro de la app, con nuevos temas y acceso directo a la guía completa en Aprender la app.</string>
+    <string name="release_notes_corpo">• Selector de voces y widget: nombres propios en las 12 voces de Phonon en portugués, tamaño aproximado de los paquetes y control de la lectura guiada desde el widget de inicio.\n• Lector y cola: contraste automático en el color de papel personalizado, botón para limpiar la búsqueda, confirmación antes de quitar conversiones activas y limpieza de elementos terminados.\n• Idiomas y ajustes: ayuda, paquetes de voz y mensajes traducidos al inglés y al español, además de un acceso en Ajustes para ver el espacio de las voces sin conexión.\n• Más fluido y estable: pantallas más ágiles, menor uso de memoria en las voces más pesadas, descargas más estables con la pantalla apagada y correcciones al cambiar de motor de voz.</string>
     <string name="timbre_title">Tono de la voz</string>
     <string name="timbre_desc">Voz más grave o más aguda, y agudos más suaves. Se aplica al instante.</string>
     <string name="timbre_pitch_label">Tono: %1$s</string>
