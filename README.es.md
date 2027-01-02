@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="LylyReader">
-</p>
-
 <h1 align="center">LylyReader</h1>
 
 <p align="center">
@@ -13,7 +9,7 @@
     <img src="https://img.shields.io/github/v/release/JonJonesBR/LylyReader?label=%C3%BAltima%20versi%C3%B3n&style=flat-square" alt="Última versión">
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
-  <img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2">
+  <img src="https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.1">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Licencia-GPL--3.0--or--later-blue?style=flat-square" alt="Licencia: GPL-3.0-or-later">
   </a>
@@ -25,7 +21,11 @@
 
 ---
 
-https://github.com/user-attachments/assets/1a8a9e33-4a92-45e0-a824-d4fa9be8bd66
+<div align="center">
+
+https://github.com/user-attachments/assets/85d1265c-99d0-4d1c-a38f-a593696509f6
+
+</div>
 
 ## Destacados
 
@@ -135,7 +135,7 @@ https://github.com/user-attachments/assets/1a8a9e33-4a92-45e0-a824-d4fa9be8bd66
 - **Aislamiento de procesos para motores neuronales**: Los motores sin conexión pesados se ejecutan en procesos Android dedicados para liberar memoria limpiamente al cambiar de motor o detener la lectura.
 
 ### Tecnologías
-- **Kotlin 2.2** · **Android SDK** (minSdk 26 / targetSdk 35) · **Material 3** · **Coroutines** · **ViewModel / LiveData** · **Room** · **WorkManager** · **Media3 / MediaSession**
+- **Kotlin 2.1** · **Android SDK** (minSdk 26 / targetSdk 36) · **Material 3** · **Coroutines** · **ViewModel / LiveData** · **Room** · **WorkManager** · **Media3 / MediaSession**
 - **Motores locales de TTS**: **ONNX Runtime**, **Sherpa-ONNX**, **llama.cpp / ggml**, **espeak-ng** + **dizione-ptbr**, runtimes nativos Rust/C (Pokka, ZONOS3-Mini, NeuTTS) y Android `TextToSpeech`
 - **Audio y exportación**: **Android MediaCodec / MediaMuxer** (exportación AAC/M4A y video MP4), **LAME MP3**
 - **Lectura de documentos**: **PDFBox-Android**, **Jsoup**, **Apache POI / OOXML** y parsers propios de EPUB/MOBI/AZW3/FB2/MD
