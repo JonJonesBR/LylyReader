@@ -71,18 +71,10 @@ MODELOS_GEMINI = [
 MODELO_GEMINI = MODELOS_GEMINI[0]  # compat: primeiro modelo da lista
 MOTOR_TTS_PADRAO    = "edge"
 
-# ── Chaves OpenRouter - injetadas pelo Kotlin via set_openrouter_keys() ───────
-OPENROUTER_API_KEYS: list[str] = []
-
 def set_gemini_keys(keys_csv: str):
     """Kotlin passa as chaves Gemini salvas no armazenamento local do app."""
     global GEMINI_API_KEYS
     GEMINI_API_KEYS = [k.strip() for k in keys_csv.split(",") if k.strip()]
-
-def set_openrouter_keys(keys_csv: str):
-    """Kotlin passa as chaves OpenRouter salvas no armazenamento local do app."""
-    global OPENROUTER_API_KEYS
-    OPENROUTER_API_KEYS = [k.strip() for k in keys_csv.split(",") if k.strip()]
 
 def set_motor(motor: str):
     global MOTOR_TTS_PADRAO, SEMAFORO_TTS
@@ -94,7 +86,7 @@ def set_motor(motor: str):
 # acelera a geração; se aparecerem erros 429, reduzir TTS_WORKERS ou aumentar o min_interval.
 TTS_WORKERS       = 8    # Edge TTS
 TTS_WORKERS_TETO  = 10   # Edge: teto do ajuste dinâmico (LimiteAdaptativo) e do semáforo interno
-CHUNK_LIMITE      = 2500 # chars por chunk (Edge/Gemini/OpenRouter — motores de rede)
+CHUNK_LIMITE      = 2500 # chars por chunk (Edge/Gemini — motores de rede)
 
 # Supertonic (motor "onnx"), Pocket e vozes do sistema Android ("android") rodam localmente,
 # 1 chunk por vez (get_tts_workers() já retorna 1 para eles). Cada chamada ao motor Kotlin
@@ -113,14 +105,8 @@ POCKET_CHUNK_LIMITE = 400  # Pocket usa pacotes menores e serializa a inferênci
 # Mantemos em 1 para ser conservador e não desperdiçar RPD.
 GEMINI_TTS_WORKERS = 1
 
-# OpenRouter TTS: depende do provedor (OpenAI ~50 req/min, ElevenLabs varia)
-# Conservador: 2 workers, espaçamento de 1s entre requisições.
-OPENROUTER_TTS_WORKERS = 2
-OPENROUTER_CHUNK_LIMITE = 2500
-
 # ElevenLabs (API oficial, chave própria do usuário): planos gratuitos/básicos têm poucos
-# slots de requisição concorrente — mesmo conservadorismo do OpenRouter (que também
-# encaminha pra ElevenLabs por baixo).
+# slots de requisição concorrente.
 ELEVENLABS_TTS_WORKERS = 1  # a ponte Kotlin roda em thread; 2 workers viraria requisições simultâneas (limite de planos grátis)
 ELEVENLABS_CHUNK_LIMITE = 2500
 
@@ -142,8 +128,6 @@ def get_tts_workers(motor: Optional[str] = None) -> int:
     motor = motor or CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
     if motor == "gemini":
         return GEMINI_TTS_WORKERS
-    elif motor == "openrouter":
-        return OPENROUTER_TTS_WORKERS
     elif motor == "elevenlabs":
         return ELEVENLABS_TTS_WORKERS
     elif motor == "openai":
@@ -159,8 +143,6 @@ def get_chunk_limite(motor: Optional[str] = None) -> int:
     motor = motor or CONFIG.get("motor_tts", MOTOR_TTS_PADRAO)
     if motor == "gemini":
         return GEMINI_CHUNK_LIMITE
-    elif motor == "openrouter":
-        return OPENROUTER_CHUNK_LIMITE
     elif motor == "elevenlabs":
         return ELEVENLABS_CHUNK_LIMITE
     elif motor == "openai":
@@ -176,9 +158,6 @@ def get_chunk_limite(motor: Optional[str] = None) -> int:
 TTS_TIMEOUT   = 90   # Gemini pode demorar mais que Edge
 MAX_UPLOAD_MB = 0   # N/A no Android
 
-# Limites legados (mantidos para não quebrar imports em tts.py)
-TELEGRAM_FILE_LIMIT  = 0
-TELEGRAM_SPLIT_LIMIT = 0
 MAX_VIDEO_PART_SECONDS = 0
 CONVERSION_TIMEOUT   = 3600
 
@@ -192,7 +171,7 @@ SEMAFORO_TTS: Optional[asyncio.Semaphore] = None
 _SEM_LOOP = None
 _PRIMITIVAS_LOCK = threading.Lock()
 _SEMAFOROS_POR_LOOP: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
-_LAST_TTS_CALL: dict[str, float] = {"edge": 0.0, "gemini": 0.0, "openrouter": 0.0}
+_LAST_TTS_CALL: dict[str, float] = {"edge": 0.0, "gemini": 0.0}
 _SLOT_TTS_LOCK = threading.Lock()
 
 def _running_loop():
@@ -306,7 +285,7 @@ async def wait_for_tts_slot(motor: str):
     A prévia e a conversão rodam em loops (e threads) diferentes, e uma trava do asyncio só ordenava as
     chamadas do mesmo loop. Aqui a conferência é feita sob uma trava de thread e o horário gravado é o da
     saída de fato: quem acorda e encontra outra chamada recente volta a esperar."""
-    min_interval = 6.5 if motor == "gemini" else (1.0 if motor == "openrouter" else 0.18)
+    min_interval = 6.5 if motor == "gemini" else 0.18
     while True:
         with _SLOT_TTS_LOCK:
             agora = time.monotonic()

@@ -13,7 +13,6 @@ sys.path.insert(0, str(PYTHON_SRC))
 try:
     import core_processor_android as cpa
     import gemini_tts
-    import openrouter_tts
     from erros_tts import ErroDeChave
 except ImportError:  # dependências de conversão ausentes no ambiente de teste
     cpa = None
@@ -144,23 +143,6 @@ class GeminiChaveRecusadaTest(unittest.TestCase):
                 self.assertRaises(ErroDeChave):
             asyncio.run(client.synth_chunk("texto de teste quatro", "Enceladus", str(Path(tmp) / "d.wav")))
         self.assertEqual(2, client._sess.chamadas)
-
-
-@unittest.skipIf(cpa is None, "módulos de conversão indisponíveis")
-class OpenRouterChaveRecusadaTest(unittest.TestCase):
-    def setUp(self):
-        patcher = mock.patch.object(openrouter_tts, "CACHE", _cache_vazio())
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_401_com_uma_chave_levanta_erro_de_chave_sem_retry(self):
-        km = openrouter_tts.KeyManager(["K1"])
-        client = openrouter_tts.OpenRouterTTSClient(km)
-        client._sess = _SessFalsa(lambda url: _RespFalsa(401, "unauthorized"))
-        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ErroDeChave) as ctx:
-            asyncio.run(client.synth_chunk("texto de teste cinco", str(Path(tmp) / "e.wav")))
-        self.assertEqual(1, client._sess.chamadas)
-        self.assertIn("OpenRouter", str(ctx.exception))
 
 
 async def _sem_espera(*_args, **_kwargs):

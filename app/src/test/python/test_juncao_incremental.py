@@ -28,8 +28,6 @@ class JuncaoIncrementalTest(unittest.TestCase):
         self.job = os.path.join(self.pasta, f"job_{JH}")
         os.makedirs(self.job)
         patch.object(core, "TEMP_DIR", self.pasta).start()
-        # Android: sem FFmpeg. A junção cai na concatenação binária pura, que é o que se compara aqui.
-        patch("tts.executar_ffmpeg", new=AsyncMock(return_value=False)).start()
         core._reset_cancelar()
 
     def tearDown(self):
@@ -57,10 +55,9 @@ class JuncaoIncrementalTest(unittest.TestCase):
             return f.read()
 
     def _juntar(self, blocos, pausas, **opcoes):
-        with patch("tts.shutil.which", return_value=None):
-            return asyncio.run(tts.concatenar_grupo_com_pausa(
-                blocos, os.path.join(self.pasta, "final.mp3"), 600, pausas, estrito=True, **opcoes,
-            ))
+        return asyncio.run(tts.concatenar_grupo_com_pausa(
+            blocos, os.path.join(self.pasta, "final.mp3"), 600, pausas, estrito=True, **opcoes,
+        ))
 
     def _comparar(self, blocos):
         pausas = [0, 160, 600, 15, 100, 200, 2000] * (1 + len(blocos) // 7)

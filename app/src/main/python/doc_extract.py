@@ -62,14 +62,31 @@ def extrair_texto_doc(caminho: str) -> str:
     return texto
 
 
+_LIMITE_STREAM_BYTES = 50 * 1024 * 1024
+
+
+def _ler_stream_limitado(ole: "olefile.OleFileIO", nome: str) -> bytes:
+    try:
+        tamanho = ole.get_size(nome)
+    except Exception:
+        tamanho = 0
+    if tamanho > _LIMITE_STREAM_BYTES:
+        raise DocParseError(f"invalido: stream {nome} grande demais")
+    try:
+        with ole.openstream(nome) as stream:
+            dados = stream.read(_LIMITE_STREAM_BYTES + 1)
+    except Exception as e:
+        raise DocParseError(f"invalido: nao foi possivel ler {nome} ({e})") from e
+    if len(dados) > _LIMITE_STREAM_BYTES:
+        raise DocParseError(f"invalido: stream {nome} grande demais")
+    return dados
+
+
 def _ler_corpo_documento(ole: "olefile.OleFileIO") -> str:
     if not ole.exists("WordDocument"):
         raise DocParseError("invalido: sem stream WordDocument")
 
-    try:
-        word = ole.openstream("WordDocument").read()
-    except Exception as e:
-        raise DocParseError(f"invalido: nao foi possivel ler WordDocument ({e})") from e
+    word = _ler_stream_limitado(ole, "WordDocument")
     if len(word) < 154:
         raise DocParseError("invalido: stream WordDocument truncado")
 
@@ -93,10 +110,7 @@ def _ler_corpo_documento(ole: "olefile.OleFileIO") -> str:
     table_name = "1Table" if fWhichTblStm else "0Table"
     if not ole.exists(table_name):
         raise DocParseError(f"invalido: sem stream {table_name}")
-    try:
-        table = ole.openstream(table_name).read()
-    except Exception as e:
-        raise DocParseError(f"invalido: nao foi possivel ler {table_name} ({e})") from e
+    table = _ler_stream_limitado(ole, table_name)
 
     # FibRgLw97 comeca em 64; ccpText (tamanho do corpo, em caracteres) esta em +0xC
     ccp_text = _u32(word, 64 + 0x0C)

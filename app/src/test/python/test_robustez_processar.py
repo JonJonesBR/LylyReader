@@ -87,7 +87,7 @@ class JuncaoDiretaTest(unittest.TestCase):
                 await tarefa
             self.assertTrue(saiu.is_set())
 
-        with mock.patch.object(tts, "_juntar_direto", juntar), mock.patch("tts.shutil.which", return_value=None):
+        with mock.patch.object(tts, "_juntar_direto", juntar):
             asyncio.run(executar())
 
 

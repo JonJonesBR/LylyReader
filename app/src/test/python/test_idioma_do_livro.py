@@ -49,7 +49,7 @@ class IdiomaDaFalaTest(unittest.TestCase):
         self.assertEqual(tts.idioma_da_fala("en-US-AriaNeural"), "en")
 
     def test_vozes_multilingues_seguem_o_livro(self):
-        for voz in ("Kore", "elevenlabs-abc123", "openrouter-coral", "supertonic-f1"):
+        for voz in ("Kore", "elevenlabs-abc123", "supertonic-f1"):
             with self.subTest(voz=voz):
                 definir_idioma_do_livro("pt")
                 self.assertEqual(tts.idioma_da_fala(voz), "pt")

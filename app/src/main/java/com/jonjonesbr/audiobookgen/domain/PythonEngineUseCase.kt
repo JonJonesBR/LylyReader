@@ -482,7 +482,7 @@ class PythonEngineUseCase(private val context: Context) {
         val motor = configuracao.motor
         val chaveGemini = configuracao.chaveGemini
         SynthesisWakeLock.acquire(context)
-        val requestId = if (motor == "edge") UUID.randomUUID().toString() else ""
+        val requestId = if (motor == "edge" || motor == "gemini") UUID.randomUUID().toString() else ""
         try {
             if (!inicializarMotorSeNecessario()) {
                 return@withContext SinteseResult.Error(context.getString(R.string.python_motor_offline))
