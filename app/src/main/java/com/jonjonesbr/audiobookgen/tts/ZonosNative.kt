@@ -119,16 +119,21 @@ private fun gravarVariosTrechosZonos(
 ): Boolean {
     val silencio = PAUSA_ENTRE_TRECHOS_MS * ZonosVozes.SAMPLE_RATE / MS_POR_SEGUNDO
     var temFala = false
-    GravadorWavMono(destino, ZonosVozes.SAMPLE_RATE).use { gravador ->
-        for (idx in trechos.indices) {
-            if (idx > 0) gravador.escreverSilencio(silencio)
-            val pcm = falarTrecho(trechos[idx])
-            if (pcm.isNotEmpty()) {
-                temFala = true
-                gravador.escrever(pcm)
+    try {
+        GravadorWavMono(destino, ZonosVozes.SAMPLE_RATE).use { gravador ->
+            for (idx in trechos.indices) {
+                val pcm = falarTrecho(trechos[idx])
+                if (pcm.isNotEmpty()) {
+                    if (temFala) gravador.escreverSilencio(silencio)
+                    temFala = true
+                    gravador.escrever(pcm)
+                }
             }
+            if (temFala) gravador.finalizar()
         }
-        if (temFala) gravador.finalizar()
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        destino.delete()
+        throw t
     }
     if (!temFala) destino.delete()
     return temFala

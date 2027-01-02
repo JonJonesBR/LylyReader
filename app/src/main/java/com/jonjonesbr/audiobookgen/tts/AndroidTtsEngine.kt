@@ -14,6 +14,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Voz reportada pelo motor TTS já inicializado (nome real da engine + locale).
@@ -85,6 +86,7 @@ class AndroidTtsEngine(private val context: Context) {
     private var ultimaVozId: String? = null
     private var ultimaVoz: android.speech.tts.Voice? = null
     private var ultimaVelocidade: Float? = null
+    private val contadorUtterance = AtomicLong(0L)
 
     /** Inicializa o motor (opcionalmente um pacote específico). Deve ser chamado antes de [synthesize]. */
     suspend fun init(targetPackage: String? = null): Boolean {
@@ -177,10 +179,12 @@ class AndroidTtsEngine(private val context: Context) {
         return try {
             sintetizarChunks(t, chunks, arquivoSaida, vozId, tempFiles)
         } catch (e: CancellationException) {
+            arquivoSaida.delete()
             // Cancelamento (ex.: a amostra foi interrompida) não é falha da voz: relança sem log de erro e sem
             // deixar o AndroidTtsEngineCache recriar o TextToSpeech compartilhado (rb-24b).
             throw e
         } catch (e: Exception) {
+            arquivoSaida.delete()
             Log.e(TAG, "Falha ao sintetizar/concatenar (voz=$vozId): ${e.message}", e)
             Result.failure(e)
         } finally {
@@ -205,11 +209,13 @@ class AndroidTtsEngine(private val context: Context) {
             }
             val codigo = sintetizarChunk(t, chunk, destino)
             if (codigo != TextToSpeech.SUCCESS) {
+                if (unico) arquivoSaida.delete()
                 return Result.failure(
                     RuntimeException("Falha no chunk $index (voz=$vozId): ${descreverCodigoTts(codigo)}")
                 )
             }
             if (!destino.exists() || destino.length() == 0L) {
+                if (unico) arquivoSaida.delete()
                 return Result.failure(
                     RuntimeException("Motor retornou sucesso mas o chunk $index ficou vazio (voz=$vozId)")
                 )
@@ -262,7 +268,8 @@ class AndroidTtsEngine(private val context: Context) {
         return try {
             withTimeout(timeoutMs) {
                 suspendCancellableCoroutine { cont ->
-                    val utteranceId = "utt_${System.currentTimeMillis()}"
+                    val utteranceId = "utt_${contadorUtterance.incrementAndGet()}"
+                    cont.invokeOnCancellation { runCatching { t.stop() } }
                     t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) {

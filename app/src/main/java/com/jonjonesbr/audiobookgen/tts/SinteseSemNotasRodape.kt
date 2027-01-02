@@ -11,14 +11,17 @@ class SinteseSemNotasRodape(
     private val pularNotas: () -> Boolean
 ) : TtsSynthesizer {
 
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        val textoParaFala = if (pularNotas()) {
-            removerMarcadoresDeNotaParaFala(texto).ifBlank { texto }
-        } else {
-            texto
-        }
-        return inner.synthesize(textoParaFala, voz, ritmo)
-    }
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        inner.synthesize(textoParaFala(texto), voz, ritmo)
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese =
+        inner.sintetizarComErro(textoParaFala(texto), voz, ritmo)
 
     override fun ultimoErro(): String? = inner.ultimoErro()
+
+    private fun textoParaFala(texto: String): String = if (pularNotas()) {
+        removerMarcadoresDeNotaParaFala(texto).ifBlank { texto }
+    } else {
+        texto
+    }
 }

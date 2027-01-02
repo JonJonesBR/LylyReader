@@ -24,9 +24,18 @@ object OpenAiCompatibleSynthBridge {
     fun ultimoMotivo(): String? = ultimoMotivo
 
     @JvmStatic
+    fun synthesize(text: String, voiceId: String, outPath: String): Boolean =
+        synthesizeComMotivo(text, voiceId, outPath) == null
+
+    /**
+     * Sintetiza e devolve `null` em sucesso ou o motivo sanitizado desta chamada específica em falha,
+     * evitando corrida entre workers concorrentes no campo compartilhado [ultimoMotivo].
+     */
+    @JvmStatic
     @Suppress("TooGenericExceptionCaught")
-    fun synthesize(text: String, voiceId: String, outPath: String): Boolean {
-        val ctx = appContext ?: return false
+    fun synthesizeComMotivo(text: String, voiceId: String, outPath: String): String? {
+        val ctx = appContext ?: return "ponte OpenAI nao inicializada"
+        var motivoChamada: String? = null
         return try {
             val prefs = AppPrefs(ctx)
             val ritmo = prefs.ritmo
@@ -39,22 +48,24 @@ object OpenAiCompatibleSynthBridge {
             val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, text, File(outPath)) { temporary ->
                 val result = engine.synthesizeSync(text, voiceId, config, ritmo, temporary)
                 if (result.isFailure) {
-                    ultimoMotivo = ocultarSegredos(result.exceptionOrNull()?.message ?: "motivo desconhecido")
+                    motivoChamada = ocultarSegredos(result.exceptionOrNull()?.message ?: "motivo desconhecido")
                 }
                 result.isSuccess
             }
             if (ok) {
                 ultimoMotivo = null
-            } else if (ultimoMotivo == null) {
-                ultimoMotivo = "falha ao sintetizar áudio válido"
+                null
+            } else {
+                val motivo = motivoChamada ?: "falha ao sintetizar áudio válido"
+                ultimoMotivo = motivo
+                motivo
             }
-            ok
         } catch (t: Throwable) {
             // Sem o Throwable no log: a mensagem dele pode trazer a chave da API, então passa por ocultarSegredos.
             val motivo = ocultarSegredos(t.message ?: t.javaClass.simpleName)
             ultimoMotivo = motivo
             Log.e(TAG, "Erro na síntese ($voiceId): $motivo")
-            false
+            motivo
         }
     }
 }

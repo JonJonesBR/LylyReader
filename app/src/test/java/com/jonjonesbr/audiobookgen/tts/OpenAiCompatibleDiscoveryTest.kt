@@ -137,4 +137,41 @@ class OpenAiCompatibleDiscoveryTest {
             assertTrue(recusado.exceptionOrNull()?.message.orEmpty().contains("401"))
         }
     }
+
+    @Test
+    fun `testarConexaoSync nao segue redirecionamento HTTP`() {
+        var destinoAlcancado = false
+        val servidor = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val worker = thread(isDaemon = true) {
+            while (!servidor.isClosed) {
+                val cliente = runCatching { servidor.accept() }.getOrNull() ?: break
+                cliente.use { sock ->
+                    val leitor = BufferedReader(InputStreamReader(sock.getInputStream()))
+                    val linha = leitor.readLine().orEmpty()
+                    val caminho = linha.split(" ").getOrElse(1) { "/" }
+                    generateSequence { leitor.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+                    val resposta = if (caminho == "/alvo") {
+                        destinoAlcancado = true
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                    } else {
+                        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${servidor.localPort}/alvo\r\n" +
+                            "Content-Length: 0\r\nConnection: close\r\n\r\n"
+                    }
+                    sock.getOutputStream().apply {
+                        write(resposta.toByteArray(Charsets.US_ASCII))
+                        flush()
+                    }
+                }
+            }
+        }
+        try {
+            val res = OpenAiCompatibleDiscovery.testarConexaoSync("http://127.0.0.1:${servidor.localPort}", "segredo")
+            assertTrue(res.isFailure)
+            assertTrue(res.exceptionOrNull()?.message.orEmpty().contains("302"))
+            assertTrue(!destinoAlcancado)
+        } finally {
+            runCatching { servidor.close() }
+            worker.join(1_000L)
+        }
+    }
 }

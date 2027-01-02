@@ -15,5 +15,10 @@ class PronunciationSynthesizer(
         return inner.synthesize(dicionario().apply(texto), voz, ritmo)
     }
 
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
+        VocabularioDoLivro.aguardar()
+        return inner.sintetizarComErro(dicionario().apply(texto), voz, ritmo)
+    }
+
     override fun ultimoErro(): String? = inner.ultimoErro()
 }

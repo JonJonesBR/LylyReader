@@ -1,9 +1,12 @@
 package com.jonjonesbr.audiobookgen.tts
+
 import android.content.Context
 import android.util.Log
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.data.SecurePreferences
+import com.jonjonesbr.audiobookgen.util.ocultarSegredos
 import java.io.File
+
 /** Ponte Python para síntese ElevenLabs na conversão, com cache compartilhado com a guiada. */
 object ElevenLabsSynthBridge {
     private const val TAG = "ElevenLabsSynthBridge"
@@ -11,10 +14,20 @@ object ElevenLabsSynthBridge {
     @Volatile private var appContext: Context? = null
     @Volatile private var ultimoMotivo: String? = null
     private val engine = ElevenLabsTtsEngine()
+
     @JvmStatic fun init(context: Context) { appContext = context.applicationContext }
+
     @JvmStatic fun ultimoMotivo(): String? = ultimoMotivo
-    @JvmStatic fun synthesize(text: String, voiceId: String, outPath: String): Boolean {
-        val ctx = appContext ?: return false
+
+    @JvmStatic fun synthesize(text: String, voiceId: String, outPath: String): Boolean =
+        synthesizeComMotivo(text, voiceId, outPath) == null
+
+    /** Sintetiza e devolve `null` em sucesso ou o motivo sanitizado desta chamada em falha. */
+    @JvmStatic
+    @Suppress("TooGenericExceptionCaught")
+    fun synthesizeComMotivo(text: String, voiceId: String, outPath: String): String? {
+        val ctx = appContext ?: return "ponte ElevenLabs nao inicializada"
+        var motivoChamada: String? = null
         return try {
             val ritmo = AppPrefs(ctx).ritmo
             val apiKey = SecurePreferences.getElevenLabsKey(ctx)
@@ -22,16 +35,23 @@ object ElevenLabsSynthBridge {
             val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, text, File(outPath)) { temporary ->
                 val result = engine.synthesizeSync(text, vozReal, apiKey, ritmo, temporary)
                 if (result.isFailure) {
-                    ultimoMotivo = result.exceptionOrNull()?.message ?: "motivo desconhecido"
+                    motivoChamada = ocultarSegredos(result.exceptionOrNull()?.message ?: "motivo desconhecido")
                 }
                 result.isSuccess
             }
-            if (!ok && ultimoMotivo == null) ultimoMotivo = "falha ao sintetizar áudio válido"
-            ok
+            if (ok) {
+                ultimoMotivo = null
+                null
+            } else {
+                val motivo = motivoChamada ?: "falha ao sintetizar áudio válido"
+                ultimoMotivo = motivo
+                motivo
+            }
         } catch (t: Throwable) {
-            ultimoMotivo = t.message ?: "motivo desconhecido"
-            Log.e(TAG, "Erro na síntese ($voiceId): " + t.message, t)
-            false
+            val motivo = ocultarSegredos(t.message ?: t.javaClass.simpleName)
+            ultimoMotivo = motivo
+            Log.e(TAG, "Erro na síntese ($voiceId): $motivo")
+            motivo
         }
     }
 }

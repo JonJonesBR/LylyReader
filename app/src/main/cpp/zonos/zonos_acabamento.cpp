@@ -83,12 +83,16 @@ void acabar(std::vector<float> & audio, int taxa) {
         energias.push_back(soma);
     }
     if (energias.empty()) return;
-    const double limiar = *std::max_element(energias.begin(), energias.end()) * std::pow(10, SILENCIO_DB / 10);
-    const auto som = [&](double e) { return e > limiar; };
+    const double maximo = *std::max_element(energias.begin(), energias.end());
+    if (!std::isfinite(maximo) || maximo <= 0) return;
+    const double limiar = maximo * std::pow(10, SILENCIO_DB / 10);
+    const auto som = [&](double e) { return std::isfinite(e) && e > limiar; };
     const size_t primeira = std::find_if(energias.begin(), energias.end(), som) - energias.begin();
     const size_t depois = energias.rend() - std::find_if(energias.rbegin(), energias.rend(), som);  // janela seguinte à última
+    if (primeira >= depois) return;
     const size_t antes = (size_t) (MARGEM_INICIO * taxa), sobra = (size_t) (MARGEM_FIM * taxa);
     const size_t inicio = primeira * janela > antes ? primeira * janela - antes : 0, fim = depois * janela + sobra;
+    if (inicio >= fim) return;
     audio.resize(std::min(audio.size(), fim));
     audio.erase(audio.begin(), audio.begin() + inicio);
 

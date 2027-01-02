@@ -126,4 +126,42 @@ class ZonosNativeTest {
         assertFalse(gravarTrechosZonos(listOf("um", "dois"), vazio) { FloatArray(0) })
         assertFalse(vazio.exists())
     }
+
+    @Test
+    fun gravarTrechosZonosNaoInsereSilencioAntesDoPrimeiroTrechoValidoELimpaEmErro() {
+        val p2 = FloatArray(80) { (it % 7 - 3) / 10f }
+        val esperado = pasta.newFile("so_segundo.wav")
+        val fluxo = pasta.newFile("primeiro_vazio.wav")
+        escreverWav16BitMono(p2, ZonosVozes.SAMPLE_RATE, esperado)
+        assertTrue(gravarTrechosZonos(listOf("vazio", "valido"), fluxo) { if (it == "valido") p2 else FloatArray(0) })
+        assertArrayEquals(esperado.readBytes(), fluxo.readBytes())
+
+        val parcial = java.io.File(pasta.root, "erro_zonos.wav")
+        val erro = runCatching {
+            gravarTrechosZonos(listOf("um", "dois"), parcial) {
+                if (it == "um") p2 else error("falha simulada")
+            }
+        }
+        assertTrue(erro.isFailure)
+        assertFalse(parcial.exists())
+    }
+
+    @Test
+    fun gravarTrechosWavApagaArquivoParcialEmFalhaOuExcecao() {
+        val falhaNoSegundo = java.io.File(pasta.root, "falha_segundo.wav")
+        val idx = gravarTrechosWav(falhaNoSegundo, 24_000, 100, 2) { i ->
+            if (i == 0) FloatArray(60) { 0.1f } else null
+        }
+        assertEquals(1, idx)
+        assertFalse(falhaNoSegundo.exists())
+
+        val excecao = java.io.File(pasta.root, "excecao.wav")
+        val res = runCatching {
+            gravarTrechosWav(excecao, 24_000, 100, 2) { i ->
+                if (i == 0) FloatArray(60) { 0.1f } else error("boom")
+            }
+        }
+        assertTrue(res.isFailure)
+        assertFalse(excecao.exists())
+    }
 }

@@ -166,17 +166,23 @@ internal inline fun gravarTrechosWav(
         }
     }
     var falha: Int? = null
-    GravadorWavMono(arquivo, taxa).use { gravador ->
-        for (i in 0 until quantidade) {
-            val amostras = gerar(i)
-            if (amostras == null || amostras.isEmpty()) {
-                falha = i
-                break
+    try {
+        GravadorWavMono(arquivo, taxa).use { gravador ->
+            for (i in 0 until quantidade) {
+                val amostras = gerar(i)
+                if (amostras == null || amostras.isEmpty()) {
+                    falha = i
+                    break
+                }
+                if (i > 0) gravador.escreverSilencio(pausaAmostras)
+                gravador.escrever(amostras)
             }
-            if (i > 0) gravador.escreverSilencio(pausaAmostras)
-            gravador.escrever(amostras)
+            if (falha == null) gravador.finalizar()
         }
-        if (falha == null) gravador.finalizar()
+    } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+        arquivo.delete()
+        throw t
     }
+    if (falha != null) arquivo.delete()
     return falha
 }

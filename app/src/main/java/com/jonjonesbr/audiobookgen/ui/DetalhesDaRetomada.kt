@@ -111,7 +111,9 @@ internal class DetalhesDaRetomada(
         }
         val emUso = guiada?.vozEMotorDoLivro()
         val motor = emUso?.second ?: perfil?.motor ?: appPrefs.motorTts
-        val voz = emUso?.first ?: perfil?.voz ?: appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
+        val voz = emUso?.first ?: perfil?.voz
+            ?: VoiceCatalog.vozCompativelComMotor(appPrefs.vozSelecionada, motor)
+            ?: VoiceCatalog.defaultFor(motor).id
         val velocidade = guiada?.playbackSpeedMultiplier
             ?: perfil?.speedMult ?: appPrefs.guidedSpeedMultPara(motor, voz)
         val nome = VoiceCatalog.findAny(voz)?.name ?: voz

@@ -41,21 +41,19 @@ def _instalar_bridge_falsa(monkeypatch, bridge):
 
 def test_converter_tts_auto_despacha_para_ponte_azure(monkeypatch, tmp_path):
     bridge = MagicMock()
-    bridge.synthesize.return_value = True
-    bridge.ultimoMotivo.return_value = None
+    bridge.synthesizeComMotivo.return_value = None
     _instalar_bridge_falsa(monkeypatch, bridge)
 
     saida = str(tmp_path / "bloco.mp3")
     ok = asyncio.run(tts.converter_tts_auto("Olá mundo", "azure-pt-BR-FranciscaNeural", saida))
 
     assert ok is True
-    bridge.synthesize.assert_called_once_with("Olá mundo", "azure-pt-BR-FranciscaNeural", saida)
+    bridge.synthesizeComMotivo.assert_called_once_with("Olá mundo", "azure-pt-BR-FranciscaNeural", saida)
 
 
 def test_converter_tts_auto_azure_levanta_erro_de_chave_em_401(monkeypatch, tmp_path):
     bridge = MagicMock()
-    bridge.synthesize.return_value = False
-    bridge.ultimoMotivo.return_value = "azure http 401: invalid subscription key"
+    bridge.synthesizeComMotivo.return_value = "azure http 401: invalid subscription key"
     _instalar_bridge_falsa(monkeypatch, bridge)
 
     with pytest.raises(tts.ErroDeChave):
@@ -66,8 +64,7 @@ def test_converter_tts_auto_azure_levanta_erro_de_chave_em_401(monkeypatch, tmp_
 
 def test_converter_tts_auto_azure_retorna_false_em_erro_transitorio(monkeypatch, tmp_path):
     bridge = MagicMock()
-    bridge.synthesize.return_value = False
-    bridge.ultimoMotivo.return_value = "azure http 503: temporarily unavailable"
+    bridge.synthesizeComMotivo.return_value = "azure http 503: temporarily unavailable"
     _instalar_bridge_falsa(monkeypatch, bridge)
 
     ok = asyncio.run(

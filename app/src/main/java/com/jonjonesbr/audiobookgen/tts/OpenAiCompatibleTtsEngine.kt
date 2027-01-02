@@ -200,6 +200,7 @@ class OpenAiCompatibleTtsEngine {
         val url = URI(endpoint).toURL()
         return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             doOutput = true

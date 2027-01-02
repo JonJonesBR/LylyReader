@@ -8,9 +8,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 class OpenAiCompatibleTtsEngineTest {
+
+    @get:Rule val pasta = TemporaryFolder()
 
     @After
     fun limparEstadoCompartilhado() {
@@ -184,5 +193,51 @@ class OpenAiCompatibleTtsEngineTest {
 
         assertTrue(instrucoesOpenAiJaRecusadas(endpoint, modelo))
         assertFalse(instrucoesOpenAiJaRecusadas(endpoint, "outro-modelo"))
+    }
+
+    @Test
+    fun `synthesizeSync nao segue redirecionamento HTTP`() {
+        var destinoAlcancado = false
+        val servidor = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val worker = thread(isDaemon = true) {
+            while (!servidor.isClosed) {
+                val cliente = runCatching { servidor.accept() }.getOrNull() ?: break
+                cliente.use { sock ->
+                    val leitor = BufferedReader(InputStreamReader(sock.getInputStream()))
+                    val linha = leitor.readLine().orEmpty()
+                    val caminho = linha.split(" ").getOrElse(1) { "/" }
+                    val cabecalhos = generateSequence { leitor.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+                    val len = cabecalhos.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                        ?.substringAfter(":")?.trim()?.toIntOrNull() ?: 0
+                    if (len > 0) repeat(len) { leitor.read() }
+                    val resposta = if (caminho == "/alvo") {
+                        destinoAlcancado = true
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    } else {
+                        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${servidor.localPort}/alvo\r\n" +
+                            "Content-Length: 0\r\nConnection: close\r\n\r\n"
+                    }
+                    sock.getOutputStream().apply {
+                        write(resposta.toByteArray(Charsets.US_ASCII))
+                        flush()
+                    }
+                }
+            }
+        }
+        try {
+            val engine = OpenAiCompatibleTtsEngine()
+            val saida = pasta.newFile("redir.mp3")
+            val config = OpenAiTtsConfig(
+                baseUrl = "http://127.0.0.1:${servidor.localPort}",
+                apiKey = "sk-segredo"
+            )
+            val res = engine.synthesizeSync("Ola", "openai-alloy", config, 100, saida)
+            assertTrue(res.isFailure)
+            assertTrue(res.exceptionOrNull()?.message.orEmpty().contains("302"))
+            assertFalse(destinoAlcancado)
+        } finally {
+            runCatching { servidor.close() }
+            worker.join(1_000L)
+        }
     }
 }

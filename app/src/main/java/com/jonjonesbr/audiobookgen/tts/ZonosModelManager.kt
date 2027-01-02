@@ -99,6 +99,7 @@ internal object ZonosModelManager {
                 avisar(FRACAO_DOWNLOAD * concluido / total)
                 continue
             }
+            File(dir, item.preparado + ".parcial").delete()
             val baixado = conferido(original, item)
             verificarEspaco(ctx, dir, item, baixado)
             if (!baixado) {

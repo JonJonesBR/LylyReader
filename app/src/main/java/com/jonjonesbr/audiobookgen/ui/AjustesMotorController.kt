@@ -220,6 +220,10 @@ class AjustesMotorController(
 
     private fun salvarMotor(motor: String) {
         appPrefs.motorTts = motor
+        val vozAtual = appPrefs.vozSelecionada
+        if (!VoiceCatalog.vozPertenceAoMotor(vozAtual, motor)) {
+            appPrefs.vozSelecionada = VoiceCatalog.vozCompativelComMotor(vozAtual, motor)
+        }
         activity.lifecycleScope.launch {
             pythonEngine.sincronizarConfiguracoes(
                 motor,
