@@ -36,9 +36,8 @@ set(SPM_ABSL_PROVIDER "internal" CACHE STRING "" FORCE)
 set(SPM_ENABLE_NFKC_COMPILE OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     sentencepiece
-    GIT_REPOSITORY https://github.com/google/sentencepiece.git
-    GIT_TAG v0.2.1
-    GIT_SHALLOW TRUE
+    URL https://github.com/google/sentencepiece/archive/refs/tags/v0.2.1.tar.gz
+    URL_HASH SHA256=c1a59e9259c9653ad0ade653dadff074cd31f0a6ff2a11316f67bee4189a8f1b
 )
 FetchContent_GetProperties(sentencepiece)
 if(NOT sentencepiece_POPULATED)
@@ -64,7 +63,8 @@ add_library(pockettts_jni SHARED
     "pocket_jni.cpp"
 )
 target_compile_definitions(pockettts_jni PRIVATE PTT_SHARED_LIB)
-target_compile_options(pockettts_jni PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
+target_compile_options(pockettts_jni PRIVATE
+    -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
 target_include_directories(pockettts_jni PRIVATE
     "${ORT_ROOT}"
     "${ORT_ROOT}/onnxruntime/core/session"
@@ -77,7 +77,7 @@ target_link_libraries(pockettts_jni PRIVATE
     log
     android
 )
-target_link_options(pockettts_jni PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(pockettts_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
 
 # Paradee (fonemizador espeak-ng 1.52.0 + ORT). Só o código-fonte é baixado: sem add_subdirectory,
 # porque o CMake upstream baixa sonic, inclui CTest e executa binário do host.
@@ -219,7 +219,7 @@ target_include_directories(moss_jni PRIVATE
 target_link_libraries(moss_jni PRIVATE "${ORT_LIBRARY}" sentencepiece-static log android)
 target_compile_options(moss_jni PRIVATE
     -fvisibility=hidden -fvisibility-inlines-hidden $<$<NOT:$<CONFIG:Debug>>:-O3;-fno-math-errno>)
-target_link_options(moss_jni PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(moss_jni PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
 
 # ZONOS3-Mini (third_party/zonos3, ver LEIAME.md) sobre o ggml, só na CPU. As rotinas do ggml usam dotprod e fp16 do
 # ARMv8.2; o app pergunta a ZonosJni.supported() antes de oferecer o motor. Fora do arm64-v8a só essa pergunta existe.

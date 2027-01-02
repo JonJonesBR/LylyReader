@@ -57,12 +57,8 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          # Mesmo fix do android-ci.yml (2026-09-15): o pacote legado "tools" (default do
-          # action) foi removido do repositório do Android SDK — sdkmanager passa a falhar com
-          # "Failed to find package 'tools'". Só platform-tools é necessário aqui; o resto
-          # (platform + build-tools) já é instalado explicitamente no passo seguinte.
           packages: "platform-tools"
 
       - name: Set up Python for Chaquopy

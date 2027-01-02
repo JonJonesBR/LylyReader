@@ -131,21 +131,12 @@
 -keep class com.jonjonesbr.audiobookgen.data.LylyDatabase { *; }
 
 # ── AndroidX / Jetpack ───────────────────────────────────────────────────────
-# WorkManager
--keep class androidx.work.** { *; }
+# WorkManager, Media3/ExoPlayer, Security-crypto e Kotlin Coroutines trazem suas próprias consumer
+# rules nos AARs/JARs (evitamos -keep { *; } amplo para permitir tree-shaking do R8).
 -dontwarn androidx.work.**
-
-# Media3 / ExoPlayer
--keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
-
-# Security-crypto (EncryptedSharedPreferences)
--keep class androidx.security.crypto.** { *; }
 -dontwarn androidx.security.crypto.**
-
-# ── Kotlin Coroutines / Serialization ────────────────────────────────────────
 -dontwarn kotlinx.coroutines.**
--keep class kotlinx.coroutines.** { *; }
 
 # ── Native libraries ────────────────────────────────────────────────────────
 # Prevent stripping of JNI-registered native methods.
@@ -162,8 +153,8 @@
 # ── AppWidgetProvider (PlayerWidget - invocado pelo sistema via manifest) ─────
 -keep class com.jonjonesbr.audiobookgen.ui.PlayerWidget { *; }
 
-# ── Preserve line numbers for crash reports ──────────────────────────────────
--keepattributes SourceFile,LineNumberTable
+# ── Preserve line numbers for crash reports & runtime annotations (JNA @Structure.FieldOrder) ──
+-keepattributes SourceFile,LineNumberTable,RuntimeVisibleAnnotations
 -renamesourcefileattribute SourceFile
 # Sem ofuscar nomes: o R8 continua removendo o código sem uso, mas os logs de erro que o usuário compartilha
 # (Ajustes › Logs de erro) mostram as classes e métodos reais, sem precisar do mapping de cada versão.

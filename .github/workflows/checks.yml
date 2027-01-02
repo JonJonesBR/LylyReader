@@ -15,6 +15,7 @@ on:
       - "app/**"
       - "rust/**"
       - "scripts/fetch-onnxruntime.sh"
+      - "scripts/ci/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
@@ -25,6 +26,7 @@ on:
       - "app/**"
       - "rust/**"
       - "scripts/fetch-onnxruntime.sh"
+      - "scripts/ci/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
@@ -69,12 +71,8 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          # Default do action é "tools platform-tools" — o pacote legado "tools" foi removido
-          # do repositório do Android SDK (2026-09-15: sdkmanager passou a falhar com "Failed
-          # to find package 'tools'"). Só platform-tools é necessário aqui; o resto (platform +
-          # build-tools) já é instalado explicitamente no passo "Install Android platform".
           packages: "platform-tools"
 
       - name: Set up Python for Chaquopy
@@ -89,6 +87,21 @@ jobs:
           python -m pip install --quiet pytest "edge-tts==7.4.2" aiohttp "mutagen==1.48.1" Pillow "pypdf==6.21.2" \
             "python-docx==1.2.0" "ebooklib==0.20" "beautifulsoup4==4.15.0" "httpx==0.28.1" numpy "olefile==0.47" "mobi==0.4.1"
           python -m pytest app/src/test/python -q
+
+      - name: Cache Cargo (Pokka FFI)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/pokka/target
+          key: cargo-pokka-test-${{ runner.os }}-${{ hashFiles('rust/pokka/Cargo.lock') }}
+          restore-keys: |
+            cargo-pokka-test-${{ runner.os }}-
+
+      - name: Run Rust tests (Pokka FFI)
+        # Rodar da raiz ignora rust/.cargo/config.toml (vendor do Supertonic) e valida a ponte Rust do Pokka.
+        run: cargo test --manifest-path rust/pokka/Cargo.toml --locked
 
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6
