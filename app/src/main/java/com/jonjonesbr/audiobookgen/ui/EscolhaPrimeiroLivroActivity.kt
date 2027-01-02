@@ -3,7 +3,6 @@ package com.jonjonesbr.audiobookgen.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.Button
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -27,16 +26,7 @@ class EscolhaPrimeiroLivroActivity : AppCompatActivity() {
         setContentView(R.layout.activity_escolha_primeiro_livro)
         // Oferecida uma vez: ao abrir já conta como vista (sair por qualquer caminho não a traz de volta).
         AppPrefs(this).voiceDownloadOnboardingDone = true
-        // O listener do helper de navigation bar substitui o fitsSystemWindows (título ficava sob a barra de status):
-        // aqui somamos topo e base das barras do sistema ao padding da própria ScrollView.
-        findViewById<View>(R.id.scrollEscolhaLivro).let { raiz ->
-            val base = raiz.paddingBottom
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(raiz) { v, insets ->
-                val barras = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                v.setPadding(v.paddingLeft, barras.top, v.paddingRight, base + barras.bottom)
-                insets
-            }
-        }
+        // Insets das barras de sistema e do teclado são aplicados na raiz por ThemePrefs.instalar (onActivityStarted).
         findViewById<Button>(R.id.btnEscolhaAparelho).setOnClickListener { escolher(ESCOLHA_APARELHO) }
         findViewById<Button>(R.id.btnEscolhaBiblioteca).setOnClickListener { escolher(ESCOLHA_BIBLIOTECA) }
         findViewById<Button>(R.id.btnEscolhaLink).setOnClickListener { escolher(ESCOLHA_LINK) }
