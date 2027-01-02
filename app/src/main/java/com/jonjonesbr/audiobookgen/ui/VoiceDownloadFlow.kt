@@ -16,6 +16,7 @@ import com.jonjonesbr.audiobookgen.tts.KokoroModelManager
 import com.jonjonesbr.audiobookgen.tts.OnnxModelManager
 import com.jonjonesbr.audiobookgen.tts.ParadeeVozes
 import com.jonjonesbr.audiobookgen.tts.TinyVocaVozes
+import com.jonjonesbr.audiobookgen.util.ErroAoInstalarVoz
 import com.jonjonesbr.audiobookgen.util.NetworkStatus
 import com.jonjonesbr.audiobookgen.util.VoiceOption
 import com.jonjonesbr.audiobookgen.util.dpToPx
@@ -232,7 +233,11 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
             val result = executarDownload(voice) { pct ->
                 if (!activity.isDestroyed) activity.runOnUiThread {
                     progressBar.progress = pct
-                    tvStatusMsg.text = activity.getString(R.string.status_downloading_voice, pct)
+                    tvStatusMsg.text = if (voice.engine == "zonos" && pct >= ZONOS_PCT_PREPARANDO) {
+                        activity.getString(R.string.status_preparando_modelo)
+                    } else {
+                        activity.getString(R.string.status_downloading_voice, pct)
+                    }
                 }
             }
             progressDialog.dismiss()
@@ -245,8 +250,10 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
                 Unit
             } else {
                 result.exceptionOrNull()?.let { Log.w("VoiceDownloadFlow", "Falha ao baixar voz", it) }
-                val erroMsg = result.exceptionOrNull()?.let { activity.getString(mensagemDeErro(it)) }
-                    ?: activity.getString(R.string.erro_download_desconhecido)
+                val erroMsg = result.exceptionOrNull()?.let { erro ->
+                    encontrarErroAoInstalarVoz(erro)?.message?.takeIf { it.isNotBlank() }
+                        ?: activity.getString(mensagemDeErro(erro))
+                } ?: activity.getString(R.string.erro_download_desconhecido)
                 Toast.makeText(
                     activity,
                     activity.getString(R.string.toast_download_failed, erroMsg),
@@ -281,11 +288,25 @@ class VoiceDownloadFlow(private val activity: AppCompatActivity) {
         }
         return OnnxModelManager(activity).downloadModel(voice.id, onProgress)
     }
+    private fun encontrarErroAoInstalarVoz(erro: Throwable): ErroAoInstalarVoz? {
+        var atual: Throwable? = erro
+        var passos = 0
+        var encontrado: ErroAoInstalarVoz? = null
+        while (atual != null && passos < MAX_CAUSA_PROFUNDIDADE && encontrado == null) {
+            encontrado = atual as? ErroAoInstalarVoz
+            atual = atual.cause
+            passos++
+        }
+        return encontrado
+    }
+
     companion object {
         private const val PADDING_DIALOGO_H = 24
         private const val PADDING_DIALOGO_TOPO = 20
         private const val PADDING_TEXTO_STATUS_BAIXO = 16
         private const val TEXT_SIZE_STATUS_SP = 15f
         private const val PROGRESSO_MAX = 100
+        private const val ZONOS_PCT_PREPARANDO = 96
+        private const val MAX_CAUSA_PROFUNDIDADE = 5
     }
 }

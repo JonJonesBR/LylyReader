@@ -235,8 +235,8 @@ class ReaderTelaController(
         if (temaAplicado != state.tema || papelAplicado != papel) {
             papelAplicado = papel
             temaAplicado = state.tema
-            val paleta = paletaDoLeitor(state.tema)
-            views.readerRoot.setBackgroundColor(papel ?: paleta.fundo)
+            val paleta = paletaComPapel(paletaDoLeitor(state.tema), papel)
+            views.readerRoot.setBackgroundColor(paleta.fundo)
             activity.aplicarPaletaNasBarrasDoLeitor(paleta)
         }
         // Margem horizontal da lista de parágrafos (0=estreita, 1=média, 2=larga).

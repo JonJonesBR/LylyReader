@@ -28,10 +28,14 @@ class ZonosTtsEngine(private val context: Context) {
                 return@withContext failure(context.getString(R.string.zonos_incompativel))
             }
             if (ZonosVozes.spec(voiceId) == null) {
-                return@withContext failure("Voz ZONOS3-Mini não reconhecida: $voiceId")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "ZONOS3-Mini", voiceId)
+                )
             }
             if (!ZonosModelManager.isReady(context)) {
-                return@withContext failure("Baixe as vozes ZONOS3-Mini em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "ZONOS3-Mini")
+                )
             }
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {

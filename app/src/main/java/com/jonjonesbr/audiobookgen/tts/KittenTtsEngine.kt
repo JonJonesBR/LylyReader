@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +25,13 @@ class KittenTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             val spec = KittenVozes.spec(voiceId)
-                ?: return@withContext failure("Voz KittenTTS 2 não reconhecida: $voiceId")
+                ?: return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "KittenTTS 2", voiceId)
+                )
             if (!KittenModelManager.isReady(context, spec.pacoteId)) {
-                return@withContext failure("Baixe as vozes KittenTTS 2 em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "KittenTTS 2")
+                )
             }
             val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE
             var error: String? = null

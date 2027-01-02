@@ -182,6 +182,9 @@ class LibraryActivity : BasePlayerActivity() {
         findViewById<ImageButton>(R.id.btnAjudaLibrary)
             .setOnClickListener { HelpActivity.start(this, HelpTopico.BIBLIOTECA) }
         btnBuscar.setOnClickListener { alternarBusca() }
+        findViewById<ImageButton>(R.id.btnFecharBuscaLibrary).setOnClickListener {
+            if (etBusca.text.isNotEmpty()) etBusca.setText("") else alternarBusca()
+        }
         btnOrdenar.setOnClickListener { escolherOrdem() }
         findViewById<ImageButton>(R.id.btnMaisLibrary).setOnClickListener { mostrarMenuMais(it) }
         findViewById<Button>(R.id.btnImportarVazio).setOnClickListener { importarAudio.launch(arrayOf("audio/*")) }
@@ -328,6 +331,7 @@ class LibraryActivity : BasePlayerActivity() {
         voltarFechaBusca.isEnabled = buscando
         tvTitulo.visibility = if (buscando) View.GONE else View.VISIBLE
         etBusca.visibility = if (buscando) View.VISIBLE else View.GONE
+        atualizarBotoesBusca()
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         if (buscando) {
             etBusca.requestFocus()
@@ -336,6 +340,16 @@ class LibraryActivity : BasePlayerActivity() {
             etBusca.setText("") // o TextWatcher limpa o filtro e refaz a lista
             imm.hideSoftInputFromWindow(etBusca.windowToken, 0)
         }
+    }
+
+    private fun atualizarBotoesBusca() {
+        val normais = if (buscando) View.GONE else View.VISIBLE
+        val comAudiobooks = if (!buscando && audiobooks.isNotEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.btnAjudaLibrary).visibility = normais
+        findViewById<View>(R.id.btnMaisLibrary).visibility = normais
+        btnBuscar.visibility = comAudiobooks
+        btnOrdenar.visibility = comAudiobooks
+        findViewById<View>(R.id.btnFecharBuscaLibrary).visibility = if (buscando) View.VISIBLE else View.GONE
     }
 
     /**
@@ -448,8 +462,7 @@ class LibraryActivity : BasePlayerActivity() {
         val semNenhum = audiobooks.isEmpty()
         if (semNenhum && buscando) alternarBusca()
         val visivelComAudiobooks = if (semNenhum) View.GONE else View.VISIBLE
-        btnBuscar.visibility = visivelComAudiobooks
-        btnOrdenar.visibility = visivelComAudiobooks
+        atualizarBotoesBusca()
         tvResumo.visibility = visivelComAudiobooks
         if (!semNenhum) atualizarResumo()
 

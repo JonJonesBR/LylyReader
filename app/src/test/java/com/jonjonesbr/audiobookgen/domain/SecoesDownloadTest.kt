@@ -138,4 +138,26 @@ class SecoesDownloadTest {
             SecoesDownload.linhasVoz("Dom Casmurro · English", null, null, "PT", null)
         )
     }
+
+    @Test
+    fun `nomes localizados em ingles e espanhol tambem removem idioma redundante`() {
+        assertEquals(
+            LinhasVoz("Pocket TTS", "Pocket TTS · expressive · PT"),
+            SecoesDownload.linhasVoz(
+                "Pocket TTS · Brazilian Portuguese", "Pocket TTS", "expressive", "PT", null
+            )
+        )
+        assertEquals(
+            LinhasVoz("Paradee", "Paradee · lightweight · EN, ES"),
+            SecoesDownload.linhasVoz(
+                "Paradee · Inglés y Español", "Paradee", "lightweight", "EN, ES", null
+            )
+        )
+        assertEquals(
+            LinhasVoz("ZONOS3-Mini", "ZONOS3-Mini · expressive · PT, EN, ES"),
+            SecoesDownload.linhasVoz(
+                "ZONOS3-Mini · Portuguese, English and Spanish", "ZONOS3-Mini", "expressive", "PT, EN, ES", null
+            )
+        )
+    }
 }

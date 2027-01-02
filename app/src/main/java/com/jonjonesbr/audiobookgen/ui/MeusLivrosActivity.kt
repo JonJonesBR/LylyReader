@@ -190,6 +190,9 @@ class MeusLivrosActivity : BasePlayerActivity() {
 
         findViewById<ImageButton>(R.id.btnVoltarBib).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnBuscarBib).setOnClickListener { alternarBusca() }
+        findViewById<ImageButton>(R.id.btnFecharBuscaBib).setOnClickListener {
+            if (etBusca.text.isNotEmpty()) etBusca.setText("") else alternarBusca()
+        }
         findViewById<ImageButton>(R.id.btnAtualizarBib).setOnClickListener {
             atualizacaoController.verificarManualmente()
         }
@@ -242,6 +245,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         filtroPendente?.let { pendente ->
             buscando = aplicarBuscaRestaurada(pendente, tvTitulo, etBusca)
             consulta = pendente.consulta
+            atualizarBotoesBusca()
         }
         etBusca.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -624,6 +628,7 @@ class MeusLivrosActivity : BasePlayerActivity() {
         buscando = !buscando
         tvTitulo.visibility = if (buscando) View.GONE else View.VISIBLE
         etBusca.visibility = if (buscando) View.VISIBLE else View.GONE
+        atualizarBotoesBusca()
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         if (buscando) {
             etBusca.requestFocus()
@@ -632,6 +637,16 @@ class MeusLivrosActivity : BasePlayerActivity() {
             etBusca.setText("")
             imm.hideSoftInputFromWindow(etBusca.windowToken, 0)
         }
+    }
+
+    private fun atualizarBotoesBusca() {
+        val normais = if (buscando) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.btnAtualizarBib).visibility = normais
+        findViewById<View>(R.id.btnAprenderBib).visibility = normais
+        findViewById<View>(R.id.btnTemaBib).visibility = normais
+        findViewById<View>(R.id.btnBuscarBib).visibility = normais
+        findViewById<View>(R.id.btnOrdenarBib).visibility = normais
+        findViewById<View>(R.id.btnFecharBuscaBib).visibility = if (buscando) View.VISIBLE else View.GONE
     }
 
     private fun escolherOrdem() {

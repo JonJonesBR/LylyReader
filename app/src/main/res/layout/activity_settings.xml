@@ -945,6 +945,50 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardVozesOfflineEspaco"
+                style="@style/AjusteCartao"
+                android:layout_marginTop="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            style="@style/AjusteTitulo"
+                            android:text="@string/aj_vozes_offline_espaco"/>
+
+                        <TextView
+                            style="@style/AjusteSub"
+                            android:text="@string/aj_vozes_offline_gerenciar"/>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVozesOfflineEspaco"
+                        style="@style/AjusteValor"
+                        tools:text="412 MB"/>
+
+                    <TextView style="@style/AjusteSeta"/>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             </LinearLayout>
             <!-- fim grupoSettingsDados -->
 

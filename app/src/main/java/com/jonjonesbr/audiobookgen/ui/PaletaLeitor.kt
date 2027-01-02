@@ -14,6 +14,7 @@ import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.COR_DESTAQUE_PADRAO
 import com.jonjonesbr.audiobookgen.domain.TemaLeitura
 import com.jonjonesbr.audiobookgen.domain.derivarCoresDestaque
+import com.jonjonesbr.audiobookgen.domain.misturarCor
 import com.jonjonesbr.audiobookgen.util.dpToPx
 
 /**
@@ -107,6 +108,27 @@ internal fun paletaDoLeitor(tema: TemaLeitura, corDestaque: Int = COR_DESTAQUE_P
     }
     val custom = derivarCoresDestaque(corDestaque, tema) ?: return base
     return base.copy(sync = custom.fundoParagrafo, barraSync = custom.barraLateral)
+}
+
+/**
+ * Adapta a paleta das barras do leitor quando o usuário escolheu cor de papel personalizada:
+ * calcula a luminância do papel para ajustar superfície, texto, ícones e barras do sistema.
+ */
+@Suppress("MagicNumber")
+internal fun paletaComPapel(paleta: PaletaLeitor, papel: Int?): PaletaLeitor {
+    if (papel == null) return paleta
+    val r = (papel shr 16) and 0xFF
+    val g = (papel shr 8) and 0xFF
+    val b = papel and 0xFF
+    val clara = (0.2126 * r + 0.7152 * g + 0.0722 * b) > 128.0
+    val alvoSuperficie = if (clara) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    return paleta.copy(
+        fundo = papel,
+        superficie = misturarCor(papel, alvoSuperficie, 0.08f),
+        texto = if (clara) 0xFF222222.toInt() else 0xFFE6E6E6.toInt(),
+        suave = if (clara) 0xFF5F5F5F.toInt() else 0xFFA0A0A0.toInt(),
+        clara = clara,
+    )
 }
 
 /** Alfa da bolinha da setinha da barra de cima (rb-66): 0,85 de 255. */

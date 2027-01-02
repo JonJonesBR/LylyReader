@@ -452,6 +452,7 @@ class GuidedReadingService : Service() {
                     // Depois do foco: se ele negou e pausou, a sessão já sai como PAUSED.
                     publicarSessao(manager)
                     notificar(construirNotificacao(index, isPlaying))
+                    com.jonjonesbr.audiobookgen.ui.PlayerWidget.atualizarWidget(applicationContext)
                 }
             }
         }
@@ -501,6 +502,7 @@ class GuidedReadingService : Service() {
         tituloNaSessao = null
         duracaoNaSessao = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        com.jonjonesbr.audiobookgen.ui.PlayerWidget.atualizarWidget(applicationContext)
         stopSelf()
     }
 

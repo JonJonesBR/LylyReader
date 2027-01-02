@@ -9,9 +9,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.jonjonesbr.audiobookgen.domain.PlayerState
 import com.jonjonesbr.audiobookgen.service.AcaoWidgetResolvida
 import com.jonjonesbr.audiobookgen.service.AudioPlayerService
+import com.jonjonesbr.audiobookgen.service.GuidedPlaybackBridge
+import com.jonjonesbr.audiobookgen.service.GuidedPlayerManager
+import com.jonjonesbr.audiobookgen.service.GuidedReadingService
+import com.jonjonesbr.audiobookgen.service.GuidedState
 import com.jonjonesbr.audiobookgen.service.PlayerNotificationManager
 import com.jonjonesbr.audiobookgen.service.resolverAcaoWidget
 import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.After
@@ -25,6 +30,7 @@ import org.robolectric.annotation.Config
 
 private const val REQ_TESTE = 999
 private const val WIDGET_ID_TESTE = 7
+private const val INDICE_GUIADA_TESTE = 3
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -37,6 +43,7 @@ class PlayerWidgetTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         PlayerStateHolder.update(PlayerState())
+        GuidedPlaybackBridge.activeState.value = null
         dummyPi = PendingIntent.getActivity(
             context,
             REQ_TESTE,
@@ -48,6 +55,7 @@ class PlayerWidgetTest {
     @After
     fun tearDown() {
         PlayerStateHolder.update(PlayerState())
+        GuidedPlaybackBridge.activeState.value = null
     }
 
     @Test
@@ -112,6 +120,49 @@ class PlayerWidgetTest {
         PlayerWidget().onUpdate(context, manager, intArrayOf(WIDGET_ID_TESTE))
 
         verify(exactly = 1) { manager.updateAppWidget(WIDGET_ID_TESTE, any()) }
+    }
+
+    @Test
+    fun `com leitura guiada ativa widget usa GuidedReadingService e abre ReaderActivity`() {
+        val manager = mockk<GuidedPlayerManager>(relaxed = true)
+        every { manager.sessionToken } returns 1L
+        GuidedPlaybackBridge.activate(manager, "O Cortiço", "/livros/cortico.epub")
+        GuidedPlaybackBridge.activeState.value =
+            GuidedState(index = INDICE_GUIADA_TESTE, isPlaying = true, isLoading = false)
+        try {
+            val chamadasServico = mutableListOf<Intent>()
+            val chamadasAbrir = mutableListOf<Intent>()
+
+            PlayerWidget().construirViews(
+                context = context,
+                criarPendingServico = { _, _, intent, _ ->
+                    chamadasServico += intent
+                    dummyPi
+                },
+                criarPendingAbrir = { _, _, intent, _ ->
+                    chamadasAbrir += intent
+                    dummyPi
+                }
+            )
+
+            assertEquals(1, chamadasAbrir.size)
+            assertEquals(ReaderActivity::class.java.name, chamadasAbrir.first().component?.className)
+            assertEquals("/livros/cortico.epub", chamadasAbrir.first().getStringExtra(ReaderActivity.EXTRA_CAMINHO))
+            assertEquals(
+                listOf(
+                    GuidedReadingService.ACTION_PLAY_PAUSE,
+                    GuidedReadingService.ACTION_PREV,
+                    GuidedReadingService.ACTION_NEXT
+                ),
+                chamadasServico.map { it.action }
+            )
+            chamadasServico.forEach { intent ->
+                assertEquals(GuidedReadingService::class.java.name, intent.component?.className)
+            }
+        } finally {
+            GuidedPlaybackBridge.deactivate(manager)
+            GuidedPlaybackBridge.activeState.value = null
+        }
     }
 
     @Test

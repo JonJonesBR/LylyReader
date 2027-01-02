@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.data.AppPrefs
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
@@ -25,9 +26,13 @@ class TinyVocaTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             val spec = TinyVocaVozes.spec(voiceId)
-                ?: return@withContext failure("Voz TinyVoca não reconhecida: $voiceId")
+                ?: return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "TinyVoca", voiceId)
+                )
             if (!TinyVocaModelManager.isReady(context, spec.pacoteId)) {
-                return@withContext failure("Baixe as vozes TinyVoca em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "TinyVoca")
+                )
             }
             // Mesma escala do Kokoro: o ritmo em % (100 = normal) vira multiplicador de velocidade.
             val speed = (ritmo ?: AppPrefs(context).ritmo) / RITMO_PORCENTO_BASE

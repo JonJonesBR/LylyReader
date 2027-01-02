@@ -72,7 +72,7 @@
         style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="42dp"
+        android:minHeight="48dp"
         android:layout_marginTop="8dp"
         android:textSize="13sp"
         android:textAllCaps="false"

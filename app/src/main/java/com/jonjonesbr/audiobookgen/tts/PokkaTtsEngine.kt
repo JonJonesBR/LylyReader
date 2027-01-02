@@ -2,6 +2,7 @@ package com.jonjonesbr.audiobookgen.tts
 
 import android.content.Context
 import android.util.Log
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.DiagnosticoSintese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,10 +25,14 @@ class PokkaTtsEngine(private val context: Context) {
                 return@withContext Result.success(outputFile)
             }
             if (PokkaVozes.spec(voiceId) == null) {
-                return@withContext failure("Voz Pokka não reconhecida: $voiceId")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_voz_nao_reconhecida, "Pokka", voiceId)
+                )
             }
             if (!PokkaModelManager.isProntoParaVoz(context, voiceId)) {
-                return@withContext failure("Baixe as vozes Pokka em Downloads.")
+                return@withContext failure(
+                    context.getString(R.string.erro_motor_baixe_em_downloads, "Pokka")
+                )
             }
             var error: String? = null
             for (tentativa in 1..MAX_TENTATIVAS) {

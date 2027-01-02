@@ -1,5 +1,8 @@
 package com.jonjonesbr.audiobookgen.tts
 
+import androidx.annotation.StringRes
+import com.jonjonesbr.audiobookgen.R
+
 /** Vozes do pacote ZONOS3-Mini (português, inglês e espanhol). Os arquivos `.f32` ficam em `assets/zonos/`. */
 internal object ZonosVozes {
     const val PACOTE_ID = "zonos3-mini"
@@ -52,4 +55,14 @@ internal object ZonosVozes {
     fun spec(voiceId: String): Spec? = todas.firstOrNull { it.voiceId == voiceId }
 
     fun ehZonos(voiceId: String): Boolean = voiceId.startsWith(PREFIXO)
+
+    @StringRes
+    fun rotuloEstilo(estilo: String?): Int? = when (estilo) {
+        "bruxa" -> R.string.zonos_estilo_bruxa
+        "anime" -> R.string.zonos_estilo_anime
+        "sussurro" -> R.string.zonos_estilo_sussurro
+        "enérgico" -> R.string.zonos_estilo_energico
+        "locutor" -> R.string.zonos_estilo_locutor
+        else -> null
+    }
 }
