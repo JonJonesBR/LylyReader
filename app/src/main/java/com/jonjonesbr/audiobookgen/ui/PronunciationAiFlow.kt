@@ -104,11 +104,15 @@ object PronunciationAiFlow {
             setPadding(pad, pad, pad, 0)
             addView(text); addView(bar)
         }
+        var canceladoPeloUsuario = false
         val dialog = activity.mostrarDialogo(AlertDialog.Builder(activity)
             .setTitle(R.string.pron_ai_title)
             .setView(content)
             .setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() })
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                canceladoPeloUsuario = true
+                job?.cancel()
+            })
         val language = languageCode(paragraphs)
         job?.cancel()
         job = activity.lifecycleScope.launch {
@@ -163,6 +167,7 @@ object PronunciationAiFlow {
                     pending = failed
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
+                if (!canceladoPeloUsuario) throw e
                 stop = activity.getString(R.string.character_ai_cancelled)
             }
             dialog.dismiss()

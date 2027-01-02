@@ -125,13 +125,12 @@ internal object ZonosModelManager {
         original.length() == item.bytes && sha256Hex(original) == item.sha256
 
     // O motor apaga o arquivo parcial quando falha; o original fica, e a próxima tentativa só converte.
-    private fun converter(ctx: Context, original: File, preparado: File, bytesPreparado: Long) {
-        try {
-            ZonosJni.convert(original.absolutePath.toByteArray(), preparado.absolutePath.toByteArray())
-        } catch (e: IllegalStateException) {
+    private suspend fun converter(ctx: Context, original: File, preparado: File, bytesPreparado: Long) {
+        val erro = ZonosProcessClient.converter(ctx, original, preparado)
+        if (erro != null) {
             val semEspaco = original.usableSpace < bytesPreparado
             val motivo = if (semEspaco) R.string.erro_amigavel_sem_espaco else R.string.dl_central_erro_verificacao
-            throw erroDeInstalacao(ctx, motivo, e)
+            throw erroDeInstalacao(ctx, motivo, IllegalStateException(erro))
         }
     }
 

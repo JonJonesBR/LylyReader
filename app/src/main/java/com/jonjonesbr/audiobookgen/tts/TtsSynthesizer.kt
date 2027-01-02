@@ -228,7 +228,7 @@ class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         var synthesisError: String? = null
         // Mesma limpeza do audiobook (travessão no início do parágrafo abre o áudio com um som avulso).
         val textoNormalizado = withContext(Dispatchers.IO) {
-            val idioma = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val idioma = PhononVozes.spec(voz)?.idioma ?: "pt-BR"
             val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = false, semTravessoes = true)
             if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
         }
@@ -264,8 +264,7 @@ class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var synthesisError: String? = null
         val normalized = withContext(Dispatchers.IO) {
-            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
-            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
+            val cleaned = normalizarViaPython(context, texto, "pt-BR", numerosSoltos = false, semTravessoes = true)
             if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }
         val cached = TtsChunkCache.getOrSynthesize(
@@ -292,7 +291,7 @@ class ZonosTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var synthesisError: String? = null
         val normalized = withContext(Dispatchers.IO) {
-            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val lang = ZonosVozes.spec(voz)?.locale ?: "pt-BR"
             val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
             if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }
@@ -320,7 +319,7 @@ class PokkaTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var synthesisError: String? = null
         val normalized = withContext(Dispatchers.IO) {
-            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val lang = PokkaVozes.spec(voz)?.locale ?: "pt-BR"
             val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
             if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }
@@ -348,7 +347,7 @@ class NeuTtsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var synthesisError: String? = null
         val normalized = withContext(Dispatchers.IO) {
-            val lang = com.jonjonesbr.audiobookgen.util.VoiceCatalog.findAny(voz)?.language ?: "pt-BR"
+            val lang = NeuTtsVozes.spec(voz)?.languageTag ?: "pt-BR"
             val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
             if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }

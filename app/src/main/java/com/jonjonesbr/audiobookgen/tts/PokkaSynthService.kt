@@ -24,7 +24,12 @@ class PokkaSynthService : ServicoDeVozIsolada(
             }
 
         override fun preAquecer(voiceId: String): String =
-            executar(false, "pré-aquecimento Pokka (voz=$voiceId)", entrarEmPrimeiroPlano = false) {
+            executar(
+                paraReproducao = false,
+                descricao = "pré-aquecimento Pokka (voz=$voiceId)",
+                entrarEmPrimeiroPlano = false,
+                atrasoOciosoAposMs = if (PokkaVozes.eh421M(voiceId)) OCIOSIDADE_PRE_AQUECIMENTO_MS else null,
+            ) {
                 garantirModelo(voiceId)
                 ""
             }
@@ -45,8 +50,8 @@ class PokkaSynthService : ServicoDeVozIsolada(
 
     private fun garantirModelo(voiceId: String): Triple<PokkaVozes.Spec, PokkaNative, FloatArray> {
         cancelarAlivio()
-        val spec = PokkaVozes.spec(voiceId) ?: error("Voz Pokka desconhecida: $voiceId")
-        check(PokkaModelManager.isProntoParaVoz(this, voiceId)) { "Voz Pokka indisponível" }
+        val spec = PokkaVozes.spec(voiceId) ?: throw ErroDeSintese("Voz Pokka desconhecida: $voiceId")
+        if (!PokkaModelManager.isProntoParaVoz(this, voiceId)) throw ErroDeSintese("Voz Pokka indisponível")
         val atual = model
         // Um modelo na memória por vez: trocar de pacote fecha o anterior antes de abrir o outro.
         val native = if (atual != null && modelPacoteId == spec.pacoteId) {
@@ -70,14 +75,16 @@ class PokkaSynthService : ServicoDeVozIsolada(
         }
         val (spec, native, vetorVoz) = garantirModelo(voiceId)
         val gerou = native.sintetizarParaWav(text, spec.idioma, spec.variedade, vetorVoz, output)
-        require(gerou) { "Pokka não gerou áudio" }
+        if (!gerou) throw ErroDeSintese("Pokka não gerou áudio")
     }
 
     // Guarda só a última voz lida: a leitura usa uma voz por vez.
     private fun lerVoz(spec: PokkaVozes.Spec): FloatArray {
         vozLida?.takeIf { it.first == spec.voiceId }?.let { return it.second }
         val bytes = assets.open(spec.asset).use { it.readBytes() }
-        require(bytes.isNotEmpty() && bytes.size % BYTES_POR_QUADRO == 0) { "Voz Pokka inválida: ${spec.asset}" }
+        if (bytes.isEmpty() || bytes.size % BYTES_POR_QUADRO != 0) {
+            throw ErroDeSintese("Voz Pokka inválida: ${spec.asset}")
+        }
         val floats = FloatArray(bytes.size / BYTES_POR_FLOAT)
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
         vozLida = spec.voiceId to floats

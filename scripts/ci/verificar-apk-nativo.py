@@ -30,6 +30,8 @@ BIBLIOTECAS_COMUNS: frozenset[str] = frozenset(
         "libparadee_jni.so",
         "libtinyvoca_jni.so",
         "libkitten_jni.so",
+        "libmoss_jni.so",
+        "libzonos_jni.so",
     }
 )
 

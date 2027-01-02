@@ -176,6 +176,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     s.resposta()
 
                 override fun preAquecer(voiceId: String): String = s.resposta()
+
+                override fun converter(pasta: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> MossProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }
@@ -193,6 +195,8 @@ private fun motoresSemVelocidade(): List<MotorDeTeste> = listOf(
                     s.resposta()
 
                 override fun preAquecer(voiceId: String): String = s.resposta()
+
+                override fun converter(origem: String, destino: String): String = s.resposta()
             }
         },
         sintetizar = { ctx, saida -> ZonosProcessClient.synthesize(ctx, TEXTO_DE_TESTE, VOZ_DE_TESTE, saida) }

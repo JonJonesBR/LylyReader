@@ -147,7 +147,7 @@ internal object MossModelManager {
             completo += item.bytes
             progresso(FRACAO_DOWNLOAD * completo / total)
         }
-        converterPesosMoss(dir, TAMANHO_PESOS, spec.shaPesos)
+        converterPesosMoss(ctx, dir, TAMANHO_PESOS, spec.shaPesos)
     }
 }
 
@@ -179,10 +179,11 @@ private fun reaproveitarArquivoMoss(outrasPastas: List<File>, item: ArquivoMoss,
     return origem != null && arquivoValido(destino, item)
 }
 
-private fun converterPesosMoss(dir: File, tamanhoEsperado: Long, shaEsperado: String) {
+private suspend fun converterPesosMoss(ctx: Context, dir: File, tamanhoEsperado: Long, shaEsperado: String) {
     val tmp = File(dir, "weights.tmp")
     try {
-        MossJni.convert(dir.absolutePath.toByteArray())
+        val erro = MossProcessClient.converter(ctx, dir)
+        if (erro != null) throw IOException(erro)
         if (tmp.length() != tamanhoEsperado || sha256Hex(tmp) != shaEsperado ||
             !tmp.renameTo(File(dir, "weights.data"))
         ) {

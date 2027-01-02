@@ -9,4 +9,5 @@ interface IZonosSynthService {
      */
     String synthesize(String text, String voiceId, String outPath, boolean paraReproducao);
     String preAquecer(String voiceId);
+    String converter(String origem, String destino);
 }

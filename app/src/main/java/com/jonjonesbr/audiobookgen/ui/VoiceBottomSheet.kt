@@ -228,14 +228,11 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     private val prontidaoPorModelo = mutableMapOf<String, Boolean>()
     private var estimativaRitmo: EstimativaDeGeracao = EstimativaDeGeracao(emptyMap())
 
-    // Prontidão centralizada no catálogo (V6 T2.1/RN-3): delega ao PACOTE da voz — um
-    // download habilita N vozes (kokoro/supertonic); voz de nuvem (sem pacote) = pronto.
+    // Prontidão pré-carregada em Dispatchers.IO: nunca faz stat de arquivos na main thread.
+    // Enquanto a checagem assíncrona não termina, só vozes de nuvem (sem pacote) contam como prontas.
     private fun isModeloPronto(voice: VoiceOption): Boolean =
-        prontidaoPorModelo.getOrPut(
-            com.jonjonesbr.audiobookgen.util.VoiceCatalog.modelRootId(voice.id)
-        ) {
-            com.jonjonesbr.audiobookgen.util.VoiceCatalog.modeloProntoParaVoz(voice.id, requireContext())
-        }
+        prontidaoPorModelo[com.jonjonesbr.audiobookgen.util.VoiceCatalog.modelRootId(voice.id)]
+            ?: (com.jonjonesbr.audiobookgen.util.VoiceCatalog.pacoteDaVoz(voice.id) == null)
 
     @Suppress("LongMethod")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -282,10 +279,21 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
         }
         configurarBuscaEChips(view, savedInstanceState, adapter)
         val appContext = requireContext().applicationContext
+        val vozesSnapshot = voices.toList()
         viewLifecycleOwner.lifecycleScope.launch {
-            val carregada = withContext(Dispatchers.IO) {
-                EstimativaDeGeracao.lerDoArquivo(File(appContext.filesDir, EstimativaDeGeracao.ARQUIVO))
+            val (prontidoes, carregada) = withContext(Dispatchers.IO) {
+                val mapa = vozesSnapshot
+                    .distinctBy { VoiceCatalog.modelRootId(it.id) }
+                    .associate {
+                        VoiceCatalog.modelRootId(it.id) to VoiceCatalog.modeloProntoParaVoz(it.id, appContext)
+                    }
+                val estimativa = EstimativaDeGeracao.lerDoArquivo(
+                    File(appContext.filesDir, EstimativaDeGeracao.ARQUIVO)
+                )
+                mapa to estimativa
             }
+            prontidaoPorModelo.putAll(prontidoes)
+            adapter.atualizarProntidao()
             if (carregada.temMedicoesLocaisReais()) {
                 estimativaRitmo = carregada
                 if (adapter.itemCount > 0) {
@@ -507,7 +515,8 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             val option: VoiceOption,
             val comIdioma: Boolean = false,
             val mostrarConexao: Boolean = false,
-            val favorita: Boolean = false
+            val favorita: Boolean = false,
+            val pronto: Boolean = true
         ) : VoiceRow()
     }
 
@@ -746,9 +755,19 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             }).dispatchUpdatesTo(this)
         }
 
-        // A favorita faz parte da linha: assim o DiffUtil redesenha a estrela quando ela muda.
+        fun atualizarProntidao() {
+            rebuildRows()
+        }
+
+        // A favorita e a prontidão fazem parte da linha: assim o DiffUtil redesenha quando mudam.
         private fun linhaDaVoz(voice: VoiceOption, comIdioma: Boolean = false, mostrarConexao: Boolean = false) =
-            VoiceRow.Voice(voice, comIdioma, mostrarConexao, favorita = voice.id in favoritas)
+            VoiceRow.Voice(
+                voice,
+                comIdioma,
+                mostrarConexao,
+                favorita = voice.id in favoritas,
+                pronto = isModeloPronto(voice),
+            )
 
         private fun estaPronta(voice: VoiceOption): Boolean = OrdemDasVozes.estaPronta(voice, ::isModeloPronto)
 
@@ -976,10 +995,15 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
             VoiceDownloadFlow(lista.requireActivity() as AppCompatActivity).verificarEBaixarSeNecessario(voice) {
                 // Lista fechada durante o download: não há linha para atualizar nem amostra para tocar.
                 if (!lista.isAdded || lista.view == null) return@verificarEBaixarSeNecessario
-                prontidaoPorModelo[VoiceCatalog.modelRootId(voice.id)] =
-                    VoiceCatalog.modeloProntoParaVoz(voice.id, lista.requireContext())
-                rebuildRows()
-                iniciarAmostra(voice)
+                val appCtx = lista.requireContext().applicationContext
+                lista.viewLifecycleOwner.lifecycleScope.launch {
+                    val pronto = withContext(Dispatchers.IO) {
+                        VoiceCatalog.modeloProntoParaVoz(voice.id, appCtx)
+                    }
+                    prontidaoPorModelo[VoiceCatalog.modelRootId(voice.id)] = pronto
+                    rebuildRows()
+                    iniciarAmostra(voice)
+                }
             }
         }
 

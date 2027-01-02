@@ -25,6 +25,12 @@ class MossSynthService : ServicoDeVozIsolada(
                 garantirModelo(voiceId)
                 ""
             }
+
+        override fun converter(pasta: String): String =
+            executar(false, "conversão MOSS") {
+                MossJni.convert(pasta.toByteArray())
+                ""
+            }
     }
 
     override val nomeParaLog = TAG
@@ -42,7 +48,7 @@ class MossSynthService : ServicoDeVozIsolada(
 
     private fun garantirModelo(voiceId: String): MossNative {
         cancelarAlivio()
-        check(MossModelManager.isProntoParaVoz(this, voiceId)) { "Voz MOSS PT-BR indisponível" }
+        if (!MossModelManager.isProntoParaVoz(this, voiceId)) throw ErroDeSintese("Voz MOSS PT-BR indisponível")
         val pacoteId = MossVozes.pacoteDaVoz(voiceId)
         val atual = model
         return if (atual != null && modelPacoteId == pacoteId) {
@@ -65,7 +71,7 @@ class MossSynthService : ServicoDeVozIsolada(
         }
         val native = garantirModelo(voiceId)
         val pcm = native.synthesize(text, voiceId)
-        require(pcm.isNotEmpty()) { "MOSS não gerou áudio" }
+        if (pcm.isEmpty()) throw ErroDeSintese("MOSS não gerou áudio")
         escreverWav16BitMono(pcm, MossVozes.SAMPLE_RATE, output)
     }
 

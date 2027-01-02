@@ -52,7 +52,7 @@ class PhononSynthService : ServicoDeVozIsolada(
     private fun prepararVoz(voiceId: String): PhononNative {
         cancelarAlivio()
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
-        if (pacoteAtual != spec.pacoteId && !PhononModelManager.isReady(this, spec.pacoteId)) {
+        if (!PhononModelManager.isProntoParaVoz(this, voiceId)) {
             throw ErroDeSintese("pacote Phonon não está instalado")
         }
         val motorAtivo = garantirModelo(spec.pacoteId)
@@ -65,7 +65,7 @@ class PhononSynthService : ServicoDeVozIsolada(
     private fun sintetizarNoMotor(text: String, voiceId: String, outPath: String) {
         cancelarAlivio()
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
-        if (pacoteAtual != spec.pacoteId && !PhononModelManager.isReady(this, spec.pacoteId)) {
+        if (!PhononModelManager.isProntoParaVoz(this, voiceId)) {
             throw ErroDeSintese("pacote Phonon não está instalado")
         }
         val output = File(outPath)

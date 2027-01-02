@@ -45,16 +45,40 @@ class AppPrefs(context: Context) {
         context.applicationContext.getSharedPreferences(NAME, modoDoProcesso)
 
     var coresApp: CoresApp
-        get() = CoresApp.ler(org.json.JSONObject(p.getString("cores_app", "{}") ?: "{}"))
-        set(v) = p.edit().putString("cores_app", v.json().toString()).apply()
+        get() {
+            val raw = p.getString("cores_app", "{}") ?: "{}"
+            return coresAppCache?.takeIf { it.first == raw }?.second
+                ?: CoresApp.ler(org.json.JSONObject(raw)).also { coresAppCache = raw to it }
+        }
+        set(v) {
+            val raw = v.json().toString()
+            coresAppCache = raw to v
+            p.edit().putString("cores_app", raw).apply()
+        }
 
     var coresLeitura: CoresLeitura
-        get() = CoresLeitura.ler(org.json.JSONObject(p.getString("cores_leitura", "{}") ?: "{}"))
-        set(v) = p.edit().putString("cores_leitura", v.json().toString()).apply()
+        get() {
+            val raw = p.getString("cores_leitura", "{}") ?: "{}"
+            return coresLeituraCache?.takeIf { it.first == raw }?.second
+                ?: CoresLeitura.ler(org.json.JSONObject(raw)).also { coresLeituraCache = raw to it }
+        }
+        set(v) {
+            val raw = v.json().toString()
+            coresLeituraCache = raw to v
+            p.edit().putString("cores_leitura", raw).apply()
+        }
 
     internal var paletasFavoritas: List<PaletaFavorita>
-        get() = PaletaFavorita.ler(org.json.JSONArray(p.getString("paletas_favoritas", "[]") ?: "[]"))
-        set(v) = p.edit().putString("paletas_favoritas", org.json.JSONArray(v.map { it.json() }).toString()).apply()
+        get() {
+            val raw = p.getString("paletas_favoritas", "[]") ?: "[]"
+            return paletasFavoritasCache?.takeIf { it.first == raw }?.second
+                ?: PaletaFavorita.ler(org.json.JSONArray(raw)).also { paletasFavoritasCache = raw to it }
+        }
+        set(v) {
+            val raw = org.json.JSONArray(v.map { it.json() }).toString()
+            paletasFavoritasCache = raw to v
+            p.edit().putString("paletas_favoritas", raw).apply()
+        }
 
     var ritmo: Int
         get() = p.getInt("ritmo", RITMO_DEFAULT)
@@ -947,6 +971,9 @@ class AppPrefs(context: Context) {
 
     companion object {
         private val travaLeitura = Any()
+        @Volatile private var coresAppCache: Pair<String, CoresApp>? = null
+        @Volatile private var coresLeituraCache: Pair<String, CoresLeitura>? = null
+        @Volatile private var paletasFavoritasCache: Pair<String, List<PaletaFavorita>>? = null
         /**
          * Nos processos de síntese (":supertonic", ":pocket", ":sherpa") o Android guarda as preferências lidas na
          * primeira vez e não vê o que a tela de ajustes grava depois: passos e ritmo trocados só valiam quando o

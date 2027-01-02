@@ -8,8 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.domain.EstadoDownload
@@ -36,6 +38,7 @@ class DownloadService : Service() {
         private const val NOTIF_ID = 1004
         private const val NOTIF_ID_FIM = 1010
         private const val ACTION_PAUSAR_TUDO = "com.jonjonesbr.audiobookgen.DOWNLOADS_PAUSAR_TUDO"
+        private const val WAKELOCK_TIMEOUT_MS = 21_600_000L // 6 horas
 
         fun start(context: Context) {
             val intent = Intent(context, DownloadService::class.java)
@@ -52,6 +55,8 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observeJob: Job? = null
     private val vistosBaixando = mutableSetOf<String>()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,6 +66,7 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
         criarCanal()
+        adquirirLocks()
         iniciarEmPrimeiroPlano(montar(emptyMap()))
         observeJob?.cancel()
         observeJob = scope.launch {
@@ -68,6 +74,7 @@ class DownloadService : Service() {
                 vistosBaixando += mapa.filterValues { it.estado == EstadoDownload.BAIXANDO }.keys
                 if (!DownloadCentral.temAtividade()) {
                     notificarFim(mapa)
+                    liberarLocks()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
@@ -82,6 +89,7 @@ class DownloadService : Service() {
     // consegue seguir sem processo em primeiro plano) e encerra o serviço. Não é decisão da pessoa.
     override fun onTimeout(startId: Int, fgsType: Int) {
         DownloadCentral.pausarTodosDoSistema(this)
+        liberarLocks()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -89,7 +97,34 @@ class DownloadService : Service() {
     override fun onDestroy() {
         observeJob?.cancel()
         scope.cancel()
+        liberarLocks()
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun adquirirLocks() {
+        if (wakeLock == null) {
+            val pm = getSystemService(PowerManager::class.java)
+            wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LylyReader:Download")
+                ?.apply { setReferenceCounted(false) }
+        }
+        wakeLock?.takeIf { !it.isHeld }?.acquire(WAKELOCK_TIMEOUT_MS)
+        if (wifiLock == null) {
+            val wm = applicationContext.getSystemService(WifiManager::class.java)
+            val modo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm?.createWifiLock(modo, "LylyReader:DownloadWifi")
+                ?.apply { setReferenceCounted(false) }
+        }
+        wifiLock?.takeIf { !it.isHeld }?.acquire()
+    }
+
+    private fun liberarLocks() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
     }
 
     private fun iniciarEmPrimeiroPlano(notificacao: Notification) {

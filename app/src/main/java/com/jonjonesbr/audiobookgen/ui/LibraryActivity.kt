@@ -593,25 +593,31 @@ class LibraryActivity : BasePlayerActivity() {
     }
 
     private fun deletar(item: AudiobookItem) {
-        try {
-            val deleted = when {
-                item.caminho != null -> File(item.caminho).delete()
-                DocumentsContract.isDocumentUri(this, item.uri) ->
-                    DocumentsContract.deleteDocument(contentResolver, item.uri)
-                else -> contentResolver.delete(item.uri, null, null) > 0
+        lifecycleScope.launch {
+            try {
+                val deleted = withContext(Dispatchers.IO) {
+                    when {
+                        item.caminho != null -> File(item.caminho).delete()
+                        DocumentsContract.isDocumentUri(this@LibraryActivity, item.uri) ->
+                            DocumentsContract.deleteDocument(contentResolver, item.uri)
+                        else -> contentResolver.delete(item.uri, null, null) > 0
+                    }
+                }
+                if (deleted) aoExcluir(item) else mostrarErro(R.string.toast_audiobook_delete_failed)
+            } catch (e: SecurityException) {
+                // Arquivo da pasta Downloads que o MediaStore não atribui a este app (gerado antes de
+                // uma reinstalação, ou por outro app): o Android só deixa apagar com a confirmação do
+                // usuário, num diálogo do próprio sistema.
+                if (!pedirExclusaoAoSistema(item, e)) {
+                    Log.e(TAG, "Sem permissão para excluir: ${e.message}")
+                    mostrarErro(R.string.toast_audiobook_delete_failed)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Erro ao deletar: ${e.message}", e)
+                mostrarErro(getString(R.string.toast_audiobook_delete_error, getString(mensagemDeErro(e))))
             }
-            if (deleted) aoExcluir(item) else mostrarErro(R.string.toast_audiobook_delete_failed)
-        } catch (e: SecurityException) {
-            // Arquivo da pasta Downloads que o MediaStore não atribui a este app (gerado antes de
-            // uma reinstalação, ou por outro app): o Android só deixa apagar com a confirmação do
-            // usuário, num diálogo do próprio sistema.
-            if (!pedirExclusaoAoSistema(item, e)) {
-                Log.e(TAG, "Sem permissão para excluir: ${e.message}")
-                mostrarErro(R.string.toast_audiobook_delete_failed)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Erro ao deletar: ${e.message}", e)
-            mostrarErro(getString(R.string.toast_audiobook_delete_error, getString(mensagemDeErro(e))))
         }
     }
 

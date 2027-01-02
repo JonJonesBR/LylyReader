@@ -62,6 +62,7 @@ abstract class ServicoDeVozIsolada(
         paraReproducao: Boolean,
         descricao: String,
         entrarEmPrimeiroPlano: Boolean = true,
+        atrasoOciosoAposMs: Long? = null,
         bloco: () -> String,
     ): String {
         emUso.incrementAndGet()
@@ -79,7 +80,11 @@ abstract class ServicoDeVozIsolada(
             cancelarVigia()
             if (entrarEmPrimeiroPlano) motor.terminar()
             if (emUso.decrementAndGet() == 0) {
-                trava.withLock { if (temModeloCarregado()) alivio.agendar() }
+                trava.withLock {
+                    if (temModeloCarregado()) {
+                        if (atrasoOciosoAposMs != null) alivio.agendar(atrasoOciosoAposMs) else alivio.agendar()
+                    }
+                }
             }
         }
     }

@@ -26,9 +26,13 @@ internal class PokkaNative(pasta: String) : AutoCloseable {
         val ok = lib.pokka_falar(ponteiro, texto, idioma, variedade, voz, voz.size.toLong(), SEMENTE)
         if (ok.toInt() == 0) throw IllegalStateException(lib.pokka_erro() ?: "falha desconhecida no Pokka")
         val quantidade = LongByReference()
-        // O ponteiro do áudio só vale até a próxima fala: copiamos antes de devolver.
-        val audio = lib.pokka_audio(ponteiro, quantidade) ?: return FloatArray(0)
-        return audio.getFloatArray(0, quantidade.value.toInt())
+        // O ponteiro do áudio só vale até a próxima fala: copiamos e liberamos o buffer nativo logo depois.
+        return try {
+            val audio = lib.pokka_audio(ponteiro, quantidade)
+            if (audio != null) audio.getFloatArray(0, quantidade.value.toInt()) else FloatArray(0)
+        } finally {
+            lib.pokka_liberar_audio(ponteiro)
+        }
     }
 
     /**
@@ -46,15 +50,20 @@ internal class PokkaNative(pasta: String) : AutoCloseable {
         val ok = lib.pokka_falar(ponteiro, texto, idioma, variedade, voz, voz.size.toLong(), SEMENTE)
         if (ok.toInt() == 0) throw IllegalStateException(lib.pokka_erro() ?: "falha desconhecida no Pokka")
         val quantidade = LongByReference()
-        val audio = lib.pokka_audio(ponteiro, quantidade)
-        val total = quantidade.value.toInt()
-        if (audio != null && total > 0) {
-            escreverWav16BitMonoEmBlocos(total, PokkaVozes.SAMPLE_RATE, destino) { bloco, offset, n ->
-                audio.read(offset.toLong() * Float.SIZE_BYTES, bloco, 0, n)
+        return try {
+            val audio = lib.pokka_audio(ponteiro, quantidade)
+            val total = quantidade.value.toInt()
+            if (audio != null && total > 0) {
+                escreverWav16BitMonoEmBlocos(total, PokkaVozes.SAMPLE_RATE, destino) { bloco, offset, n ->
+                    audio.read(offset.toLong() * Float.SIZE_BYTES, bloco, 0, n)
+                }
+                true
+            } else {
+                false
             }
-            return true
+        } finally {
+            lib.pokka_liberar_audio(ponteiro)
         }
-        return false
     }
 
     override fun close() {
@@ -76,6 +85,7 @@ internal class PokkaNative(pasta: String) : AutoCloseable {
             semente: Long,
         ): Byte
         fun pokka_audio(motor: Pointer, quantidade: LongByReference): Pointer?
+        fun pokka_liberar_audio(motor: Pointer)
         fun pokka_erro(): String?
         fun pokka_fechar(motor: Pointer)
     }
