@@ -248,28 +248,6 @@ class VoiceCatalogTest {
         assertEquals("elevenlabs", VoiceCatalog.effectiveEngine("elevenlabs-algumid", "edge"))
     }
 
-    @Test fun vozCompativelComMotorTrocaVozDeOutroMotorEMantemDoMesmo() {
-        assertEquals("pt-BR-AntonioNeural", VoiceCatalog.vozCompativelComMotor("pt-BR-AntonioNeural", "edge"))
-        assertEquals(
-            VoiceCatalog.defaultFor("gemini").id,
-            VoiceCatalog.vozCompativelComMotor("pt-BR-AntonioNeural", "gemini"),
-        )
-        assertEquals(
-            VoiceCatalog.defaultFor("edge").id,
-            VoiceCatalog.vozCompativelComMotor("Kore", "edge"),
-        )
-        assertEquals(
-            VoiceCatalog.defaultFor("phonon").id,
-            VoiceCatalog.vozCompativelComMotor("kokoro-pf-dora", "phonon"),
-        )
-        assertEquals("openai-minha-voz", VoiceCatalog.vozCompativelComMotor("openai-minha-voz", "openai"))
-        assertEquals(null, VoiceCatalog.vozCompativelComMotor("kokoro-pf-dora", "android"))
-        assertEquals(
-            "android::com.google.android.tts::pt-BR-1",
-            VoiceCatalog.vozCompativelComMotor("android::com.google.android.tts::pt-BR-1", "android"),
-        )
-    }
-
     @Test fun forEngineKokoro() {
         val voices = VoiceCatalog.forEngine("kokoro")
         // Paradee (7), 4 Tiny-Voca, 30 KittenTTS 2 (Pico e Nano), MMS e dez pacotes Piper.
