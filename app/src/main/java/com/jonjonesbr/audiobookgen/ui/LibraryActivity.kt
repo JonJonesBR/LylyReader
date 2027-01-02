@@ -39,8 +39,6 @@ import android.os.Build
 import android.app.RecoverableSecurityException
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import android.text.format.DateFormat
-import android.text.format.Formatter
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -75,7 +73,6 @@ import androidx.core.content.FileProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
-import java.util.Date
 
 class LibraryActivity : BasePlayerActivity() {
 
@@ -88,8 +85,6 @@ class LibraryActivity : BasePlayerActivity() {
         private const val TAG = "LibraryActivity"
         private const val COMPLETED_THRESHOLD = 95
         private const val PCT_TOTAL = 100
-        private const val MS_PER_SECOND = 1000L
-        private const val SECONDS_PER_MINUTE = 60L
         private const val DIALOG_PADDING_DP = 24
         private const val DIALOG_PADDING_TOP_DP = 20
         private const val DIALOG_TEXT_MARGIN_BOTTOM_DP = 16
@@ -98,7 +93,6 @@ class LibraryActivity : BasePlayerActivity() {
         private const val MIN_PARTE_VIDEO_MIN = 10
         private const val MAX_PARTE_VIDEO_MIN = 11 * 60 + 59
         private const val BATERIA_BAIXA_PCT = 20
-        private const val SECONDS_PER_HOUR = 3600L
         // Capa da lista: a view tem 64dp; 200px cobre até 3x de densidade.
         private const val LADO_CAPA_LISTA_PX = 200
         private const val SORT_MODE_DATE = 0
@@ -206,7 +200,7 @@ class LibraryActivity : BasePlayerActivity() {
             onCompartilhar = { item -> compartilhar(item) },
             onDeletar = { item -> confirmarDelecao(item) },
             onExportarVideo = { item -> confirmarExportarVideo(item) },
-            onDetalhes = { item -> mostrarDetalhes(item) }
+            onDetalhes = { item -> mostrarDetalhesAudiobook(this, dialogos, item) }
         )
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
@@ -493,7 +487,7 @@ class LibraryActivity : BasePlayerActivity() {
         )
         val partes = mutableListOf(
             resources.getQuantityString(R.plurals.lib_resumo_qtd, resumo.total, resumo.total),
-            formatarDuracao(resumo.duracaoMs)
+            formatarDuracaoResumoAudiobooks(this, resumo.duracaoMs)
         )
         if (resumo.mostrarConcluidos) {
             partes += resources.getQuantityString(
@@ -801,44 +795,5 @@ class LibraryActivity : BasePlayerActivity() {
         val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val nivel = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         return nivel in 1..BATERIA_BAIXA_PCT && !bm.isCharging
-    }
-
-    /** ⋮ > Detalhes: o que o cartão não mostra (autor, tamanho, pasta e nome do arquivo). */
-    private fun mostrarDetalhes(item: AudiobookItem) {
-        val linhas = buildList {
-            item.autor?.let { add("${getString(R.string.bib_det_autor)}: $it") }
-            val duracao = if (item.duracaoMs > 0) {
-                com.jonjonesbr.audiobookgen.util.formatarDuracao(item.duracaoMs)
-            } else {
-                "\u2014"
-            }
-            add("${getString(R.string.lib_det_duracao)}: $duracao")
-            add(
-                "${getString(R.string.bib_det_adicionado)}: " +
-                    DateFormat.getMediumDateFormat(this@LibraryActivity).format(Date(item.dataAdicionado))
-            )
-            add(
-                "${getString(R.string.bib_det_tamanho)}: " +
-                    Formatter.formatShortFileSize(this@LibraryActivity, item.tamanhoBytes)
-            )
-            add("${getString(R.string.lib_det_pasta)}: ${item.localizacao}")
-            item.nomeArquivo?.let { add("${getString(R.string.lib_det_arquivo)}: $it") }
-        }
-        AlertDialog.Builder(this)
-            .setTitle(item.nome)
-            .setMessage(linhas.joinToString("\n"))
-            .setPositiveButton(android.R.string.ok, null)
-            .exibir()
-    }
-
-    private fun formatarDuracao(ms: Long): String {
-        val totalSeg = ms / MS_PER_SECOND
-        val horas = totalSeg / SECONDS_PER_HOUR
-        val minutos = (totalSeg % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
-        return when {
-            horas > 0 -> getString(R.string.stats_tempo_horas_minutos, horas, minutos)
-            minutos > 0 -> getString(R.string.stats_tempo_minutos, minutos)
-            else -> getString(R.string.stats_tempo_segundos, totalSeg)
-        }
     }
 }

@@ -48,7 +48,10 @@ internal class FilaNaTelaDeConversoes(
         recycler.layoutManager = LinearLayoutManager(activity)
         adapter = QueueAdapter(
             onRemove = { remover(it.id) },
-            onRetry = { repetir(it.id) },
+            onRetry = {
+                QueueManager.repetir(it.id)
+                redesenhar()
+            },
             onLer = ::abrirLeituraGuiada,
             onDragStart = { holder -> itemTouchHelper.startDrag(holder) },
         )
@@ -119,8 +122,9 @@ internal class FilaNaTelaDeConversoes(
      * um onMove repetido com a lista atrasada desfazia a troca e o item oscilava.
      */
     private fun mover(de: RecyclerView.ViewHolder, para: RecyclerView.ViewHolder): Boolean {
-        val idDe = idNaPosicao(de)
-        val idPara = idNaPosicao(para)
+        val lista = adapter.currentList
+        val idDe = lista.getOrNull(de.bindingAdapterPosition)?.item?.id
+        val idPara = lista.getOrNull(para.bindingAdapterPosition)?.item?.id
         val iDe = QueueManager.items.indexOfFirst { it.id == idDe }
         val iPara = QueueManager.items.indexOfFirst { it.id == idPara }
         val ordemIgual = (iDe < iPara) == (de.bindingAdapterPosition < para.bindingAdapterPosition)
@@ -134,10 +138,6 @@ internal class FilaNaTelaDeConversoes(
         }
         return podeMover
     }
-
-    /** Id do item mostrado na posição do holder, ou null se a posição não é válida (NO_POSITION). */
-    private fun idNaPosicao(holder: RecyclerView.ViewHolder): String? =
-        adapter.currentList.getOrNull(holder.bindingAdapterPosition)?.item?.id
 
     /** Tira o item da fila; pede confirmação quando há conversão em andamento ou pausada. */
     private fun remover(id: String) {
@@ -186,11 +186,6 @@ internal class FilaNaTelaDeConversoes(
             ConversionNotificationManager(activity).cancelarPausada()
             aoLimparPausada()
         }
-    }
-
-    private fun repetir(id: String) {
-        QueueManager.repetir(id)
-        redesenhar()
     }
 
     // Leitura guiada direto de um item da fila, sem esperar a conversão terminar — o
