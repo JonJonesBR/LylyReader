@@ -21,6 +21,11 @@ class VoiceCatalogMotorCompatibilidadeTest {
             VoiceCatalog.vozCompativelComMotor("kokoro-pf-dora", "phonon"),
         )
         assertEquals("openai-minha-voz", VoiceCatalog.vozCompativelComMotor("openai-minha-voz", "openai"))
+        assertEquals("byom-mms-por", VoiceCatalog.vozCompativelComMotor("byom-mms-por", "kokoro"))
+        assertEquals(
+            VoiceCatalog.defaultFor("edge").id,
+            VoiceCatalog.vozCompativelComMotor("byom-mms-por", "edge"),
+        )
         assertEquals(null, VoiceCatalog.vozCompativelComMotor("kokoro-pf-dora", "android"))
         assertEquals(
             "android::com.google.android.tts::pt-BR-1",

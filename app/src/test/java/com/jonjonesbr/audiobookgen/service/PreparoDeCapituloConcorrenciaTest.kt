@@ -3,6 +3,7 @@ package com.jonjonesbr.audiobookgen.service
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.tts.ResultadoSintese
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
@@ -167,10 +168,10 @@ class PreparoDeCapituloConcorrenciaTest {
                 (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
             override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
                 return if (texto.startsWith("Falha")) {
-                    ultimo = "erro real da unidade"
+                    ultimo = "HTTP 429 rate limit"
                     delay(10L)
                     // Enquanto isso a outra unidade limpa `ultimo`, mas o retorno por chamada preserva o motivo.
-                    ResultadoSintese.Falha("erro real da unidade")
+                    ResultadoSintese.Falha("HTTP 429 rate limit")
                 } else {
                     delay(5L)
                     ultimo = null
@@ -204,7 +205,10 @@ class PreparoDeCapituloConcorrenciaTest {
         preparo.iniciar(unidades, "azure-pt-BR-AntonioNeural", 100, "azure", "Livro")
         testScheduler.advanceUntilIdle()
 
-        assertEquals("erro real da unidade", PreRenderBridge.state.value?.erro)
+        assertEquals(
+            context.getString(R.string.erro_tts_limite_requisicoes),
+            PreRenderBridge.state.value?.erro,
+        )
     }
 
     @Test

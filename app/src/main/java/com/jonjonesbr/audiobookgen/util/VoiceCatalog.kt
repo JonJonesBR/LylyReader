@@ -1174,6 +1174,8 @@ object VoiceCatalog {
         "kokoro-" to "kokoro",
         "tinyvoca-" to "kokoro",
         "kitten-" to "kokoro",
+        "byom-" to "kokoro",
+        "mms-por::" to "kokoro",
         "pocket-" to "pocket",
         "phonon-" to "phonon",
         "pokka-" to "pokka",
