@@ -230,11 +230,10 @@ class JuncaoEstritaTest(unittest.TestCase):
             Path(so_id3).write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x0a" + b"\x00" * 10)
             self.assertFalse(tts._concatenar_mp3_puro([mp3_a, so_id3], saida, estrito=True))
 
-            # Ordem A/B/C para MP3 com FFmpeg indisponível.
+            # Ordem A/B/C para MP3 em Python puro.
             mp3_c = os.path.join(tmp, "c.mp3")
             Path(mp3_c).write_bytes(mp3_falso(700, semente=30))
-            with mock.patch.object(tts, "executar_ffmpeg", side_effect=FileNotFoundError("sem ffmpeg")):
-                self.assertTrue(asyncio.run(tts._concatenar_lista([mp3_a, mp3_b, mp3_c], saida, estrito=True)))
+            self.assertTrue(asyncio.run(tts._concatenar_lista([mp3_a, mp3_b, mp3_c], saida, estrito=True)))
             self.assertGreater(os.path.getsize(saida), 1500)
 
     def test_juncao_preserva_primeiro_id3_e_remove_padding_dos_demais(self):

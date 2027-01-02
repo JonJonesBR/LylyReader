@@ -47,7 +47,7 @@ from text_normalizer import com_idioma_do_livro
 from tts import (
     converter_tts_auto, modelo_da_voz, motor_da_voz, concatenar_grupo_com_pausa,
     adicionar_metadados_e_capitulos_mp3,
-    agrupar_blocos_por_limite, obter_duracao_ffprobe, validar_voz_tts,
+    agrupar_blocos_por_limite, obter_duracao_ffprobe,
     JuncaoCancelada, _concatenar_mp3_puro, _is_wav, _duracao_wav, duracao_real_silencio_ms,
     zerar_diagnostico_edge, com_orcamento_retry,
 )
@@ -89,13 +89,13 @@ _JOB_HASH_RE = re.compile(r"[0-9a-f]{16}")
 # Retries imediatos de um bloco que falhou (P1.2), antes de ele ir para as rodadas globais.
 _RETRIES_IMEDIATOS = 2
 _ESPERAS_RETRY_IMEDIATO = (0.5, 1.5)  # segundos antes da 1ª e da 2ª repetição
-# Motores que já repetem internamente (Edge em tts.py; Gemini e OpenRouter nos clientes). Para eles
+# Motores que já repetem internamente (Edge em tts.py; Gemini no cliente). Para eles
 # não há retry imediato extra, para não multiplicar as tentativas (pior caso 3 x 5 x timeout).
-_MOTORES_COM_RETRY_INTERNO = frozenset({"edge", "gemini", "openrouter"})
+_MOTORES_COM_RETRY_INTERNO = frozenset({"edge", "gemini"})
 # Motores que rodam no aparelho, pelo roteamento de tts.motor_da_voz (Piper entra como "kokoro").
 _MOTORES_LOCAIS = frozenset({"onnx", "android", "kokoro", "pocket", "phonon", "moss", "neutts", "zonos", "pokka"})
 # Motores que dependem da internet: só para eles a conexão pode ser lenta (aviso no cartão).
-_MOTORES_DE_REDE = frozenset({"edge", "gemini", "openrouter", "elevenlabs", "openai", "azure"})
+_MOTORES_DE_REDE = frozenset({"edge", "gemini", "elevenlabs", "openai", "azure"})
 # Tempo total somado das rodadas globais de retry (depois da rodada inicial). Esgotado, a conversão
 # para de reprocessar e falha com a mensagem de sempre (sem montar o audiobook). Rede boa não chega perto disso.
 _ORCAMENTO_RETRY_S = 480
@@ -414,13 +414,19 @@ def _carregar_ajustes(jh: str, checkpoint=None) -> Optional[str]:
     return valor if isinstance(valor, str) else None
 
 
-def _salvar_progresso(jh: str, completed: set, duracoes: Optional[dict] = None, ajustes: Optional[str] = None):
+def _salvar_progresso(jh: str, completed, duracoes: Optional[dict] = None, ajustes: Optional[str] = None):
     """Grava o progresso por escrita atômica (arquivo temporário + os.replace): uma queda no meio
     não deixa progress.json cortado. `ajustes` (assinatura dos motores Supertonic/Pocket) só é gravado se houver."""
     pf = os.path.join(_job_dir(jh), "progress.json")
-    dados = {"completed": sorted(completed)}
+    ordenado = completed if isinstance(completed, list) else sorted(completed)
+    dados = {"completed": ordenado}
     if duracoes:
-        dados["duracoes_ms"] = {str(k): int(v) for k, v in duracoes.items() if k in completed}
+        primeiro_k = next(iter(duracoes))
+        if isinstance(primeiro_k, str):
+            dados["duracoes_ms"] = duracoes
+        else:
+            conjunto = completed if isinstance(completed, set) else set(ordenado)
+            dados["duracoes_ms"] = {str(k): int(v) for k, v in duracoes.items() if k in conjunto}
     if ajustes is not None:
         dados["ajustes"] = ajustes
     try:
@@ -1068,12 +1074,7 @@ async def _processar_nucleo(
             except Exception:
                 pass
 
-    # Validar voz Edge antes de começar. Gemini e Android evitam quota e latência extra.
     motor_ativo = _config.CONFIG.get("motor_tts", _config.MOTOR_TTS_PADRAO)
-    if motor_ativo == "edge":
-        _cb(0, linha_de_etapa("testando_voz"))
-        if not await validar_voz_tts(voz, velocidade, tom):
-            return {"ok": False, "erro": f"Voz '{voz}' indisponível. Verifique a conexão."}
 
     def _transformar_segmento(segmento: str) -> str:
         from formatacao_texto import limpar_linhas_separadoras_para_fala, remover_marcadores_nota_para_fala
@@ -1152,9 +1153,11 @@ async def _processar_nucleo(
     else:
         texto_processado = _transformar_segmento(texto)
         chunks = dividir_em_sentencas(texto_processado, limite=_config.get_chunk_limite(motor_ativo))
+        del texto_processado
         chunk_voices = [voz] * len(chunks)
         chunk_profiles = None
         chunk_pauses = None
+    texto = ""
 
     total  = len(chunks)
 
@@ -1204,6 +1207,7 @@ async def _processar_nucleo(
     pending = [i for i in range(total) if i not in completed_valid]
     # Durações por bloco (P3.3): as já salvas valem só para blocos concluídos e válidos.
     duracoes_ms = {i: d for i, d in _carregar_duracoes(jh, checkpoint).items() if i in completed_valid}
+    duracoes_json = {str(k): int(v) for k, v in duracoes_ms.items()}
     del checkpoint, completed_set
 
     # Versões anteriores duplicavam o áudio em batch_* durante a síntese. A retomada só usa part_*.
@@ -1220,23 +1224,32 @@ async def _processar_nucleo(
     ]
     pausas_blocos = ajustar_pausas_editoriais(chunks, pausas_blocos, pausa_ms)
 
-    # Progresso (P6): grava no máximo ~1 vez por segundo ou a cada 10 blocos. Gravação forçada no fim
-    # da síntese, em cada rodada de retry e no cancelamento/pausa, para a retomada não perder blocos.
+    # Progresso (P6): grava fora do event loop (to_thread) no máximo ~1 vez a cada 2 s ou a cada 10 blocos.
+    # Gravação forçada no fim da síntese, em cada rodada de retry e no cancelamento/pausa.
     ultimo_salvamento = {"t": 0.0, "n": 0}
+    progresso_lock = asyncio.Lock()
 
-    def _persistir_progresso(forcado: bool = False) -> None:
+    async def _persistir_progresso(forcado: bool = False) -> None:
         ultimo_salvamento["n"] += 1
         agora = time.monotonic()
-        if not forcado and ultimo_salvamento["n"] < 10 and agora - ultimo_salvamento["t"] < 1.0:
+        if not forcado and (
+            progresso_lock.locked()
+            or (ultimo_salvamento["n"] < 10 and agora - ultimo_salvamento["t"] < 2.0)
+        ):
             return
         ultimo_salvamento["t"] = agora
         ultimo_salvamento["n"] = 0
-        # Nunca apaga a assinatura gravada: se a ponte não respondeu agora (None), mantém a salva.
-        _salvar_progresso(jh, completed_valid, duracoes_ms,
-                          ajustes=ajustes_atual if ajustes_atual is not None else ajustes_salvos)
+        ajustes_efetivo = ajustes_atual if ajustes_atual is not None else ajustes_salvos
+        async with progresso_lock:
+            completed_snap = sorted(completed_valid)
+            duracoes_snap = dict(duracoes_json) if duracoes_json else None
+            # Nunca apaga a assinatura gravada: se a ponte não respondeu agora (None), mantém a salva.
+            await asyncio.to_thread(
+                _salvar_progresso, jh, completed_snap, duracoes_snap, ajustes=ajustes_efetivo
+            )
 
-    def _cancelado() -> dict:
-        _persistir_progresso(forcado=True)  # pausa: a retomada precisa de todos os blocos prontos
+    async def _cancelado() -> dict:
+        await _persistir_progresso(forcado=True)  # pausa: a retomada precisa de todos os blocos prontos
         return _retorno_cancelado(jh)
 
     ja_prontos = len(completed_valid)
@@ -1360,7 +1373,8 @@ async def _processar_nucleo(
                 duracao = await asyncio.to_thread(_duracao_ms_bloco, temp_files[idx])
                 if duracao is not None:
                     duracoes_ms[idx] = duracao
-                _persistir_progresso()
+                    duracoes_json[str(idx)] = int(duracao)
+                await _persistir_progresso()
                 # Controle térmico/economia de bateria (ConversionWorker): pausa curta só em motores locais.
                 if _pausa_termica_ms > 0 and _voz_local(chunk_voices[idx]) and not _cancelar_flag:
                     await asyncio.sleep(_pausa_termica_ms / 1000.0)
@@ -1405,12 +1419,12 @@ async def _processar_nucleo(
             )
     finally:
         await _parar_batimento(batimento)
-        _persistir_progresso(forcado=True)
+        await _persistir_progresso(forcado=True)
         tempo_sintese_ms += ms_desde(inicio_sintese)
         metricas.registrar_etapa("sintese", ms_desde(inicio_sintese))
 
     if _cancelar_flag:
-        return _cancelado()
+        return await _cancelado()
     if chave_recusada[0]:
         return {"ok": False, "erro": chave_recusada[0], "job": jh}
 
@@ -1467,12 +1481,12 @@ async def _processar_nucleo(
             # Blocos que não terminaram ficam como falhos; a verificação final aborta a conversão se sobrar algum.
             orcamento_esgotou = True
             logger.warning(f"Orçamento de retry de {_ORCAMENTO_RETRY_S} s esgotado na rodada {rodada}.")
-        _persistir_progresso(forcado=True)
+        await _persistir_progresso(forcado=True)
         tempo_sintese_ms += ms_desde(inicio_retry)
         metricas.registrar_etapa("sintese", ms_desde(inicio_retry))
 
         if _cancelar_flag:
-            return _cancelado()
+            return await _cancelado()
         if chave_recusada[0]:
             return {"ok": False, "erro": chave_recusada[0], "job": jh}
         if orcamento_esgotou:
@@ -1484,7 +1498,7 @@ async def _processar_nucleo(
     falhos_final = _chunks_falhos(total, completed_valid, temp_files)
     if falhos_final:
         logger.error(f"Conversão incompleta: {len(falhos_final)}/{total} blocos falharam após {_MAX_RODADAS_RETRY} retries.")
-        _persistir_progresso(forcado=True)
+        await _persistir_progresso(forcado=True)
         if motor_ativo == "elevenlabs":
             dica = _dica_erro_elevenlabs()
         elif motor_ativo == "openai":
@@ -1529,7 +1543,7 @@ async def _processar_nucleo(
         logger.error(
             f"Conversão incompleta antes da junção: {len(falhos_pre_juncao)}/{total} blocos ausentes ou inválidos."
         )
-        _persistir_progresso(forcado=True)
+        await _persistir_progresso(forcado=True)
         return {
             "ok": False,
             "erro": (
@@ -1546,9 +1560,9 @@ async def _processar_nucleo(
         return {"ok": False, "erro": "Nenhum chunk de áudio foi gerado.", "job": jh}
 
     formato_homogeneo = _formato_homogeneo(arquivos_validos)
-    if not formato_homogeneo and shutil.which("ffmpeg") is None:
-        logger.error("Mistura de formatos (WAV e MP3) detectada sem FFmpeg disponível para normalizar.")
-        _persistir_progresso(forcado=True)
+    if not formato_homogeneo:
+        logger.error("Mistura de formatos (WAV e MP3) detectada sem normalizador disponível.")
+        await _persistir_progresso(forcado=True)
         return {
             "ok": False,
             "erro": (
@@ -1618,7 +1632,7 @@ async def _processar_nucleo(
 
         capa_bytes = None
         try:
-            capa_bytes = obter_capa(caminho_epub_capa, titulo)
+            capa_bytes = await asyncio.to_thread(obter_capa, caminho_epub_capa, titulo)
         except Exception:
             pass
 
@@ -1903,7 +1917,7 @@ async def processar_arquivo(
         # Sem capítulos: o resumo não traz a contagem de capítulos (a tela mostra só formato e palavras).
         progress_cb(1, linha_de_etapa("resumo", formato=ext[1:].upper(), palavras=palavras))
 
-    return await processar(
+    coro = processar(
         texto=texto,
         voz=voz,
         velocidade=velocidade,
@@ -1919,3 +1933,5 @@ async def processar_arquivo(
         # A capa do MP3 sai do próprio EPUB quando ele tem uma (antes era sempre a capa gerada).
         caminho_epub_capa=caminho_arquivo if ext == ".epub" else None,
     )
+    del texto
+    return await coro

@@ -47,7 +47,7 @@ object ProgressoDaConversao {
 
     /** Nomes de etapa que o Python manda. Cada um tem a string "conv_etapa_<nome>" nos três idiomas. */
     val ETAPAS = setOf(
-        "extraindo", "testando_voz", "personagens_indisponiveis", "retomando", "preparando_voz",
+        "extraindo", "personagens_indisponiveis", "retomando", "preparando_voz",
         "juntando", "metadados", "finalizando", "pronto", "capitulo", "resumo",
     )
 

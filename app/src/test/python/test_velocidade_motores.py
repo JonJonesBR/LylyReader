@@ -54,7 +54,6 @@ class MotorMedidoTest(unittest.TestCase):
 
     def test_nuvem_nao_entra_na_medicao(self):
         self.assertIsNone(vm.motor_medido("elevenlabs-x", "elevenlabs"))
-        self.assertIsNone(vm.motor_medido("openrouter-coral", "openrouter"))
         self.assertIsNone(vm.motor_medido("gemini-voz", "gemini"))
 
 
@@ -182,7 +181,6 @@ class MotorDaVozTest(unittest.TestCase):
             "pocket-ptbr-rafael": "pocket",
             "kokoro-pf-dora": "kokoro",
             "pacote::voz": "kokoro",
-            "openrouter-coral": "openrouter",
             "pt-BR-FranciscaNeural": "edge",
             "piper-pt_BR-faber": "edge",  # roteado para Edge pelo converter_tts_auto
         }

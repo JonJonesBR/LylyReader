@@ -47,14 +47,8 @@ def set_gemini_keys(keys_csv: str):
     config_android.set_gemini_keys(keys_csv)
 
 
-def set_openrouter_keys(keys_csv: str):
-    """Injeta chaves OpenRouter vindas do armazenamento local do app."""
-    import config_android
-    config_android.set_openrouter_keys(keys_csv)
-
-
 def set_motor(motor: str):
-    """'edge', 'gemini' ou 'openrouter'"""
+    """'edge' ou 'gemini' (motores Python)."""
     import config_android
     config_android.set_motor(motor)
     # Persiste na config
@@ -73,38 +67,6 @@ def set_config(chave: str, valor):
     import config_android
     config_android.CONFIG[chave] = valor
     config_android.salvar_config(config_android.CONFIG)
-
-
-def get_vozes_json() -> str:
-    """Retorna o catálogo de vozes como JSON para popular spinners na UI."""
-    import json
-    import config_android
-    return json.dumps(config_android.VOZES_POR_CATEGORIA, ensure_ascii=False)
-
-
-def get_gemini_vozes_json() -> str:
-    import json
-    import config_android
-    return json.dumps(config_android.GEMINI_VOICES, ensure_ascii=False)
-
-
-def get_openrouter_vozes_json() -> str:
-    import json
-    from openrouter_tts import montar_catalogo_vozes
-    return json.dumps(montar_catalogo_vozes(), ensure_ascii=False)
-
-
-def get_estilos_json() -> str:
-    import json
-    import config_android
-    return json.dumps(config_android.ESTILOS_NARRACAO, ensure_ascii=False)
-
-
-def get_historico_json() -> str:
-    import json
-    import config_android
-    historico = config_android._carregar_historico()
-    return json.dumps(historico, ensure_ascii=False)
 
 
 def cancelar():
@@ -268,7 +230,7 @@ def sintetizar_paragrafo_sync(
     voz_efetiva = migrar_voz_kokoro_removida(voz)
     motor_efetivo = motor_da_voz(voz_efetiva)
     eh_edge_guiada = motor == "edge" and motor_efetivo == "edge"
-    eh_online_persistente = motor in ("gemini", "openrouter") or motor_efetivo in ("gemini", "openrouter")
+    eh_gemini_persistente = motor == "gemini" or motor_efetivo == "gemini"
 
     def _limpar_saida_edge():
         limpar_parciais_edge(saida)
@@ -279,19 +241,21 @@ def sintetizar_paragrafo_sync(
                 except OSError:
                     pass
 
-    if eh_edge_guiada or eh_online_persistente:
-        if eh_online_persistente:
-            _cfg.set_motor(motor)
-            _cfg.set_gemini_keys(chave_gemini)
+    if eh_edge_guiada or eh_gemini_persistente:
+        opcoes_req = (
+            {**opcoes, "motor_override": "gemini", "chaves_gemini": chave_gemini}
+            if eh_gemini_persistente
+            else opcoes
+        )
         palavras: list = []
 
         async def _sintetizar_persistente():
             try:
                 if eh_edge_guiada:
                     with com_palavras_edge(palavras):
-                        ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
+                        ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes_req)
                 else:
-                    ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes)
+                    ok_req = await converter_tts_auto(texto, voz, saida, velocidade, tom, **opcoes_req)
                 if not ok_req:
                     _limpar_saida_edge()
                 return ok_req
@@ -319,11 +283,7 @@ def sintetizar_paragrafo_sync(
             _limpar_saida_edge()
             return {"ok": False, "erro": type(e).__name__ + ": " + str(e)}
 
-    # Demais motores: mantém fluxo sequencial com loop dedicado.
-    _cfg.set_motor(motor)
-    _cfg.set_gemini_keys(chave_gemini)
-
-    _cfg.SEMAFORO_TTS = None
+    # Demais motores: mantém fluxo sequencial com loop dedicado sem mutar estado global de conversão.
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -357,7 +317,7 @@ def sintetizar_paragrafo_sync(
 
 
 def cancelar_paragrafo(request_id: str = "") -> int:
-    """Cancela a síntese Edge em andamento no loop persistente (ou todas se `request_id` vazio)."""
+    """Cancela a síntese Edge/Gemini em andamento no loop persistente (ou todas se `request_id` vazio)."""
     from edge_loop_persistente import cancelar_no_loop_edge
     return cancelar_no_loop_edge(request_id=request_id)
 
@@ -487,15 +447,20 @@ class _LeitorZipSeguro:
         self._doctype_qualquer = doctype_qualquer
         self._lido = 0
 
-    def ler(self, nome: str) -> bytes:
+    def ler_binario(self, nome: str, limite: Optional[int] = None) -> bytes:
+        teto = self.LIMITE_ENTRADA if limite is None else min(limite, self.LIMITE_ENTRADA)
         info = self._zf.getinfo(nome)
-        if info.file_size > self.LIMITE_ENTRADA or self._lido + info.file_size > self.LIMITE_TOTAL:
+        if info.file_size > teto or self._lido + info.file_size > self.LIMITE_TOTAL:
             raise ArquivoSuspeitoError(f"entrada grande demais: {nome}")
         with self._zf.open(info) as f:
-            dados = f.read(self.LIMITE_ENTRADA + 1)
-        if len(dados) > self.LIMITE_ENTRADA or self._lido + len(dados) > self.LIMITE_TOTAL:
+            dados = f.read(teto + 1)
+        if len(dados) > teto or self._lido + len(dados) > self.LIMITE_TOTAL:
             raise ArquivoSuspeitoError(f"entrada descomprimida grande demais: {nome}")
         self._lido += len(dados)
+        return dados
+
+    def ler(self, nome: str) -> bytes:
+        dados = self.ler_binario(nome)
         _verificar_xml_sem_dtd(dados, self._doctype_qualquer)
         return dados
 
@@ -505,21 +470,44 @@ _SUFIXOS_XML_EPUB = (".opf", ".ncx", ".xml", ".xhtml", ".html", ".htm")
 
 def verificar_epub_antes_do_ebooklib(caminho: str) -> None:
     """Passa o EPUB inteiro pelo leitor seguro antes de entregá-lo ao ebooklib, que lê todas as
-    entradas para a memória e analisa o XML sem esses limites. Levanta ArquivoSuspeitoError se
-    alguma entrada estoura o teto (pelo tamanho declarado, que limita a leitura do zipfile) ou se
-    algum XML/HTML traz DTD ou entidades. Quem chama decide o que fazer com o livro recusado."""
+    entradas para a memória e analisa o XML sem esses limites. Valida o tamanho real descomprimido
+    em streaming para todas as entradas (evitando ZIP bomb com cabeçalho file_size mentiroso mesmo
+    em imagens/fontes/CSS) e recusa DTD/entidades em XML/HTML."""
     import zipfile
 
+    bloco_tam = 64 * 1024
+    limite_entrada = _LeitorZipSeguro.LIMITE_ENTRADA
+    limite_total = _LeitorZipSeguro.LIMITE_TOTAL
+
     with zipfile.ZipFile(caminho) as zf:
-        total = 0
+        declarado_total = 0
         for info in zf.infolist():
-            total += info.file_size
-            if info.file_size > _LeitorZipSeguro.LIMITE_ENTRADA or total > _LeitorZipSeguro.LIMITE_TOTAL:
+            declarado_total += info.file_size
+            if info.file_size > limite_entrada or declarado_total > limite_total:
                 raise ArquivoSuspeitoError(f"entrada grande demais: {info.filename}")
-        leitor = _LeitorZipSeguro(zf)
-        for nome in zf.namelist():
-            if nome.lower().endswith(_SUFIXOS_XML_EPUB):
-                leitor.ler(nome)
+        lido_total = 0
+        for info in zf.infolist():
+            eh_xml = info.filename.lower().endswith(_SUFIXOS_XML_EPUB)
+            partes = [] if eh_xml else None
+            lido_entrada = 0
+            with zf.open(info) as f:
+                while True:
+                    a_ler = min(
+                        bloco_tam,
+                        limite_entrada - lido_entrada + 1,
+                        limite_total - lido_total + 1,
+                    )
+                    pedaco = f.read(a_ler)
+                    if not pedaco:
+                        break
+                    lido_entrada += len(pedaco)
+                    lido_total += len(pedaco)
+                    if lido_entrada > limite_entrada or lido_total > limite_total:
+                        raise ArquivoSuspeitoError(f"entrada descomprimida grande demais: {info.filename}")
+                    if partes is not None:
+                        partes.append(pedaco)
+            if partes is not None:
+                _verificar_xml_sem_dtd(b"".join(partes), False)
 
 
 def _caminho_no_zip(diretorio: str, href: str) -> str:

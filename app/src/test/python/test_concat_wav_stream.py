@@ -241,8 +241,7 @@ def test_concatenar_lista_sem_ffmpeg_gera_os_mesmos_bytes_em_thread(tmp_path, mo
     esperado_ret, esperado = _executa(_concatenar_wav_antigo, arquivos, tmp_path, "esperado.wav")
     assert esperado_ret is True
 
-    # Android sem FFmpeg: a junção cai na concatenação Python pura.
-    monkeypatch.setattr(tts, "executar_ffmpeg", AsyncMock(return_value=False))
+    # Android sem FFmpeg: a junção usa concatenação Python pura em thread separada.
     threads = []
     original = tts._concatenar_mp3_puro
 
@@ -261,7 +260,6 @@ def test_concatenar_lista_sem_ffmpeg_gera_os_mesmos_bytes_em_thread(tmp_path, mo
     assert threads[0] is not threading.main_thread()
 
 
-def test_concatenar_lista_vazia_retorna_false(tmp_path, monkeypatch):
-    monkeypatch.setattr(tts, "executar_ffmpeg", AsyncMock(return_value=False))
+def test_concatenar_lista_vazia_retorna_false(tmp_path):
     ok = asyncio.run(tts._concatenar_lista([], str(tmp_path / "vazia.wav")))
     assert ok is False

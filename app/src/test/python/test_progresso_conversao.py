@@ -210,8 +210,7 @@ class ConcatenarProgressoTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             arquivos = [os.path.join(pasta, f"p{i}.mp3") for i in range(2)]
             progresso = []
-            with patch("tts.executar_ffmpeg", new=AsyncMock(return_value=False)), \
-                    patch("tts._concatenar_lista", new=AsyncMock(return_value=True)):
+            with patch("tts._concatenar_lista", new=AsyncMock(return_value=True)):
                 ok = asyncio.run(tts.concatenar_grupo_com_pausa(
                     arquivos, os.path.join(pasta, "final.mp3"), 600, None, on_progress=progresso.append,
                 ))

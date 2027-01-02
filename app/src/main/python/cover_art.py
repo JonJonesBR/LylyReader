@@ -20,60 +20,130 @@ COVER_SIZE = (600, 600)
 COVER_QUALITY = 85  # JPEG quality
 
 
+_LIMITE_CAPA_BYTES = 20 * 1024 * 1024
+_EXTENSOES_IMAGEM = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+
+def _eh_imagem_manifest(media_type: str, href: str) -> bool:
+    if (media_type or "").lower().startswith("image/"):
+        return True
+    return (href or "").lower().endswith(_EXTENSOES_IMAGEM)
+
+
 def extrair_capa_epub(caminho_epub: str) -> Optional[bytes]:
     """
-    Extrai a imagem de capa de um arquivo EPUB.
+    Extrai a imagem de capa de um arquivo EPUB diretamente via ZIP + OPF (sem carregar o
+    livro inteiro com ebooklib), usando o leitor seguro com limites por entrada e total.
 
     Estratégia:
-    1. Procura item com propriedade 'cover-image' nos metadados
-    2. Procura item de imagem com 'cover' no nome/id
-    3. Usa a primeira imagem encontrada como fallback
+    1. Item do manifest com propriedade 'cover-image' (EPUB3) ou meta name='cover' (EPUB2)
+    2. Item de imagem com 'cover' no nome/id
+    3. Primeira imagem > 10KB como fallback
 
     Returns:
         bytes da imagem ou None se não encontrar
     """
     try:
-        import ebooklib
-        from ebooklib import epub
+        import posixpath
+        import urllib.parse
+        import xml.etree.ElementTree as ET
+        import zipfile
 
-        from audiobook_android import verificar_epub_antes_do_ebooklib
+        from audiobook_android import _LeitorZipSeguro, _caminho_no_zip
 
-        # EPUB recusado pelo leitor seguro não chega ao ebooklib: sai sem capa (o except abaixo).
-        verificar_epub_antes_do_ebooklib(caminho_epub)
-        book = epub.read_epub(caminho_epub)
+        with zipfile.ZipFile(caminho_epub) as zf:
+            leitor = _LeitorZipSeguro(zf)
+            nomes_zip = zf.namelist()
+            mapa_exato = {n: n for n in nomes_zip}
+            mapa_lower = {n.lower(): n for n in nomes_zip}
 
-        # Estratégia 1: metadata cover-image
-        cover_id = None
-        for meta in book.get_metadata('OPF', 'meta'):
-            attrs = meta[1] if len(meta) > 1 else {}
-            if isinstance(attrs, dict) and attrs.get('name') == 'cover':
-                cover_id = attrs.get('content')
-                break
+            def _resolver(caminho_rel: str) -> Optional[str]:
+                for cand in (caminho_rel, urllib.parse.unquote(caminho_rel)):
+                    limpo = cand.lstrip("/")
+                    if limpo in mapa_exato:
+                        return mapa_exato[limpo]
+                    achado = mapa_lower.get(limpo.lower())
+                    if achado is not None:
+                        return achado
+                return None
 
-        if cover_id:
-            for item in book.get_items():
-                if item.get_id() == cover_id:
-                    data = item.get_content()
-                    if data and len(data) > 1000:
-                        logger.info(f" Capa extraída via metadata cover: {item.get_name()} ({len(data)//1024}KB)")
-                        return _processar_imagem(data)
+            opf_nome = None
+            container_nome = _resolver("META-INF/container.xml")
+            if container_nome:
+                container_root = ET.fromstring(leitor.ler(container_nome))
+                for elem in container_root.iter():
+                    if elem.tag.rsplit("}", 1)[-1] == "rootfile":
+                        full_path = elem.attrib.get("full-path", "").strip()
+                        if full_path:
+                            opf_nome = _resolver(full_path)
+                            if opf_nome:
+                                break
+            if not opf_nome:
+                for nome in nomes_zip:
+                    if nome.lower().endswith(".opf"):
+                        opf_nome = nome
+                        break
 
-        # Estratégia 2: item com 'cover' no nome
-        for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
-            nome = (item.get_name() or "").lower()
-            item_id = (item.get_id() or "").lower()
-            if "cover" in nome or "cover" in item_id:
-                data = item.get_content()
-                if data and len(data) > 1000:
-                    logger.info(f" Capa extraída por nome: {item.get_name()} ({len(data)//1024}KB)")
+            candidatos: list[tuple[str, int, str]] = []
+            vistos: set[str] = set()
+
+            def _adicionar(zip_path: Optional[str], min_bytes: int, origem: str) -> None:
+                if zip_path and zip_path not in vistos:
+                    vistos.add(zip_path)
+                    candidatos.append((zip_path, min_bytes, origem))
+
+            if opf_nome:
+                opf_dir = posixpath.dirname(opf_nome)
+                opf_root = ET.fromstring(leitor.ler(opf_nome))
+                cover_id = None
+                itens_manifest = []
+                for elem in opf_root.iter():
+                    tag = elem.tag.rsplit("}", 1)[-1]
+                    if tag == "meta" and elem.attrib.get("name") == "cover" and not cover_id:
+                        cover_id = (elem.attrib.get("content") or "").strip() or None
+                    elif tag == "item":
+                        href = (elem.attrib.get("href") or "").strip()
+                        if href:
+                            itens_manifest.append((
+                                (elem.attrib.get("id") or "").strip(),
+                                href,
+                                (elem.attrib.get("media-type") or "").strip(),
+                                (elem.attrib.get("properties") or "").strip(),
+                            ))
+
+                # Estratégia 1a: EPUB3 properties="cover-image"
+                for item_id, href, media_type, props in itens_manifest:
+                    if "cover-image" in props.split():
+                        _adicionar(_resolver(_caminho_no_zip(opf_dir, href)), 1000, "cover-image")
+                # Estratégia 1b: EPUB2 <meta name="cover" content="..."/>
+                if cover_id:
+                    for item_id, href, media_type, _ in itens_manifest:
+                        if item_id == cover_id and _eh_imagem_manifest(media_type, href):
+                            _adicionar(_resolver(_caminho_no_zip(opf_dir, href)), 1000, "metadata cover")
+                # Estratégia 2: imagem com 'cover' no href ou id
+                for item_id, href, media_type, _ in itens_manifest:
+                    if _eh_imagem_manifest(media_type, href) and (
+                        "cover" in href.lower() or "cover" in item_id.lower()
+                    ):
+                        _adicionar(_resolver(_caminho_no_zip(opf_dir, href)), 1000, "nome/id")
+                # Estratégia 3: primeira imagem > 10KB no manifest
+                for _, href, media_type, _ in itens_manifest:
+                    if _eh_imagem_manifest(media_type, href):
+                        _adicionar(_resolver(_caminho_no_zip(opf_dir, href)), 10000, "primeira imagem grande")
+
+            # Fallback caso OPF não exista ou não liste a imagem
+            imagens_zip = [n for n in nomes_zip if n.lower().endswith(_EXTENSOES_IMAGEM)]
+            for nome in imagens_zip:
+                if "cover" in nome.lower():
+                    _adicionar(nome, 1000, "zip cover")
+            for nome in imagens_zip:
+                _adicionar(nome, 10000, "zip imagem grande")
+
+            for zip_path, min_bytes, origem in candidatos:
+                data = leitor.ler_binario(zip_path, limite=_LIMITE_CAPA_BYTES)
+                if data and len(data) > min_bytes:
+                    logger.info(f" Capa extraída via {origem}: {zip_path} ({len(data)//1024}KB)")
                     return _processar_imagem(data)
-
-        # Estratégia 3: primeira imagem > 10KB (provavelmente a capa)
-        for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
-            data = item.get_content()
-            if data and len(data) > 10000:  # > 10KB para ignorar ícones
-                logger.info(f" Capa extraída (primeira imagem grande): {item.get_name()} ({len(data)//1024}KB)")
-                return _processar_imagem(data)
 
         logger.info(" EPUB sem capa detectável")
         return None

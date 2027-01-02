@@ -203,9 +203,11 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
     def test_previa_e_gemini_seguem_com_loop_proprio_sem_quebrar_loop_edge(self):
         loops_persistentes = []
         loops_previa = []
+        chamadas_kwargs = []
 
-        async def fake_converter(texto, voz, saida, *_a, **_k):
+        async def fake_converter(texto, voz, saida, *_a, **kwargs):
             loop_id = id(asyncio.get_running_loop())
+            chamadas_kwargs.append((voz, kwargs))
             # Garante que as primitivas de config_android funcionam em ambos os loops sem conflito
             async with cfg.get_semaforo():
                 await cfg.wait_for_tts_slot("edge")
@@ -216,32 +218,71 @@ class EdgeLoopPersistenteTest(unittest.TestCase):
             Path(saida).write_bytes(mp3_falso(2500, semente=1))
             return True
 
-        with mock.patch.object(tts, "converter_tts_auto", side_effect=fake_converter):
-            r_edge_1 = aa.sintetizar_paragrafo_sync(
-                "Edge um.", "pt-BR-ThalitaMultilingualNeural", motor="edge"
-            )
-            r_gemini = aa.sintetizar_paragrafo_sync(
-                "Gemini um.", "Enceladus", motor="gemini", chave_gemini=""
-            )
-            r_openrouter = aa.sintetizar_paragrafo_sync(
-                "OpenRouter um.", "openrouter-openai-tts-1-alloy", motor="openrouter", chave_gemini=""
-            )
-            r_previa = aa.preview_voz_sync(
-                "pt-BR-ThalitaMultilingualNeural", "+0%", "Prévia."
-            )
-            r_edge_2 = aa.sintetizar_paragrafo_sync(
-                "Edge dois.", "pt-BR-ThalitaMultilingualNeural", motor="edge"
-            )
+        motor_antes = cfg.MOTOR_TTS_PADRAO
+        chaves_antes = list(cfg.GEMINI_API_KEYS)
+        cfg.MOTOR_TTS_PADRAO = "edge"
+        cfg.GEMINI_API_KEYS = ["CHAVE-CONVERSAO-ATIVA"]
+        try:
+            with mock.patch.object(tts, "converter_tts_auto", side_effect=fake_converter):
+                r_edge_1 = aa.sintetizar_paragrafo_sync(
+                    "Edge um.", "pt-BR-ThalitaMultilingualNeural", motor="edge"
+                )
+                r_gemini = aa.sintetizar_paragrafo_sync(
+                    "Gemini um.", "Enceladus", motor="gemini", chave_gemini="CHAVE-LEITURA"
+                )
+                r_previa = aa.preview_voz_sync(
+                    "pt-BR-ThalitaMultilingualNeural", "+0%", "Prévia."
+                )
+                r_edge_2 = aa.sintetizar_paragrafo_sync(
+                    "Edge dois.", "pt-BR-ThalitaMultilingualNeural", motor="edge"
+                )
+
+            # Leitura guiada Gemini não pode mutar _cfg global de uma conversão em andamento.
+            self.assertEqual("edge", cfg.MOTOR_TTS_PADRAO)
+            self.assertEqual(["CHAVE-CONVERSAO-ATIVA"], cfg.GEMINI_API_KEYS)
+        finally:
+            cfg.MOTOR_TTS_PADRAO = motor_antes
+            cfg.GEMINI_API_KEYS = chaves_antes
 
         self.assertTrue(r_edge_1.get("ok"), r_edge_1)
         self.assertTrue(r_gemini.get("ok"), r_gemini)
-        self.assertTrue(r_openrouter.get("ok"), r_openrouter)
         self.assertTrue(r_previa.get("ok"), r_previa)
         self.assertTrue(r_edge_2.get("ok"), r_edge_2)
-        self.assertEqual(4, len(loops_persistentes))
+        self.assertEqual(3, len(loops_persistentes))
         self.assertEqual(1, len(set(loops_persistentes)))
         self.assertEqual(1, len(loops_previa))
         self.assertNotIn(loops_persistentes[0], loops_previa)
+        gemini_kw = [kw for voz, kw in chamadas_kwargs if voz == "Enceladus"][0]
+        self.assertEqual("gemini", gemini_kw.get("motor_override"))
+        self.assertEqual("CHAVE-LEITURA", gemini_kw.get("chaves_gemini"))
+
+    def test_cancelamento_por_request_id_funciona_para_gemini(self):
+        iniciou = threading.Event()
+        resultado = {}
+
+        async def fake_gemini_lento(*_a, **_k):
+            iniciou.set()
+            await asyncio.sleep(10)
+            return True
+
+        def rodar():
+            with mock.patch.object(tts, "converter_tts_auto", side_effect=fake_gemini_lento):
+                resultado["res"] = aa.sintetizar_paragrafo_sync(
+                    "Parágrafo Gemini cancelável.",
+                    "Enceladus",
+                    motor="gemini",
+                    chave_gemini="CHAVE-TESTE",
+                    request_id="req-gemini-1",
+                )
+
+        t = threading.Thread(target=rodar)
+        t.start()
+        self.assertTrue(iniciou.wait(timeout=3.0))
+        canceladas = aa.cancelar_paragrafo("req-gemini-1")
+        t.join(timeout=3.0)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(1, canceladas)
+        self.assertFalse(resultado["res"].get("ok"))
 
     def test_corrida_garantir_loop_durante_finally_da_thread_antiga(self):
         runner = EdgeLoopPersistente(nome_thread="teste-corrida-finally")

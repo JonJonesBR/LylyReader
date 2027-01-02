@@ -1371,7 +1371,6 @@ Privacidade: os parágrafos que têm diálogo (cerca de %1$d parágrafos, %2$s d
     <string name="conv_comprimindo_audio">Comprimindo áudio…</string>
     <string name="conv_etapa_generica">Preparando…</string>
     <string name="conv_etapa_extraindo">Extraindo o texto…</string>
-    <string name="conv_etapa_testando_voz">Testando o motor de voz…</string>
     <string name="conv_etapa_personagens_indisponiveis">Vozes dos personagens indisponíveis para este texto; usando só a do narrador.</string>
     <string name="conv_etapa_retomando">Retomando: %1$d de %2$d blocos prontos.</string>
     <string name="conv_etapa_preparando_voz">Preparando a voz…</string>
