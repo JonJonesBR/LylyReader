@@ -14,15 +14,21 @@ internal class SinteseComCpuAcordada(
     private val segurar: () -> Unit,
     private val soltar: () -> Unit
 ) : TtsSynthesizer {
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        comTrava { inner.synthesize(texto, voz, ritmo) }
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese =
+        comTrava { inner.sintetizarComErro(texto, voz, ritmo) }
+
+    override fun ultimoErro(): String? = inner.ultimoErro()
+
+    private suspend inline fun <T> comTrava(bloco: () -> T): T {
         // Se a trava for negada, sintetiza mesmo assim, como antes, e não solta o que não segurou.
         val segurou = runCatching(segurar).isSuccess
         return try {
-            inner.synthesize(texto, voz, ritmo)
+            bloco()
         } finally {
             if (segurou) runCatching(soltar)
         }
     }
-
-    override fun ultimoErro(): String? = inner.ultimoErro()
 }

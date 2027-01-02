@@ -56,10 +56,9 @@ class MotorOpenAiTest(unittest.TestCase):
 
         def fake_synth(texto, voz, saida):
             Path(saida).write_bytes(b"\xff\xfb" + b"\x00" * 600)
-            return True
+            return None
 
-        ponte.synthesize.side_effect = fake_synth
-        ponte.ultimoMotivo.return_value = None
+        ponte.synthesizeComMotivo.side_effect = fake_synth
 
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(sys.modules, _modulo_ponte_falsa(ponte)), \
@@ -67,12 +66,11 @@ class MotorOpenAiTest(unittest.TestCase):
             saida = str(Path(tmp) / "bloco.mp3")
             ok = asyncio.run(tts.converter_tts_auto("Ola mundo", "openai-alloy", saida))
             self.assertTrue(ok)
-            ponte.synthesize.assert_called_once_with("Ola mundo", "openai-alloy", saida)
+            ponte.synthesizeComMotivo.assert_called_once_with("Ola mundo", "openai-alloy", saida)
 
     def test_converter_tts_auto_aborta_em_401_openai(self):
         ponte = mock.MagicMock()
-        ponte.synthesize.return_value = False
-        ponte.ultimoMotivo.return_value = "openai http 401: invalid api key"
+        ponte.synthesizeComMotivo.return_value = "openai http 401: invalid api key"
 
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(sys.modules, _modulo_ponte_falsa(ponte)), \
@@ -84,8 +82,7 @@ class MotorOpenAiTest(unittest.TestCase):
 
     def test_converter_tts_auto_retorna_false_em_erro_transitorio_openai(self):
         ponte = mock.MagicMock()
-        ponte.synthesize.return_value = False
-        ponte.ultimoMotivo.return_value = "openai http 503: unavailable"
+        ponte.synthesizeComMotivo.return_value = "openai http 503: unavailable"
 
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(sys.modules, _modulo_ponte_falsa(ponte)), \

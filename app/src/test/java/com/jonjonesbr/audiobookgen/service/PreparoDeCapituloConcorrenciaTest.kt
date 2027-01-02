@@ -3,6 +3,8 @@ package com.jonjonesbr.audiobookgen.service
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.jonjonesbr.audiobookgen.R
+import com.jonjonesbr.audiobookgen.tts.ResultadoSintese
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import io.mockk.every
@@ -153,6 +155,60 @@ class PreparoDeCapituloConcorrenciaTest {
         assertNotNull(PreRenderBridge.state.value?.erro)
         // Lotes de 3: após 2 lotes (6 unidades), atinge MAX_FALHAS_PRERENDER (5) e encerra sem rodar os demais.
         assertEquals(6, chamadas.get())
+    }
+
+    @Test
+    fun `erro de uma unidade em lote paralelo nao e apagado pelo sucesso de outra`() = runTest {
+        val ctx = spyk(context)
+        every { ctx.startForegroundService(any()) } returns null
+        val sintetizador = object : TtsSynthesizer {
+            @Volatile private var ultimo: String? = null
+            override fun ultimoErro(): String? = ultimo
+            override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+                (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
+            override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
+                return if (texto.startsWith("Falha")) {
+                    ultimo = "HTTP 429 rate limit"
+                    delay(10L)
+                    // Enquanto isso a outra unidade limpa `ultimo`, mas o retorno por chamada preserva o motivo.
+                    ResultadoSintese.Falha("HTTP 429 rate limit")
+                } else {
+                    delay(5L)
+                    ultimo = null
+                    ResultadoSintese.Sucesso("$texto.mp3")
+                }
+            }
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val preparo = PreparoDeCapitulo(
+            ctx,
+            this,
+            PreparoDeCapitulo.Callbacks(
+                ritmoAtual = { 100 },
+                vozAtual = { "azure-pt-BR-AntonioNeural" },
+                estadoDaLeitura = { GuidedState(index = -1, isPlaying = false, isLoading = false) },
+                leituraPausada = { true },
+                leituraSintetizando = { false },
+                criarSintetizador = { sintetizador },
+                liberarGerenciador = {},
+            ),
+            dispatcher,
+        )
+        val unidades = listOf(
+            0 to ("Ok 0" to "azure-pt-BR-AntonioNeural"),
+            1 to ("Falha 1" to "azure-pt-BR-AntonioNeural"),
+            2 to ("Falha 2" to "azure-pt-BR-AntonioNeural"),
+            3 to ("Falha 3" to "azure-pt-BR-AntonioNeural"),
+            4 to ("Falha 4" to "azure-pt-BR-AntonioNeural"),
+            5 to ("Falha 5" to "azure-pt-BR-AntonioNeural"),
+        )
+        preparo.iniciar(unidades, "azure-pt-BR-AntonioNeural", 100, "azure", "Livro")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(
+            context.getString(R.string.erro_tts_limite_requisicoes),
+            PreRenderBridge.state.value?.erro,
+        )
     }
 
     @Test

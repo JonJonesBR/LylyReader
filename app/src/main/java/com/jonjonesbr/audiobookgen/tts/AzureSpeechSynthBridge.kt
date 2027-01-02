@@ -28,36 +28,58 @@ object AzureSpeechSynthBridge {
     fun ultimoMotivo(): String? = ultimoMotivoFalha
 
     @JvmStatic
+    fun synthesize(texto: String, voiceId: String, outPath: String): Boolean =
+        synthesizeComMotivo(texto, voiceId, outPath) == null
+
+    /**
+     * Sintetiza e devolve `null` em sucesso ou o motivo sanitizado desta chamada específica em falha,
+     * evitando corrida entre workers concorrentes no campo compartilhado [ultimoMotivoFalha].
+     */
+    @JvmStatic
     @Suppress("TooGenericExceptionCaught")
-    fun synthesize(texto: String, voiceId: String, outPath: String): Boolean {
+    fun synthesizeComMotivo(texto: String, voiceId: String, outPath: String): String? {
         val ctx = appContext
         if (ctx == null) {
-            ultimoMotivoFalha = "ponte Azure Speech nao inicializada"
-            return false
+            val motivo = "ponte Azure Speech nao inicializada"
+            ultimoMotivoFalha = motivo
+            return motivo
         }
-        val prefs = AppPrefs(ctx)
-        val config = AzureSpeechConfig(
-            apiKey = SecurePreferences.getAzureSpeechKey(ctx),
-            region = prefs.azureSpeechRegion
-        )
-        val ritmo = prefs.ritmo
-        val outFile = File(outPath)
-        val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, texto, outFile) { destino ->
-            engine.synthesizeSync(texto, voiceId, config, ritmo, destino).fold(
-                onSuccess = {
-                    UsoAzureStore.registrar(ctx, texto.length)
-                    ultimoMotivoFalha = null
-                    true
-                },
-                onFailure = { erro ->
-                    val motivo = ocultarSegredos(erro.message ?: erro.javaClass.simpleName)
-                    ultimoMotivoFalha = motivo
-                    Log.w(TAG, "Falha na sintese Azure Speech ($voiceId): $motivo")
-                    false
-                }
+        var motivoChamada: String? = null
+        return try {
+            val prefs = AppPrefs(ctx)
+            val config = AzureSpeechConfig(
+                apiKey = SecurePreferences.getAzureSpeechKey(ctx),
+                region = prefs.azureSpeechRegion
             )
+            val ritmo = prefs.ritmo
+            val outFile = File(outPath)
+            val ok = TtsChunkCache.synthesizeSync(ctx, voiceId, ritmo, texto, outFile) { destino ->
+                engine.synthesizeSync(texto, voiceId, config, ritmo, destino).fold(
+                    onSuccess = {
+                        UsoAzureStore.registrar(ctx, texto.length)
+                        true
+                    },
+                    onFailure = { erro ->
+                        val motivo = ocultarSegredos(erro.message ?: erro.javaClass.simpleName)
+                        motivoChamada = motivo
+                        Log.w(TAG, "Falha na sintese Azure Speech ($voiceId): $motivo")
+                        false
+                    }
+                )
+            }
+            if (ok) {
+                ultimoMotivoFalha = null
+                null
+            } else {
+                val motivo = motivoChamada ?: "falha ao sintetizar áudio válido"
+                ultimoMotivoFalha = motivo
+                motivo
+            }
+        } catch (t: Throwable) {
+            val motivo = ocultarSegredos(t.message ?: t.javaClass.simpleName)
+            ultimoMotivoFalha = motivo
+            Log.e(TAG, "Erro na sintese Azure Speech ($voiceId): $motivo")
+            motivo
         }
-        if (ok) ultimoMotivoFalha = null
-        return ok
     }
 }

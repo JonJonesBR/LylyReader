@@ -24,12 +24,27 @@ import kotlinx.coroutines.withContext
  * que estava duplicado em [com.jonjonesbr.audiobookgen.service.GuidedPlayerManager] (em `play()`
  * e `prefetch()`).
  */
+/** Resultado por chamada de síntese, sem depender de estado compartilhado entre coroutines. */
+sealed class ResultadoSintese {
+    data class Sucesso(val caminho: String) : ResultadoSintese()
+    data class Falha(val motivo: String?) : ResultadoSintese()
+}
+
 interface TtsSynthesizer {
     /** Sintetiza (ou reaproveita do cache) e retorna o caminho do áudio, ou null em falha. */
     suspend fun synthesize(texto: String, voz: String, ritmo: Int): String?
 
     /** Motivo da última falha (diagnóstico) — null se a última tentativa teve sucesso. */
     fun ultimoErro(): String? = null
+
+    /**
+     * Sintetiza devolvendo o caminho ou o motivo de falha desta chamada específica, evitando corrida
+     * em [ultimoErro] quando várias sínteses rodam em paralelo.
+     */
+    suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
+        val caminho = synthesize(texto, voz, ritmo)
+        return if (caminho != null) ResultadoSintese.Sucesso(caminho) else ResultadoSintese.Falha(ultimoErro())
+    }
 
     companion object {
         /**
@@ -504,7 +519,10 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
 
     override fun ultimoErro(): String? = ultimoErro
 
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
         val vozReal = voz.removePrefix(PREFIXO_VOZ)
         var mensagemErro: String? = null
         val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
@@ -517,11 +535,12 @@ class ElevenLabsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         }
         return if (cached != null) {
             ultimoErro = null
-            cached.absolutePath
+            ResultadoSintese.Sucesso(cached.absolutePath)
         } else {
-            ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
-            Log.e(TAG, "ElevenLabs synthesis error: ${ultimoErro}")
-            null
+            val motivo = mensagemErro ?: "falha ao sintetizar áudio válido"
+            ultimoErro = motivo
+            Log.e(TAG, "ElevenLabs synthesis error: $motivo")
+            ResultadoSintese.Falha(motivo)
         }
     }
 }
@@ -536,7 +555,10 @@ class OpenAiCompatibleTtsSynthesizer(private val context: Context) : TtsSynthesi
 
     override fun ultimoErro(): String? = ultimoErro
 
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
         var mensagemErro: String? = null
         val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
@@ -554,11 +576,12 @@ class OpenAiCompatibleTtsSynthesizer(private val context: Context) : TtsSynthesi
         }
         return if (cached != null) {
             ultimoErro = null
-            cached.absolutePath
+            ResultadoSintese.Sucesso(cached.absolutePath)
         } else {
-            ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
-            Log.e(TAG, "OpenAI-compatible synthesis error: $ultimoErro")
-            null
+            val motivo = mensagemErro ?: "falha ao sintetizar áudio válido"
+            ultimoErro = motivo
+            Log.e(TAG, "OpenAI-compatible synthesis error: $motivo")
+            ResultadoSintese.Falha(motivo)
         }
     }
 }
@@ -573,7 +596,10 @@ class AzureSpeechTtsSynthesizer(private val context: Context) : TtsSynthesizer {
 
     override fun ultimoErro(): String? = ultimoErro
 
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
         var mensagemErro: String? = null
         val textoFalado = textoFaladoNoIdiomaDoLivro(context, texto, voz)
         val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoFalado) { temporary ->
@@ -591,11 +617,12 @@ class AzureSpeechTtsSynthesizer(private val context: Context) : TtsSynthesizer {
         }
         return if (cached != null) {
             ultimoErro = null
-            cached.absolutePath
+            ResultadoSintese.Sucesso(cached.absolutePath)
         } else {
-            ultimoErro = mensagemErro ?: "falha ao sintetizar áudio válido"
-            Log.e(TAG, "Azure Speech synthesis error: $ultimoErro")
-            null
+            val motivo = mensagemErro ?: "falha ao sintetizar áudio válido"
+            ultimoErro = motivo
+            Log.e(TAG, "Azure Speech synthesis error: $motivo")
+            ResultadoSintese.Falha(motivo)
         }
     }
 }
@@ -685,7 +712,10 @@ class PythonTtsSynthesizer(
 
     override fun ultimoErro(): String? = ultimoErro
 
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
+    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? =
+        (sintetizarComErro(texto, voz, ritmo) as? ResultadoSintese.Sucesso)?.caminho
+
+    override suspend fun sintetizarComErro(texto: String, voz: String, ritmo: Int): ResultadoSintese {
         val velocidade = TtsRate.fromRitmo(ritmo)
         val resultado = executarComPolitica(configuracao.motor) {
             pythonUseCase.sintetizarParagrafo(texto, voz, velocidade, configuracao)
@@ -693,14 +723,14 @@ class PythonTtsSynthesizer(
         return when (resultado) {
             is SinteseResult.Success -> {
                 ultimoErro = null
-                resultado.caminho
+                ResultadoSintese.Sucesso(resultado.caminho)
             }
             is SinteseResult.Error -> {
                 // resultado.mensagem já chega mapeada por TtsErrorMapper — sem isso o usuário
                 // só via "motivo desconhecido" mesmo com diagnóstico real disponível.
                 Log.e(TAG, "Synthesis error: ${resultado.mensagem}")
                 ultimoErro = resultado.mensagem
-                null
+                ResultadoSintese.Falha(resultado.mensagem)
             }
         }
     }

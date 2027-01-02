@@ -262,8 +262,7 @@ internal class PreparoDeCapitulo(
         val (texto, vozUnidade) = unidades[cursor].second
         listOf(
             withContext(dispatcher) {
-                val caminho = sintetizador.synthesize(texto, vozUnidade, ritmo)
-                caminho to if (caminho == null) sintetizador.ultimoErro() else null
+                sintetizarUnidade(sintetizador, texto, vozUnidade, ritmo)
             }
         )
     } else {
@@ -271,11 +270,20 @@ internal class PreparoDeCapitulo(
             (0 until quantidade).map { deslocamento ->
                 val (texto, vozUnidade) = unidades[cursor + deslocamento].second
                 async(dispatcher) {
-                    val caminho = sintetizador.synthesize(texto, vozUnidade, ritmo)
-                    caminho to if (caminho == null) sintetizador.ultimoErro() else null
+                    sintetizarUnidade(sintetizador, texto, vozUnidade, ritmo)
                 }
             }.awaitAll()
         }
+    }
+
+    private suspend fun sintetizarUnidade(
+        sintetizador: TtsSynthesizer,
+        texto: String,
+        voz: String,
+        ritmo: Int,
+    ): Pair<String?, String?> = when (val res = sintetizador.sintetizarComErro(texto, voz, ritmo)) {
+        is com.jonjonesbr.audiobookgen.tts.ResultadoSintese.Sucesso -> res.caminho to null
+        is com.jonjonesbr.audiobookgen.tts.ResultadoSintese.Falha -> null to res.motivo
     }
 
     /**

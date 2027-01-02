@@ -142,6 +142,7 @@ object OpenAiCompatibleDiscovery {
     private fun fazerGet(endpoint: String, apiKey: String): RespostaGet = try {
         val conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = TEST_CONNECT_TIMEOUT_MS
             readTimeout = TEST_READ_TIMEOUT_MS
             setRequestProperty("Accept", "application/json")

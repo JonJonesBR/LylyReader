@@ -582,7 +582,9 @@ class LivroActivity : BasePlayerActivity() {
     private fun vozDoLivro(): Pair<String, String> {
         GuidedBookPrefsStore.load(this, caminho())?.let { return it.voz to it.motor }
         val motor = appPrefs.motorTts
-        return (appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id) to motor
+        val voz = VoiceCatalog.vozCompativelComMotor(appPrefs.vozSelecionada, motor)
+            ?: VoiceCatalog.defaultFor(motor).id
+        return voz to motor
     }
 
     private fun mostrarVoz() {

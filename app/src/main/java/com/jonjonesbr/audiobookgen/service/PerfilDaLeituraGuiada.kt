@@ -116,7 +116,9 @@ internal class PerfilDaLeituraGuiada(
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
     fun vozEMotorAtuais(): Pair<String, String> {
         val motor = motorOverride ?: appPrefs.motorTts
-        val vozBruta = vozOverride ?: appPrefs.vozSelecionada ?: VoiceCatalog.defaultFor(motor).id
+        val vozBruta = vozOverride
+            ?: VoiceCatalog.vozCompativelComMotor(appPrefs.vozSelecionada, motor)
+            ?: VoiceCatalog.defaultFor(motor).id
         val voz = ParadeeVozes.migrarVozKokoroRemovida(vozBruta)
         return voz to motor
     }

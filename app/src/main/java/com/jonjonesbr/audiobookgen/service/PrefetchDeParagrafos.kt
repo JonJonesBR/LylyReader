@@ -6,6 +6,7 @@ import com.jonjonesbr.audiobookgen.domain.PlanoDeAntecipacao
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
 import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.tts.PythonTtsSynthesizer
+import com.jonjonesbr.audiobookgen.tts.ResultadoSintese
 import com.jonjonesbr.audiobookgen.tts.TtsSynthesizer
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
@@ -106,6 +107,7 @@ internal class PrefetchDeParagrafos(
 
     private val emAndamento = ConcurrentHashMap<Int, SinteseEmAndamento>()
     private val mutex = Mutex()
+    private val rtfLock = Any()
     private var job: Job? = null
     @Volatile private var rtfMedido: Float? = null
     private var ultimaVozMedida: String? = null
@@ -136,15 +138,18 @@ internal class PrefetchDeParagrafos(
 
                     val ritmo = callbacks.ritmoAtual()
                     val (voz, motor) = callbacks.vozEMotorAtuais()
-                    if (ultimaVozMedida != voz) {
-                        ultimaVozMedida = voz
-                        rtfMedido = null
+                    val rtfAtual = synchronized(rtfLock) {
+                        if (ultimaVozMedida != voz) {
+                            ultimaVozMedida = voz
+                            rtfMedido = null
+                        }
+                        rtfMedido
                     }
                     val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
                     val synthesizer = callbacks.criarSintetizador(motorEfetivo)
 
                     val prefetchCount = PlanoDeAntecipacao.profundidadePrefetchParagrafos(
-                        motorEfetivo, rtfMedido, callbacks.modoEconomiaBateria()
+                        motorEfetivo, rtfAtual, callbacks.modoEconomiaBateria()
                     )
                     val lastIndex = minOf(index + prefetchCount - 1, lista.lastIndex)
                     // Limpa incrementalmente temporários já ultrapassados (preservando o atual em index-1).
@@ -182,8 +187,10 @@ internal class PrefetchDeParagrafos(
     fun limpar() {
         val removidos = cache.values.toList()
         cache.clear()
-        rtfMedido = null
-        ultimaVozMedida = null
+        synchronized(rtfLock) {
+            rtfMedido = null
+            ultimaVozMedida = null
+        }
         removidos.forEach { apagarTemporarioSeElegivel(it.path) }
     }
 
@@ -283,21 +290,27 @@ internal class PrefetchDeParagrafos(
     ) {
         Log.d(TAG, "Prefetching paragraph $prefetchIndex...")
         val inicioNs = System.nanoTime()
-        val path = ctx.synthesizer.synthesize(paragraphText, vozAlvo, ctx.ritmo)
+        val resultado = ctx.synthesizer.sintetizarComErro(paragraphText, vozAlvo, ctx.ritmo)
         val contexto = currentCoroutineContext()
         if (!contexto.isActive) {
-            path?.let(::apagarTemporarioSeElegivel)
+            (resultado as? ResultadoSintese.Sucesso)?.caminho?.let(::apagarTemporarioSeElegivel)
             contexto.ensureActive()
         }
-        if (path != null) {
-            atualizarRtf(paragraphText.length, inicioNs)
-            registrar(prefetchIndex, PrefetchedAudio(path, vozAlvo, ctx.ritmo, paragraphText.hashCode()))
-            Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: $path")
-        } else {
-            val motivo = ctx.synthesizer.ultimoErro() ?: "motivo desconhecido"
-            val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=$vozAlvo, " +
-                "motor=${ctx.motorEfetivo}, motivo=$motivo"
-            CrashLogWriter.log(null, "prefetch", msg)
+        when (resultado) {
+            is ResultadoSintese.Sucesso -> {
+                atualizarRtf(paragraphText.length, inicioNs)
+                registrar(
+                    prefetchIndex,
+                    PrefetchedAudio(resultado.caminho, vozAlvo, ctx.ritmo, paragraphText.hashCode())
+                )
+                Log.d(TAG, "Prefetch successful for paragraph $prefetchIndex: ${resultado.caminho}")
+            }
+            is ResultadoSintese.Falha -> {
+                val motivo = resultado.motivo ?: "motivo desconhecido"
+                val msg = "Falha ao sintetizar: index=$prefetchIndex, voz=$vozAlvo, " +
+                    "motor=${ctx.motorEfetivo}, motivo=$motivo"
+                CrashLogWriter.log(null, "prefetch", msg)
+            }
         }
     }
 
@@ -306,8 +319,10 @@ internal class PrefetchDeParagrafos(
         if (estimadoMs <= 0f) return
         val sinteseMs = (System.nanoTime() - inicioNs) / NS_POR_MS
         val amostra = (sinteseMs / estimadoMs).coerceIn(RTF_MIN, RTF_MAX)
-        val anterior = rtfMedido
-        rtfMedido = if (anterior == null) amostra else anterior * PESO_RTF_ANTERIOR + amostra * PESO_RTF_NOVO
+        synchronized(rtfLock) {
+            val anterior = rtfMedido
+            rtfMedido = if (anterior == null) amostra else anterior * PESO_RTF_ANTERIOR + amostra * PESO_RTF_NOVO
+        }
     }
 
     /**

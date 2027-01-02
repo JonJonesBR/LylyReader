@@ -1599,18 +1599,21 @@ async def converter_tts_auto(
         # pacote pip novo no Chaquopy. Escreve um MP3.
         try:
             from com.jonjonesbr.audiobookgen.tts import ElevenLabsSynthBridge
-            ok = bool(await asyncio.to_thread(ElevenLabsSynthBridge.synthesize, texto, voz, arquivo_saida))
-            if not ok:
-                motivo = ElevenLabsSynthBridge.ultimoMotivo() or "motivo desconhecido"
-                logger.warning(
-                    f"[TTS] Motor ElevenLabs (Kotlin) falhou para voz '{voz}': {motivo}"
+            erro = await asyncio.to_thread(
+                ElevenLabsSynthBridge.synthesizeComMotivo, texto, voz, arquivo_saida
+            )
+            if erro is None:
+                return True
+            motivo = str(erro).strip() or "motivo desconhecido"
+            logger.warning(
+                f"[TTS] Motor ElevenLabs (Kotlin) falhou para voz '{voz}': {motivo}"
+            )
+            if _motivo_eh_chave_elevenlabs(motivo):
+                raise ErroDeChave(
+                    f"ElevenLabs: chave recusada ou ausente ({motivo[:200]}). "
+                    "Revise a chave salva nas configurações."
                 )
-                if _motivo_eh_chave_elevenlabs(motivo):
-                    raise ErroDeChave(
-                        f"ElevenLabs: chave recusada ou ausente ({motivo[:200]}). "
-                        "Revise a chave salva nas configurações."
-                    )
-            return ok
+            return False
         except ErroDeChave:
             raise
         except Exception as e:
@@ -1620,18 +1623,21 @@ async def converter_tts_auto(
     if motor == "openai":
         try:
             from com.jonjonesbr.audiobookgen.tts import OpenAiCompatibleSynthBridge
-            ok = bool(await asyncio.to_thread(OpenAiCompatibleSynthBridge.synthesize, texto, voz, arquivo_saida))
-            if not ok:
-                motivo = OpenAiCompatibleSynthBridge.ultimoMotivo() or "motivo desconhecido"
-                logger.warning(
-                    f"[TTS] Motor OpenAI-compatível (Kotlin) falhou para voz '{voz}': {motivo}"
+            erro = await asyncio.to_thread(
+                OpenAiCompatibleSynthBridge.synthesizeComMotivo, texto, voz, arquivo_saida
+            )
+            if erro is None:
+                return True
+            motivo = str(erro).strip() or "motivo desconhecido"
+            logger.warning(
+                f"[TTS] Motor OpenAI-compatível (Kotlin) falhou para voz '{voz}': {motivo}"
+            )
+            if _motivo_eh_config_openai(motivo):
+                raise ErroDeChave(
+                    f"OpenAI TTS: configuração ou chave recusada ({motivo[:200]}). "
+                    "Revise a URL e a chave nas configurações."
                 )
-                if _motivo_eh_config_openai(motivo):
-                    raise ErroDeChave(
-                        f"OpenAI TTS: configuração ou chave recusada ({motivo[:200]}). "
-                        "Revise a URL e a chave nas configurações."
-                    )
-            return ok
+            return False
         except ErroDeChave:
             raise
         except Exception as e:
@@ -1641,18 +1647,21 @@ async def converter_tts_auto(
     if motor == "azure":
         try:
             from com.jonjonesbr.audiobookgen.tts import AzureSpeechSynthBridge
-            ok = bool(await asyncio.to_thread(AzureSpeechSynthBridge.synthesize, texto, voz, arquivo_saida))
-            if not ok:
-                motivo = AzureSpeechSynthBridge.ultimoMotivo() or "motivo desconhecido"
-                logger.warning(
-                    f"[TTS] Motor Azure Speech (Kotlin) falhou para voz '{voz}': {motivo}"
+            erro = await asyncio.to_thread(
+                AzureSpeechSynthBridge.synthesizeComMotivo, texto, voz, arquivo_saida
+            )
+            if erro is None:
+                return True
+            motivo = str(erro).strip() or "motivo desconhecido"
+            logger.warning(
+                f"[TTS] Motor Azure Speech (Kotlin) falhou para voz '{voz}': {motivo}"
+            )
+            if _motivo_eh_config_azure(motivo):
+                raise ErroDeChave(
+                    f"Azure Speech: chave ou região recusada ({motivo[:200]}). "
+                    "Revise a chave e a região nas configurações."
                 )
-                if _motivo_eh_config_azure(motivo):
-                    raise ErroDeChave(
-                        f"Azure Speech: chave ou região recusada ({motivo[:200]}). "
-                        "Revise a chave e a região nas configurações."
-                    )
-            return ok
+            return False
         except ErroDeChave:
             raise
         except Exception as e:

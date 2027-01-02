@@ -33,6 +33,11 @@ class _PonteLenta:
         return cls.resultado
 
     @classmethod
+    def synthesizeComMotivo(cls, texto, voz, saida):
+        ok = cls.synthesize(texto, voz, saida)
+        return None if ok else (cls.motivo or "motivo desconhecido")
+
+    @classmethod
     def ultimoMotivo(cls):
         return cls.motivo
 

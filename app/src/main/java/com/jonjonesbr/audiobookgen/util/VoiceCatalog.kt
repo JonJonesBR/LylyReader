@@ -1089,6 +1089,27 @@ object VoiceCatalog {
 
     fun defaultFor(engine: String): VoiceOption = forEngine(engine).first()
 
+    /** Indica se [voiceId] pertence de fato ao motor [motor] (inclui Edge/Gemini sem prefixo). */
+    fun vozPertenceAoMotor(voiceId: String?, motor: String): Boolean {
+        val id = voiceId?.takeIf { it.isNotBlank() } ?: return false
+        return when (MotorTts.deId(motor)) {
+            MotorTts.ANDROID -> com.jonjonesbr.audiobookgen.tts.AndroidVoiceId.isAndroidVoice(id)
+            MotorTts.GEMINI -> find("gemini", id) != null
+            MotorTts.EDGE -> effectiveEngine(id, motor) == motor && find("gemini", id) == null
+            else -> effectiveEngine(id, "") == motor
+        }
+    }
+
+    /**
+     * Garante uma voz compatível com [motor]: mantém [vozAtual] se já pertencer a [motor];
+     * caso contrário retorna a voz padrão de [motor] (ou null para Android, cuja voz vem do aparelho).
+     */
+    fun vozCompativelComMotor(vozAtual: String?, motor: String): String? = when {
+        vozPertenceAoMotor(vozAtual, motor) -> vozAtual
+        MotorTts.deId(motor) == MotorTts.ANDROID -> null
+        else -> defaultFor(motor).id
+    }
+
     /**
      * Separa vozes explicitamente identificadas com o idioma do app das demais.
      * Para português sem região, o app prioriza pt-BR; uma voz genérica "pt" ou
@@ -1153,6 +1174,8 @@ object VoiceCatalog {
         "kokoro-" to "kokoro",
         "tinyvoca-" to "kokoro",
         "kitten-" to "kokoro",
+        "byom-" to "kokoro",
+        "mms-por::" to "kokoro",
         "pocket-" to "pocket",
         "phonon-" to "phonon",
         "pokka-" to "pokka",
