@@ -31,7 +31,7 @@ def _png_minimo(largura: int = 32, altura: int = 32) -> bytes:
     for y in range(altura):
         for x in range(largura):
             pix[x, y] = ((x * 7 + y * 13) % 256, (x * 11) % 256, (y * 17) % 256)
-    img.save(buf, format="PNG")
+    img.save(buf, format="PNG", compress_level=0)
     return buf.getvalue()
 
 
@@ -142,12 +142,13 @@ class CoverArtDiretoZipTest(unittest.TestCase):
 
     def test_capa_acima_do_limite_retorna_none(self):
         img_bytes = _png_minimo(80, 80)
+        self.assertGreater(len(img_bytes), 2000)
         with tempfile.TemporaryDirectory() as td:
             epub_path = Path(td) / "grande.epub"
             with zipfile.ZipFile(epub_path, "w") as zf:
                 zf.writestr("cover.png", img_bytes)
 
-            with mock.patch.object(cover_art, "_LIMITE_CAPA_BYTES", 500):
+            with mock.patch.object(cover_art, "_LIMITE_CAPA_BYTES", 1500):
                 capa = cover_art.extrair_capa_epub(str(epub_path))
 
         self.assertIsNone(capa)
