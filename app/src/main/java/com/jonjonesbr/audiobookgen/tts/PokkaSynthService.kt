@@ -12,8 +12,7 @@ class PokkaSynthService : ServicoDeVozIsolada(
     descartarEmErroInesperado = true,
     textoPadrao = MENSAGEM_ERRO_GENERICO,
 ) {
-    private var model: PokkaNative? = null
-    private var modelPacoteId: String? = null
+    private val gerenciador = GerenciadorModeloPokka(::PokkaNative)
     private var vozLida: Pair<String, FloatArray>? = null
 
     private val binder = object : IPokkaSynthService.Stub() {
@@ -39,29 +38,21 @@ class PokkaSynthService : ServicoDeVozIsolada(
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    override fun temModeloCarregado(): Boolean = model != null
+    override fun temModeloCarregado(): Boolean = gerenciador.temModeloCarregado
 
     override fun liberarModelo() {
-        fecharModelo()
+        gerenciador.liberar()
     }
 
     // Erro sem texto vira a mensagem padrão do Pokka, nunca o nome da exceção.
     override fun textoDoErroInesperado(error: Throwable): String = textoDeErro(error.message, MENSAGEM_ERRO_GENERICO)
 
-    private fun garantirModelo(voiceId: String): Triple<PokkaVozes.Spec, PokkaNative, FloatArray> {
+    private fun garantirModelo(voiceId: String): Triple<PokkaVozes.Spec, PokkaModelo, FloatArray> {
         cancelarAlivio()
         val spec = PokkaVozes.spec(voiceId) ?: throw ErroDeSintese("Voz Pokka desconhecida: $voiceId")
         if (!PokkaModelManager.isProntoParaVoz(this, voiceId)) throw ErroDeSintese("Voz Pokka indisponível")
-        val atual = model
-        // Um modelo na memória por vez: trocar de pacote fecha o anterior antes de abrir o outro.
-        val native = if (atual != null && modelPacoteId == spec.pacoteId) {
-            atual
-        } else {
-            fecharModelo()
-            PokkaNative(PokkaModelManager.pastaDoPacote(this, spec.pacoteId).absolutePath).also {
-                model = it
-                modelPacoteId = spec.pacoteId
-            }
+        val native = gerenciador.obter(spec.pacoteId) {
+            PokkaModelManager.pastaDoPacote(this, spec.pacoteId).absolutePath
         }
         return Triple(spec, native, lerVoz(spec))
     }
@@ -89,12 +80,6 @@ class PokkaSynthService : ServicoDeVozIsolada(
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
         vozLida = spec.voiceId to floats
         return floats
-    }
-
-    private fun fecharModelo() {
-        runCatching { model?.close() }
-        model = null
-        modelPacoteId = null
     }
 
     private companion object {

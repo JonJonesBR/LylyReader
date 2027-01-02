@@ -17,7 +17,10 @@ data class AzureSpeechConfig(
  * Cliente HTTP direto em Kotlin para a API REST do Azure AI Speech (`/cognitiveservices/v1`),
  * usando SSML e MP3 24 kHz 48 kbps mono sem novas dependências.
  */
-class AzureSpeechTtsEngine {
+class AzureSpeechTtsEngine internal constructor(
+    private val endpointOverride: String?
+) {
+    constructor() : this(endpointOverride = null)
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
@@ -111,7 +114,7 @@ class AzureSpeechTtsEngine {
     ): Result<Unit> = try {
         val chave = config.apiKey.trim()
         require(chave.isNotEmpty()) { "azure chave ausente" }
-        val endpoint = endpointParaRegiao(config.region).getOrThrow()
+        val endpoint = endpointOverride ?: endpointParaRegiao(config.region).getOrThrow()
         val vozReal = voiceId.removePrefix(PREFIXO_VOZ)
         val ssml = montarSsml(texto, vozReal, ritmo)
         enviarPedido(endpoint, chave, ssml, outFile)

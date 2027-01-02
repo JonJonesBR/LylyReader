@@ -2,13 +2,13 @@ package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.domain.Paragrafo
 import com.jonjonesbr.audiobookgen.domain.VoiceAssignedSegment
+import com.jonjonesbr.audiobookgen.tts.MotorTts
 import com.jonjonesbr.audiobookgen.util.OracaoGuia
 import com.jonjonesbr.audiobookgen.util.VoiceCatalog
 
 /** Motores que tocam o parágrafo como sequência de orações (pipeline de orações da leitura guiada). */
 internal fun usaPipelineDeOracoes(engine: String): Boolean =
-    engine == "kokoro" || engine == "onnx" || engine == "pocket" ||
-        engine == "phonon" || engine == "moss" || engine == "zonos" || engine == "pokka" || engine == "neutts"
+    MotorTts.deId(engine)?.usaPipelineDeOracoes == true
 
 /**
  * Unidades (texto, voz) que a leitura guiada sintetiza para cada parágrafo: as mesmas de play(), para o preparo do

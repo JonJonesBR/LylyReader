@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Costura entre os dois caminhos de síntese de voz (ONNX on-device vs Edge/Gemini via Python) —
@@ -217,9 +218,15 @@ class PocketTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     }
 }
 
-/** Síntese Phonon 40M local (processo :phonon); leitura guiada e audiobook compartilham o mesmo cache. */
-class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
-    private val engine = PhononTtsEngine(context)
+/** Base compartilhada pelos sintetizadores locais isolados (normalização sem travessões + cache + log). */
+open class SintetizadorLocalIsolado internal constructor(
+    private val context: Context,
+    private val tag: String,
+    private val nomeLog: String,
+    private val idiomaDaVoz: (String) -> String,
+    private val modoAcabamento: () -> AcabamentoAudio.Modo = AcabamentoAudio::modoNaLeitura,
+    private val sintetizarNoMotor: suspend (texto: String, voz: String, arquivo: File) -> Result<File>,
+) : TtsSynthesizer {
     @Volatile private var lastError: String? = null
 
     override fun ultimoErro(): String? = lastError
@@ -227,16 +234,18 @@ class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
     override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
         var synthesisError: String? = null
         // Mesma limpeza do audiobook (travessão no início do parágrafo abre o áudio com um som avulso).
-        val textoNormalizado = withContext(Dispatchers.IO) {
-            val idioma = PhononVozes.spec(voz)?.idioma ?: "pt-BR"
-            val limpo = normalizarViaPython(context, texto, idioma, numerosSoltos = false, semTravessoes = true)
-            if (limpo.isBlank() && texto.any { it.isLetterOrDigit() }) texto else limpo
+        val normalized = withContext(Dispatchers.IO) {
+            val cleaned = normalizarViaPython(
+                context, texto, idiomaDaVoz(voz), numerosSoltos = false, semTravessoes = true
+            )
+            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
         }
-        val acabamento = AcabamentoAudio.modoNaLeitura()
-        val cached = TtsChunkCache.getOrSynthesize(context, voz, ritmo, textoNormalizado, acabamento) { temporary ->
-            engine.synthesize(textoNormalizado, voz, temporary).fold(
+        val cached = TtsChunkCache.getOrSynthesize(
+            context, voz, ritmo, normalized, modoAcabamento()
+        ) { temporary ->
+            sintetizarNoMotor(normalized, voz, temporary).fold(
                 onSuccess = { true },
-                onFailure = { error -> synthesisError = error.message; false }
+                onFailure = { error -> synthesisError = error.message; false },
             )
         }
         return if (cached != null) {
@@ -244,127 +253,58 @@ class PhononTtsSynthesizer(private val context: Context) : TtsSynthesizer {
             cached.absolutePath
         } else {
             lastError = synthesisError ?: "falha ao sintetizar áudio válido"
-            Log.e(TAG, "Phonon synthesis error: $lastError")
+            Log.e(tag, "$nomeLog synthesis error: $lastError")
             null
         }
     }
-
-    private companion object {
-        const val TAG = "PhononTtsSynthesizer"
-    }
 }
+
+/** Síntese Phonon 40M local (processo :phonon); leitura guiada e audiobook compartilham o mesmo cache. */
+class PhononTtsSynthesizer(context: Context) : SintetizadorLocalIsolado(
+    context = context,
+    tag = "PhononTtsSynthesizer",
+    nomeLog = "Phonon",
+    idiomaDaVoz = { voz -> PhononVozes.spec(voz)?.idioma ?: "pt-BR" },
+    sintetizarNoMotor = PhononTtsEngine(context)::synthesize,
+)
 
 /** Síntese MOSS Nano PT-BR no processo isolado :moss. */
-class MossTtsSynthesizer(private val context: Context) : TtsSynthesizer {
-    private val engine = MossTtsEngine(context)
-    @Volatile private var lastError: String? = null
-
-    override fun ultimoErro(): String? = lastError
-
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        var synthesisError: String? = null
-        val normalized = withContext(Dispatchers.IO) {
-            val cleaned = normalizarViaPython(context, texto, "pt-BR", numerosSoltos = false, semTravessoes = true)
-            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
-        }
-        val cached = TtsChunkCache.getOrSynthesize(
-            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
-        ) { temporary ->
-            engine.synthesize(normalized, voz, temporary).fold(
-                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
-            )
-        }
-        if (cached != null) { lastError = null; return cached.absolutePath }
-        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
-        Log.e("MossTtsSynthesizer", "MOSS synthesis error: $lastError")
-        return null
-    }
-}
+class MossTtsSynthesizer(context: Context) : SintetizadorLocalIsolado(
+    context = context,
+    tag = "MossTtsSynthesizer",
+    nomeLog = "MOSS",
+    idiomaDaVoz = { "pt-BR" },
+    sintetizarNoMotor = MossTtsEngine(context)::synthesize,
+)
 
 /** Síntese ZONOS3-Mini no processo isolado :zonos. Mesmo caminho do MOSS: números ficam com o motor. */
-class ZonosTtsSynthesizer(private val context: Context) : TtsSynthesizer {
-    private val engine = ZonosTtsEngine(context)
-    @Volatile private var lastError: String? = null
-
-    override fun ultimoErro(): String? = lastError
-
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        var synthesisError: String? = null
-        val normalized = withContext(Dispatchers.IO) {
-            val lang = ZonosVozes.spec(voz)?.locale ?: "pt-BR"
-            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
-            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
-        }
-        val cached = TtsChunkCache.getOrSynthesize(
-            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
-        ) { temporary ->
-            engine.synthesize(normalized, voz, temporary).fold(
-                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
-            )
-        }
-        if (cached != null) { lastError = null; return cached.absolutePath }
-        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
-        Log.e("ZonosTtsSynthesizer", "ZONOS3-Mini synthesis error: $lastError")
-        return null
-    }
-}
+class ZonosTtsSynthesizer(context: Context) : SintetizadorLocalIsolado(
+    context = context,
+    tag = "ZonosTtsSynthesizer",
+    nomeLog = "ZONOS3-Mini",
+    idiomaDaVoz = { voz -> ZonosVozes.spec(voz)?.locale ?: "pt-BR" },
+    sintetizarNoMotor = ZonosTtsEngine(context)::synthesize,
+)
 
 /** Síntese Pokka no processo isolado :pokka. Mesmo caminho do ZONOS3: números ficam com o motor. */
-class PokkaTtsSynthesizer(private val context: Context) : TtsSynthesizer {
-    private val engine = PokkaTtsEngine(context)
-    @Volatile private var lastError: String? = null
-
-    override fun ultimoErro(): String? = lastError
-
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        var synthesisError: String? = null
-        val normalized = withContext(Dispatchers.IO) {
-            val lang = PokkaVozes.spec(voz)?.locale ?: "pt-BR"
-            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
-            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
-        }
-        val cached = TtsChunkCache.getOrSynthesize(
-            context, voz, ritmo, normalized, AcabamentoAudio.modoNaLeitura()
-        ) { temporary ->
-            engine.synthesize(normalized, voz, temporary).fold(
-                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
-            )
-        }
-        if (cached != null) { lastError = null; return cached.absolutePath }
-        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
-        Log.e("PokkaTtsSynthesizer", "Pokka synthesis error: $lastError")
-        return null
-    }
-}
+class PokkaTtsSynthesizer(context: Context) : SintetizadorLocalIsolado(
+    context = context,
+    tag = "PokkaTtsSynthesizer",
+    nomeLog = "Pokka",
+    idiomaDaVoz = { voz -> PokkaVozes.spec(voz)?.locale ?: "pt-BR" },
+    sintetizarNoMotor = PokkaTtsEngine(context)::synthesize,
+)
 
 /** Síntese NeuTTS Mini 1 no processo isolado `:neutts`, preservando tempos palavra a palavra. */
-class NeuTtsTtsSynthesizer(private val context: Context) : TtsSynthesizer {
-    private val engine = NeuTtsTtsEngine(context)
-    @Volatile private var lastError: String? = null
-
-    override fun ultimoErro(): String? = lastError
-
-    override suspend fun synthesize(texto: String, voz: String, ritmo: Int): String? {
-        var synthesisError: String? = null
-        val normalized = withContext(Dispatchers.IO) {
-            val lang = NeuTtsVozes.spec(voz)?.languageTag ?: "pt-BR"
-            val cleaned = normalizarViaPython(context, texto, lang, numerosSoltos = false, semTravessoes = true)
-            if (cleaned.isBlank() && texto.any { it.isLetterOrDigit() }) texto else cleaned
-        }
-        // Usa só equalização de volume (sem aparar bordas) para manter os tempos palavra a palavra exatos.
-        val cached = TtsChunkCache.getOrSynthesize(
-            context, voz, ritmo, normalized, AcabamentoAudio.Modo.VOLUME
-        ) { temporary ->
-            engine.synthesize(normalized, voz, temporary).fold(
-                onSuccess = { true }, onFailure = { error -> synthesisError = error.message; false }
-            )
-        }
-        if (cached != null) { lastError = null; return cached.absolutePath }
-        lastError = synthesisError ?: "falha ao sintetizar áudio válido"
-        Log.e("NeuTtsTtsSynthesizer", "NeuTTS synthesis error: $lastError")
-        return null
-    }
-}
+class NeuTtsTtsSynthesizer(context: Context) : SintetizadorLocalIsolado(
+    context = context,
+    tag = "NeuTtsTtsSynthesizer",
+    nomeLog = "NeuTTS",
+    idiomaDaVoz = { voz -> NeuTtsVozes.spec(voz)?.languageTag ?: "pt-BR" },
+    // Usa só equalização de volume (sem aparar bordas) para manter os tempos palavra a palavra exatos.
+    modoAcabamento = { AcabamentoAudio.Modo.VOLUME },
+    sintetizarNoMotor = NeuTtsTtsEngine(context)::synthesize,
+)
 
 /**
  * Normaliza para fala: prosa simples passa por [NormalizacaoRapida] (sem acordar o Python);

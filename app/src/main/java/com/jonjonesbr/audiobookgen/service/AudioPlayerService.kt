@@ -1,29 +1,22 @@
 package com.jonjonesbr.audiobookgen.service
 
 import com.jonjonesbr.audiobookgen.data.AppPrefs
-import com.jonjonesbr.audiobookgen.data.BibliotecaStore
-import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.data.StatsStore
-import com.jonjonesbr.audiobookgen.domain.ContadorDeEscuta
 import com.jonjonesbr.audiobookgen.domain.CapituloAudio
 import com.jonjonesbr.audiobookgen.domain.EsperaPrimeiroReady
 import com.jonjonesbr.audiobookgen.domain.PlayerState
-import com.jonjonesbr.audiobookgen.domain.TextosDeNotificacao
 import com.jonjonesbr.audiobookgen.domain.ehPlayPauseExterno
 import com.jonjonesbr.audiobookgen.domain.reconciliarIsPlaying
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
 import com.jonjonesbr.audiobookgen.ui.PlayerWidget
 import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
-import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
-import com.jonjonesbr.audiobookgen.util.calcularRecuoAutoRewind
 import com.jonjonesbr.audiobookgen.util.capituloAnteriorMs
 import com.jonjonesbr.audiobookgen.util.proximoCapituloMs
 import android.content.Intent
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
-import android.os.FileObserver
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
@@ -47,15 +40,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import java.io.File
 
@@ -79,32 +69,6 @@ import java.io.File
 // callbacks de biblioteca, bookkeeping de domínio) — fragmentar mais não ajudaria a leitura.
 // Já estava suprimido antes da migração (baseline tinha essa chave p/ "AudioPlayerService : Service";
 // mudou de superclasse, a chave não casa mais).
-internal enum class AcaoWidgetResolvida {
-    EXECUTAR_NA_FAIXA_ATUAL,
-    RETOMAR_CAMINHO_DO_INTENT,
-    ENCERRAR_SEM_FAIXA
-}
-
-internal const val TICK_INTERVAL_PLAYER_MS = 500L
-internal const val TICK_INTERVAL_PLAYER_BG_MS = 5_000L
-internal const val MAX_DELTA_ESCUTA_MS = 10_000L
-
-internal fun intervaloTickPlayerMs(appVisivel: Boolean, monitorado: Boolean = true): Long =
-    if (!monitorado || appVisivel) TICK_INTERVAL_PLAYER_MS else TICK_INTERVAL_PLAYER_BG_MS
-
-internal fun calcularDeltaEscutaMs(agoraMonoMs: Long, anteriorMonoMs: Long): Long =
-    (agoraMonoMs - anteriorMonoMs).coerceIn(0L, MAX_DELTA_ESCUTA_MS)
-
-internal fun resolverAcaoWidget(
-    temFaixaAtiva: Boolean,
-    caminhoExtra: String?,
-    caminhoValido: (String) -> Boolean
-): AcaoWidgetResolvida = when {
-    temFaixaAtiva -> AcaoWidgetResolvida.EXECUTAR_NA_FAIXA_ATUAL
-    !caminhoExtra.isNullOrBlank() && caminhoValido(caminhoExtra) -> AcaoWidgetResolvida.RETOMAR_CAMINHO_DO_INTENT
-    else -> AcaoWidgetResolvida.ENCERRAR_SEM_FAIXA
-}
-
 @Suppress("TooManyFunctions")
 @OptIn(UnstableApi::class)
 class AudioPlayerService : MediaLibraryService() {
@@ -135,7 +99,6 @@ class AudioPlayerService : MediaLibraryService() {
         private const val VOLUME_DUCK = 0.2f
         /** Sem marcas de capítulo, recuar/avançar pula 15s (T4.4). */
         private const val PULO_SEM_CAPITULO_MS = 15_000
-        private const val INTERVALO_SALVAR_PROGRESSO_MS = 5_000
     }
 
     inner class AudioBinder : Binder() {
@@ -151,9 +114,6 @@ class AudioPlayerService : MediaLibraryService() {
     private val persistenciaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tickJob: Job? = null
     private var prontoJob: Job? = null
-    private var autorJob: Job? = null
-    private var ultimoPausadoEmMs: Pair<String, Long>? = null
-    private var fileObserver: FileObserver? = null
     private var arrastandoSeek = false
     private var concluido = false
     private val esperaReady = EsperaPrimeiroReady()
@@ -164,13 +124,7 @@ class AudioPlayerService : MediaLibraryService() {
     // Posição pedida por iniciar(…, posicaoInicialMs) e o caminho dela: aoFicarPronto() a usa no lugar da posição salva
     // (só para esse caminho, e uma vez).
     private var posicaoPedida: Pair<String, Long>? = null
-    private var ultimoSalvarProgressoMs = 0L
-    private val contadorDeEscuta = ContadorDeEscuta { appPrefs.registroDeEstatisticas }
     private var capitulosAtual: List<CapituloAudio> = emptyList()
-    // Último estado enviado ao widget pelo tick: só redesenha quando tocando ou o nome mudam
-    // (antes era a cada 500ms, mesmo sem mudança, gastando bateria).
-    private var ultimoWidgetTocando: Boolean? = null
-    private var ultimoWidgetNome: String? = null
 
     private var estavaTocandoAntesDoFoco = false
 
@@ -185,22 +139,26 @@ class AudioPlayerService : MediaLibraryService() {
 
     private val appPrefs by lazy { AppPrefs(applicationContext) }
     private val biblioteca by lazy { AudioPlayerBiblioteca(applicationContext, appPrefs, serviceScope) }
-
     private val ultimoAudiobook by lazy { UltimoAudiobookTocado(this, appPrefs, biblioteca::caminhoAceitoParaTocar) }
+    private val progresso by lazy { RastreadorDeProgressoAudio(applicationContext, appPrefs, persistenciaScope) }
+    private val monitorArquivo by lazy { MonitorDeArquivoAudiobook(serviceScope, ::fecharPlayer) }
+    private val autorCache: CacheAutorNotificacao by lazy {
+        CacheAutorNotificacao(
+            context = applicationContext,
+            scope = serviceScope,
+            caminhoAtual = { _state.value.caminho },
+            aoAtualizarAutor = { playerNotificationManager.atualizarNotificacao() },
+        )
+    }
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> get() = _state.asStateFlow()
 
-    // Autor do livro e artista da etiqueta, guardados por caminho: o texto da notificação é montado no tick e no
-    // listener, e não pode ir ao disco ou ao player a cada vez. Só a faixa atual importa (o par traz o caminho).
-    @Volatile private var autorDoLivroCache: Pair<String, String?>? = null
-    @Volatile private var artistaDaEtiqueta: Pair<String, String?>? = null
-
-    private val playerNotificationManager by lazy {
+    private val playerNotificationManager: PlayerNotificationManager by lazy {
         PlayerNotificationManager(
             context = applicationContext,
             obterEstado = { _state.value },
-            obterAutor = { autorParaNotificacao() },
+            obterAutor = { autorCache.autorParaNotificacao() },
             mediaSession = mediaLibrarySession,
             onStartForeground = { notif ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -278,40 +236,6 @@ class AudioPlayerService : MediaLibraryService() {
         override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle) = false
     }
 
-    /**
-     * Autor do livro vinculado ao MP3 [caminho] (ver [LinkedBookStore]), calculado uma vez por faixa. Null se o MP3
-     * não é de um livro da biblioteca ou o autor está vazio. O runCatching cobre o canonicalPath, que pode lançar
-     * IOException.
-     */
-    private fun autorDoLivro(caminho: String): String? {
-        autorDoLivroCache?.takeIf { it.first == caminho }?.let { return it.second }
-        autorDoLivroCache = caminho to null
-        autorJob?.cancel()
-        autorJob = serviceScope.launch {
-            val autor = withContext(Dispatchers.IO) {
-                runCatching {
-                    LinkedBookStore.textoVinculado(applicationContext, caminho)
-                        ?.let { BibliotecaStore.autorPorCaminho(applicationContext, it) }
-                }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-            }
-            if (autorDoLivroCache?.first == caminho) {
-                autorDoLivroCache = caminho to autor
-                if (_state.value.caminho == caminho && autor != null) {
-                    playerNotificationManager.atualizarNotificacao()
-                }
-            }
-        }
-        return null
-    }
-
-    /** Autor mostrado na notificação da faixa atual (livro vinculado, senão a etiqueta do MP3). Null sem faixa. */
-    private fun autorParaNotificacao(): String? {
-        val caminho = _state.value.caminho
-        if (caminho.isBlank()) return null
-        val etiqueta = artistaDaEtiqueta?.takeIf { it.first == caminho }?.second
-        return TextosDeNotificacao.autorNoPlayer(autorDoLivro(caminho), etiqueta)
-    }
-
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val caminho = mediaItem?.mediaId ?: return
@@ -333,7 +257,8 @@ class AudioPlayerService : MediaLibraryService() {
         // clearMediaItems, que dispara este evento, e a notificação seria recriada depois de fechada.
         // O próximo refresh já pega o valor.
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-            artistaDaEtiqueta = (exoPlayer.currentMediaItem?.mediaId ?: return) to mediaMetadata.artist?.toString()
+            val mediaId = exoPlayer.currentMediaItem?.mediaId ?: return
+            autorCache.registrarArtistaDaEtiqueta(mediaId, mediaMetadata.artist?.toString())
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -524,7 +449,7 @@ class AudioPlayerService : MediaLibraryService() {
         salvarProgresso()
         if (exoPlayer.isPlaying) marcarPausa()
         tickJob?.cancel()
-        fileObserver?.stopWatching()
+        monitorArquivo.parar()
         audioFocusController.abandonar()
         mediaLibrarySession.release()
         agudos.liberar()
@@ -596,8 +521,8 @@ class AudioPlayerService : MediaLibraryService() {
 
     /** Item do audiobook. Relê o livro.json a cada pedido: o autor pode ter sido editado na biblioteca. */
     private fun montarItem(caminho: String, nome: String): MediaItem {
-        autorDoLivroCache = null
-        return itemDeAudiobook(caminho, nome, biblioteca.uriPara(caminho), autorDoLivro(caminho))
+        autorCache.limpar(invalidarCacheLivro = true)
+        return itemDeAudiobook(caminho, nome, biblioteca.uriPara(caminho), autorCache.autorDoLivro(caminho))
     }
 
     /** Encerra o serviço iniciado só para um botão que não tinha o que tocar, sem deixar notificação. */
@@ -719,7 +644,7 @@ class AudioPlayerService : MediaLibraryService() {
         _state.value = PlayerState()
         PlayerStateHolder.update(PlayerState())
         // Envio fora do tick: zera o cache para o próximo tick não achar que o widget já está certo.
-        ultimoWidgetNome = null
+        progresso.invalidarCacheWidget()
         PlayerWidget.atualizarWidget(applicationContext)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -734,9 +659,8 @@ class AudioPlayerService : MediaLibraryService() {
     private fun prepararNovoItem(caminho: String, nome: String) {
         tickJob?.cancel()
         prontoJob?.cancel()
-        autorJob?.cancel()
-        fileObserver?.stopWatching()
-        fileObserver = null
+        autorCache.limpar()
+        monitorArquivo.parar()
         concluido = false
         esperaReady.comecar()
         caminhoPreparado = caminho
@@ -745,8 +669,7 @@ class AudioPlayerService : MediaLibraryService() {
         // capítulos do livro ANTERIOR (skip de capítulo saltava pra marca errada) e continuava
         // somando minutos ouvidos do livro anterior nas estatísticas do novo.
         capitulosAtual = emptyList()
-        contadorDeEscuta.zerar()
-        ultimoSalvarProgressoMs = 0L
+        progresso.aoTrocarFaixa()
         _state.value = PlayerState(isVisible = true, trackName = nome, caminho = caminho, speed = _state.value.speed)
     }
 
@@ -818,7 +741,7 @@ class AudioPlayerService : MediaLibraryService() {
             }
             if (_state.value.caminho != caminho) return@launch
             capitulosAtual = dados.capitulos
-            ultimoPausadoEmMs = caminho to dados.pausadoEmMs
+            progresso.registrarPausadoEm(caminho, dados.pausadoEmMs)
             aplicarTimbre(dados.timbre)
             // Posição pedida pela UI vale só para o caminho pedido e uma vez; sem ela, a retomada salva de sempre.
             val pedida = posicaoPedida?.takeIf { it.first == caminho }?.second
@@ -827,7 +750,7 @@ class AudioPlayerService : MediaLibraryService() {
                 pedida.coerceIn(0L, duracaoInt.coerceAtLeast(0).toLong()).toInt()
             } else {
                 com.jonjonesbr.audiobookgen.util.posicaoDeRetomada(
-                    dados.savedProgress?.positionMs, duracaoInt, recuoAutoRewindPara(caminho)
+                    dados.savedProgress?.positionMs, duracaoInt, progresso.recuoAutoRewindPara(caminho)
                 )
             }
             if (posInicial > 0) exoPlayer.seekTo(posInicial.toLong())
@@ -848,7 +771,7 @@ class AudioPlayerService : MediaLibraryService() {
             PlayerStateHolder.update(_state.value)
             // Troca de livro sem pausar: playWhenReady não muda, então o onPlayWhenReadyChanged não grava o livro novo.
             if (exoPlayer.playWhenReady) ultimoAudiobook.gravar(_state.value.caminho, _state.value.trackName)
-            monitorarArquivo(caminho)
+            monitorArquivo.monitorar(caminho)
             playerNotificationManager.iniciarForeground()
             iniciarTick()
         }
@@ -866,7 +789,7 @@ class AudioPlayerService : MediaLibraryService() {
         _state.update { it.copy(isPlaying = false, currentPosition = 0) }
         PlayerStateHolder.update(_state.value)
         // Envio fora do tick: zera o cache para o próximo tick não achar que o widget já está certo.
-        ultimoWidgetNome = null
+        progresso.invalidarCacheWidget()
         PlayerWidget.atualizarWidget(applicationContext)
         playerNotificationManager.atualizarNotificacao()
         tickJob?.cancel()
@@ -881,36 +804,24 @@ class AudioPlayerService : MediaLibraryService() {
     /** Salva a posição atual para retomada futura (ignora se a faixa já foi concluída). */
     private fun salvarProgresso() {
         if (concluido) return
-        val caminho = _state.value.caminho
-        if (caminho.isBlank()) return
         val dur = if (exoPlayer.duration > 0) exoPlayer.duration.toInt() else _state.value.duration
         val pos = try { exoPlayer.currentPosition.toInt() } catch (_: Exception) { _state.value.currentPosition }
-        persistenciaScope.launch { PlaybackProgressStore.save(applicationContext, caminho, pos, dur) }
+        progresso.salvarProgresso(_state.value.caminho, pos, dur)
     }
 
     /** Registra o instante da pausa (base para o cálculo de auto-rewind no próximo resume). */
     private fun marcarPausa() {
         if (concluido) return
-        val caminho = _state.value.caminho
-        if (caminho.isBlank()) return
-        ultimoPausadoEmMs = caminho to System.currentTimeMillis()
-        persistenciaScope.launch { PlaybackProgressStore.markPaused(applicationContext, caminho) }
+        progresso.marcarPausa(_state.value.caminho)
     }
 
     /** Recua a posição atual conforme o tempo pausado, se o auto-rewind estiver ativo. */
     private fun aplicarAutoRewindNoResume() {
-        val recuo = recuoAutoRewindPara(_state.value.caminho)
+        val recuo = progresso.recuoAutoRewindPara(_state.value.caminho)
         if (recuo <= 0) return
         val nova = (exoPlayer.currentPosition - recuo).coerceAtLeast(0)
         exoPlayer.seekTo(nova)
         _state.update { it.copy(currentPosition = nova.toInt()) }
-    }
-
-    /** Recuo (ms) do auto-rewind para [caminho], com base no tempo desde a última pausa registrada. */
-    private fun recuoAutoRewindPara(caminho: String): Int {
-        val pausadoEm = ultimoPausadoEmMs?.takeIf { it.first == caminho }?.second ?: 0L
-        if (pausadoEm <= 0L) return 0
-        return calcularRecuoAutoRewind(appPrefs.autoRewindMode, System.currentTimeMillis() - pausadoEm)
     }
 
     private fun pararInterno() {
@@ -918,9 +829,8 @@ class AudioPlayerService : MediaLibraryService() {
         if (exoPlayer.isPlaying) marcarPausa()
         tickJob?.cancel()
         prontoJob?.cancel()
-        autorJob?.cancel()
-        fileObserver?.stopWatching()
-        fileObserver = null
+        autorCache.limpar()
+        monitorArquivo.parar()
         try {
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
@@ -940,7 +850,7 @@ class AudioPlayerService : MediaLibraryService() {
         tickJob = serviceScope.launch {
             var ultimoTickMonoMs = SystemClock.elapsedRealtime()
             while (isActive) {
-                esperarProximoTick()
+                esperarProximoTickPlayer()
                 val agoraMonoMs = SystemClock.elapsedRealtime()
                 val deltaMs = calcularDeltaEscutaMs(agoraMonoMs, ultimoTickMonoMs)
                 ultimoTickMonoMs = agoraMonoMs
@@ -958,52 +868,15 @@ class AudioPlayerService : MediaLibraryService() {
                     val updated = _state.value.copy(currentPosition = exoPlayer.currentPosition.toInt())
                     _state.value = updated
                     PlayerStateHolder.update(updated)
-                    if (updated.isPlaying != ultimoWidgetTocando || updated.trackName != ultimoWidgetNome) {
-                        ultimoWidgetTocando = updated.isPlaying
-                        ultimoWidgetNome = updated.trackName
-                        PlayerWidget.atualizarWidget(applicationContext)
+                    progresso.atualizarWidgetSeMudou(updated)
+                    if (!concluido) {
+                        val dur = if (exoPlayer.duration > 0) exoPlayer.duration.toInt() else updated.duration
+                        progresso.salvarProgressoSeDevido(updated.caminho, updated.currentPosition, dur)
                     }
-                    val agora = System.currentTimeMillis()
-                    if (agora - ultimoSalvarProgressoMs >= INTERVALO_SALVAR_PROGRESSO_MS) {
-                        salvarProgresso()
-                        ultimoSalvarProgressoMs = agora
-                    }
-                    if (exoPlayer.isPlaying) registrarTickDeEscuta(deltaMs)
+                    if (exoPlayer.isPlaying) progresso.registrarTickDeEscuta(deltaMs)
                 }
             }
         }
-    }
-
-    private suspend fun esperarProximoTick() {
-        val monitorado = VisibilidadeDoApp.monitorado
-        val visivel = VisibilidadeDoApp.appVisivel
-        val intervalo = intervaloTickPlayerMs(visivel, monitorado)
-        if (!monitorado || visivel) {
-            delay(intervalo)
-        } else {
-            // Em segundo plano acorda a cada 5 s, mas retoma 500 ms assim que uma tela volta.
-            withTimeoutOrNull(intervalo) { VisibilidadeDoApp.visivel.first { it } }
-        }
-    }
-
-    /** Acumula tempo realmente tocando (tick/interação) e credita minuto inteiro nas estatísticas. */
-    private fun registrarTickDeEscuta(deltaMs: Long) {
-        val minutos = contadorDeEscuta.somar(deltaMs)
-        if (minutos > 0) persistenciaScope.launch { StatsStore.registrarMinutosOuvidos(applicationContext, minutos) }
-    }
-
-    private fun monitorarArquivo(caminho: String) {
-        if (caminho.startsWith("content://")) return
-        val arquivo = File(caminho)
-        val dir     = arquivo.parentFile?.absolutePath ?: return
-        fileObserver = object : FileObserver(dir, DELETE or MOVED_FROM) {
-            override fun onEvent(event: Int, path: String?) {
-                if (path == arquivo.name) {
-                    serviceScope.launch { fecharPlayer() }
-                }
-            }
-        }
-        fileObserver?.startWatching()
     }
 
 }

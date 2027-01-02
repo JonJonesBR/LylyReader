@@ -3,19 +3,15 @@ package com.jonjonesbr.audiobookgen.util
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.jonjonesbr.audiobookgen.tts.MotorTts
 
 /**
  * Checagem de conectividade usada ANTES de iniciar operações que dependem de motores
- * TTS online (Edge/Gemini/OpenRouter). Os motores "android" (TTS do dispositivo) e
- * "onnx" (Supertonic) sintetizam offline e não devem ser bloqueados por esta checagem.
+ * TTS online (Edge/Gemini/Azure/OpenAI/ElevenLabs). Motores offline não são bloqueados.
  */
 object NetworkStatus {
 
-    private val OFFLINE_ENGINES = setOf(
-        "android", "onnx", "kokoro", "pocket", "phonon", "moss", "neutts", "zonos", "pokka"
-    )
-
-    fun engineRequiresNetwork(engine: String): Boolean = engine !in OFFLINE_ENGINES
+    fun engineRequiresNetwork(engine: String): Boolean = MotorTts.deId(engine)?.exigeRede ?: true
 
     /** True quando a rede ativa é Wi-Fi. Indeterminado (sem ConnectivityManager) = true,
      * para não assustar o usuário com aviso desnecessário. */

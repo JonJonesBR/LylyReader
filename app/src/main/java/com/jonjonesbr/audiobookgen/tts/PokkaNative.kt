@@ -14,7 +14,7 @@ import java.io.File
  *
  * @param pasta pasta do pacote (config.json, model.safetensors, tokenizer e assets de inglês).
  */
-internal class PokkaNative(pasta: String) : AutoCloseable {
+internal class PokkaNative(pasta: String) : PokkaModelo {
     private var motor: Pointer? = criarMotor(pasta)
 
     /**
@@ -39,7 +39,7 @@ internal class PokkaNative(pasta: String) : AutoCloseable {
      * Sintetiza e grava o WAV mono diretamente do buffer nativo em blocos, evitando alocar o
      * FloatArray completo na heap da JVM. Devolve `false` se o motor não gerou áudio.
      */
-    fun sintetizarParaWav(
+    override fun sintetizarParaWav(
         texto: String,
         idioma: String,
         variedade: String?,

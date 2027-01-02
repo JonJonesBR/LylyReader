@@ -187,7 +187,7 @@ class GuidedPlayerManager(
         antecipacao.limpar()
         prefetchParagrafos.cancelarELimpar()
         perfil.registrarVozEscolhida(vozId, motor, caminhoArquivo)
-        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerKokoroSeConfigurado()
+        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerVozLocalSeConfigurado()
     }
 
     /**
@@ -199,7 +199,7 @@ class GuidedPlayerManager(
         prefetchParagrafos.cancelarELimpar()
         perfil.recarregarPerfilDoLivro(caminhoArquivo)
         diagnostico.conferirConfig()
-        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerKokoroSeConfigurado()
+        if (!_state.value.isPlaying && !_state.value.isLoading) preAquecerVozLocalSeConfigurado()
     }
 
     /** Voz/motor efetivos para a síntese: perfil do livro, com fallback nas prefs globais. */
@@ -589,7 +589,7 @@ class GuidedPlayerManager(
 
     init {
         player.iniciarMotor()
-        preAquecerKokoroSeConfigurado()
+        preAquecerVozLocalSeConfigurado()
         // Espelha o estado deste manager (quando ativo) para o bridge, alimentando os
         // indicadores in-app fora da ReaderActivity. index == -1 → null (esconde o indicador).
         coroutineScope.launch {
@@ -615,12 +615,12 @@ class GuidedPlayerManager(
 
     private var preAquecimentoJob: Job? = null
 
-    /** Dispara o pré-aquecimento do motor offline configurado (ver [preAquecerKokoro]). */
-    private fun preAquecerKokoroSeConfigurado() {
+    /** Dispara o pré-aquecimento do motor offline configurado (ver [preAquecerVozLocal]). */
+    private fun preAquecerVozLocalSeConfigurado() {
         preAquecimentoJob?.cancel()
         preAquecimentoJob = coroutineScope.launch {
             val (voz, motor) = vozEMotorAtuais()
-            preAquecerKokoro(context, voz, motor)
+            preAquecerVozLocal(context, voz, motor)
         }
     }
 

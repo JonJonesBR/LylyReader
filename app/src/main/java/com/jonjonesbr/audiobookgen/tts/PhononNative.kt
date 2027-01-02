@@ -16,7 +16,7 @@ import com.sun.jna.Structure
  * @param modelDir pasta de checkpoint (config.json, tokenizer.json, pesos e vozes).
  * @param lang normalização do texto: "pt", "en", "es" ou "none".
  */
-internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
+internal class PhononNative(modelDir: String, lang: String) : PhononModelo {
     private var handle: Pointer? = criarModelo(modelDir, lang)
 
     private var onAudio: (FloatArray, Int) -> Boolean = { _, _ -> true }
@@ -45,11 +45,11 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
 
     /** Vozes que este checkpoint traz, ordenadas. */
     val voices: List<String>
-        get() = names(lib.ptts_voices(open()))
+        get() = names(lib.ptts_voices(handleAberto))
 
     /** Idiomas para os quais o modelo foi treinado. */
     val languages: List<String>
-        get() = names(lib.ptts_languages(open()))
+        get() = names(lib.ptts_languages(handleAberto))
 
     private fun names(block: Pointer): List<String> {
         val names = mutableListOf<String>()
@@ -63,19 +63,23 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
     }
 
     /** Fala com a voz [name] (um de [voices]) a partir de agora. */
-    fun setVoice(name: String) = check(lib.ptts_set_voice(open(), name))
+    override fun setVoice(name: String) = check(lib.ptts_set_voice(handleAberto, name))
 
     /** Normaliza o texto como [lang] a partir da próxima síntese, sem recarregar o modelo. */
-    fun setLanguage(lang: String) = check(lib.ptts_set_language(open(), lang))
+    override fun setLanguage(lang: String) = check(lib.ptts_set_language(handleAberto, lang))
 
     /**
      * Amostragem com [temperature] a partir de agora: valor maior varia mais, 0 tira a aleatoriedade.
      * O padrão é o do modelo. Lança para temperatura negativa ou infinita.
      */
-    fun setTemperature(temperature: Float) = check(lib.ptts_set_temperature(open(), temperature))
+    fun setTemperature(temperature: Float) = check(lib.ptts_set_temperature(handleAberto, temperature))
 
     /** Semente da amostragem a partir de agora, até ser trocada: a mesma semente dá o mesmo áudio. */
-    fun setSeed(seed: Long) = lib.ptts_set_seed(open(), seed)
+    override fun setSeed(seed: Long) = lib.ptts_set_seed(handleAberto, seed)
+
+    override fun sintetizar(text: String, onAudio: (FloatArray, Int) -> Boolean) {
+        speak(text, onAudio)
+    }
 
     /**
      * Fala [text], entregando a [onAudio] cada pedaço de áudio assim que é gerado: floats mono de 24 kHz
@@ -86,7 +90,7 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
         this.onAudio = onAudio
         thrown = null
         val out = Result()
-        val ok = lib.ptts_speak(open(), text, onFrame, null, out)
+        val ok = lib.ptts_speak(handleAberto, text, onFrame, null, out)
         thrown?.let {
             thrown = null
             throw it
@@ -100,7 +104,8 @@ internal class PhononNative(modelDir: String, lang: String) : AutoCloseable {
         handle = null
     }
 
-    private fun open() = handle ?: error("PhononNative está fechado")
+    private val handleAberto: Pointer
+        get() = handle ?: error("PhononNative está fechado")
 
     private fun check(ok: Byte) {
         if (ok.toInt() == 0) throw IllegalStateException(lib.ptts_last_error(handle))
