@@ -212,7 +212,7 @@ class PreparoDeCapituloConcorrenciaTest {
     }
 
     @Test
-    fun `preAquecerKokoro ignora silenciosamente motores sem modelo baixado e motores online`() = runTest {
+    fun `preAquecerVozLocal ignora silenciosamente motores sem modelo baixado e motores online`() = runTest {
         val pares = listOf(
             "kokoro-pf-dora" to "kokoro",
             "tinyvoca-pt-maria" to "kokoro",
@@ -227,7 +227,7 @@ class PreparoDeCapituloConcorrenciaTest {
             "pt-BR-ThalitaMultilingualNeural" to "edge",
         )
         for ((voz, motor) in pares) {
-            preAquecerKokoro(context, voz, motor)
+            preAquecerVozLocal(context, voz, motor)
         }
     }
 

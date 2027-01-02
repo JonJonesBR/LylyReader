@@ -47,7 +47,7 @@ private const val TAG = "GuidedPlayerManager"
  * normalmente e reporta o erro de verdade, se houver.
  */
 @Suppress("TooGenericExceptionCaught")
-internal suspend fun preAquecerKokoro(context: Context, voz: String, motor: String) {
+internal suspend fun preAquecerVozLocal(context: Context, voz: String, motor: String) {
     if (PythonEngineUseCase.conversaoAtiva()) return
     val motorEfetivo = VoiceCatalog.effectiveEngine(voz, motor)
     val acao = resolverAcaoDePreAquecimento(context, voz, motorEfetivo) ?: return

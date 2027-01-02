@@ -101,17 +101,26 @@ class AzureSpeechTtsEngine {
     }
 
     /** Sintetiza [texto] com a voz [voiceId], gravando o MP3 retornado em [outFile]. */
-    @Suppress("TooGenericExceptionCaught")
     fun synthesizeSync(
         texto: String,
         voiceId: String,
         config: AzureSpeechConfig,
         ritmo: Int,
         outFile: File
+    ): Result<Unit> = synthesizeComEndpoint(texto, voiceId, config, ritmo, outFile, endpointOverride = null)
+
+    @Suppress("TooGenericExceptionCaught")
+    internal fun synthesizeComEndpoint(
+        texto: String,
+        voiceId: String,
+        config: AzureSpeechConfig,
+        ritmo: Int,
+        outFile: File,
+        endpointOverride: String?
     ): Result<Unit> = try {
         val chave = config.apiKey.trim()
         require(chave.isNotEmpty()) { "azure chave ausente" }
-        val endpoint = endpointParaRegiao(config.region).getOrThrow()
+        val endpoint = endpointOverride ?: endpointParaRegiao(config.region).getOrThrow()
         val vozReal = voiceId.removePrefix(PREFIXO_VOZ)
         val ssml = montarSsml(texto, vozReal, ritmo)
         enviarPedido(endpoint, chave, ssml, outFile)

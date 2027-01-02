@@ -10,11 +10,7 @@ class PhononSynthService : ServicoDeVozIsolada(
     descartarEmErroInesperado = true,
     textoPadrao = MENSAGEM_ERRO_GENERICO,
 ) {
-    // Um modelo carregado por vez, de um pacote. Voz e idioma atuais evitam reconfigurar a cada síntese.
-    private var modelo: PhononNative? = null
-    private var pacoteAtual: String? = null
-    private var idiomaAtual: String? = null
-    private var vozAtual: String? = null
+    private val gerenciador = GerenciadorModeloPhonon(::PhononNative)
 
     private val binder = object : IPhononSynthService.Stub() {
         override fun synthesize(
@@ -38,26 +34,22 @@ class PhononSynthService : ServicoDeVozIsolada(
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    override fun temModeloCarregado(): Boolean = modelo != null
+    override fun temModeloCarregado(): Boolean = gerenciador.temModeloCarregado
 
     override fun liberarModelo() {
-        runCatching { modelo?.close() }
-        modelo = null
-        pacoteAtual = null
-        idiomaAtual = null
-        vozAtual = null
+        gerenciador.liberar()
     }
 
     /** Valida voz/pacote, abre o modelo nativo e aplica idioma e timbre (chamar com a trava). */
-    private fun prepararVoz(voiceId: String): PhononNative {
+    private fun prepararVoz(voiceId: String): PhononModelo {
         cancelarAlivio()
         val spec = PhononVozes.spec(voiceId) ?: throw ErroDeSintese("voz Phonon não reconhecida: $voiceId")
         if (!PhononModelManager.isProntoParaVoz(this, voiceId)) {
             throw ErroDeSintese("pacote Phonon não está instalado")
         }
-        val motorAtivo = garantirModelo(spec.pacoteId)
-        configurar(motorAtivo, spec)
-        return motorAtivo
+        return gerenciador.preparar(spec) { pacoteId ->
+            PhononModelManager.pastaDoModelo(this, pacoteId).absolutePath
+        }
     }
 
     /** Sintetiza no motor (chamar com a trava). Erros esperados saem como [ErroDeSintese]. */
@@ -75,10 +67,11 @@ class PhononSynthService : ServicoDeVozIsolada(
             output.writeBytes(SilentWav.bytes(SILENCIO_MS))
             return
         }
-        val motorAtivo = garantirModelo(spec.pacoteId)
-        configurar(motorAtivo, spec)
+        val motorAtivo = gerenciador.preparar(spec) { pacoteId ->
+            PhononModelManager.pastaDoModelo(this, pacoteId).absolutePath
+        }
         val gerouAudio = GravadorWavMono(output, PhononVozes.SAMPLE_RATE).use { gravador ->
-            motorAtivo.speak(text) { pcm, quantidade ->
+            motorAtivo.sintetizar(text) { pcm, quantidade ->
                 gravador.escrever(pcm, quantidade)
                 true
             }
@@ -96,34 +89,6 @@ class PhononSynthService : ServicoDeVozIsolada(
         conferirSaida(output)
     }
 
-    /** Abre o modelo do pacote pedido; se outro pacote estava aberto, fecha-o antes (um por vez). */
-    private fun garantirModelo(pacoteId: String): PhononNative {
-        val atual = modelo
-        if (atual != null && pacoteAtual == pacoteId) return atual
-        liberarModelo()
-        val novo = PhononNative(PhononModelManager.pastaDoModelo(this, pacoteId).absolutePath, IDIOMA_INICIAL)
-        // Semente fixa: a mesma frase sai igual de uma síntese para outra. Vale até ser trocada.
-        novo.setSeed(SEMENTE)
-        modelo = novo
-        pacoteAtual = pacoteId
-        idiomaAtual = IDIOMA_INICIAL
-        vozAtual = null
-        return novo
-    }
-
-    private fun configurar(motorAtivo: PhononNative, spec: PhononVozes.Spec) {
-        if (idiomaAtual != spec.idioma) {
-            motorAtivo.setLanguage(spec.idioma)
-            idiomaAtual = spec.idioma
-            // Trocar o idioma pode mexer na voz: ela é reaplicada abaixo.
-            vozAtual = null
-        }
-        if (vozAtual != spec.hashId) {
-            motorAtivo.setVoice(spec.hashId)
-            vozAtual = spec.hashId
-        }
-    }
-
     private fun conferirSaida(output: File) {
         if (!output.isFile || output.length() < MIN_AUDIO_BYTES) {
             output.delete()
@@ -135,8 +100,6 @@ class PhononSynthService : ServicoDeVozIsolada(
         const val TAG = "PhononSynthService"
         const val NOTIFICATION_ID = 2005
         const val MIN_AUDIO_BYTES = 500L
-        const val IDIOMA_INICIAL = "pt"
-        const val SEMENTE = 0L
         const val SILENCIO_MS = 400
         const val MENSAGEM_ERRO_GENERICO = "erro na síntese Phonon"
     }
