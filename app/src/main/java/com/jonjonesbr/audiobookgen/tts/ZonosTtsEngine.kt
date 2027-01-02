@@ -32,7 +32,7 @@ class ZonosTtsEngine internal constructor(
             texto = texto,
             voiceId = voiceId,
             outputFile = outputFile,
-            validar = { validarOverride?.invoke(voiceId) ?: validar(voiceId) },
+            validar = { if (validarOverride != null) validarOverride(voiceId) else validar(voiceId) },
             chamarProcesso = { sintetizarNoProcesso(context, texto, voiceId, outputFile) },
         )
 
