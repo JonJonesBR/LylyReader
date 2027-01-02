@@ -547,15 +547,8 @@ class GuidedReadingService : Service() {
         }
     }
 
-    private fun construirNotificacao(index: Int, isPlaying: Boolean): Notification {
-        fun pending(action: String, req: Int) = PendingIntent.getService(
-            this, req,
-            Intent(this, GuidedReadingService::class.java).apply { this.action = action },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        // Tocar a notificação reabre a ReaderActivity no documento em leitura (reconecta na
-        // posição). Mantém MainActivity como pai para o Back/Up funcionarem.
-        val openApp = if (GuidedPlaybackBridge.caminhoArquivo.isNotEmpty()) {
+    private fun construirIntentAbrirApp(): PendingIntent? =
+        if (GuidedPlaybackBridge.caminhoArquivo.isNotEmpty()) {
             androidx.core.app.TaskStackBuilder.create(this)
                 .addNextIntent(Intent(this, com.jonjonesbr.audiobookgen.ui.MeusLivrosActivity::class.java))
                 .addNextIntent(
@@ -575,33 +568,56 @@ class GuidedReadingService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
+
+    private fun rotuloBotaoSoneca(sonecaCapitulo: Boolean): String = when {
+        sonecaCapitulo -> getString(R.string.notif_soneca_fim_capitulo)
+        else -> SleepTimerManager.armedMinutes.value?.let { getString(R.string.notif_soneca_minutos, it) }
+            ?: getString(R.string.cd_sleep_timer)
+    }
+
+    private fun construirNotificacao(index: Int, isPlaying: Boolean): Notification {
+        fun pending(action: String, req: Int) = PendingIntent.getService(
+            this, req,
+            Intent(this, GuidedReadingService::class.java).apply { this.action = action },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val sonecaMs = SleepTimerManager.remainingMs.value
         val sonecaCapitulo = SleepTimerManager.fimDoCapitulo.value
-        val contentText = if (SleepTimerManager.isActive)
+        val contentText = if (SleepTimerManager.isActive) {
             "${getString(R.string.notif_paragrafo, index + 1)} · ${rotuloSonecaNaNotificacao(sonecaMs, sonecaCapitulo)}"
-        else getString(R.string.notif_paragrafo, index + 1)
+        } else {
+            getString(R.string.notif_paragrafo, index + 1)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(GuidedPlaybackBridge.trackName(getString(R.string.btn_leitura_guiada)))
             .setContentText(contentText)
-            .setContentIntent(openApp)
-            .addAction(android.R.drawable.ic_media_previous, getString(R.string.notif_anterior), pending(ACTION_PREV, 1))
+            .setContentIntent(construirIntentAbrirApp())
+            .addAction(
+                android.R.drawable.ic_media_previous,
+                getString(R.string.notif_anterior),
+                pending(ACTION_PREV, 1)
+            )
             .addAction(
                 if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 if (isPlaying) getString(R.string.conv_pausar) else getString(R.string.notif_reproduzir),
                 pending(ACTION_PLAY_PAUSE, 2)
             )
-            .addAction(android.R.drawable.ic_media_next, getString(R.string.onboarding_btn_proximo), pending(ACTION_NEXT, PENDING_REQ_NEXT))
+            .addAction(
+                android.R.drawable.ic_media_next,
+                getString(R.string.onboarding_btn_proximo),
+                pending(ACTION_NEXT, PENDING_REQ_NEXT)
+            )
             .addAction(
                 android.R.drawable.ic_lock_idle_alarm,
-                when {
-                    sonecaCapitulo -> getString(R.string.notif_soneca_fim_capitulo)
-                    else -> SleepTimerManager.armedMinutes.value?.let { getString(R.string.notif_soneca_minutos, it) }
-                        ?: getString(R.string.cd_sleep_timer)
-                },
+                rotuloBotaoSoneca(sonecaCapitulo),
                 pending(ACTION_SLEEP, PENDING_REQ_SLEEP)
             )
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.conv_fechar), pending(ACTION_STOP, PENDING_REQ_STOP))
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                getString(R.string.conv_fechar),
+                pending(ACTION_STOP, PENDING_REQ_STOP)
+            )
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession!!.sessionToken)

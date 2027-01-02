@@ -5,7 +5,6 @@ import com.jonjonesbr.audiobookgen.data.BibliotecaStore
 import com.jonjonesbr.audiobookgen.data.LinkedBookStore
 import com.jonjonesbr.audiobookgen.data.StatsStore
 import com.jonjonesbr.audiobookgen.domain.ContadorDeEscuta
-import com.jonjonesbr.audiobookgen.domain.AudiobookLibraryUseCase
 import com.jonjonesbr.audiobookgen.domain.CapituloAudio
 import com.jonjonesbr.audiobookgen.domain.EsperaPrimeiroReady
 import com.jonjonesbr.audiobookgen.domain.PlayerState
@@ -14,32 +13,23 @@ import com.jonjonesbr.audiobookgen.domain.ehPlayPauseExterno
 import com.jonjonesbr.audiobookgen.domain.reconciliarIsPlaying
 import com.jonjonesbr.audiobookgen.R
 import com.jonjonesbr.audiobookgen.util.CrashLogWriter
-import com.jonjonesbr.audiobookgen.ui.AudiobookItem
 import com.jonjonesbr.audiobookgen.ui.PlayerWidget
 import com.jonjonesbr.audiobookgen.util.PlayerStateHolder
 import com.jonjonesbr.audiobookgen.util.VisibilidadeDoApp
 import com.jonjonesbr.audiobookgen.util.calcularRecuoAutoRewind
 import com.jonjonesbr.audiobookgen.util.capituloAnteriorMs
-import com.jonjonesbr.audiobookgen.util.caminhoPermitido
-import com.jonjonesbr.audiobookgen.util.ehUriSafDoApp
-import com.jonjonesbr.audiobookgen.util.uriSafPermitidaNoAparelho
-import com.jonjonesbr.audiobookgen.util.podeNavegar
 import com.jonjonesbr.audiobookgen.util.proximoCapituloMs
 import android.content.Intent
-import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.FileObserver
 import android.os.IBinder
-import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -48,15 +38,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
-import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
-import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,14 +131,11 @@ class AudioPlayerService : MediaLibraryService() {
             }
         }
         private const val TAG       = "AudioPlayerService"
-        private const val MEDIA_ROOT_ID = "root"
 
         private const val VOLUME_DUCK = 0.2f
         /** Sem marcas de capítulo, recuar/avançar pula 15s (T4.4). */
         private const val PULO_SEM_CAPITULO_MS = 15_000
         private const val INTERVALO_SALVAR_PROGRESSO_MS = 5_000
-        /** Validade do cache da biblioteca usado pelo Android Auto (limita o tempo de dado desatualizado). */
-        private const val VALIDADE_CACHE_BIBLIOTECA_MS = 60_000L
     }
 
     inner class AudioBinder : Binder() {
@@ -190,20 +172,6 @@ class AudioPlayerService : MediaLibraryService() {
     private var ultimoWidgetTocando: Boolean? = null
     private var ultimoWidgetNome: String? = null
 
-    /** Biblioteca já listada, com os mediaIds para validação rápida. Snapshot imutável. */
-    private class BibliotecaCacheada(
-        val itens: List<AudiobookItem>,
-        val ids: Set<String>,
-        val geradaEmMs: Long,
-    )
-
-    // Cache da biblioteca para os callbacks de navegação: evita recalcular a duração de todos os
-    // livros (MediaMetadataRetriever) a cada onGetChildren/onAddMediaItems. Lido e escrito só no
-    // thread principal (callbacks da media3 e serviceScope são Main); @Volatile dá visibilidade.
-    @Volatile private var bibliotecaCacheada: BibliotecaCacheada? = null
-    // Incrementado a cada invalidação: uma carga iniciada antes dela não sobrescreve o cache.
-    @Volatile private var geracaoCache = 0
-
     private var estavaTocandoAntesDoFoco = false
 
     // Verdadeiro enquanto o próprio app muda playWhenReady (pause/play abaixo). O listener
@@ -216,8 +184,9 @@ class AudioPlayerService : MediaLibraryService() {
     private var fadeVolumeFactor = 1f
 
     private val appPrefs by lazy { AppPrefs(applicationContext) }
+    private val biblioteca by lazy { AudioPlayerBiblioteca(applicationContext, appPrefs, serviceScope) }
 
-    private val ultimoAudiobook by lazy { UltimoAudiobookTocado(this, appPrefs, ::caminhoAceitoParaTocar) }
+    private val ultimoAudiobook by lazy { UltimoAudiobookTocado(this, appPrefs, biblioteca::caminhoAceitoParaTocar) }
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> get() = _state.asStateFlow()
@@ -287,134 +256,12 @@ class AudioPlayerService : MediaLibraryService() {
         )
     }
 
-    /**
-     * Envolve o ExoPlayer real só pra fazer os comandos de skip (Bluetooth/wearables/Android
-     * Auto — "próximo"/"anterior") navegarem por CAPÍTULO em vez do comportamento padrão de
-     * troca de item de playlist (não se aplica aqui — só tocamos 1 item por vez). Escopo
-     * mínimo deliberado: só sobrescreve o que precisa, delega tudo mais via super (a doc do
-     * media3 avisa que [ForwardingPlayer] é fácil de errar se você mexer em mais do que
-     * o necessário).
-     */
-    private inner class ChapterAwarePlayer(player: Player) : ForwardingPlayer(player) {
-        override fun getAvailableCommands(): Player.Commands =
-            super.getAvailableCommands().buildUpon()
-                .add(Player.COMMAND_SEEK_TO_NEXT)
-                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                .build()
-
-        override fun isCommandAvailable(command: Int): Boolean =
-            command == Player.COMMAND_SEEK_TO_NEXT ||
-                command == Player.COMMAND_SEEK_TO_PREVIOUS ||
-                super.isCommandAvailable(command)
-
-        override fun seekToNext() = proximoCapitulo()
-        override fun seekToPrevious() = capituloAnterior()
-
-        // Pausa da pessoa (fone, relógio, Android Auto, tela de bloqueio) com o foco adiado: o ExoPlayer já está
-        // pausado pelo app, então o onPlayWhenReadyChanged não roda. Sem zerar a flag, o onFocusGained tocaria
-        // sozinho, contra a pausa dela.
-        override fun pause() {
-            estavaTocandoAntesDoFoco = false
-            super.pause()
-        }
-
-        override fun setPlayWhenReady(playWhenReady: Boolean) {
-            if (!playWhenReady) estavaTocandoAntesDoFoco = false
-            super.setPlayWhenReady(playWhenReady)
-        }
-    }
-
-    private val librarySessionCallback = object : MediaLibrarySession.Callback {
-        override fun onGetLibraryRoot(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            params: MediaLibraryService.LibraryParams?
-        ): ListenableFuture<LibraryResult<MediaItem>> {
-            // Cada conexão de navegador (ex.: Android Auto) começa aqui: lista de novo.
-            invalidarBibliotecaCacheada()
-            val root = MediaItem.Builder()
-                .setMediaId(MEDIA_ROOT_ID)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(getString(R.string.app_name))
-                        .setIsBrowsable(true)
-                        .setIsPlayable(false)
-                        .build()
-                )
-                .build()
-            return Futures.immediateFuture(LibraryResult.ofItem(root, params))
-        }
-
-        override fun onGetChildren(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            parentId: String,
-            page: Int,
-            pageSize: Int,
-            params: MediaLibraryService.LibraryParams?
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            if (parentId != MEDIA_ROOT_ID) {
-                return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_BAD_VALUE)
-                )
-            }
-            // Só controladores confiáveis listam a biblioteca (play/pause continua livre).
-            if (!controladorPodeNavegar(browser)) {
-                return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_PERMISSION_DENIED)
-                )
-            }
-            val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
-            serviceScope.launch {
-                val itens = obterBiblioteca().itens.map { it.paraMediaItem() }
-                future.set(LibraryResult.ofItemList(ImmutableList.copyOf(itens), params))
-            }
-            return future
-        }
-
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: List<MediaItem>
-        ): ListenableFuture<List<MediaItem>> {
-            // Controlador sem permissão de navegação não adiciona nada (lista vazia = no-op).
-            if (!controladorPodeNavegar(controller)) {
-                return Futures.immediateFuture(emptyList())
-            }
-            // Só aceita itens que existem na biblioteca: o mediaId vira Uri apenas se listado.
-            val future = SettableFuture.create<List<MediaItem>>()
-            serviceScope.launch {
-                var biblioteca = obterBiblioteca()
-                // mediaId fora do cache pode ser livro novo: relista uma vez antes de recusar.
-                if (mediaItems.any { it.mediaId !in biblioteca.ids }) {
-                    invalidarBibliotecaCacheada()
-                    biblioteca = obterBiblioteca()
-                }
-                val resolvidos = mediaItems
-                    .filter { it.mediaId in biblioteca.ids }
-                    .map { item -> item.buildUpon().setUri(uriPara(item.mediaId)).build() }
-                future.set(resolvidos)
-            }
-            return future
-        }
-
-        // Fone, painel ou relógio mandam play sem mídia carregada (app encerrado): devolve o último audiolivro, na
-        // posição salva; a sessão o carrega e toca. O sistema também chama isto depois de ligar o aparelho, só para
-        // desenhar o cartão do painel, sem tocar: por isso nada aqui muda a tela nem entra em primeiro plano. O estado
-        // do item vem do onMediaItemTransition e do aoFicarPronto, como em qualquer reprodução.
-        override fun onPlaybackResumption(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            // Com a leitura guiada ativa, quem responde ao botão é a sessão dela: não troca o livro por baixo.
-            val retomada = if (GuidedPlaybackBridge.manager == null) ultimoAudiobook.retomada() else null
-            if (retomada == null) {
-                encerrarSemMidia()
-                return Futures.immediateFailedFuture(IllegalStateException("Nada para retomar"))
-            }
-            val itens = listOf(montarItem(retomada.caminho, retomada.nome))
-            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(itens, 0, retomada.posicaoMs))
-        }
+    private val librarySessionCallback by lazy {
+        biblioteca.criarCallback(
+            obterRetomada = { if (GuidedPlaybackBridge.manager == null) ultimoAudiobook.retomada() else null },
+            montarItem = ::montarItem,
+            encerrarSemMidia = ::encerrarSemMidia,
+        )
     }
 
     private val notificationProvider = object : MediaNotification.Provider {
@@ -579,7 +426,13 @@ class AudioPlayerService : MediaLibraryService() {
             setWakeMode(C.WAKE_MODE_LOCAL)
             addListener(playerListener)
         }
-        mediaLibrarySession = MediaLibrarySession.Builder(this, ChapterAwarePlayer(exoPlayer), librarySessionCallback)
+        val playerSessao = ChapterAwarePlayer(
+            player = exoPlayer,
+            onProximo = ::proximoCapitulo,
+            onAnterior = ::capituloAnterior,
+            onPausaDoUsuario = { estavaTocandoAntesDoFoco = false },
+        )
+        mediaLibrarySession = MediaLibrarySession.Builder(this, playerSessao, librarySessionCallback)
             .build()
     }
 
@@ -606,7 +459,7 @@ class AudioPlayerService : MediaLibraryService() {
                 val caminho = intent.getStringExtra(EXTRA_CAMINHO)
                 // O serviço é exportado: qualquer app pode mandar ACTION_INICIAR. Só toca o que
                 // está nas pastas do app (filesDir, Downloads, MediaStore, pasta SAF escolhida).
-                if (caminho == null || !caminhoAceitoParaTocar(caminho)) {
+                if (caminho == null || !biblioteca.caminhoAceitoParaTocar(caminho)) {
                     Log.w(TAG, "ACTION_INICIAR recusado: sem caminho ou fora das pastas permitidas")
                     // startForegroundService exige startForeground em ~5 s, senão o sistema derruba
                     // o processo. Por isso o serviço vira foreground antes de encerrar. Só encerra
@@ -648,7 +501,7 @@ class AudioPlayerService : MediaLibraryService() {
         when (resolverAcaoWidget(
             temFaixaAtiva = _state.value.caminho.isNotBlank() || exoPlayer.mediaItemCount > 0,
             caminhoExtra = caminhoExtra,
-            caminhoValido = ::caminhoAceitoParaTocar
+            caminhoValido = biblioteca::caminhoAceitoParaTocar
         )) {
             AcaoWidgetResolvida.EXECUTAR_NA_FAIXA_ATUAL -> acao()
             AcaoWidgetResolvida.RETOMAR_CAMINHO_DO_INTENT -> {
@@ -744,7 +597,7 @@ class AudioPlayerService : MediaLibraryService() {
     /** Item do audiobook. Relê o livro.json a cada pedido: o autor pode ter sido editado na biblioteca. */
     private fun montarItem(caminho: String, nome: String): MediaItem {
         autorDoLivroCache = null
-        return itemDeAudiobook(caminho, nome, uriPara(caminho), autorDoLivro(caminho))
+        return itemDeAudiobook(caminho, nome, biblioteca.uriPara(caminho), autorDoLivro(caminho))
     }
 
     /** Encerra o serviço iniciado só para um botão que não tinha o que tocar, sem deixar notificação. */
@@ -874,81 +727,6 @@ class AudioPlayerService : MediaLibraryService() {
 
     // ── Internos ──────────────────────────────────────────────────────────────
 
-    private fun uriPara(caminho: String): Uri =
-        Uri.parse(caminho).let { if (it.scheme == null) Uri.fromFile(File(caminho)) else it }
-
-    /** Só navegação é restrita: play/pause e transporte seguem livres para qualquer controlador. */
-    private fun controladorPodeNavegar(controlador: MediaSession.ControllerInfo): Boolean =
-        podeNavegar(controlador.packageName, controlador.uid, Process.myUid(), controlador.isTrusted)
-
-    private fun AudiobookItem.idNaBiblioteca(): String = caminho ?: uri.toString()
-
-    /** Devolve a biblioteca do cache se ainda válida; senão lista de novo e guarda (se nenhuma
-     *  invalidação ocorreu durante a carga). */
-    private suspend fun obterBiblioteca(): BibliotecaCacheada {
-        val atual = bibliotecaCacheada
-        if (atual != null && System.currentTimeMillis() - atual.geradaEmMs < VALIDADE_CACHE_BIBLIOTECA_MS) {
-            return atual
-        }
-        val geracao = geracaoCache
-        val itens = AudiobookLibraryUseCase.listar(applicationContext)
-        val nova = BibliotecaCacheada(
-            itens = itens,
-            ids = itens.map { it.idNaBiblioteca() }.toSet(),
-            geradaEmMs = System.currentTimeMillis(),
-        )
-        if (geracao == geracaoCache) bibliotecaCacheada = nova
-        return nova
-    }
-
-    private fun invalidarBibliotecaCacheada() {
-        geracaoCache++
-        bibliotecaCacheada = null
-    }
-
-    /**
-     * Valida o caminho recebido em ACTION_INICIAR. Aceita arquivo sob filesDir ou Downloads,
-     * URI do MediaStore, livro vinculado e documento SAF dentro de uma árvore (ou com permissão
-     * própria) que o app ainda tem persistida (ver [uriSafPermitidaNoAparelho]). Qualquer outra
-     * coisa (inclusive `..` e `file://` fora das raízes) é recusada.
-     */
-    private fun caminhoAceitoParaTocar(caminho: String): Boolean {
-        val uri = Uri.parse(caminho)
-        if (uri.scheme == "content") {
-            if (com.jonjonesbr.audiobookgen.data.LinkedBookStore.textoVinculado(this, caminho) != null) {
-                return true
-            }
-            val pastaDestino = appPrefs.pastaDestino?.let { Uri.parse(it) }
-            if (ehUriSafDoApp(uri, pastaDestino)) return uriSafPermitidaNoAparelho(contentResolver, uri)
-            return caminhoPermitido(caminho, listOf("content://media"))
-        }
-        val caminhoArquivo = when (uri.scheme) {
-            null -> caminho
-            "file" -> uri.path ?: return false
-            else -> return false
-        }
-        @Suppress("DEPRECATION")
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        return try {
-            val raizesArquivo = listOf(filesDir, downloads).map { it.canonicalPath }
-            caminhoPermitido(File(caminhoArquivo).canonicalPath, raizesArquivo)
-        } catch (e: java.io.IOException) {
-            Log.w(TAG, "Caminho não canonicalizável recusado: ${e.message}")
-            false
-        }
-    }
-
-    private fun AudiobookItem.paraMediaItem(): MediaItem {
-        val mediaId = idNaBiblioteca()
-        return MediaItem.Builder()
-            .setMediaId(mediaId)
-            .setUri(uri)
-            .setMediaMetadata(
-                MediaMetadata.Builder().setTitle(nome).setIsBrowsable(false).setIsPlayable(true).build()
-            )
-            .build()
-    }
-
     private fun duracaoConhecida(): Long = exoPlayer.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
 
     /** Reseta o estado pro item que está entrando — chamado tanto por [iniciar] quanto por uma
@@ -1075,13 +853,6 @@ class AudioPlayerService : MediaLibraryService() {
             iniciarTick()
         }
     }
-
-    private class DadosProntidao(
-        val capitulos: List<CapituloAudio>,
-        val timbre: com.jonjonesbr.audiobookgen.player.TimbreVoz,
-        val savedProgress: PlaybackProgressStore.Progress?,
-        val pausadoEmMs: Long,
-    )
 
     private fun aoTerminar() {
         val caminho = _state.value.caminho

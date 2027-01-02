@@ -955,8 +955,6 @@
     <ID>ReturnCount:AudioAacTranscoder.kt$private fun alimentarDecoder(extractor: MediaExtractor, decoder: MediaCodec): ResultadoEntrada</ID>
     <ID>ReturnCount:AudioAacTranscoder.kt$private fun entregarPedaco(encoder: MediaCodec, entrega: EntregaEmCurso, bloco: BlocoPcm, estado: EstadoCodificacao): Boolean</ID>
     <ID>ReturnCount:AudioPlayerService.kt$AudioPlayerService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
-    <ID>ReturnCount:AudioPlayerService.kt$AudioPlayerService$private fun caminhoAceitoParaTocar(caminho: String): Boolean</ID>
-    <ID>ReturnCount:AudioPlayerService.kt$AudioPlayerService.&lt;no name provided&gt;$override fun onGetChildren( session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: MediaLibraryService.LibraryParams? ): ListenableFuture&lt;LibraryResult&lt;ImmutableList&lt;MediaItem&gt;&gt;&gt;</ID>
     <ID>ReturnCount:AudiobookCompartilhavel.kt$fun audiobookCompartilhavel(caminho: String): File?</ID>
     <ID>ReturnCount:BYOMManager.kt$BYOMManager$@Synchronized internal fun resolver(context: Context, voiceId: String): VozResolvidaByom?</ID>
     <ID>ReturnCount:BYOMManager.kt$BYOMManager$internal fun lerManifesto(dir: File): ManifestoImportado?</ID>
