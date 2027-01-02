@@ -251,27 +251,30 @@ class VoiceBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun criarAdapter(grupos: GruposVozesPorIdioma): VoiceListAdapter {
+        val sheet = this
         val estado = object : EstadoListaVozes {
-            override val selectedVoiceId = { selectedVoiceId }
-            override val favoritas = { favoritas }
-            override val estimativaRitmo = { estimativaRitmo }
-            override val isModeloPronto = ::isModeloPronto
-            override val faseDaAmostra = { vozId: String -> amostra.faseDa(vozId) }
-            override val nomeDoIdioma = ::nomeDoIdioma
-            override val podeFazerPrevia = { onVoicePreview != null || arguments?.getBoolean(ARG_HAS_PREVIEW) == true }
+            override val selectedVoiceId = { sheet.selectedVoiceId }
+            override val favoritas = { sheet.favoritas }
+            override val estimativaRitmo = { sheet.estimativaRitmo }
+            override val isModeloPronto = sheet::isModeloPronto
+            override val faseDaAmostra = { vozId: String -> sheet.amostra.faseDa(vozId) }
+            override val nomeDoIdioma = sheet::nomeDoIdioma
+            override val podeFazerPrevia = {
+                sheet.onVoicePreview != null || sheet.arguments?.getBoolean(ARG_HAS_PREVIEW) == true
+            }
         }
         val acoes = object : AcoesListaVozes {
             override val aoAlterarExpansao = { outras: Boolean, maisMotores: Boolean ->
-                outrasVozesExpandidas = outras
-                maisMotoresExpandidos = maisMotores
+                sheet.outrasVozesExpandidas = outras
+                sheet.maisMotoresExpandidos = maisMotores
             }
-            override val aoAlternarFavorita = ::alternarFavorita
-            override val aoExcluirClonada = ::confirmarExclusaoClonada
-            override val aoSelecionarVoz = ::selecionarVoz
-            override val aoClicarPrevia = ::aoClicarPrevia
-            override val aoPararPrevia = ::pedirParada
+            override val aoAlternarFavorita = sheet::alternarFavorita
+            override val aoExcluirClonada = sheet::confirmarExclusaoClonada
+            override val aoSelecionarVoz = sheet::selecionarVoz
+            override val aoClicarPrevia = sheet::aoClicarPrevia
+            override val aoPararPrevia = sheet::pedirParada
             override val aoMudarListaVazia = { vazia: Boolean ->
-                tvVazio?.visibility = if (vazia) View.VISIBLE else View.GONE
+                sheet.tvVazio?.visibility = if (vazia) View.VISIBLE else View.GONE
             }
         }
         return VoiceListAdapter(
