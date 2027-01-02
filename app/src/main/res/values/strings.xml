@@ -872,7 +872,7 @@
 
     <!-- Post-update release notes (shown once, on first open after an update) -->
     <string name="release_notes_titulo">What\'s new in %1$s</string>
-    <string name="release_notes_corpo">• New offline voices: ZONOS3-Mini, Pokka (in two models) and Portuguese-only Phonon.\n• Faster guided reading and audiobook generation, with quicker startup and less waiting between parts.\n• Expanded in-app help and tutorials, with new topics and a direct shortcut to the full guide in Learn the app.</string>
+    <string name="release_notes_corpo">• Voice picker and widget: distinct names for the 12 Portuguese Phonon voices, approximate package sizes, and guided reading controls in the home screen widget.\n• Reader and queue: automatic text contrast on custom paper colors, a clear button to close search, confirmation before removing active conversions, and cleanup for finished items.\n• Languages and settings: help, voice packs, and messages translated into English and Spanish, plus a shortcut in Settings to check offline voice storage.\n• Smoother and more reliable: faster screens, lower memory use on heavier voices, steadier downloads with the screen off, and fixes when switching voice engines.</string>
     <string name="timbre_title">Voice pitch</string>
     <string name="timbre_desc">Deeper or higher voice, and softer highs. Applies right away.</string>
     <string name="timbre_pitch_label">Pitch: %1$s</string>
